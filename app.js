@@ -1,0 +1,252 @@
+'use strict';
+
+/* ------------------------------------------------------------------ */
+/*  SETTINGS - the only part you normally need to edit                 */
+/* ------------------------------------------------------------------ */
+const CONFIG = {
+  // The PUBLIC Apps Script deployment URL (Execute as: Me, access: Anyone), ending in /exec
+  API_URL: 'https://script.google.com/macros/s/AKfycbzbdI0FQErmyLfr5Hu_sdq4ThYgALWopY9QW8Eyqcc_1jz0fn9Tz0fEPbnWFGGP56an/exec',
+
+  // Optional footer links. Leave '' to hide a link.
+  // STAFF_URL: the "Admin and Members" /exec URL (the page adds ?page=admin).
+  // MEMBERS_URL: the full URL of the Members area, if you want it linked publicly.
+  STAFF_URL: '',
+  MEMBERS_URL: '',
+
+  STORAGE_KEY: 'diet-chamba-public-v1',
+  TIMEOUT_MS: 25000
+};
+
+let allDocs = [];
+let activeCat = '';
+let installPrompt = null;
+
+/* ------------------------------------------------------------------ */
+/*  Small helpers                                                      */
+/* ------------------------------------------------------------------ */
+function $(id) { return document.getElementById(id); }
+
+function esc(value) {
+  return String(value == null ? '' : value).replace(/[&<>"']/g, function(c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+
+// Defence in depth: only ever render links that start the way we expect.
+function driveLink(url) { return /^https:\/\/drive\.google\.com\//i.test(String(url || '')) ? String(url) : ''; }
+function httpsLink(url) { return /^https:\/\/[^\s"'<>]+$/i.test(String(url || '')) ? String(url) : ''; }
+
+function setStatus(message, kind) {
+  const el = $('status');
+  if (!message) { el.hidden = true; el.textContent = ''; el.className = 'status'; return; }
+  el.textContent = message;
+  el.className = 'status' + (kind ? ' ' + kind : '');
+  el.hidden = false;
+}
+
+function dateValue(iso) {
+  const parsed = Date.parse(iso || '');
+  return Number.isNaN(parsed) ? 0 : parsed;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Saved copy on this device (used for instant start and offline)     */
+/* ------------------------------------------------------------------ */
+function readSaved() {
+  try {
+    const raw = localStorage.getItem(CONFIG.STORAGE_KEY);
+    if (!raw) return null;
+    const saved = JSON.parse(raw);
+    return saved && saved.data && Array.isArray(saved.data.documents) ? saved : null;
+  } catch (e) { return null; }
+}
+
+function saveCopy(data) {
+  try {
+    localStorage.setItem(CONFIG.STORAGE_KEY, JSON.stringify({ savedAt: Date.now(), data: data }));
+  } catch (e) { /* storage full or blocked: the site still works */ }
+}
+
+function formatSaved(ms) {
+  try {
+    return new Date(ms).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  } catch (e) { return 'an earlier visit'; }
+}
+
+/* ------------------------------------------------------------------ */
+/*  Loading data from the Apps Script back end                         */
+/* ------------------------------------------------------------------ */
+async function fetchFresh() {
+  const controller = new AbortController();
+  const timer = setTimeout(function() { controller.abort(); }, CONFIG.TIMEOUT_MS);
+  try {
+    const res = await fetch(CONFIG.API_URL + '?action=public&t=' + Date.now(), {
+      signal: controller.signal,
+      cache: 'no-store'
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = JSON.parse(await res.text());   // an error page (HTML) fails here and is handled below
+    if (!data || data.ok !== true || !Array.isArray(data.documents) || !Array.isArray(data.categories)) {
+      throw new Error('Unexpected response');
+    }
+    return data;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function load() {
+  const saved = readSaved();
+  if (saved) {
+    applyData(saved.data);
+    setStatus('Showing the copy saved on this device while checking for updates…', '');
+  }
+  try {
+    const data = await fetchFresh();
+    applyData(data);
+    saveCopy(data);
+    setStatus('', '');
+  } catch (err) {
+    if (saved) {
+      setStatus('Could not reach the server, so you are seeing the copy saved on ' + formatSaved(saved.savedAt) + '. Some items may be out of date.', 'warn');
+    } else {
+      $('docs').innerHTML = '<div class="empty">Unable to load documents. Please check your internet connection and try again.</div>';
+      $('count').textContent = '';
+      setStatus('', '');
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/*  Rendering                                                          */
+/* ------------------------------------------------------------------ */
+function applyData(data) {
+  allDocs = data.documents || [];
+  const cats = data.categories || [];
+
+  $('categories').innerHTML = cats.map(function(c) {
+    return '<button type="button" class="cat' + (c === activeCat ? ' active' : '') + '" data-category="' + esc(c) + '">' +
+      '<span aria-hidden="true">📁</span><strong>' + esc(c) + '</strong><small>Explore documents</small></button>';
+  }).join('');
+
+  const years = Array.from(new Set(allDocs.map(function(d) {
+    return d.issueDateIso ? String(d.issueDateIso).slice(0, 4) : '';
+  }).filter(Boolean))).sort().reverse();
+
+  const yearSelect = $('year');
+  const chosen = yearSelect.value;
+  yearSelect.innerHTML = '<option value="">All years</option>' +
+    years.map(function(y) { return '<option value="' + esc(y) + '">' + esc(y) + '</option>'; }).join('');
+  if (years.indexOf(chosen) !== -1) yearSelect.value = chosen;
+
+  renderDocs();
+}
+
+function chooseCat(category) {
+  activeCat = activeCat === category ? '' : category;
+  $('catTitle').textContent = activeCat || 'Browse by Category';
+  document.querySelectorAll('.cat').forEach(function(button) {
+    button.classList.toggle('active', button.dataset.category === activeCat && !!activeCat);
+  });
+  renderDocs();
+}
+
+function showAll() {
+  activeCat = '';
+  $('catTitle').textContent = 'Browse by Category';
+  document.querySelectorAll('.cat').forEach(function(button) { button.classList.remove('active'); });
+  renderDocs();
+}
+
+function renderDocs() {
+  const q = $('q').value.trim().toLowerCase();
+  const year = $('year').value;
+  const sort = $('sort').value;
+
+  const docs = allDocs.filter(function(d) {
+    return (!activeCat || d.category === activeCat) &&
+      (!year || String(d.issueDateIso || '').slice(0, 4) === year) &&
+      [d.title, d.category, d.referenceNumber, d.description].join(' ').toLowerCase().indexOf(q) !== -1;
+  });
+
+  docs.sort(function(a, b) {
+    if (sort === 'az') return String(a.title || '').localeCompare(String(b.title || ''));
+    return sort === 'old'
+      ? dateValue(a.issueDateIso) - dateValue(b.issueDateIso)
+      : dateValue(b.issueDateIso) - dateValue(a.issueDateIso);
+  });
+
+  $('count').textContent = docs.length + ' document(s)';
+
+  if (!docs.length) {
+    $('docs').innerHTML = '<div class="empty">No documents match your search. Try another keyword or category.</div>';
+    return;
+  }
+
+  $('docs').innerHTML = docs.map(function(d) {
+    const view = driveLink(d.viewUrl);
+    const download = driveLink(d.downloadUrl);
+    const alt = httpsLink(d.altUrl);
+    return '<article class="doc">' +
+      '<h3>' + esc(d.title) + '</h3>' +
+      '<div class="meta">' + esc(d.category) + ' · ' + esc(d.issueDate || 'Date not specified') + '</div>' +
+      (d.referenceNumber ? '<div class="meta">Reference: ' + esc(d.referenceNumber) + '</div>' : '') +
+      '<p class="desc">' + esc(d.description || 'No description provided.') + '</p>' +
+      '<div class="actions">' +
+        (view ? '<a class="btn" href="' + esc(view) + '" target="_blank" rel="noopener noreferrer">View document</a>' : '') +
+        (download ? '<a class="btn secondary" href="' + esc(download) + '" target="_blank" rel="noopener noreferrer">Download</a>' : '') +
+        (alt ? '<a class="btn secondary" href="' + esc(alt) + '" target="_blank" rel="noopener noreferrer">Alternate link</a>' : '') +
+      '</div></article>';
+  }).join('');
+}
+
+/* ------------------------------------------------------------------ */
+/*  Footer links, install button, service worker                       */
+/* ------------------------------------------------------------------ */
+function buildFooterLinks() {
+  const host = $('footerLinks');
+  const links = [];
+  if (httpsLink(CONFIG.STAFF_URL)) links.push('<a href="' + esc(CONFIG.STAFF_URL) + '?page=admin" rel="noopener noreferrer">Staff login</a>');
+  if (httpsLink(CONFIG.MEMBERS_URL)) links.push('<a href="' + esc(CONFIG.MEMBERS_URL) + '" rel="noopener noreferrer">Members area</a>');
+  host.innerHTML = links.join('');
+}
+
+window.addEventListener('beforeinstallprompt', function(event) {
+  event.preventDefault();
+  installPrompt = event;
+  $('installBtn').hidden = false;
+});
+
+window.addEventListener('appinstalled', function() {
+  installPrompt = null;
+  $('installBtn').hidden = true;
+});
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function() {
+    navigator.serviceWorker.register('sw.js').catch(function() { /* the site works without it */ });
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/*  Start                                                              */
+/* ------------------------------------------------------------------ */
+document.addEventListener('DOMContentLoaded', function() {
+  $('categories').addEventListener('click', function(event) {
+    const button = event.target.closest('button[data-category]');
+    if (button) chooseCat(button.dataset.category);
+  });
+  $('q').addEventListener('input', renderDocs);
+  $('year').addEventListener('change', renderDocs);
+  $('sort').addEventListener('change', renderDocs);
+  $('homeLink').addEventListener('click', function(event) { event.preventDefault(); showAll(); });
+  $('installBtn').addEventListener('click', function() {
+    if (!installPrompt) return;
+    installPrompt.prompt();
+    installPrompt = null;
+    $('installBtn').hidden = true;
+  });
+
+  buildFooterLinks();
+  load();
+});

@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>DIET Chamba WebSite</title>
+  <meta name="description" content="Official letters, circulars, office orders, academic resources and important publications of DIET Chamba, Himachal Pradesh.">
+  <meta name="theme-color" content="#173b5f">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="DIET Chamba">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="logo">D</div>
+      <div>
+        <h1>DIET CHAMBA</h1>
+        <p>District Institute of Education and Training · Himachal Pradesh</p>
+      </div>
+    </div>
+    <div class="hero">
+      <h2>DIET Chamba WebSite</h2>
+      <p>Official letters, circulars, office orders, academic resources and important institute publications — organised in one place.</p>
+    </div>
+  </header>
+
+  <nav>
+    <a href="#" id="homeLink">Home</a>
+    <a href="#categories">Categories</a>
+    <a href="#documents">Documents</a>
+  </nav>
+
+  <main>
+    <div id="status" class="status" role="status" aria-live="polite" hidden></div>
+
+    <div class="tools">
+      <input id="q" type="search" placeholder="Search by document title, reference number or keyword..." aria-label="Search documents">
+      <select id="year" aria-label="Filter by year"><option value="">All years</option></select>
+      <select id="sort" aria-label="Sort documents">
+        <option value="new">Newest first</option>
+        <option value="old">Oldest first</option>
+        <option value="az">Title A–Z</option>
+      </select>
+    </div>
+
+    <div class="sectionhead">
+      <h2 id="catTitle">Browse by Category</h2>
+      <span id="count" class="meta"></span>
+    </div>
+    <div id="categories" class="categories"></div>
+
+    <div class="sectionhead" id="documents"><h2>Published Documents</h2></div>
+    <div id="docs" class="docs"><div class="empty">Loading documents…</div></div>
+
+    <p class="meta help">Trouble opening a file? Google Drive sometimes pauses very popular files for a few hours. Please try again later, or use the Alternate link where one is shown.</p>
+    <p class="meta help">You can install this site like an app: on Android choose “Install app” from the browser menu; on iPhone tap Share, then “Add to Home Screen”.</p>
+  </main>
+
+  <footer>
+    <button type="button" id="installBtn" class="btn secondary" hidden>Install app</button>
+    <div id="footerLinks" class="footerlinks"></div>
+    <p>© DIET Chamba · DIET Chamba WebSite</p>
+  </footer>
+</body>
+</html>
