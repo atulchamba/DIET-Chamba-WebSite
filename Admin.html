@@ -1,0 +1,947 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;background:#f3f6fa;color:#203040;font:14px "Noto Sans Devanagari","Mangal",Arial,sans-serif}
+    header{background:#173b5f;color:white;padding:20px}
+    header h1{margin:0 0 5px;font-size:22px}
+    .wrap{max-width:1050px;margin:24px auto;padding:0 16px}
+    .panel{background:white;border:1px solid #e1e7ef;border-radius:12px;padding:20px;margin-bottom:18px}
+    h2{font-size:18px;margin:0 0 16px}
+    .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+    .field{display:flex;flex-direction:column;gap:6px}
+    .field.full{grid-column:1/-1}
+    label{font-weight:600}
+    input,select,textarea{padding:11px;border:1px solid #cbd5e1;border-radius:8px;font:14px "Noto Sans Devanagari",Arial,sans-serif}
+    textarea{min-height:75px;resize:vertical}
+    .btn{border:0;background:#2463a6;color:white;border-radius:8px;padding:11px 16px;font-weight:600;cursor:pointer;text-decoration:none;display:inline-block;font-size:14px}
+    .btn.gray{background:#64748b}
+    .btn.red{background:#b42318}
+    .btn:disabled{opacity:.5;cursor:not-allowed}
+    .note{color:#64748b;font-size:12px;line-height:1.5}
+    .ai-status{padding:10px 12px;border-radius:8px;background:#eef5ff;color:#1d4e89;font-size:13px;line-height:1.45;margin:10px 0}
+    .ai-status.error{background:#fff0f0;color:#991b1b}
+    .ai-status.success{background:#e8f7ee;color:#166534}
+    .msg{padding:11px;border-radius:8px;margin:12px 0;display:none}
+    .ok{background:#e8f7ee;color:#166534}
+    .err{background:#fff0f0;color:#991b1b}
+    .tablewrap{overflow:auto}
+    table{width:100%;border-collapse:collapse;min-width:650px}
+    td,th{text-align:left;padding:10px;border-bottom:1px solid #e5eaf0;font-size:13px;vertical-align:top}
+    th{background:#f8fafc}
+    .tag{font-size:11px;background:#eaf1f8;padding:4px 7px;border-radius:12px}
+    .rowactions{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+    .rowactions .btn{padding:6px 8px;font-size:11px}
+    .rowactions select{padding:5px 6px;font-size:11px;border-radius:6px}
+    .tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+    .tabs button{background:#e8eef5;color:#24415f;border:0;border-radius:7px;padding:9px 12px;cursor:pointer}
+    .tabs button.active{background:#173b5f;color:white}
+    .managebar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 0}
+    .managebar input{flex:1;min-width:200px}
+    .pager{display:flex;gap:10px;align-items:center;justify-content:flex-end;margin-top:12px}
+    dialog{border:0;border-radius:12px;padding:20px;width:min(640px,94vw);box-shadow:0 10px 40px rgba(0,0,0,.25)}
+    dialog::backdrop{background:rgba(15,30,50,.45)}
+    .dialogactions{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
+    .dropzone{border:2px dashed #94a3b8;border-radius:12px;padding:18px;text-align:center;background:#f8fafc;transition:background .15s,border-color .15s}
+    .dropzone.over{border-color:#2463a6;background:#eaf1f8}
+    .dropzone input[type=file]{max-width:100%}
+    .dropzone .dzhint{margin:0 0 10px;color:#475569}
+    .tag.review{background:#fff2cc;color:#7a5b00;margin-left:6px}
+    .tag.sched{background:#e6f0ff;color:#1d4e89}
+    .tag.expired{background:#fde8e8;color:#991b1b}
+    p.note.full{grid-column:1/-1;margin:0}
+    .checkline{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:500;color:#475569}
+    .checkline input{padding:0}
+    [hidden]{display:none!important}
+    @media(max-width:650px){.grid{grid-template-columns:1fr}.field.full{grid-column:auto}}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>DIET Chamba WebSite · Administration</h1>
+    <div id="who">Verifying authorised account…</div>
+  </header>
+
+  <div class="wrap">
+    <div id="message" class="msg" role="status" aria-live="polite"></div>
+
+    <div class="tabs" id="tabs">
+      <button type="button" data-tab="upload">Upload document</button>
+      <button type="button" data-tab="manage">Manage documents</button>
+      <button type="button" data-tab="staff" data-admin-only>Authorised staff</button>
+      <button type="button" data-tab="categories" data-admin-only>Categories</button>
+      <button type="button" data-tab="members" data-admin-only>Members</button>
+      <button type="button" data-tab="interventions" data-admin-only>Interventions</button>
+    </div>
+
+    <section id="upload" class="panel" hidden>
+      <h2>Upload a new document</h2>
+      <form id="uploadForm">
+        <div class="grid">
+          <div class="field">
+            <label for="title">Document title *</label>
+            <input id="title" required maxlength="250">
+          </div>
+          <div class="field">
+            <label for="category">Category *</label>
+            <select id="category" required></select>
+          </div>
+          <div class="field">
+            <label for="ref">Reference number</label>
+            <input id="ref" maxlength="100">
+          </div>
+          <div class="field">
+            <label for="date">Issue date</label>
+            <input id="date" type="date">
+          </div>
+          <div class="field">
+            <label for="addressedTo">Addressed to</label>
+            <input id="addressedTo" maxlength="300">
+          </div>
+          <div class="field">
+            <label for="sender">Sender</label>
+            <input id="sender" maxlength="300">
+          </div>
+          <div class="field">
+            <label for="intervention">Intervention</label>
+            <select id="intervention"><option value="">— Not set —</option></select>
+          </div>
+          <div class="field">
+            <label for="coordinator">Coordinator (set automatically)</label>
+            <input id="coordinator" readonly placeholder="Chosen from the intervention">
+          </div>
+          <div class="field full">
+            <label for="description">Description</label>
+            <textarea id="description" maxlength="1500"></textarea>
+          </div>
+          <div class="field" data-publish-only>
+            <label for="visibility">Visibility</label>
+            <select id="visibility"><option>Public</option><option>Restricted</option><option>Private</option></select>
+          </div>
+          <div class="field" data-publish-only>
+            <label for="status">Publication status</label>
+            <select id="status"><option>Published</option><option>Draft</option></select>
+          </div>
+          <div class="field" data-publish-only>
+            <label for="visFrom">Visible from (optional)</label>
+            <input id="visFrom" type="datetime-local">
+          </div>
+          <div class="field" data-publish-only>
+            <label for="visUntil">Visible until (optional)</label>
+            <input id="visUntil" type="datetime-local">
+          </div>
+          <p class="note full" data-publish-only>Times are in Indian Standard Time. Leave both empty to show the document for as long as it is Published. Outside this period the document is hidden from the website and its Google Drive link is switched off (within about 15 minutes).</p>
+          <div class="field full">
+            <label for="file">Select file *</label>
+            <div id="dropzone" class="dropzone">
+              <p class="dzhint"><strong>Drag and drop a file here</strong>, or choose one:</p>
+              <input id="file" type="file" required accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.rtf,.odt,.ods,.odp,.jpg,.jpeg,.png,.gif,.webp,.zip,.mp3,.wav,.mp4">
+              <p id="fileInfo" class="note"></p>
+            </div>
+          </div>
+          <div class="field full">
+            <label style="display:flex;align-items:flex-start;gap:8px;font-weight:500">
+              <input id="aiConsent" type="checkbox" style="margin-top:2px">
+              <span>I confirm that this document is non-confidential and may be sent to Google's Gemini API for AI/OCR processing.</span>
+            </label>
+            <div id="aiStatus" class="ai-status" role="status" aria-live="polite">AI/OCR auto-fill is available for PDF, DOCX (up to 3 MB), JPG/JPEG and PNG. Other supported formats can be uploaded with manually entered metadata.</div>
+            <p class="note">Privacy: AI analysis sends the selected PDF/image/document text to Google's Gemini API. Do not use this feature for confidential, personal or sensitive documents. Review all extracted details; AI may make mistakes. Other file types can still be uploaded with manual metadata.</p>
+          </div>
+        </div>
+        <p class="note">Supported: PDF, Word, Excel, PowerPoint, TXT, CSV, RTF, OpenDocument (ODT/ODS/ODP), JPG/JPEG, PNG, GIF, WebP, ZIP, MP3, WAV and MP4. Maximum upload size: 10 MB per file. Public + Published files become viewable by anyone with the link. Restricted + Published files are viewable only by Members and staff. Private files are visible to staff only.</p>
+        <button class="btn" id="uploadBtn" type="submit">Upload document</button>
+      </form>
+    </section>
+
+    <section id="manage" class="panel" hidden>
+      <h2>Manage documents</h2>
+      <p class="note" id="manageNote"></p>
+      <div class="managebar">
+        <input id="manageSearch" type="search" placeholder="Search title, category or reference…" aria-label="Search documents">
+        <select id="ivFilter" aria-label="Filter by intervention"><option value="">All interventions</option></select>
+        <label class="checkline"><input type="checkbox" id="reviewOnly"> Needs review only (<span id="reviewCount">0</span>)</label>
+        <span class="note" id="manageCount"></span>
+      </div>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>Title</th><th>Category</th><th>Visibility</th><th>Status</th><th>Actions</th></tr></thead>
+          <tbody id="docRows"></tbody>
+        </table>
+      </div>
+      <div class="pager">
+        <button type="button" class="btn gray" id="pagePrev">‹ Previous</button>
+        <span class="note" id="pageInfo"></span>
+        <button type="button" class="btn gray" id="pageNext">Next ›</button>
+      </div>
+    </section>
+
+    <section id="staff" class="panel" hidden>
+      <h2>Authorised staff</h2>
+      <div class="grid">
+        <div class="field">
+          <label for="staffEmail">Google account email</label>
+          <input id="staffEmail" type="email" placeholder="name@gmail.com">
+        </div>
+        <div class="field">
+          <label for="staffRole">Role</label>
+          <select id="staffRole">
+            <option>Uploader</option><option>Publisher</option><option>Administrator</option>
+          </select>
+        </div>
+      </div>
+      <p><button class="btn" id="addStaffBtn" type="button">Authorise staff member</button></p>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>Email</th><th>Role</th><th>Action</th></tr></thead>
+          <tbody id="staffRows"></tbody>
+        </table>
+      </div>
+      <p class="note">Authorised staff are granted editor access to the website's Drive folder and database, as agreed. This direct access also means they can edit those resources outside this interface.</p>
+    </section>
+
+    <section id="categories" class="panel" hidden>
+      <h2>Manage categories</h2>
+      <div class="field">
+        <label for="newCategory">New category name</label>
+        <input id="newCategory" maxlength="150" placeholder="Enter category">
+      </div>
+      <p><button class="btn" id="addCategoryBtn" type="button">Add category</button></p>
+      <ul id="catList"></ul>
+    </section>
+
+    <section id="members" class="panel" hidden>
+      <h2>Members (can view Restricted documents)</h2>
+      <div class="field">
+        <label for="memberEmail">Google account email</label>
+        <input id="memberEmail" type="email" placeholder="name@gmail.com">
+      </div>
+      <p><button class="btn" id="addMemberBtn" type="button">Add member</button></p>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>Email</th><th>Action</th></tr></thead>
+          <tbody id="memberRows"></tbody>
+        </table>
+      </div>
+      <p class="note">Members can open Restricted documents and nothing else. They cannot upload, edit or open this administration area. Staff can already see Restricted documents.</p>
+    </section>
+
+    <section id="interventions" class="panel" hidden>
+      <h2>Interventions and coordinators</h2>
+      <div class="grid">
+        <div class="field">
+          <label for="ivName">Intervention</label>
+          <input id="ivName" maxlength="150">
+        </div>
+        <div class="field">
+          <label for="ivCoord">Coordinator</label>
+          <input id="ivCoord" maxlength="150">
+        </div>
+      </div>
+      <p><button class="btn" id="saveIvBtn" type="button">Add or update</button></p>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>Intervention</th><th>Coordinator</th><th>Actions</th></tr></thead>
+          <tbody id="ivRows"></tbody>
+        </table>
+      </div>
+      <p class="note">When a letter is filed under an intervention, its coordinator is filled in automatically. Changing a coordinator here affects letters filed from now on; letters already filed keep the coordinator they were given. To load the whole list from your spreadsheet, run importInterventions() in the Apps Script editor.</p>
+    </section>
+  </div>
+
+  <dialog id="editDialog">
+    <h2>Edit document details</h2>
+    <form id="editForm">
+      <div class="grid">
+        <div class="field full">
+          <label for="editTitle">Document title *</label>
+          <input id="editTitle" required maxlength="250">
+        </div>
+        <div class="field">
+          <label for="editCategory">Category *</label>
+          <select id="editCategory" required></select>
+        </div>
+        <div class="field">
+          <label for="editRef">Reference number</label>
+          <input id="editRef" maxlength="100">
+        </div>
+        <div class="field">
+          <label for="editDate">Issue date</label>
+          <input id="editDate" type="date">
+        </div>
+        <div class="field">
+          <label for="editAddressed">Addressed to</label>
+          <input id="editAddressed" maxlength="300">
+        </div>
+        <div class="field">
+          <label for="editSender">Sender</label>
+          <input id="editSender" maxlength="300">
+        </div>
+        <div class="field">
+          <label for="editIntervention">Intervention</label>
+          <select id="editIntervention"></select>
+        </div>
+        <div class="field">
+          <label for="editCoordinator">Coordinator (set automatically)</label>
+          <input id="editCoordinator" readonly placeholder="Chosen from the intervention">
+        </div>
+        <div class="field full">
+          <label for="editDescription">Description</label>
+          <textarea id="editDescription" maxlength="1500"></textarea>
+        </div>
+        <div class="field full">
+          <label for="editAlt">Alternate download link (optional)</label>
+          <input id="editAlt" type="url" maxlength="500" placeholder="https://…">
+          <span class="note">Shown on the public page as a backup if Google Drive pauses a heavily downloaded file. It must start with https://</span>
+        </div>
+        <div class="field">
+          <label for="editFrom">Visible from (optional)</label>
+          <input id="editFrom" type="datetime-local">
+        </div>
+        <div class="field">
+          <label for="editUntil">Visible until (optional)</label>
+          <input id="editUntil" type="datetime-local">
+        </div>
+        <p class="note full">Times are in Indian Standard Time. Clear both to show the document for as long as it is Published.</p>
+      </div>
+      <div class="dialogactions">
+        <button type="button" class="btn gray" id="editCancel">Cancel</button>
+        <button type="submit" class="btn" id="editSave">Save changes</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script>
+    const PAGE_SIZE = 25;
+    let state = null;
+    let activeTab = '';
+    let aiRequestNumber = 0;
+    let managePage = 1;
+    let editingId = '';
+    const manuallyEditedFields = new Set();
+
+    function init() {
+      google.script.run
+        .withSuccessHandler(data => {
+          state = data;
+          document.getElementById('who').textContent =
+            'Signed in as ' + data.email + ' · Role: ' + data.role;
+          configureInterface();
+          refresh();
+        })
+        .withFailureHandler(showError)
+        .getAdminData();
+    }
+
+    function configureInterface() {
+      const p = state.permissions || {};
+      document.querySelector('[data-tab="upload"]').hidden = !p.upload;
+      document.querySelector('[data-tab="staff"]').hidden = !p.manageStaff;
+      document.querySelector('[data-tab="categories"]').hidden = !p.manageCategories;
+      document.querySelector('[data-tab="members"]').hidden = !p.manageMembers;
+      document.querySelector('[data-tab="interventions"]').hidden = !p.manageInterventions;
+      document.getElementById('staff').hidden = !p.manageStaff || activeTab !== 'staff';
+      document.getElementById('categories').hidden = !p.manageCategories || activeTab !== 'categories';
+      document.getElementById('members').hidden = !p.manageMembers || activeTab !== 'members';
+      document.querySelectorAll('[data-publish-only]').forEach(el => el.hidden = !p.publish);
+      document.getElementById('manageNote').textContent =
+        p.publish
+          ? 'You can view files, edit details and change visibility and publication status.' + (p.deleteDocuments ? ' You can also delete documents.' : '')
+          : 'You can view document records. New uploads under the Uploader role are automatically saved as Private Drafts for review by a Publisher or Administrator.';
+
+      // Stay on the tab the user was using; only choose a default the first time.
+      const firstTab = p.upload ? 'upload' : 'manage';
+      activateTab(activeTab || firstTab);
+    }
+
+    function refresh() {
+      const categories = state.categories || [];
+      const options = categories.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+      const currentCategory = document.getElementById('category').value;
+      document.getElementById('category').innerHTML = options;
+      if (currentCategory && categories.includes(currentCategory)) document.getElementById('category').value = currentCategory;
+      document.getElementById('editCategory').innerHTML = options;
+      document.getElementById('catList').innerHTML =
+        categories.map(c => `<li>${esc(c)}</li>`).join('');
+
+      renderInterventions();
+      renderManage();
+
+      const p = state.permissions || {};
+      if (p.manageStaff) {
+        document.getElementById('staffRows').innerHTML = (state.staff || []).map(s =>
+          `<tr><td>${esc(s.email)}</td><td>${esc(s.role)}</td><td>
+            <button type="button" class="btn red" data-action="remove-staff" data-email="${esc(s.email)}">Remove</button>
+          </td></tr>`
+        ).join('') || '<tr><td colspan="3">No staff records found.</td></tr>';
+      }
+      if (p.manageMembers) {
+        document.getElementById('memberRows').innerHTML = (state.members || []).map(m =>
+          `<tr><td>${esc(m.email)}</td><td>
+            <button type="button" class="btn red" data-action="remove-member" data-email="${esc(m.email)}">Remove</button>
+          </td></tr>`
+        ).join('') || '<tr><td colspan="2">No members yet.</td></tr>';
+      }
+    }
+
+    function interventionOptions(selected) {
+      const list = state.interventions || [];
+      let html = '<option value="">— Not set —</option>' +
+        list.map(i => `<option value="${esc(i.name)}">${esc(i.name)}</option>`).join('');
+      if (selected && !list.some(i => i.name === selected)) {
+        html += `<option value="${esc(selected)}">${esc(selected)} (no longer in the list)</option>`;
+      }
+      return html;
+    }
+
+    function coordinatorFor(name) {
+      const hit = (state.interventions || []).find(i => i.name === name);
+      return hit ? hit.coordinator : '';
+    }
+
+    function renderInterventions() {
+      const list = state.interventions || [];
+
+      const up = document.getElementById('intervention');
+      const keepUp = up.value;
+      up.innerHTML = interventionOptions('');
+      if (list.some(i => i.name === keepUp)) up.value = keepUp;
+      document.getElementById('coordinator').value = coordinatorFor(up.value);
+
+      const filter = document.getElementById('ivFilter');
+      const keepFilter = filter.value;
+      filter.innerHTML = '<option value="">All interventions</option>' +
+        list.map(i => `<option value="${esc(i.name)}">${esc(i.name)}</option>`).join('');
+      if (list.some(i => i.name === keepFilter)) filter.value = keepFilter;
+
+      if ((state.permissions || {}).manageInterventions) {
+        document.getElementById('ivRows').innerHTML = list.map(i =>
+          `<tr><td>${esc(i.name)}</td><td>${esc(i.coordinator)}</td><td><div class="rowactions">
+            <button type="button" class="btn gray" data-action="edit-iv" data-name="${esc(i.name)}" data-coord="${esc(i.coordinator)}">Edit</button>
+            <button type="button" class="btn red" data-action="remove-iv" data-name="${esc(i.name)}">Remove</button>
+          </div></td></tr>`
+        ).join('') || '<tr><td colspan="3">No interventions yet. Run importInterventions() in the Apps Script editor, or add them above.</td></tr>';
+      }
+    }
+
+    function letterNote(d) {
+      const parts = [];
+      if (d.sender) parts.push('From: ' + d.sender);
+      if (d.addressedTo) parts.push('To: ' + d.addressedTo);
+      let html = parts.length ? '<div class="note">' + esc(parts.join(' · ')) + '</div>' : '';
+      if (d.intervention) {
+        html += '<div class="note">Intervention: ' + esc(d.intervention) +
+          (d.coordinator ? ' · Coordinator: ' + esc(d.coordinator) : '') + '</div>';
+      }
+      return html;
+    }
+
+    function saveInterventionUi() {
+      const name = val('ivName').trim();
+      const coordinator = val('ivCoord').trim();
+      if (!name || !coordinator) {
+        showError({message:'Enter both the intervention and its coordinator.'});
+        return;
+      }
+      const button = document.getElementById('saveIvBtn');
+      button.disabled = true;
+      google.script.run.withSuccessHandler(result => {
+        showOk(result.message);
+        document.getElementById('ivName').value = '';
+        document.getElementById('ivCoord').value = '';
+        button.disabled = false;
+        init();
+      }).withFailureHandler(error => {
+        showError(error);
+        button.disabled = false;
+      }).saveIntervention(name, coordinator);
+    }
+
+    function windowNote(d) {
+      if (!d.windowState || d.windowState === 'none') return '';
+      const parts = [];
+      if (d.visibleFrom) parts.push('from ' + d.visibleFrom);
+      if (d.visibleUntil) parts.push('until ' + d.visibleUntil);
+      const label = d.windowState === 'expired' ? 'Expired' : d.windowState === 'scheduled' ? 'Scheduled' : 'Visible period';
+      const cls = d.windowState === 'expired' ? 'expired' : d.windowState === 'scheduled' ? 'sched' : '';
+      return '<div class="note"><span class="tag ' + cls + '">' + label + '</span> ' + esc(parts.join(' ')) + '</div>';
+    }
+
+    function filteredDocs() {
+      const q = document.getElementById('manageSearch').value.trim().toLowerCase();
+      const reviewOnly = document.getElementById('reviewOnly').checked;
+      const iv = document.getElementById('ivFilter').value;
+      return (state.documents || []).filter(d =>
+        (!reviewOnly || d.needsReview) &&
+        (!iv || d.intervention === iv) &&
+        (!q || [d.title, d.category, d.referenceNumber, d.fileName, d.sender, d.addressedTo, d.intervention, d.coordinator]
+          .join(' ').toLowerCase().includes(q))
+      );
+    }
+
+    function renderManage() {
+      const p = state.permissions || {};
+      const docs = filteredDocs().slice().reverse();   // newest uploads first
+      document.getElementById('reviewCount').textContent = (state.documents || []).filter(d => d.needsReview).length;
+      const pages = Math.max(1, Math.ceil(docs.length / PAGE_SIZE));
+      if (managePage > pages) managePage = pages;
+      const slice = docs.slice((managePage - 1) * PAGE_SIZE, managePage * PAGE_SIZE);
+
+      document.getElementById('docRows').innerHTML = slice.map(d => {
+        const actions = [
+          `<a class="btn gray" href="${esc(d.viewUrl)}" target="_blank" rel="noopener noreferrer">View</a>`
+        ];
+        if (p.editMetadata) {
+          actions.push(`<button type="button" class="btn gray" data-action="edit" data-id="${esc(d.id)}">Edit</button>`);
+        }
+        if (p.publish) {
+          actions.push(`<select class="visSelect" data-id="${esc(d.id)}" data-status="${esc(d.status)}" aria-label="Visibility">
+            ${['Public','Restricted','Private'].map(v => `<option${v === d.visibility ? ' selected' : ''}>${v}</option>`).join('')}
+          </select>`);
+          actions.push(`<button type="button" class="btn gray" data-action="status" data-id="${esc(d.id)}" data-value="${esc(d.visibility)}" data-status="${d.status === 'Published' ? 'Draft' : 'Published'}">${d.status === 'Published' ? 'Unpublish' : 'Publish'}</button>`);
+        }
+        if (p.deleteDocuments) {
+          actions.push(`<button type="button" class="btn red" data-action="delete-document" data-id="${esc(d.id)}">Delete</button>`);
+        }
+        return `<tr>
+          <td>${esc(d.title)}${d.needsReview ? '<span class="tag review">Needs review</span>' : ''}<div class="note">${esc(d.issueDate)}${d.referenceNumber ? ' · Ref: ' + esc(d.referenceNumber) : ''}</div>${windowNote(d)}${letterNote(d)}</td>
+          <td>${esc(d.category)}</td>
+          <td><span class="tag">${esc(d.visibility)}</span></td>
+          <td><span class="tag">${esc(d.status)}</span></td>
+          <td><div class="rowactions">${actions.join('')}</div></td>
+        </tr>`;
+      }).join('') || '<tr><td colspan="5">No documents found.</td></tr>';
+
+      document.getElementById('manageCount').textContent = docs.length + ' record(s)';
+      document.getElementById('pageInfo').textContent = 'Page ' + managePage + ' of ' + pages;
+      document.getElementById('pagePrev').disabled = managePage <= 1;
+      document.getElementById('pageNext').disabled = managePage >= pages;
+    }
+
+    function activateTab(id) {
+      const tabButton = document.querySelector(`[data-tab="${id}"]`);
+      if (tabButton && tabButton.hidden) return;
+      activeTab = id;
+      document.querySelectorAll('.panel').forEach(panel => panel.hidden = panel.id !== id);
+      document.querySelectorAll('.tabs button').forEach(button =>
+        button.classList.toggle('active', button.dataset.tab === id)
+      );
+    }
+
+    function setAiStatus(message, kind) {
+      const el = document.getElementById('aiStatus');
+      el.textContent = message;
+      el.className = 'ai-status' + (kind ? ' ' + kind : '');
+    }
+
+    const AI_DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+    function analyseSelectedFile(file) {
+      const requestNumber = ++aiRequestNumber;
+      if (!file) {
+        setAiStatus('Select a PDF, DOCX, JPG or PNG file to extract metadata automatically. Other supported formats can be uploaded with manual metadata.');
+        return;
+      }
+      if (!document.getElementById('aiConsent').checked) {
+        setAiStatus('To protect document privacy, first tick the consent box above. AI/OCR will then analyse the selected file.');
+        return;
+      }
+      const mime = file.type || mimeFromName(file.name);
+      if (!['application/pdf', AI_DOCX, 'image/jpeg', 'image/png'].includes(mime)) {
+        setAiStatus('AI/OCR auto-fill supports PDF, DOCX, JPG/JPEG and PNG. You can still upload this file and enter its metadata manually.');
+        return;
+      }
+      if (file.size > 10 * 1024 * 1024) {
+        setAiStatus('This file exceeds the 10 MB AI/OCR limit. Enter metadata manually or select a smaller file.', 'error');
+        return;
+      }
+      if (mime === AI_DOCX && file.size > 3 * 1024 * 1024) {
+        setAiStatus('DOCX files over 3 MB cannot be auto-filled. Save the document as PDF or enter the metadata manually.', 'error');
+        return;
+      }
+
+      setAiStatus('Reading document with AI/OCR… Please wait. The upload has not started yet.');
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (requestNumber !== aiRequestNumber) return;
+        google.script.run
+          .withSuccessHandler(result => {
+            if (requestNumber !== aiRequestNumber) return;
+            applyAiMetadata(result || {});
+            setAiStatus((result && result.message) || 'AI/OCR suggestions are ready. Please verify every field.', 'success');
+          })
+          .withFailureHandler(error => {
+            if (requestNumber !== aiRequestNumber) return;
+            setAiStatus((error && error.message ? error.message : String(error)) + ' You may continue by entering the details manually.', 'error');
+          })
+          .suggestDocumentMetadata({
+            fileName: file.name,
+            mimeType: mime,
+            data: String(reader.result).split(',')[1]
+          });
+      };
+      reader.onerror = () => {
+        if (requestNumber === aiRequestNumber) setAiStatus('Could not read the selected file. Please try again.', 'error');
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function applyAiMetadata(data) {
+      const mapping = [
+        ['title','title'], ['category','category'], ['ref','referenceNumber'],
+        ['date','issueDate'], ['description','description'],
+        ['addressedTo','addressedTo'], ['sender','sender'], ['intervention','intervention']
+      ];
+      mapping.forEach(([elementId, key]) => {
+        if (manuallyEditedFields.has(elementId)) return;   // never overwrite what the user typed
+        const el = document.getElementById(elementId);
+        const value = String(data[key] || '');
+        if (elementId === 'category' || elementId === 'intervention') {
+          const option = Array.from(el.options).find(o => o.value && o.value.toLowerCase() === value.toLowerCase());
+          if (option) el.value = option.value;
+          else if (elementId === 'intervention') el.value = '';   // no clear match: leave it for review
+        } else {
+          el.value = value;   // an empty suggestion clears an old AI value
+        }
+      });
+      document.getElementById('coordinator').value = coordinatorFor(document.getElementById('intervention').value);
+    }
+
+    function uploadFile(event) {
+      event.preventDefault();
+      const file = document.getElementById('file').files[0];
+      if (!file) return;
+      if (file.size > 10 * 1024 * 1024) {
+        showError({message:'Maximum file size is 10 MB.'});
+        return;
+      }
+
+      const button = document.getElementById('uploadBtn');
+      button.disabled = true;
+      button.textContent = 'Uploading…';
+
+      const reader = new FileReader();
+      reader.onload = () => {
+        const payload = {
+          title:val('title'), category:val('category'), referenceNumber:val('ref'),
+          issueDate:val('date'), description:val('description'),
+          visibility:val('visibility'), status:val('status'),
+          visibleFrom:val('visFrom'), visibleUntil:val('visUntil'),
+          addressedTo:val('addressedTo'), sender:val('sender'), intervention:val('intervention'),
+          fileName:file.name, mimeType:file.type || mimeFromName(file.name),
+          data:reader.result.split(',')[1]
+        };
+
+        google.script.run
+          .withSuccessHandler(result => {
+            showOk(result.message);
+            document.getElementById('uploadForm').reset();
+            document.getElementById('fileInfo').textContent = '';
+            manuallyEditedFields.clear();
+            aiRequestNumber++;
+            setAiStatus('Select a PDF, DOCX, JPG or PNG file and tick the consent box to request AI/OCR metadata suggestions. Other supported formats can be uploaded with manual metadata.');
+            button.disabled = false;
+            button.textContent = 'Upload document';
+            init();
+          })
+          .withFailureHandler(error => {
+            showError(error);
+            button.disabled = false;
+            button.textContent = 'Upload document';
+          })
+          .saveDocument(payload);
+      };
+      reader.onerror = () => {
+        showError({message:'Could not read the selected file.'});
+        button.disabled = false;
+        button.textContent = 'Upload document';
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function mimeFromName(name) {
+      const ext = name.split('.').pop().toLowerCase();
+      return ({
+        pdf:'application/pdf',doc:'application/msword',
+        docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        xls:'application/vnd.ms-excel',
+        xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ppt:'application/vnd.ms-powerpoint',
+        pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        txt:'text/plain',csv:'text/csv',rtf:'application/rtf',
+        odt:'application/vnd.oasis.opendocument.text',
+        ods:'application/vnd.oasis.opendocument.spreadsheet',
+        odp:'application/vnd.oasis.opendocument.presentation',
+        jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',gif:'image/gif',webp:'image/webp',
+        zip:'application/zip',mp3:'audio/mpeg',wav:'audio/wav',mp4:'video/mp4'
+      })[ext] || 'application/octet-stream';
+    }
+
+    function handleTableAction(event) {
+      const button = event.target.closest('button[data-action]');
+      if (!button) return;
+      const action = button.dataset.action;
+
+      if (action === 'status') {
+        google.script.run.withSuccessHandler(result => {
+          showOk(result.message);
+          init();
+        }).withFailureHandler(showError)
+          .updateDocumentStatus(button.dataset.id, button.dataset.value, button.dataset.status);
+      } else if (action === 'edit') {
+        openEdit(button.dataset.id);
+      } else if (action === 'delete-document') {
+        if (!confirm('Move this document to the Drive trash and remove its record from the website?')) return;
+        google.script.run.withSuccessHandler(result => {
+          showOk(result.message);
+          init();
+        }).withFailureHandler(showError).deleteDocument(button.dataset.id);
+      } else if (action === 'remove-staff') {
+        const email = button.dataset.email;
+        if (!confirm('Remove website access for ' + email + '?')) return;
+        google.script.run.withSuccessHandler(result => {
+          showOk(result.message);
+          init();
+        }).withFailureHandler(showError).removeAuthorisedStaff(email);
+      } else if (action === 'edit-iv') {
+        document.getElementById('ivName').value = button.dataset.name;
+        document.getElementById('ivCoord').value = button.dataset.coord;
+        document.getElementById('ivCoord').focus();
+      } else if (action === 'remove-iv') {
+        const name = button.dataset.name;
+        if (!confirm('Remove "' + name + '" from the list? Letters already filed under it keep their value.')) return;
+        google.script.run.withSuccessHandler(result => {
+          showOk(result.message);
+          init();
+        }).withFailureHandler(showError).removeIntervention(name);
+      } else if (action === 'remove-member') {
+        const email = button.dataset.email;
+        if (!confirm('Remove member access for ' + email + '?')) return;
+        google.script.run.withSuccessHandler(result => {
+          showOk(result.message);
+          init();
+        }).withFailureHandler(showError).removeMember(email);
+      }
+    }
+
+    function openEdit(id) {
+      const d = (state.documents || []).find(x => x.id === id);
+      if (!d) return;
+      editingId = id;
+      document.getElementById('editTitle').value = d.title;
+      document.getElementById('editCategory').value = d.category;
+      document.getElementById('editRef').value = d.referenceNumber;
+      document.getElementById('editDate').value = d.issueDateIso || '';
+      document.getElementById('editDescription').value = d.description;
+      document.getElementById('editAlt').value = d.alternateUrl || '';
+      document.getElementById('editFrom').value = d.visibleFromInput || '';
+      document.getElementById('editUntil').value = d.visibleUntilInput || '';
+      document.getElementById('editAddressed').value = d.addressedTo || '';
+      document.getElementById('editSender').value = d.sender || '';
+      const editIv = document.getElementById('editIntervention');
+      editIv.innerHTML = interventionOptions(d.intervention || '');
+      editIv.value = d.intervention || '';
+      document.getElementById('editCoordinator').value = d.coordinator || '';
+      document.getElementById('editDialog').showModal();
+    }
+
+    function saveEdit(event) {
+      event.preventDefault();
+      const button = document.getElementById('editSave');
+      button.disabled = true;
+      google.script.run
+        .withSuccessHandler(result => {
+          button.disabled = false;
+          document.getElementById('editDialog').close();
+          showOk(result.message);
+          init();
+        })
+        .withFailureHandler(error => {
+          button.disabled = false;
+          document.getElementById('editDialog').close();
+          showError(error);
+        })
+        .updateDocumentMetadata(editingId, {
+          title: val('editTitle'),
+          category: val('editCategory'),
+          referenceNumber: val('editRef'),
+          issueDate: val('editDate'),
+          description: val('editDescription'),
+          alternateUrl: val('editAlt'),
+          visibleFrom: val('editFrom'),
+          visibleUntil: val('editUntil'),
+          addressedTo: val('editAddressed'),
+          sender: val('editSender'),
+          intervention: val('editIntervention')
+        });
+    }
+
+    function addStaff() {
+      const email = val('staffEmail').trim();
+      if (!email) {
+        showError({message:'Enter the staff member’s Google account email.'});
+        return;
+      }
+      const button = document.getElementById('addStaffBtn');
+      button.disabled = true;
+      google.script.run.withSuccessHandler(result => {
+        showOk(result.message);
+        document.getElementById('staffEmail').value = '';
+        button.disabled = false;
+        init();
+      }).withFailureHandler(error => {
+        showError(error);
+        button.disabled = false;
+      }).addAuthorisedStaff(email, val('staffRole'));
+    }
+
+    function addMemberUi() {
+      const email = val('memberEmail').trim();
+      if (!email) { showError({message:'Enter the member’s Google account email.'}); return; }
+      const button = document.getElementById('addMemberBtn');
+      button.disabled = true;
+      google.script.run.withSuccessHandler(result => {
+        showOk(result.message);
+        document.getElementById('memberEmail').value = '';
+        button.disabled = false;
+        init();
+      }).withFailureHandler(error => {
+        showError(error);
+        button.disabled = false;
+      }).addMember(email);
+    }
+
+    function addCat() {
+      const name = val('newCategory').trim();
+      if (!name) {
+        showError({message:'Enter a category name.'});
+        return;
+      }
+      google.script.run.withSuccessHandler(result => {
+        showOk(result.message);
+        document.getElementById('newCategory').value = '';
+        init();
+      }).withFailureHandler(showError).addCategory(name);
+    }
+
+    function val(id) { return document.getElementById(id).value; }
+
+    function showOk(message) {
+      const box = document.getElementById('message');
+      box.className = 'msg ok';
+      box.textContent = message;
+      box.style.display = 'block';
+      box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    function showError(error) {
+      const box = document.getElementById('message');
+      box.className = 'msg err';
+      box.textContent = error && error.message ? error.message : String(error);
+      box.style.display = 'block';
+      box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    function esc(value) {
+      return String(value == null ? '' : value).replace(/[&<>"']/g, c => ({
+        '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+      }[c]));
+    }
+
+    document.getElementById('tabs').addEventListener('click', event => {
+      const button = event.target.closest('button[data-tab]');
+      if (button && !button.hidden) activateTab(button.dataset.tab);
+    });
+    document.getElementById('uploadForm').addEventListener('submit', uploadFile);
+    document.getElementById('file').addEventListener('change', event => analyseSelectedFile(event.target.files[0]));
+    document.getElementById('aiConsent').addEventListener('change', () => {
+      if (document.getElementById('aiConsent').checked) analyseSelectedFile(document.getElementById('file').files[0]);
+      else { aiRequestNumber++; setAiStatus('AI/OCR consent is off. You can still upload the file and enter metadata manually.'); }
+    });
+    [['title','input'],['category','change'],['ref','input'],['date','change'],['description','input'],
+     ['addressedTo','input'],['sender','input'],['intervention','change']].forEach(([id,eventName]) => {
+      document.getElementById(id).addEventListener(eventName, () => manuallyEditedFields.add(id));
+    });
+    document.getElementById('docRows').addEventListener('click', handleTableAction);
+    document.getElementById('docRows').addEventListener('change', event => {
+      const sel = event.target.closest('select.visSelect');
+      if (!sel) return;
+      google.script.run.withSuccessHandler(result => {
+        showOk(result.message);
+        init();
+      }).withFailureHandler(error => {
+        showError(error);
+        init();   // reset the dropdown to the saved value
+      }).updateDocumentStatus(sel.dataset.id, sel.value, sel.dataset.status);
+    });
+    document.getElementById('staffRows').addEventListener('click', handleTableAction);
+    document.getElementById('memberRows').addEventListener('click', handleTableAction);
+    document.getElementById('addStaffBtn').addEventListener('click', addStaff);
+    document.getElementById('addMemberBtn').addEventListener('click', addMemberUi);
+    document.getElementById('addCategoryBtn').addEventListener('click', addCat);
+    document.getElementById('manageSearch').addEventListener('input', () => { managePage = 1; renderManage(); });
+    document.getElementById('reviewOnly').addEventListener('change', () => { managePage = 1; renderManage(); });
+    document.getElementById('ivFilter').addEventListener('change', () => { managePage = 1; renderManage(); });
+
+    // The coordinator is chosen automatically from the intervention.
+    document.getElementById('intervention').addEventListener('change', () => {
+      document.getElementById('coordinator').value = coordinatorFor(document.getElementById('intervention').value);
+    });
+    document.getElementById('editIntervention').addEventListener('change', () => {
+      document.getElementById('editCoordinator').value = coordinatorFor(document.getElementById('editIntervention').value);
+    });
+
+    document.getElementById('saveIvBtn').addEventListener('click', saveInterventionUi);
+    document.getElementById('ivRows').addEventListener('click', handleTableAction);
+
+    // ---- Drag and drop for the upload form ----
+    (function setupDropzone() {
+      const zone = document.getElementById('dropzone');
+      const input = document.getElementById('file');
+      const info = document.getElementById('fileInfo');
+
+      function describe() {
+        const f = input.files && input.files[0];
+        if (!f) { info.textContent = ''; return; }
+        const size = f.size >= 1048576 ? (f.size / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(f.size / 1024)) + ' KB';
+        info.textContent = 'Selected: ' + f.name + ' (' + size + ')';
+      }
+      input.addEventListener('change', describe);
+
+      ['dragenter', 'dragover'].forEach(name => zone.addEventListener(name, event => {
+        event.preventDefault();
+        zone.classList.add('over');
+      }));
+      ['dragleave', 'drop'].forEach(name => zone.addEventListener(name, event => {
+        event.preventDefault();
+        zone.classList.remove('over');
+      }));
+      zone.addEventListener('drop', event => {
+        const files = event.dataTransfer && event.dataTransfer.files;
+        if (!files || !files.length) return;
+        try {
+          const transfer = new DataTransfer();
+          transfer.items.add(files[0]);
+          input.files = transfer.files;
+        } catch (e) {
+          info.textContent = 'Your browser could not accept the dropped file. Please use the Choose file button.';
+          return;
+        }
+        input.dispatchEvent(new Event('change', { bubbles: true }));   // also triggers AI/OCR if consent is ticked
+        if (files.length > 1) info.textContent += ' Only the first file was used: please upload one document at a time.';
+      });
+
+      // A file dropped outside the zone must not make the browser leave this page.
+      ['dragover', 'drop'].forEach(name => window.addEventListener(name, event => event.preventDefault()));
+    })();
+    document.getElementById('pagePrev').addEventListener('click', () => { managePage--; renderManage(); });
+    document.getElementById('pageNext').addEventListener('click', () => { managePage++; renderManage(); });
+    document.getElementById('editForm').addEventListener('submit', saveEdit);
+    document.getElementById('editCancel').addEventListener('click', () => document.getElementById('editDialog').close());
+
+    init();
+  </script>
+</body>
+</html>
