@@ -8,9 +8,9 @@ const CONFIG = {
   API_URL: 'https://script.google.com/macros/s/AKfycbzbdI0FQErmyLfr5Hu_sdq4ThYgALWopY9QW8Eyqcc_1jz0fn9Tz0fEPbnWFGGP56an/exec',
 
   // Optional footer links. Leave '' to hide a link.
-  // STAFF_URL: the "Admin and Members" /exec URL (the page adds ?page=admin).
+  // STAFF_URL: the full staff sign-in link (used exactly as written).
   // MEMBERS_URL: the full URL of the Members area, if you want it linked publicly.
-  STAFF_URL: '',
+  STAFF_URL: 'https://script.google.com/macros/s/AKfycbwB2rDUAMR5ONnpwNdgiE5Jr6ok-08Ypo_eV1PlsrAzHpPRcyENtN0wGoZQpcHjLbJk/exec?page=login',
   MEMBERS_URL: '',
 
   STORAGE_KEY: 'diet-chamba-public-v1',
@@ -206,9 +206,19 @@ function renderDocs() {
 function buildFooterLinks() {
   const host = $('footerLinks');
   const links = [];
-  if (httpsLink(CONFIG.STAFF_URL)) links.push('<a href="' + esc(CONFIG.STAFF_URL) + '?page=admin" rel="noopener noreferrer">Staff login</a>');
-  if (httpsLink(CONFIG.MEMBERS_URL)) links.push('<a href="' + esc(CONFIG.MEMBERS_URL) + '" rel="noopener noreferrer">Members area</a>');
+  const staff = httpsLink(CONFIG.STAFF_URL);
+  // Google sign-in cannot run inside the installed app, so the link opens in the browser
+  // (on Android an in-app browser tab, on iPhone Safari) and the user returns with Back.
+  if (staff) links.push('<a href="' + esc(staff) + '" target="_blank" rel="noopener noreferrer">Staff login</a>');
+  if (httpsLink(CONFIG.MEMBERS_URL)) links.push('<a href="' + esc(CONFIG.MEMBERS_URL) + '" target="_blank" rel="noopener noreferrer">Members area</a>');
   host.innerHTML = links.join('');
+
+  // Also show Staff login in the top menu, so it is easy to reach from the installed app.
+  const navLink = $('staffLink');
+  if (navLink && staff) {
+    navLink.href = staff;
+    navLink.hidden = false;
+  }
 }
 
 window.addEventListener('beforeinstallprompt', function(event) {
