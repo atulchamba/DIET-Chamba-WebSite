@@ -1353,10 +1353,16 @@ function ensureDirectoryHeaders_(sh) {
 
 /* ---------- education blocks ---------- */
 
-/** The education blocks, as the administrator set them (Staff tab). */
+// The 15 education blocks of Chamba district. Administrators can change the list in the Staff tab.
+const DEFAULT_BLOCKS = ['Banikhet', 'Bharmour', 'Chamba', 'Chowari', 'Garola', 'Gehra', 'Hardaspura',
+  'Kalhel', 'Kiani', 'Mehla', 'Pangi', 'Salooni', 'Sihunta', 'Sundla', 'Tissa'];
+
+/** The education blocks, as the administrator set them (Staff tab), or the default list. */
 function getBlocks_() {
   try {
-    const list = JSON.parse(PropertiesService.getScriptProperties().getProperty('EDU_BLOCKS') || '[]');
+    const saved = PropertiesService.getScriptProperties().getProperty('EDU_BLOCKS');
+    if (!saved) return DEFAULT_BLOCKS.slice();
+    const list = JSON.parse(saved);
     return Array.isArray(list) ? list.map(String) : [];
   } catch (e) {
     return [];
