@@ -1,12 +1,13 @@
 'use strict';
 
-// Change this number whenever you want every device to drop its old cached files.
-const CACHE = 'diet-chamba-v5';
+// Change this number whenever you want every device to drop its old cached files,
+// and change the ?v= number on app.js and styles.css here and in index.html to match.
+const CACHE = 'diet-chamba-v6';
 const SHELL = [
   './',
   './index.html',
-  './styles.css',
-  './app.js',
+  './styles.css?v=6',
+  './app.js?v=6',
   './manifest.webmanifest',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -44,7 +45,9 @@ self.addEventListener('fetch', function(event) {
   if (url.origin !== self.location.origin) return;
 
   event.respondWith(
-    fetch(req)
+    // 'no-cache' asks the server whether a file changed, so a new page never runs old code.
+    // (A page navigation can't take extra options, and browsers revalidate those anyway.)
+    fetch(req.mode === 'navigate' ? req : new Request(req, { cache: 'no-cache' }))
       .then(function(res) {
         if (res && res.ok) {
           const copy = res.clone();
