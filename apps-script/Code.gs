@@ -307,6 +307,8 @@ function getAdminData() {
     staff: role === 'Administrator' ? getStaffList_() : [],
     members: role === 'Administrator' ? getMembersList_() : [],
     groups: APP.GROUPS,
+    blocks: getBlocks_(),
+    directoryUrl: LOGIN_URL.replace(/\?.*$/, '') + '?page=members',
     likes: getLikesSummary_(ctx.email),
     interventions: getInterventions_()
   };
@@ -1122,7 +1124,7 @@ function setupGroups() {
 function getMembersList_() {
   const sh = db_().getSheetByName(APP.MEMBERS);
   if (!sh || sh.getLastRow() < 2) return [];
-  const cols = Math.min(4, sh.getMaxColumns());
+  const cols = Math.min(5, sh.getMaxColumns());
   return sh.getRange(2, 1, sh.getLastRow() - 1, cols).getValues()
     .filter(r => r[0])
     .map(r => {
@@ -1130,7 +1132,8 @@ function getMembersList_() {
       return {
         email: String(r[0]),
         group: APP.GROUPS.indexOf(g) !== -1 ? g : 'Staff',   // older rows have no group: Staff
-        source: String(r[3] || '').trim()                    // 'Directory' = added from the DEO directory
+        source: String(r[3] || '').trim(),                   // 'Directory' = added from the DEO directory
+        block: String(r[4] || '').trim()                     // education block (used for DEOs)
       };
     });
 }
@@ -1144,10 +1147,10 @@ function normaliseGroup_(value) {
 
 /** Makes sure the Members sheet has its Group column (C). */
 function ensureMemberGroupColumn_(sh) {
-  if (sh.getMaxColumns() < 4) sh.insertColumnsAfter(sh.getMaxColumns(), 4 - sh.getMaxColumns());
-  const head = sh.getRange(1, 3, 1, 2);
+  if (sh.getMaxColumns() < 5) sh.insertColumnsAfter(sh.getMaxColumns(), 5 - sh.getMaxColumns());
+  const head = sh.getRange(1, 3, 1, 3);
   const v = head.getValues()[0];
-  if (!v[0] || !v[1]) head.setValues([[v[0] || 'Group', v[1] || 'Source']]);
+  if (!v[0] || !v[1] || !v[2]) head.setValues([[v[0] || 'Group', v[1] || 'Source', v[2] || 'Block']]);
 }
 
 /**
@@ -1155,16 +1158,17 @@ function ensureMemberGroupColumn_(sh) {
  * Staff-group users can open Restricted documents (Google Drive enforces it). The other groups
  * are recorded but are not given access to documents yet.
  */
-function addMember(email, group) {
-  const result = addMemberImpl_(email, group);
+function addMember(email, group, block) {
+  const result = addMemberImpl_(email, group, block);
   refreshAccessListQuietly_();
   return result;
 }
 
-function addMemberImpl_(email, group) {
+function addMemberImpl_(email, group, block) {
   const actor = requireRole_(['Administrator']).email;
   email = normaliseEmail_(email);
   group = normaliseGroup_(group);
+  block = group === 'DEOs' ? normaliseBlock_(block, true) : '';
   if (!isValidEmail_(email)) throw new Error('Enter a valid Google account email.');
 
   const lock = LockService.getScriptLock();
@@ -1185,7 +1189,7 @@ function addMemberImpl_(email, group) {
     access.addViewer(email);
     try {
       ensureMemberGroupColumn_(sh);
-      appendTextRow_(sh, [email, new Date(), group]);
+      appendTextRow_(sh, [email, new Date(), group, '', block]);
     } catch (err) {
       try { access.removeViewer(email); } catch (ignored) {}
       throw err;
@@ -1318,10 +1322,13 @@ function renameMembersToStaff() {
  */
 
 const DIRECTORY_GROUPS = ['BEEOs', 'BPOs', 'GSSS', 'GHS', 'GMS', 'GPS'];
+const DIRECTORY_SCHOOL_GROUPS = ['GSSS', 'GHS', 'GMS', 'GPS'];   // these need a UDISE code
+// Column positions are fixed: new columns are only ever added at the end.
 const DIRECTORY_HEADERS = ['ID', 'Group', 'Name', 'School / Office', 'Block', 'Mobile', 'Email',
-  'Entered By', 'Updated At', 'Status'];
+  'Entered By', 'Updated At', 'Status', 'UDISE Code'];
 const DIRECTORY_SOURCE = 'Directory';
 const DIRECTORY_WAITING = 'Waiting: access is given within 15 minutes';
+const DIRECTORY_IMPORT_MAX = 1000;
 
 function directorySheet_() {
   const id = PropertiesService.getScriptProperties().getProperty('DIRECTORY_ID');
@@ -1329,6 +1336,91 @@ function directorySheet_() {
   const sh = SpreadsheetApp.openById(id).getSheetByName('Directory');
   if (!sh) throw new Error('The DEO directory has no "Directory" sheet.');
   return sh;
+}
+
+/** Adds headings that a newer version introduced (for example "UDISE Code"). */
+function ensureDirectoryHeaders_(sh) {
+  if (sh.getMaxColumns() < DIRECTORY_HEADERS.length) {
+    sh.insertColumnsAfter(sh.getMaxColumns(), DIRECTORY_HEADERS.length - sh.getMaxColumns());
+  }
+  const head = sh.getRange(1, 1, 1, DIRECTORY_HEADERS.length);
+  const v = head.getValues()[0];
+  if (v.some((x, i) => !x && DIRECTORY_HEADERS[i])) {
+    head.setValues([DIRECTORY_HEADERS.map((h, i) => v[i] || h)]);
+  }
+  sh.getRange(2, 11, Math.max(1, sh.getMaxRows() - 1), 1).setNumberFormat('@');   // keep leading zeros
+}
+
+/* ---------- education blocks ---------- */
+
+/** The education blocks, as the administrator set them (Staff tab). */
+function getBlocks_() {
+  try {
+    const list = JSON.parse(PropertiesService.getScriptProperties().getProperty('EDU_BLOCKS') || '[]');
+    return Array.isArray(list) ? list.map(String) : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+/** Administrators: replaces the list of education blocks. */
+function setBlocks(list) {
+  const actor = requireRole_(['Administrator']).email;
+  const raw = Array.isArray(list) ? list : String(list || '').split(/\r?\n/);
+  const seen = {};
+  const blocks = [];
+  raw.forEach(function(x) {
+    const b = clean_(x, 60);
+    if (b && !seen[b.toLowerCase()]) { seen[b.toLowerCase()] = true; blocks.push(b); }
+  });
+  if (blocks.length > 60) throw new Error('At most 60 blocks.');
+  PropertiesService.getScriptProperties().setProperty('EDU_BLOCKS', JSON.stringify(blocks));
+  audit_(actor, 'SET_BLOCKS', '', blocks.join(', '));
+  return { message: blocks.length + ' block' + (blocks.length === 1 ? '' : 's') + ' saved.', blocks: blocks };
+}
+
+/** Returns the block as spelled in the list, or '' when allowed to be empty. */
+function normaliseBlock_(value, allowEmpty) {
+  const b = String(value || '').trim();
+  if (!b) {
+    if (allowEmpty) return '';
+    throw new Error('Choose a block.');
+  }
+  const blocks = getBlocks_();
+  if (!blocks.length) return clean_(b, 60);   // no list yet: accept what was typed
+  const hit = blocks.find(x => x.toLowerCase() === b.toLowerCase());
+  if (!hit) throw new Error('"' + b + '" is not one of the blocks: ' + blocks.join(', ') + '.');
+  return hit;
+}
+
+/** Administrators: sets the block of a DEO (Staff tab). */
+function setMemberBlock(email, block) {
+  const result = setMemberBlockImpl_(email, block);
+  refreshAccessListQuietly_();
+  return result;
+}
+
+function setMemberBlockImpl_(email, block) {
+  const actor = requireRole_(['Administrator']).email;
+  email = normaliseEmail_(email);
+  block = normaliseBlock_(block, true);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const sh = db_().getSheetByName(APP.MEMBERS);
+    if (!sh) throw new Error('The Staff area is not set up yet.');
+    ensureMemberGroupColumn_(sh);
+    const data = sh.getDataRange().getValues();
+    const rowIndex = data.findIndex((r, i) => i > 0 && normaliseEmail_(r[0]) === email);
+    if (rowIndex < 1) throw new Error('User not found.');
+    const cell = sh.getRange(rowIndex + 1, 5);
+    cell.setNumberFormat('@');
+    cell.setValue(block);
+    audit_(actor, 'SET_MEMBER_BLOCK', email, block);
+    return { message: block ? email + ' now enters data for ' + block + ' block.' : email + ' has no block now.' };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 /** Shares (or unshares) the directory with a DEO as editor. Returns '' or a warning. */
@@ -1363,11 +1455,26 @@ function openDirectoryForUser_() {
   }
 }
 
+/**
+ * Who is using the directory: { email, isManager, block }.
+ * DEOs work only on their own block; managers on every block.
+ */
+function directoryContext_() {
+  const email = directoryUser_();
+  const access = getAccess_(email);
+  const isManager = !!access.role;
+  if (!isManager && access.ready && access.groups.indexOf('DEOs') === -1) {
+    throw new Error('Only DEOs can open the directory. Please contact the website administrator.');
+  }
+  return { email: email, isManager: isManager, block: isManager ? '' : access.block };
+}
+
 function readDirectory_(sh) {
   const last = sh.getLastRow();
   if (last < 2) return [];
   const tz = Session.getScriptTimeZone();
-  return sh.getRange(2, 1, last - 1, DIRECTORY_HEADERS.length).getValues()
+  const cols = Math.min(DIRECTORY_HEADERS.length, sh.getMaxColumns());
+  return sh.getRange(2, 1, last - 1, cols).getValues()
     .filter(r => r[0])
     .map(r => {
       const updated = toDate_(r[8]);
@@ -1376,71 +1483,213 @@ function readDirectory_(sh) {
         office: String(r[3] || ''), block: String(r[4] || ''), mobile: String(r[5] || ''),
         email: String(r[6] || ''), enteredBy: String(r[7] || ''),
         updatedAt: updated ? Utilities.formatDate(updated, tz, 'dd MMM yyyy HH:mm') : String(r[8] || ''),
-        status: String(r[9] || '')
+        status: String(r[9] || ''), udise: String(r[10] || '')
       };
     });
 }
 
-/** For the Staff area page (DEOs only). */
-function getDirectoryData() {
-  directoryUser_();
-  return { groups: DIRECTORY_GROUPS, entries: readDirectory_(openDirectoryForUser_()) };
+/** The entries this person may see: a DEO sees their own block only. */
+function directoryEntriesFor_(sh, ctx) {
+  const all = readDirectory_(sh);
+  if (ctx.isManager) return all;
+  if (!ctx.block) return [];
+  return all.filter(e => e.block.toLowerCase() === ctx.block.toLowerCase());
 }
 
-/** Adds an entry, or changes one when entry.id is given. DEOs only. */
-function saveDirectoryEntry(entry) {
-  const actor = directoryUser_();
-  if (!entry || typeof entry !== 'object') throw new Error('Invalid request.');
+/** For the Staff area page (DEOs and managers). */
+function getDirectoryData() {
+  const ctx = directoryContext_();
   const sh = openDirectoryForUser_();
+  return {
+    groups: DIRECTORY_GROUPS,
+    schoolGroups: DIRECTORY_SCHOOL_GROUPS,
+    blocks: getBlocks_(),
+    myBlock: ctx.block,
+    isManager: ctx.isManager,
+    entries: directoryEntriesFor_(sh, ctx)
+  };
+}
 
+/** Checks one entry and returns its cleaned values. Throws a plain-language error. */
+function validateDirectoryEntry_(entry, ctx) {
+  if (!entry || typeof entry !== 'object') throw new Error('Invalid entry.');
   const group = DIRECTORY_GROUPS.find(g => g.toLowerCase() === String(entry.group || '').trim().toLowerCase());
   if (!group) throw new Error('Choose a group: ' + DIRECTORY_GROUPS.join(', ') + '.');
   const name = clean_(entry.name, 150);
   if (!name) throw new Error('Enter the name.');
   const office = clean_(entry.office, 200);
-  const block = clean_(entry.block, 100);
+
+  let block;
+  if (ctx.isManager) {
+    block = normaliseBlock_(entry.block, false);
+  } else {
+    if (!ctx.block) throw new Error('Your block has not been set yet. Please ask the website administrator to set it.');
+    const asked = String(entry.block || '').trim();
+    if (asked && asked.toLowerCase() !== ctx.block.toLowerCase()) {
+      throw new Error('You can only add entries for ' + ctx.block + ' block.');
+    }
+    block = ctx.block;
+  }
+
+  let udise = String(entry.udise == null ? '' : entry.udise).replace(/\s/g, '');
+  if (/^\d+\.0+$/.test(udise)) udise = udise.replace(/\.0+$/, '');   // number cells from Excel
+  if (/^\d{10}$/.test(udise)) udise = '0' + udise;   // Excel drops the leading 0 of Himachal codes (02...)
+  if (DIRECTORY_SCHOOL_GROUPS.indexOf(group) !== -1) {
+    if (!/^\d{11}$/.test(udise)) throw new Error('Enter the school\u2019s 11-digit UDISE code.');
+  } else if (udise && !/^\d{11}$/.test(udise)) {
+    throw new Error('A UDISE code has 11 digits.');
+  }
+
   const email = normaliseEmail_(entry.email);
   if (!isValidEmail_(email)) throw new Error('Enter a valid Google account email. Documents are shared with this email.');
-  let mobile = String(entry.mobile || '').replace(/[\s\-()]/g, '');
+  let mobile = String(entry.mobile == null ? '' : entry.mobile).replace(/[\s\-()]/g, '').replace(/\.0+$/, '');
   if (mobile) {
     mobile = mobile.replace(/^(\+?91|0)(?=\d{10}$)/, '');
     if (!/^[6-9]\d{9}$/.test(mobile)) throw new Error('Enter a 10-digit mobile number.');
   }
+  return { group: group, name: name, office: office, block: block, udise: udise, email: email, mobile: mobile };
+}
+
+function directoryRow_(id, v, actor, status) {
+  return [id, v.group, v.name, v.office, v.block, v.mobile, v.email, actor, new Date(), status, v.udise];
+}
+
+function writeDirectoryRow_(sh, rowNumber, row) {
+  const range = sh.getRange(rowNumber, 1, 1, row.length);
+  range.setNumberFormats([row.map(x => x instanceof Date ? DATETIME_FORMAT : '@')]);
+  range.setValues([row]);
+}
+
+/** Whether this person may change an existing row (DEOs: only rows of their block). */
+function canChangeDirectoryRow_(ctx, row) {
+  return ctx.isManager || (!!ctx.block && String(row[4] || '').trim().toLowerCase() === ctx.block.toLowerCase());
+}
+
+/** Adds an entry, or changes one when entry.id is given. DEOs and managers. */
+function saveDirectoryEntry(entry) {
+  const ctx = directoryContext_();
+  const v = validateDirectoryEntry_(entry, ctx);
+  const sh = openDirectoryForUser_();
 
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
+    ensureDirectoryHeaders_(sh);
     const last = sh.getLastRow();
     const data = last < 2 ? [] : sh.getRange(2, 1, last - 1, DIRECTORY_HEADERS.length).getValues();
     const id = String(entry.id || '').trim();
-    const clash = data.findIndex(r => r[0] && String(r[0]) !== id && normaliseEmail_(r[6]) === email);
-    if (clash !== -1) throw new Error('This email is already in the directory (' + String(data[clash][2] || '') + ').');
+    const clash = data.findIndex(r => r[0] && String(r[0]) !== id && normaliseEmail_(r[6]) === v.email);
+    if (clash !== -1) throw new Error('This email is already in the directory (' + String(data[clash][2] || '') + ', ' + String(data[clash][4] || '') + ').');
+    if (v.udise) {
+      const twin = data.findIndex(r => r[0] && String(r[0]) !== id && String(r[10] || '') === v.udise);
+      if (twin !== -1) throw new Error('This UDISE code is already in the directory (' + String(data[twin][2] || '') + ').');
+    }
 
-    const row = [id || Utilities.getUuid(), group, name, office, block, mobile, email, actor, new Date(), DIRECTORY_WAITING];
+    const row = directoryRow_(id || Utilities.getUuid(), v, ctx.email, DIRECTORY_WAITING);
     if (id) {
       const at = data.findIndex(r => String(r[0]) === id);
       if (at === -1) throw new Error('This entry was removed by someone else. Please reload the page.');
-      const unchanged = String(data[at][1]) === group && normaliseEmail_(data[at][6]) === email;
+      if (!canChangeDirectoryRow_(ctx, data[at])) throw new Error('You can only change entries of ' + ctx.block + ' block.');
+      const unchanged = String(data[at][1]) === v.group && normaliseEmail_(data[at][6]) === v.email;
       if (unchanged && data[at][9]) row[9] = String(data[at][9]);   // access does not change
-      const range = sh.getRange(at + 2, 1, 1, row.length);
-      range.setNumberFormats([row.map(v => v instanceof Date ? DATETIME_FORMAT : '@')]);
-      range.setValues([row]);
+      writeDirectoryRow_(sh, at + 2, row);
     } else {
       appendTextRow_(sh, row);
     }
     return {
       message: (id ? 'Entry updated.' : 'Entry added.') + (row[9] === DIRECTORY_WAITING
-        ? ' ' + email + ' will get the documents for ' + group + ' within 15 minutes.' : ''),
-      entries: readDirectory_(sh)
+        ? ' ' + v.email + ' will get the documents for ' + v.group + ' within 15 minutes.' : ''),
+      entries: directoryEntriesFor_(sh, ctx)
     };
   } finally {
     lock.releaseLock();
   }
 }
 
-/** Removes an entry. Their access ends within 15 minutes. DEOs only. */
+/**
+ * Adds or updates many entries at once (from an uploaded Excel sheet).
+ * An entry whose email is already in the directory is updated; the others are added.
+ * Returns { message, added, updated, errors: [{ row, message }], entries }.
+ */
+function importDirectoryEntries(rows) {
+  const ctx = directoryContext_();
+  if (!Array.isArray(rows) || !rows.length) throw new Error('The sheet has no rows to add.');
+  if (rows.length > DIRECTORY_IMPORT_MAX) throw new Error('At most ' + DIRECTORY_IMPORT_MAX + ' rows at a time. Please split the sheet.');
+  const sh = openDirectoryForUser_();
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    ensureDirectoryHeaders_(sh);
+    const last = sh.getLastRow();
+    const data = last < 2 ? [] : sh.getRange(2, 1, last - 1, DIRECTORY_HEADERS.length).getValues();
+    const byEmail = {};
+    const byUdise = {};
+    data.forEach(function(r, i) {
+      if (!r[0]) return;
+      byEmail[normaliseEmail_(r[6])] = i;
+      if (r[10]) byUdise[String(r[10])] = i;
+    });
+
+    const errors = [];
+    const additions = [];
+    let updated = 0;
+    const seenEmail = {};
+    const seenUdise = {};
+    rows.forEach(function(entry, k) {
+      const rowNo = Number(entry && entry.sheetRow) || k + 2;   // row number in the uploaded sheet
+      try {
+        const v = validateDirectoryEntry_(entry, ctx);
+        if (seenEmail[v.email]) throw new Error('This email appears twice in the sheet.');
+        if (v.udise && seenUdise[v.udise]) throw new Error('This UDISE code appears twice in the sheet.');
+        seenEmail[v.email] = true;
+        if (v.udise) seenUdise[v.udise] = true;
+
+        const at = byEmail.hasOwnProperty(v.email) ? byEmail[v.email] : -1;
+        if (v.udise && byUdise.hasOwnProperty(v.udise) && byUdise[v.udise] !== at) {
+          throw new Error('This UDISE code is already in the directory (' + String(data[byUdise[v.udise]][2] || '') + ').');
+        }
+        if (at !== -1) {
+          if (!canChangeDirectoryRow_(ctx, data[at])) throw new Error('This email is already in the directory for ' + String(data[at][4] || 'another') + ' block.');
+          const row = directoryRow_(String(data[at][0]), v, ctx.email, DIRECTORY_WAITING);
+          const unchanged = String(data[at][1]) === v.group;
+          if (unchanged && data[at][9]) row[9] = String(data[at][9]);
+          writeDirectoryRow_(sh, at + 2, row);
+          updated++;
+        } else {
+          additions.push(directoryRow_(Utilities.getUuid(), v, ctx.email, DIRECTORY_WAITING));
+        }
+      } catch (e) {
+        errors.push({ row: rowNo, message: String(e && e.message ? e.message : e) });
+      }
+    });
+
+    if (additions.length) {
+      const start = sh.getLastRow() + 1;
+      const need = start + additions.length - 1 - sh.getMaxRows();
+      if (need > 0) sh.insertRowsAfter(sh.getMaxRows(), need + 50);
+      const range = sh.getRange(start, 1, additions.length, DIRECTORY_HEADERS.length);
+      range.setNumberFormats(additions.map(r => r.map(x => x instanceof Date ? DATETIME_FORMAT : '@')));
+      range.setValues(additions);
+    }
+    const parts = [];
+    if (additions.length) parts.push(additions.length + ' added');
+    if (updated) parts.push(updated + ' updated');
+    if (errors.length) parts.push(errors.length + ' not added (see the list below)');
+    return {
+      message: (parts.join(', ') || 'Nothing changed') + '.' +
+        (additions.length || updated ? ' Documents are shared within 15 minutes.' : ''),
+      added: additions.length, updated: updated, errors: errors.slice(0, 200),
+      entries: directoryEntriesFor_(sh, ctx)
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Removes an entry. Their access ends within 15 minutes. DEOs (own block) and managers. */
 function deleteDirectoryEntry(id) {
-  directoryUser_();
+  const ctx = directoryContext_();
   const sh = openDirectoryForUser_();
   id = String(id || '').trim();
   if (!id) throw new Error('Entry ID is required.');
@@ -1448,11 +1697,12 @@ function deleteDirectoryEntry(id) {
   lock.waitLock(30000);
   try {
     const last = sh.getLastRow();
-    const ids = last < 2 ? [] : sh.getRange(2, 1, last - 1, 1).getValues().map(r => String(r[0]));
-    const at = ids.indexOf(id);
+    const rows = last < 2 ? [] : sh.getRange(2, 1, last - 1, 5).getValues();
+    const at = rows.findIndex(r => String(r[0]) === id);
     if (at === -1) throw new Error('Entry not found. Please reload the page.');
+    if (!canChangeDirectoryRow_(ctx, rows[at])) throw new Error('You can only remove entries of ' + ctx.block + ' block.');
     sh.deleteRow(at + 2);
-    return { message: 'Entry removed. Their access to documents ends within 15 minutes.', entries: readDirectory_(sh) };
+    return { message: 'Entry removed. Their access to documents ends within 15 minutes.', entries: directoryEntriesFor_(sh, ctx) };
   } finally {
     lock.releaseLock();
   }
@@ -1494,6 +1744,9 @@ function syncDirectory_() {
   const statuses = rows.map(r => String(r[9] || ''));
   const managers = {};
   getStaffList_().forEach(x => { managers[normaliseEmail_(x.email)] = true; });
+  const deoBlocks = {};   // DEO email -> their block
+  getMembersList_().forEach(m => { if (m.group === 'DEOs') deoBlocks[normaliseEmail_(m.email)] = m.block.toLowerCase(); });
+  ensureDirectoryHeaders_(dsh);
 
   // What the directory asks for.
   const wanted = {};   // email -> { group, i }
@@ -1505,6 +1758,15 @@ function syncDirectory_() {
     if (!group) { statuses[i] = 'Not shared: choose a group'; return; }
     if (wanted[email]) { statuses[i] = 'Not shared: this email is listed twice'; return; }
     if (managers[email]) { statuses[i] = 'Not needed: this person is a manager and sees everything'; return; }
+    // A DEO may enter people of their own block only (the sheet itself can be edited in Drive too).
+    const by = normaliseEmail_(r[7]);
+    if (!managers[by]) {
+      const own = deoBlocks[by];
+      if (own === undefined) { statuses[i] = 'Not shared: entered by someone who is not a DEO'; return; }
+      if (!own || own !== String(r[4] || '').trim().toLowerCase()) {
+        statuses[i] = 'Not shared: outside the block of the DEO who entered it'; return;
+      }
+    }
     wanted[email] = { group: group, i: i };
   });
 
@@ -1671,7 +1933,7 @@ function getMembersPageData() {
       rows.push(r);
     });
   });
-  if (!myGroups.length) {
+  if (!myGroups.length && !(access.ready && access.role)) {
     throw new Error('Your Google account (' + email + ') is not registered for the Staff area. Please contact the website administrator.');
   }
 
@@ -1698,8 +1960,12 @@ function getMembersPageData() {
   });
 
   const categories = Array.from(new Set(documents.map(d => d.category).filter(Boolean))).sort();
+  // Decided from the access list: opening a file this person cannot open would stop the page.
   let canEditDirectory = false;
-  if (!access.ready || access.groups.indexOf('DEOs') !== -1 || access.role) {
+  if (access.ready) {
+    canEditDirectory = !!PropertiesService.getScriptProperties().getProperty('DIRECTORY_ID') &&
+      (access.groups.indexOf('DEOs') !== -1 || !!access.role);
+  } else {
     try { canEditDirectory = !!directorySheet_(); } catch (e) { canEditDirectory = false; }
   }
   return { email: email, groups: myGroups, categories: categories, documents: documents,
@@ -3046,7 +3312,8 @@ function getAccess_(email) {
   return {
     ready: ready,
     role: entry && APP.ROLES.indexOf(entry.r) !== -1 ? entry.r : '',
-    groups: entry && Array.isArray(entry.g) ? entry.g.filter(g => APP.GROUPS.indexOf(g) !== -1) : []
+    groups: entry && Array.isArray(entry.g) ? entry.g.filter(g => APP.GROUPS.indexOf(g) !== -1) : [],
+    block: entry && entry.b ? String(entry.b) : ''
   };
 }
 
@@ -3069,6 +3336,7 @@ function refreshAccessList_() {
   getMembersList_().forEach(function(m) {
     const entry = add(m.email);
     if (entry && entry.g.indexOf(m.group) === -1) entry.g.push(m.group);
+    if (entry && m.group === 'DEOs' && m.block) entry.b = m.block;
   });
 
   const props = PropertiesService.getScriptProperties();
