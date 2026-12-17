@@ -262,6 +262,15 @@
       event.preventDefault();
       showAll();
     });
+    // Apps Script shows this page inside a frame with <base target="_top">, so a plain
+    // "#section" link would load an empty Google page. Scroll within the page instead.
+    document.querySelectorAll('nav a[href^="#"]:not(#homeLink)').forEach(link => {
+      link.addEventListener('click', event => {
+        event.preventDefault();
+        const target = document.getElementById(link.getAttribute('href').slice(1));
+        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    });
 
     load();
   </script>
