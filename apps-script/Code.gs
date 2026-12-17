@@ -70,6 +70,21 @@ const PUBLIC_SITE_URL = 'https://atulchamba.github.io/DIET-Chamba-WebSite/';
  * Admin access is checked against the Staff sheet using the active user's email.
  */
 function doGet(e) {
+  try {
+    return doGetInner_(e);
+  } catch (err) {
+    // Google hides other people's errors from the owner's Executions list,
+    // so show the error and where it happened on the page itself.
+    const message = String(err && err.message ? err.message : err);
+    const where = String(err && err.stack ? err.stack : '').split('\n')
+      .filter(function(line) { return /\(?\w+:\d+/.test(line); }).slice(0, 6).join(' | ');
+    console.error('doGet failed: ' + message + ' ' + where);
+    return messagePage_('Something went wrong',
+      'Please send this to the website administrator: ' + message + (where ? ' [' + where + ']' : ''));
+  }
+}
+
+function doGetInner_(e) {
   const page = String((e && e.parameter && e.parameter.page) || 'public').trim().toLowerCase();
 
   // Read-only JSON feed for the installable (PWA) public site hosted on GitHub Pages.
