@@ -3,9 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>DIET Chamba WebSite</title>
+  <title>DIET Chamba · Official Documents and Circulars</title>
   <meta name="description" content="Official letters, circulars, office orders, academic resources and important publications of DIET Chamba, Himachal Pradesh.">
   <meta name="theme-color" content="#173b5f">
+  <meta property="og:title" content="DIET Chamba · Official Documents and Circulars">
+  <meta property="og:description" content="Letters, circulars, office orders and academic resources of DIET Chamba, Himachal Pradesh.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="https://atulchamba.github.io/DIET-Chamba-WebSite/icons/icon-512.png">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
@@ -24,28 +28,31 @@
     <div class="brand">
       <div class="logo" aria-hidden="true">D</div>
       <div>
-        <h1>DIET CHAMBA</h1>
-        <p class="subtitle">District Institute of Education and Training · Himachal Pradesh</p>
+        <h1>DIET Chamba</h1>
+        <p class="subtitle">District Institute of Education and Training · Chamba, Himachal Pradesh</p>
       </div>
     </div>
     <div class="hero">
-      <h2>DIET Chamba WebSite</h2>
-      <p>Official letters, circulars, office orders, academic resources and important institute publications — organised in one place.</p>
+      <h2>Official documents and circulars</h2>
+      <p>Letters, circulars, office orders and academic resources from DIET Chamba, in one place. Search, open, download or share any document.</p>
     </div>
   </header>
 
   <nav aria-label="Main">
-    <a href="#" id="homeLink">Home</a>
-    <a href="#categories">Browse</a>
+    <a href="./" id="homeLink">Home</a>
+    <a href="#browse">Browse</a>
     <a href="#documents">Documents</a>
+    <a href="#help" class="navhelp">Help</a>
     <a href="#" id="staffLink" class="navright" target="_blank" rel="noopener noreferrer" hidden>Staff login</a>
   </nav>
 
   <main id="main">
     <div id="status" class="status" role="status" aria-live="polite" hidden></div>
 
-    <div class="tools">
-      <input id="q" type="search" placeholder="Search by document title, reference number or keyword..." aria-label="Search documents">
+    <div class="tools" role="search">
+      <div class="searchbox">
+        <input id="q" type="search" placeholder="Search title, reference number or keyword" aria-label="Search documents" autocomplete="off" enterkeyhint="search">
+      </div>
       <select id="year" aria-label="Filter by year"><option value="">All years</option></select>
       <select id="sort" aria-label="Sort documents">
         <option value="new">Newest first</option>
@@ -54,28 +61,55 @@
       </select>
     </div>
 
-    <div class="sectionhead">
-      <h2 id="catTitle">Browse by Category</h2>
-      <span id="count" class="meta"></span>
-    </div>
-    <div class="browseby" role="group" aria-label="Browse documents by">
-      <span class="meta">Browse by:</span>
-      <button type="button" class="seg" data-mode="category" aria-pressed="true">Category</button>
-      <button type="button" class="seg" data-mode="intervention" aria-pressed="false">Intervention</button>
-    </div>
-    <div id="categories" class="categories" role="group" aria-labelledby="catTitle"></div>
+    <section id="browse" aria-labelledby="browseTitle">
+      <div class="sectionhead">
+        <h2 id="browseTitle">Browse</h2>
+        <div class="browseby" role="group" aria-label="Browse documents by">
+          <button type="button" class="seg" data-mode="category" aria-pressed="true">Category</button>
+          <button type="button" class="seg" data-mode="intervention" aria-pressed="false">Intervention</button>
+        </div>
+      </div>
+      <div id="categories" class="categories" role="group" aria-labelledby="browseTitle"></div>
+      <button type="button" id="moreTiles" class="linkbtn" hidden></button>
+    </section>
 
-    <div class="sectionhead"><h2 id="documents" tabindex="-1">Published Documents</h2></div>
-    <div id="docs" class="docs"><div class="empty">Loading documents…</div></div>
+    <section aria-labelledby="documents">
+      <div class="sectionhead docshead">
+        <h2 id="documents" tabindex="-1">Latest documents</h2>
+        <div class="docsinfo">
+          <span id="count" class="meta" aria-live="polite"></span>
+          <button type="button" id="clearBtn" class="linkbtn" hidden>Clear filters</button>
+        </div>
+      </div>
+      <div id="docs" class="docs" aria-busy="true">
+        <div class="doc skeleton" aria-hidden="true"><i></i><i></i><i></i></div>
+        <div class="doc skeleton" aria-hidden="true"><i></i><i></i><i></i></div>
+        <div class="doc skeleton" aria-hidden="true"><i></i><i></i><i></i></div>
+      </div>
+    </section>
 
-    <p class="meta help">Trouble opening a file? Google Drive sometimes pauses very popular files for a few hours. Please try again later, or use the Alternate link where one is shown.</p>
-    <p class="meta help">You can install this site like an app: on Android choose “Install app” from the browser menu; on iPhone tap Share, then “Add to Home Screen”.</p>
+    <section id="help" class="help" aria-labelledby="helpTitle">
+      <h2 id="helpTitle">Help</h2>
+      <details>
+        <summary>A document will not open</summary>
+        <p>Google Drive sometimes pauses very popular files for a few hours. Please try again later, or use the Alternate link where one is shown.</p>
+      </details>
+      <details>
+        <summary>Share a document</summary>
+        <p>Press Share on any document to send it on WhatsApp or another app. The link opens this website with that document shown.</p>
+      </details>
+      <details class="installhelp">
+        <summary>Install this website like an app</summary>
+        <p>On Android choose “Install app” or “Add to Home screen” from the browser menu. On iPhone tap Share, then “Add to Home Screen”. It opens faster and shows the last list you saw even without internet.</p>
+      </details>
+    </section>
   </main>
 
   <footer>
     <button type="button" id="installBtn" class="btn secondary" hidden>Install app</button>
     <div id="footerLinks" class="footerlinks"></div>
-    <p>© DIET Chamba · DIET Chamba WebSite</p>
+    <p id="updated" class="meta"></p>
+    <p>© <span id="yearNow">2026</span> District Institute of Education and Training, Chamba (H.P.)</p>
   </footer>
 </body>
 </html>

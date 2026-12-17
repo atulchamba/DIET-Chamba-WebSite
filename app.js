@@ -102,19 +102,27 @@ async function fetchFresh() {
 async function load() {
   const saved = readSaved();
   if (saved) {
+    // Show the saved list at once; it is quietly replaced when the fresh one arrives.
     applyData(saved.data);
-    setStatus('Showing the copy saved on this device while checking for updates…', '');
+    showUpdated(saved.savedAt);
   }
   try {
     const data = await fetchFresh();
     applyData(data);
     saveCopy(data);
+    showUpdated(Date.now());
     setStatus('', '');
   } catch (err) {
     if (saved) {
-      setStatus('Could not reach the server, so you are seeing the copy saved on ' + formatSaved(saved.savedAt) + '. Some items may be out of date.', 'warn');
+      setStatus('Could not reach the server, so you are seeing the list saved on ' + formatSaved(saved.savedAt) + '. Some items may be out of date.', 'warn');
     } else {
-      $('docs').innerHTML = '<div class="empty">Unable to load documents. Please check your internet connection and try again.</div>';
+      $('docs').setAttribute('aria-busy', 'false');
+      $('docs').innerHTML = '<div class="empty">Unable to load documents. Please check your internet connection.' +
+        '<br><button type="button" class="btn" id="retryBtn">Try again</button></div>';
+      $('retryBtn').addEventListener('click', function() {
+        $('docs').innerHTML = '<div class="empty">Loading documents…</div>';
+        load();
+      });
       $('count').textContent = '';
       setStatus('', '');
     }
@@ -124,6 +132,10 @@ async function load() {
 /* ------------------------------------------------------------------ */
 /*  Rendering                                                          */
 /* ------------------------------------------------------------------ */
+const NEW_DAYS = 14;              // documents issued in the last 14 days get a "New" badge
+let showEmptyTiles = false;       // categories/interventions with no documents are folded away
+let docFromLink = '';             // ?doc=<id> from a shared link: show just that document
+
 function applyData(data) {
   allDocs = data.documents || [];
   allCats = data.categories || [];
@@ -133,24 +145,23 @@ function applyData(data) {
     if (d.intervention && allInterventions.indexOf(d.intervention) === -1) allInterventions.push(d.intervention);
   });
 
-  renderTiles();
-
   const years = Array.from(new Set(allDocs.map(function(d) {
     return d.issueDateIso ? String(d.issueDateIso).slice(0, 4) : '';
   }).filter(Boolean))).sort().reverse();
 
   const yearSelect = $('year');
-  const chosen = yearSelect.value;
+  const chosen = yearSelect.value || yearSelect.dataset.wanted || '';
   yearSelect.innerHTML = '<option value="">All years</option>' +
     years.map(function(y) { return '<option value="' + esc(y) + '">' + esc(y) + '</option>'; }).join('');
-  if (years.indexOf(chosen) !== -1) yearSelect.value = chosen;
+  if (years.indexOf(chosen) !== -1) { yearSelect.value = chosen; delete yearSelect.dataset.wanted; }
 
+  renderTiles();
   renderDocs();
 }
 
 function docGroup(d) { return browseMode === 'intervention' ? d.intervention : d.category; }
-
-function browseTitle() { return browseMode === 'intervention' ? 'Browse by Intervention' : 'Browse by Category'; }
+function groupWord() { return browseMode === 'intervention' ? 'intervention' : 'category'; }
+function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
 
 function renderTiles() {
   const names = browseMode === 'intervention' ? allInterventions : allCats;
@@ -159,64 +170,101 @@ function renderTiles() {
   allDocs.forEach(function(d) { const g = docGroup(d); if (g) counts[g] = (counts[g] || 0) + 1; });
 
   if (activeCat && names.indexOf(activeCat) === -1) activeCat = '';
-  $('catTitle').textContent = activeCat || browseTitle();
+  const more = $('moreTiles');
 
   if (!names.length) {
+    more.hidden = true;
     if (!allDocs.length) { $('categories').innerHTML = ''; return; }   // nothing loaded yet
-    $('categories').innerHTML = '<div class="empty">' +
-      (browseMode === 'intervention' ? 'No interventions have been listed yet.' : 'No categories have been listed yet.') + '</div>';
+    $('categories').innerHTML = '<div class="empty">No ' + (browseMode === 'intervention' ? 'interventions' : 'categories') + ' have been listed yet.</div>';
     return;
   }
-  $('categories').innerHTML = names.map(function(c) {
+
+  // Show the ones that have documents (and the chosen one); fold the empty ones away,
+  // otherwise a long list of "No documents yet" tiles pushes the documents off the screen.
+  const withDocs = names.filter(function(c) { return counts[c] || c === activeCat; });
+  const emptyCount = names.length - withDocs.length;
+  const shown = (showEmptyTiles || !withDocs.length) ? names : withDocs;
+
+  $('categories').innerHTML = shown.map(function(c) {
     const n = counts[c] || 0;
-    return '<button type="button" class="cat' + (c === activeCat ? ' active' : '') + '" aria-pressed="' + (c === activeCat) + '" data-category="' + esc(c) + '">' +
-      '<span aria-hidden="true">' + icon + '</span><strong>' + esc(c) + '</strong><small>' +
-      (n ? n + (n === 1 ? ' document' : ' documents') : 'No documents yet') + '</small></button>';
+    return '<button type="button" class="cat' + (c === activeCat ? ' active' : '') + (n ? '' : ' none') + '" aria-pressed="' + (c === activeCat) + '" data-category="' + esc(c) + '">' +
+      '<span class="caticon" aria-hidden="true">' + icon + '</span><strong>' + esc(c) + '</strong>' +
+      '<small>' + (n ? plural(n, 'document', 'documents') : 'No documents yet') + '</small></button>';
   }).join('');
+
+  if (emptyCount && withDocs.length) {
+    more.hidden = false;
+    more.textContent = showEmptyTiles
+      ? 'Show only those with documents'
+      : 'Show all ' + names.length + ' ' + (browseMode === 'intervention' ? 'interventions' : 'categories') + ' (' + emptyCount + ' with no documents yet)';
+    more.setAttribute('aria-expanded', String(showEmptyTiles));
+  } else {
+    more.hidden = true;
+  }
 }
 
-function setMode(mode) {
+function setMode(mode, quiet) {
   if (mode !== 'category' && mode !== 'intervention') mode = 'category';
   if (mode !== browseMode) activeCat = '';
   browseMode = mode;
+  showEmptyTiles = false;
   try { localStorage.setItem(CONFIG.MODE_KEY, mode); } catch (e) { /* not essential */ }
   document.querySelectorAll('.seg').forEach(function(button) {
     button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
   });
+  if (quiet) return;
   renderTiles();
   renderDocs();
 }
 
 function chooseCat(category) {
   activeCat = activeCat === category ? '' : category;
-  $('catTitle').textContent = activeCat || browseTitle();
-  document.querySelectorAll('.cat').forEach(function(button) {
-    const on = button.dataset.category === activeCat && !!activeCat;
-    button.classList.toggle('active', on);
-    button.setAttribute('aria-pressed', String(on));
-  });
+  docFromLink = '';
+  renderTiles();
+  renderDocs();
+  // On a phone the documents are below the fold: bring them into view.
+  if (activeCat && window.matchMedia('(max-width: 600px)').matches) {
+    $('documents').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
+
+function clearFilters() {
+  activeCat = '';
+  docFromLink = '';
+  $('q').value = '';
+  $('year').value = '';
+  $('sort').value = 'new';
+  renderTiles();
   renderDocs();
 }
 
-function showAll() {
-  activeCat = '';
-  $('catTitle').textContent = browseTitle();
-  document.querySelectorAll('.cat').forEach(function(button) {
-    button.classList.remove('active');
-    button.setAttribute('aria-pressed', 'false');
-  });
-  renderDocs();
+// Every word typed must appear somewhere (in any order), ignoring case.
+function matches(d, words) {
+  if (!words.length) return true;
+  const hay = [d.title, d.category, d.intervention, d.referenceNumber, d.description, d.issueDate]
+    .join(' ').toLowerCase();
+  return words.every(function(w) { return hay.indexOf(w) !== -1; });
+}
+
+function isNew(d) {
+  const t = dateValue(d.issueDateIso);
+  return t && (Date.now() - t) < NEW_DAYS * 864e5 && t <= Date.now() + 864e5;
+}
+
+function filtersActive() {
+  return !!(activeCat || docFromLink || $('q').value.trim() || $('year').value || $('sort').value !== 'new');
 }
 
 function renderDocs() {
-  const q = $('q').value.trim().toLowerCase();
+  const words = $('q').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const year = $('year').value;
   const sort = $('sort').value;
 
-  const docs = allDocs.filter(function(d) {
-    return (!activeCat || docGroup(d) === activeCat) &&
+  let docs = allDocs.filter(function(d) {
+    return (!docFromLink || String(d.id) === docFromLink) &&
+      (!activeCat || docGroup(d) === activeCat) &&
       (!year || String(d.issueDateIso || '').slice(0, 4) === year) &&
-      [d.title, d.category, d.intervention, d.referenceNumber, d.description].join(' ').toLowerCase().indexOf(q) !== -1;
+      matches(d, words);
   });
 
   docs.sort(function(a, b) {
@@ -226,10 +274,24 @@ function renderDocs() {
       : dateValue(b.issueDateIso) - dateValue(a.issueDateIso);
   });
 
-  $('count').textContent = docs.length + ' document(s)';
+  let heading = 'Latest documents';
+  if (docFromLink) heading = 'Shared document';
+  else if (activeCat) heading = activeCat;
+  else if (words.length || year) heading = 'Search results';
+  $('documents').textContent = heading;
+  $('count').textContent = plural(docs.length, 'document', 'documents');
+  $('clearBtn').hidden = !filtersActive();
+  $('docs').setAttribute('aria-busy', 'false');
+  saveUrlState();
 
   if (!docs.length) {
-    $('docs').innerHTML = '<div class="empty">No documents match your search. Try another keyword, ' + (browseMode === 'intervention' ? 'intervention' : 'category') + ' or year.</div>';
+    let msg;
+    if (docFromLink) msg = 'This document is no longer published. It may have been replaced or withdrawn.';
+    else if (!allDocs.length) msg = 'No documents have been published yet. Please check again soon.';
+    else if (activeCat && !words.length && !year) msg = 'Nothing has been published under ' + esc(activeCat) + ' yet.';
+    else msg = 'No documents match your search. Try fewer words, or another ' + groupWord() + ' or year.';
+    $('docs').innerHTML = '<div class="empty">' + msg +
+      (filtersActive() ? '<br><button type="button" class="linkbtn" data-act="clear">Show all documents</button>' : '') + '</div>';
     return;
   }
 
@@ -237,18 +299,67 @@ function renderDocs() {
     const view = driveLink(d.viewUrl);
     const download = driveLink(d.downloadUrl);
     const alt = httpsLink(d.altUrl);
+    const otherGroup = browseMode === 'intervention' ? d.category : d.intervention;
     return '<article class="doc">' +
+      '<div class="tags">' +
+        (isNew(d) ? '<span class="tag new">New</span>' : '') +
+        (docGroup(d) ? '<span class="tag">' + esc(docGroup(d)) + '</span>' : '') +
+        (otherGroup ? '<span class="tag soft">' + esc(otherGroup) + '</span>' : '') +
+      '</div>' +
       '<h3>' + esc(d.title) + '</h3>' +
-      '<div class="meta">' + esc(d.category) + ' · ' + esc(d.issueDate || 'Date not specified') + '</div>' +
-      (d.intervention ? '<div class="meta">Intervention: ' + esc(d.intervention) + '</div>' : '') +
-      (d.referenceNumber ? '<div class="meta">Reference: ' + esc(d.referenceNumber) + '</div>' : '') +
-      '<p class="desc">' + esc(d.description || 'No description provided.') + '</p>' +
+      '<dl class="facts">' +
+        (d.issueDate ? '<div><dt>Issued</dt><dd>' + esc(d.issueDate) + '</dd></div>' : '') +
+        (d.referenceNumber ? '<div><dt>Ref. no.</dt><dd>' + esc(d.referenceNumber) + '</dd></div>' : '') +
+      '</dl>' +
+      (d.description ? '<p class="desc">' + esc(d.description) + '</p>' : '') +
       '<div class="actions">' +
-        (view ? '<a class="btn" href="' + esc(view) + '" target="_blank" rel="noopener noreferrer" aria-label="View ' + esc(d.title) + ' (opens in a new tab)">View document</a>' : '') +
+        (view ? '<a class="btn" href="' + esc(view) + '" target="_blank" rel="noopener noreferrer" aria-label="View ' + esc(d.title) + ' (opens in a new tab)">View</a>' : '') +
         (download ? '<a class="btn secondary" href="' + esc(download) + '" target="_blank" rel="noopener noreferrer" aria-label="Download ' + esc(d.title) + '">Download</a>' : '') +
-        (alt ? '<a class="btn secondary" href="' + esc(alt) + '" target="_blank" rel="noopener noreferrer" aria-label="Alternate link for ' + esc(d.title) + '">Alternate link</a>' : '') +
+        '<button type="button" class="btn secondary" data-act="share" data-id="' + esc(d.id) + '" aria-label="Share ' + esc(d.title) + '">Share</button>' +
+        (alt ? '<a class="btn ghost" href="' + esc(alt) + '" target="_blank" rel="noopener noreferrer" aria-label="Alternate link for ' + esc(d.title) + '">Alternate link</a>' : '') +
       '</div></article>';
   }).join('');
+}
+
+/* ------------------------------------------------------------------ */
+/*  Shareable links: the address bar keeps the current view            */
+/* ------------------------------------------------------------------ */
+function siteUrl() { return location.origin + location.pathname; }
+
+function saveUrlState() {
+  if (!window.history || !history.replaceState) return;
+  const p = new URLSearchParams();
+  if (docFromLink) p.set('doc', docFromLink);
+  else {
+    if ($('q').value.trim()) p.set('q', $('q').value.trim());
+    if (activeCat) { p.set(browseMode === 'intervention' ? 'intervention' : 'category', activeCat); }
+    if ($('year').value) p.set('year', $('year').value);
+  }
+  const qs = p.toString();
+  const next = siteUrl() + (qs ? '?' + qs : '') + location.hash;
+  if (next !== location.href) history.replaceState(null, '', next);
+}
+
+function readUrlState() {
+  const p = new URLSearchParams(location.search);
+  docFromLink = p.get('doc') || '';
+  if (p.get('intervention')) { setMode('intervention', true); activeCat = p.get('intervention'); }
+  else if (p.get('category')) { setMode('category', true); activeCat = p.get('category'); }
+  if (p.get('q')) $('q').value = p.get('q');
+  if (p.get('year')) $('year').dataset.wanted = p.get('year');
+}
+
+function shareDoc(id) {
+  const d = allDocs.find(function(x) { return String(x.id) === String(id); });
+  if (!d) return;
+  const url = siteUrl() + '?doc=' + encodeURIComponent(d.id);
+  const text = [d.title, d.referenceNumber ? 'Ref. no. ' + d.referenceNumber : '', 'DIET Chamba'].filter(Boolean).join('\n');
+  if (navigator.share) {
+    navigator.share({ title: d.title, text: text, url: url }).catch(function() { /* cancelled */ });
+    return;
+  }
+  // Desktop browsers without the share sheet: open WhatsApp with the text ready.
+  window.open('https://wa.me/?text=' + encodeURIComponent(text + '\n' + url), '_blank', 'noopener');
 }
 
 /* ------------------------------------------------------------------ */
@@ -270,6 +381,10 @@ function buildFooterLinks() {
     navLink.href = staff;
     navLink.hidden = false;
   }
+}
+
+function showUpdated(ms) {
+  $('updated').textContent = ms ? 'List updated ' + formatSaved(ms) : '';
 }
 
 window.addEventListener('beforeinstallprompt', function(event) {
@@ -297,21 +412,45 @@ document.addEventListener('DOMContentLoaded', function() {
     const button = event.target.closest('button[data-category]');
     if (button) chooseCat(button.dataset.category);
   });
-  document.querySelectorAll('.seg').forEach(function(button) {
-    button.addEventListener('click', function() { setMode(button.dataset.mode); });
+  $('docs').addEventListener('click', function(event) {
+    const button = event.target.closest('button[data-act]');
+    if (!button) return;
+    if (button.dataset.act === 'share') shareDoc(button.dataset.id);
+    if (button.dataset.act === 'clear') clearFilters();
   });
-  try { setMode(localStorage.getItem(CONFIG.MODE_KEY) || 'category'); } catch (e) { setMode('category'); }
-  $('q').addEventListener('input', renderDocs);
-  $('year').addEventListener('change', renderDocs);
+  document.querySelectorAll('.seg').forEach(function(button) {
+    button.addEventListener('click', function() { docFromLink = ''; setMode(button.dataset.mode); });
+  });
+  $('moreTiles').addEventListener('click', function() { showEmptyTiles = !showEmptyTiles; renderTiles(); });
+  $('clearBtn').addEventListener('click', clearFilters);
+
+  let typing;
+  $('q').addEventListener('input', function() {
+    docFromLink = '';
+    clearTimeout(typing);
+    typing = setTimeout(renderDocs, 150);
+  });
+  $('q').addEventListener('keydown', function(event) {
+    if (event.key === 'Escape') { $('q').value = ''; renderDocs(); }
+    if (event.key === 'Enter') { event.preventDefault(); $('documents').focus(); }
+  });
+  $('year').addEventListener('change', function() { docFromLink = ''; renderDocs(); });
   $('sort').addEventListener('change', renderDocs);
-  $('homeLink').addEventListener('click', function(event) { event.preventDefault(); showAll(); });
+  $('homeLink').addEventListener('click', function(event) {
+    event.preventDefault();
+    clearFilters();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
   $('installBtn').addEventListener('click', function() {
     if (!installPrompt) return;
     installPrompt.prompt();
     installPrompt = null;
     $('installBtn').hidden = true;
   });
+  $('yearNow').textContent = String(new Date().getFullYear());
 
+  try { setMode(localStorage.getItem(CONFIG.MODE_KEY) || 'category', true); } catch (e) { setMode('category', true); }
+  readUrlState();
   buildFooterLinks();
   load();
 });
