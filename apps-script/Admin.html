@@ -17,7 +17,8 @@
     .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
     .field{display:flex;flex-direction:column;gap:6px}
     .field.full{grid-column:1/-1}
-    label{font-weight:600}
+    label,.label{font-weight:600}
+    .checkline{font-weight:500}
     input,select,textarea{padding:11px;border:1px solid #cbd5e1;border-radius:8px;font:14px "Noto Sans Devanagari",Arial,sans-serif}
     textarea{min-height:75px;resize:vertical}
     .btn{border:0;background:#2463a6;color:white;border-radius:8px;padding:11px 16px;font-weight:600;cursor:pointer;text-decoration:none;display:inline-block;font-size:14px}
@@ -79,6 +80,7 @@
     p.note.full{grid-column:1/-1;margin:0}
     .checkline{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:500;color:#475569}
     .checkline input{padding:0}
+    .groupchecks{display:flex;flex-wrap:wrap;gap:8px 18px;padding:4px 0}
     .combo{position:relative}
     .combo .comboInput{width:100%}
     .managebar .combo{min-width:230px}
@@ -158,6 +160,11 @@
           <div class="field" data-publish-only>
             <label for="visibility">Visibility</label>
             <select id="visibility"><option>Public</option><option>Restricted</option><option>Private</option></select>
+          </div>
+          <div class="field full" id="audienceField" hidden>
+            <span class="label">Who may open it (Restricted documents) *</span>
+            <div class="groupchecks" id="audienceChecks" role="group" aria-label="Groups that may open this document"></div>
+            <span class="note">Only the ticked groups see this document in the Staff area. Managers can always see it.</span>
           </div>
           <div class="field" data-publish-only>
             <label for="status">Publication status</label>
@@ -283,7 +290,8 @@
           <tbody id="memberRows"></tbody>
         </table>
       </div>
-      <p class="note">Groups: Staff, DEOs, BPOs, BEEOs, GSSS, GHS, GMS and GPS. Users in the <strong>Staff</strong> group can open Restricted documents and nothing else; they cannot upload, edit or open this administration area. The other groups are set up and ready, but do not have access to documents yet. Managers can already see Restricted documents.</p>
+      <p class="note">Groups: Staff, DEOs, BPOs, BEEOs, GSSS, GHS, GMS and GPS. Users in the <strong>Staff</strong> group can open Restricted documents and nothing else; they cannot upload, edit or open this administration area. Users in the other groups can open the Restricted documents ticked for their group, and nothing else. When you upload or edit a Restricted document, tick the groups that may open it. Managers can always see Restricted documents.</p>
+      <p class="note">DEOs can enter BEEOs, BPOs and schools in the <strong>DEO directory</strong> on their Staff area page. Those people are added here automatically within 15 minutes and are marked "DEO directory". To change or remove them, ask a DEO to edit the directory: changes made here are put back on the next run.</p>
     </section>
 
     <section id="interventions" class="panel" hidden>
@@ -412,6 +420,11 @@
           <input id="editUntil" type="datetime-local">
         </div>
         <p class="note full">Times are in Indian Standard Time. Clear both to show the document for as long as it is Published.</p>
+        <div class="field full">
+          <span class="label">Who may open it (when Restricted)</span>
+          <div class="groupchecks" id="editAudienceChecks" role="group" aria-label="Groups that may open this document"></div>
+          <span class="note" id="editAudienceNote"></span>
+        </div>
       </div>
       <div class="dialogactions">
         <button type="button" class="btn gray" id="editCancel">Cancel</button>
@@ -459,6 +472,7 @@
       document.getElementById('categories').hidden = !p.manageCategories || activeTab !== 'categories';
       document.getElementById('members').hidden = !p.manageMembers || activeTab !== 'members';
       document.querySelectorAll('[data-publish-only]').forEach(el => el.hidden = !p.publish);
+      updateAudienceField();
       document.getElementById('manageNote').textContent =
         p.publish
           ? 'You can view files, edit details and change visibility and publication status.' + (p.deleteDocuments ? ' You can also delete documents.' : '')
@@ -481,6 +495,8 @@
 
       renderInterventions();
       renderManage();
+      const upChecks = document.getElementById('audienceChecks');
+      if (!upChecks.children.length) upChecks.innerHTML = groupChecks('aud', ['Staff']);
 
       const p = state.permissions || {};
       if (p.manageStaff) {
@@ -497,7 +513,7 @@
         pick.innerHTML = groups.map(g => `<option>${esc(g)}</option>`).join('');
         if (groups.includes(keepGroup)) pick.value = keepGroup;
         document.getElementById('memberRows').innerHTML = (state.members || []).map(m =>
-          `<tr><td>${esc(m.email)}</td>
+          `<tr><td>${esc(m.email)}${m.source === 'Directory' ? ' <span class="tag">DEO directory</span>' : ''}</td>
             <td><select class="grpSelect" data-email="${esc(m.email)}" aria-label="Group">
               ${groups.map(g => `<option${g === m.group ? ' selected' : ''}>${esc(g)}</option>`).join('')}
             </select></td>
@@ -568,6 +584,26 @@
           </div></td></tr>`
         ).join('') || '<tr><td colspan="6">No interventions yet. Run importInterventions() in the Apps Script editor, or add them above.</td></tr>';
       }
+    }
+
+    function groupChecks(name, selected) {
+      return (state.groups || ['Staff']).map(g =>
+        `<label class="checkline"><input type="checkbox" name="${name}" value="${esc(g)}"${selected.includes(g) ? ' checked' : ''}> ${esc(g)}</label>`
+      ).join('');
+    }
+
+    function checkedGroups(containerId) {
+      return Array.from(document.querySelectorAll('#' + containerId + ' input:checked')).map(el => el.value);
+    }
+
+    function updateAudienceField() {
+      const p = state.permissions || {};
+      document.getElementById('audienceField').hidden = !(p.publish && val('visibility') === 'Restricted');
+    }
+
+    function audienceNote(d) {
+      if (d.visibility !== 'Restricted') return '';
+      return `<div class="note">For: ${esc((d.audience || ['Staff']).join(', '))}</div>`;
     }
 
     function letterNote(d) {
@@ -652,7 +688,7 @@
           actions.push(`<button type="button" class="btn red" data-action="delete-document" data-id="${esc(d.id)}">Delete</button>`);
         }
         return `<tr class="docrow">
-          <td>${esc(d.title)}${d.needsReview ? '<span class="tag review">Needs review</span>' : ''}<div class="note">${esc(d.issueDate)}${d.referenceNumber ? ' · Ref: ' + esc(d.referenceNumber) : ''}${d.fileName ? ' · File: ' + esc(d.fileName) : ''}</div>${windowNote(d)}${letterNote(d)}</td>
+          <td>${esc(d.title)}${d.needsReview ? '<span class="tag review">Needs review</span>' : ''}<div class="note">${esc(d.issueDate)}${d.referenceNumber ? ' · Ref: ' + esc(d.referenceNumber) : ''}${d.fileName ? ' · File: ' + esc(d.fileName) : ''}</div>${windowNote(d)}${audienceNote(d)}${letterNote(d)}</td>
           <td>${esc(d.category)}</td>
         </tr>
         <tr class="actionrow">
@@ -757,6 +793,7 @@
       // Anything the AI has filled in must be checked before it can be seen by others.
       document.getElementById('visibility').value = 'Private';
       document.getElementById('status').value = 'Draft';
+      updateAudienceField();
       document.getElementById('coordinator').value = coordinatorFor(document.getElementById('intervention').value);
       document.getElementById('coordDetails').textContent = coordinatorDetails(document.getElementById('intervention').value);
     }
@@ -780,6 +817,7 @@
           title:val('title'), category:val('category'), referenceNumber:val('ref'),
           issueDate:val('date'), description:val('description'),
           visibility:val('visibility'), status:val('status'),
+          audience:checkedGroups('audienceChecks'),
           visibleFrom:val('visFrom'), visibleUntil:val('visUntil'),
           addressedTo:val('addressedTo'), sender:val('sender'), intervention:val('intervention'),
           newFileName:val('fname'),
@@ -791,6 +829,7 @@
           .withSuccessHandler(result => {
             showOk(result.message);
             document.getElementById('uploadForm').reset();
+            updateAudienceField();
             document.getElementById('fileInfo').textContent = '';
             manuallyEditedFields.clear();
             aiRequestNumber++;
@@ -897,6 +936,10 @@
       document.getElementById('editFileName').value = String(d.fileName || '').replace(/\.[^.]+$/, '');
       document.getElementById('editFrom').value = d.visibleFromInput || '';
       document.getElementById('editUntil').value = d.visibleUntilInput || '';
+      document.getElementById('editAudienceChecks').innerHTML = groupChecks('editAud', d.audience || ['Staff']);
+      document.getElementById('editAudienceNote').textContent = d.visibility === 'Restricted'
+        ? 'Tick at least one group.'
+        : 'This document is ' + d.visibility + ' now. The ticked groups are used if you make it Restricted.';
       document.getElementById('editAddressed').value = d.addressedTo || '';
       document.getElementById('editSender').value = d.sender || '';
       const editIv = document.getElementById('editIntervention');
@@ -936,7 +979,8 @@
           visibleUntil: val('editUntil'),
           addressedTo: val('editAddressed'),
           sender: val('editSender'),
-          intervention: val('editIntervention')
+          intervention: val('editIntervention'),
+          audience: checkedGroups('editAudienceChecks')
         });
     }
 
@@ -1033,6 +1077,7 @@
       if (button && !button.hidden) activateTab(button.dataset.tab);
     });
     document.getElementById('uploadForm').addEventListener('submit', uploadFile);
+    document.getElementById('visibility').addEventListener('change', updateAudienceField);
     document.getElementById('file').addEventListener('change', event => {
       const files = Array.from(event.target.files || []);
       if (files.length > 1) { handleMultipleFiles(files); return; }   // offers to join them into one PDF

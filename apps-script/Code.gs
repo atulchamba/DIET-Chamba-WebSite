@@ -23,7 +23,7 @@ const DOC_HEADERS = [
   'File Name','Mime Type','Drive File ID','Visibility','Status',
   'Uploaded By','Uploaded At','Alternate Link','Visible From','Visible Until','Access State','Needs Review',
   'Addressed To','Sender','Intervention','Coordinator',
-  'Coordinator Designation','Coordinator Phone','Coordinator Email'
+  'Coordinator Designation','Coordinator Phone','Coordinator Email','Audience'
 ];
 
 // First MIME type in each list is the canonical one that gets stored.
@@ -330,6 +330,9 @@ function saveDocument(payload) {
   checkWindowOrder_(fromD, untilD);
   const access = windowAccess_(status, fromD, untilD, Date.now());
 
+  // Which user groups may open it (only used for Restricted documents).
+  const audience = visibility === 'Restricted' ? audienceFromInput_(payload.audience) : [];
+
   // Letter details. The coordinator is always looked up from the intervention on the server.
   const addressedTo = clean_(payload.addressedTo, 300);
   const sender = clean_(payload.sender, 300);
@@ -356,7 +359,7 @@ function saveDocument(payload) {
     const blob = Utilities.newBlob(bytes, mime, storedName);
     const folder = DriveApp.getFolderById(prop_('ROOT_FOLDER_ID'));
     file = folder.createFile(blob);
-    applyDocumentAccess_(file, visibility, access.effectiveStatus);
+    const shareWarning = applyDocumentAccess_(file, visibility, access.effectiveStatus, audience);
 
     const id = Utilities.getUuid();
     const lock = LockService.getScriptLock();
@@ -389,7 +392,8 @@ function saveDocument(payload) {
         coordinatorName,    // Coordinator
         coordinatorDesignation,
         coordinatorPhone,
-        coordinatorEmail
+        coordinatorEmail,
+        audience.join(', ')   // Audience
       ]);
       rowSaved = true;
       try {
@@ -405,7 +409,7 @@ function saveDocument(payload) {
     clearPublicCache_();
     const hiddenNote = (status === 'Published' && !access.live)
       ? ' It is outside the visibility period you set, so it is not visible right now.' : '';
-    return { message: 'Document uploaded successfully.' + hiddenNote + syncWarning, id: id };
+    return { message: 'Document uploaded successfully.' + hiddenNote + shareWarning + syncWarning, id: id };
   } catch (err) {
     // Prevent an orphaned Drive file if saving the database row fails.
     if (file && !rowSaved) {
@@ -445,7 +449,7 @@ function updateDocumentStatus(id, visibility, status) {
         if (!file && needsFile) {
           throw new Error('The Drive file for this document is missing, so it cannot be published. Delete the record and upload it again.');
         }
-        if (file) applyDocumentAccess_(file, vis, access.effectiveStatus);
+        const shareWarning = file ? applyDocumentAccess_(file, vis, access.effectiveStatus, data[i][25]) : '';
 
         sh.getRange(i + 1, 10, 1, 2).setValues([[vis, stat]]);
         ensureExtraColumns_(sh);
@@ -456,7 +460,7 @@ function updateDocumentStatus(id, visibility, status) {
         const hiddenNote = (stat === 'Published' && !access.live)
           ? ' Note: it is outside its visibility period, so it is not visible right now.' : '';
         return { message: 'Document settings updated.' + hiddenNote +
-          (file ? '' : ' (Note: the Drive file was already missing.)') + warning };
+          (file ? '' : ' (Note: the Drive file was already missing.)') + shareWarning + warning };
       }
     }
     throw new Error('Document not found.');
@@ -498,6 +502,8 @@ function updateDocumentMetadata(id, fields) {
   const newAddressedTo = clean_(fields.addressedTo, 300);
   const newSender = clean_(fields.sender, 300);
   const newIntervention = String(fields.intervention || '').trim();
+  // The groups are only changed when the request includes them.
+  const hasAudience = Object.prototype.hasOwnProperty.call(fields, 'audience');
 
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
@@ -527,6 +533,16 @@ function updateDocumentMetadata(id, fields) {
           }
         }
 
+        // Check the groups before saving anything. A Restricted document needs at least one.
+        const oldAudience = parseAudience_(data[i][25]).join(', ');
+        let newAudience = oldAudience;
+        if (hasAudience) {
+          newAudience = String(data[i][9]) === 'Restricted'
+            ? audienceFromInput_(fields.audience).join(', ')
+            : audienceFromInput_(fields.audience, true).join(', ');
+        }
+        const audienceChanged = hasAudience && newAudience !== oldAudience;
+
         const range = sh.getRange(i + 1, 2, 1, 5); // columns B..F
         range.setNumberFormats([['@', '@', '@', issueDate ? 'yyyy-mm-dd hh:mm:ss' : '@', '@']]);
         range.setValues([[title, category, reference, issueDate, description]]);
@@ -539,16 +555,22 @@ function updateDocumentMetadata(id, fields) {
         const untilD = hasWindow ? newUntil : toDate_(data[i][15]);
         let windowWarning = '';
         let state = String(data[i][16] || '');
+        if (hasAudience) {
+          const ac = sh.getRange(i + 1, AUDIENCE_COL);
+          ac.setNumberFormat('@');
+          ac.setValue(newAudience);
+        }
         if (hasWindow) {
           const wr = sh.getRange(i + 1, 15, 1, 2);
           wr.setNumberFormats([[fromD ? DATETIME_FORMAT : '@', untilD ? DATETIME_FORMAT : '@']]);
           wr.setValues([[fromD || '', untilD || '']]);
-
-          // The period changed, so open or close the Drive file to match it right now.
+        }
+        if (hasWindow || audienceChanged) {
+          // The period or the groups changed, so update the Drive file's sharing right now.
           const access = windowAccess_(String(data[i][10]), fromD || null, untilD || null, Date.now());
           try {
             const file = DriveApp.getFileById(String(data[i][8]));
-            applyDocumentAccess_(file, String(data[i][9]), access.effectiveStatus);
+            windowWarning = applyDocumentAccess_(file, String(data[i][9]), access.effectiveStatus, newAudience);
             state = access.state;
           } catch (e) {
             state = 'pending';   // the 15-minute scheduler will retry
@@ -770,19 +792,37 @@ function setupMembers() {
   }
 }
 
-/** Rewrites the Members Index from the Documents sheet (Restricted + Published only). */
+/**
+ * Rewrites the Staff area lists from the Documents sheet (Restricted + Published + inside its period).
+ * Each group has its own list; a document appears in the list of every group ticked on it.
+ */
 function syncMembersIndex_() {
-  const indexId = PropertiesService.getScriptProperties().getProperty('MEMBERS_INDEX_ID');
-  if (!indexId) return;   // feature not set up yet
-  const sh = SpreadsheetApp.openById(indexId).getSheetByName('Index');
-  const now = new Date().toISOString();
+  const props = PropertiesService.getScriptProperties();
   const nowMs = Date.now();
-  const rows = getAllDocuments_()
+  const live = getAllDocuments_()
     .filter(d => d.visibility === 'Restricted' && d.status === 'Published' &&
-      (!d.fromMs || nowMs >= d.fromMs) && (!d.untilMs || nowMs <= d.untilMs))
-    .map(d => [d.id, d.title, d.category, d.referenceNumber, d.issueDateIso,
-               d.description, d.fileName, d.fileId, now]);
+      (!d.fromMs || nowMs >= d.fromMs) && (!d.untilMs || nowMs <= d.untilMs));
 
+  const problems = [];
+  APP.GROUPS.forEach(function(group) {
+    const indexId = group === 'Staff' ? props.getProperty('MEMBERS_INDEX_ID') : props.getProperty(groupIndexKey_(group));
+    if (!indexId) return;   // not set up yet
+    try {
+      writeAreaIndex_(indexId, live.filter(d => d.audience.indexOf(group) !== -1));
+    } catch (e) {
+      problems.push(group + ': ' + e.message);
+    }
+  });
+  if (problems.length) throw new Error(problems.join('; '));
+}
+
+/** Replaces the rows of one Staff area list. */
+function writeAreaIndex_(indexId, docs) {
+  const sh = SpreadsheetApp.openById(indexId).getSheetByName('Index');
+  if (!sh) throw new Error('the list has no "Index" sheet');
+  const now = new Date().toISOString();
+  const rows = docs.map(d => [d.id, d.title, d.category, d.referenceNumber, d.issueDateIso,
+                              d.description, d.fileName, d.fileId, now]);
   const last = sh.getLastRow();
   if (last > 1) sh.getRange(2, 1, last - 1, 9).clearContent();
   if (rows.length) {
@@ -817,12 +857,16 @@ function normaliseVisibility_(value, fallback) {
 
 /**
  * Public+Published     -> main folder, anyone-with-link view
- * Restricted+Published -> Restricted folder (Members see it through folder access)
- * everything else      -> main folder, no link sharing
+ * Restricted+Published -> Restricted folder when the Staff group is ticked (Staff see it through
+ *                         folder access), otherwise the main folder; and the file is shared
+ *                         directly with the users of every other ticked group
+ * everything else      -> main folder, no link sharing, no group sharing
+ * Returns '' or a warning about people Google Drive could not share with.
  */
-function applyDocumentAccess_(file, visibility, status) {
+function applyDocumentAccess_(file, visibility, status, audience) {
   const published = status === 'Published';
-  const toMembers = published && visibility === 'Restricted';
+  const groups = parseAudience_(audience);
+  const toMembers = published && visibility === 'Restricted' && groups.indexOf('Staff') !== -1;
   const toPublic = published && visibility === 'Public';
   const restrictedId = PropertiesService.getScriptProperties().getProperty('RESTRICTED_FOLDER_ID');
   if (toMembers && !restrictedId) {
@@ -843,17 +887,220 @@ function applyDocumentAccess_(file, visibility, status) {
 
   // 3. Public link only for Public + Published.
   if (toPublic) file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+
+  // 4. Share with (or stop sharing with) the users of the other ticked groups.
+  try {
+    return syncGroupShares_(file, published && visibility === 'Restricted' ? groups : []);
+  } catch (e) {
+    return ' WARNING: sharing with the ticked groups could not be updated (' + e.message + ').';
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/*  DOCUMENT AUDIENCE (which groups may open a Restricted document)    */
+/* ------------------------------------------------------------------ */
+
+const AUDIENCE_COL = 26;   // column Z of the Documents sheet
+
+/**
+ * "Staff, BEEOs" or ['Staff', 'BEEOs'] -> the valid groups, in the standard order.
+ * An empty value means Staff, so documents from before groups existed keep working.
+ */
+function parseAudience_(value) {
+  const list = matchGroups_(value);
+  return list.length ? list : ['Staff'];
+}
+
+/** Groups ticked in the browser. At least one is needed unless allowEmpty. */
+function audienceFromInput_(value, allowEmpty) {
+  const list = matchGroups_(value);
+  if (!list.length && !allowEmpty) throw new Error('Tick at least one group that may open this Restricted document.');
+  return list;
+}
+
+function matchGroups_(value) {
+  const parts = Array.isArray(value) ? value : String(value || '').split(',');
+  const wanted = parts.map(x => String(x || '').trim().toLowerCase()).filter(Boolean);
+  return APP.GROUPS.filter(g => wanted.indexOf(g.toLowerCase()) !== -1);
+}
+
+/** Script property that holds a group's Staff area list. */
+function groupIndexKey_(group) {
+  return 'GROUP_INDEX_' + String(group).toUpperCase();
+}
+
+/** The Drive file of a group's Staff area list (not used for the Staff group). */
+function groupIndexFile_(group) {
+  const id = PropertiesService.getScriptProperties().getProperty(groupIndexKey_(group));
+  if (!id) throw new Error('The ' + group + ' group is not set up yet. An administrator must run setupGroups() once.');
+  return DriveApp.getFileById(id);
+}
+
+/**
+ * Makes the file's direct sharing match the ticked groups. Staff-group users are left alone
+ * (they get Restricted documents through the folder). Only people in the Members sheet are
+ * ever removed, so managers and other shares are never touched.
+ */
+function syncGroupShares_(file, groups) {
+  const others = (groups || []).filter(g => g !== 'Staff');
+  const desired = {};
+  const managed = {};
+  getMembersList_().forEach(function(m) {
+    const e = normaliseEmail_(m.email);
+    if (!e || m.group === 'Staff') return;
+    managed[e] = true;
+    if (others.indexOf(m.group) !== -1) desired[e] = true;
+  });
+  if (!Object.keys(managed).length) return '';
+
+  const current = {};
+  file.getViewers().forEach(function(u) {
+    const e = normaliseEmail_(u.getEmail());
+    if (e) current[e] = true;
+  });
+  const toAdd = Object.keys(desired).filter(e => !current[e]);
+  const toRemove = Object.keys(current).filter(e => managed[e] && !desired[e]);
+
+  const failed = [];
+  if (toAdd.length) {
+    try { file.addViewers(toAdd); }
+    catch (e) {
+      toAdd.forEach(function(x) { try { file.addViewer(x); } catch (err) { failed.push(x); } });
+    }
+  }
+  toRemove.forEach(function(x) { try { file.removeViewer(x); } catch (e) { failed.push(x); } });
+  return failed.length ? ' WARNING: Google Drive sharing could not be updated for ' + shortList_(failed) + '.' : '';
+}
+
+function shortList_(emails) {
+  return emails.slice(0, 5).join(', ') + (emails.length > 5 ? ' and ' + (emails.length - 5) + ' more' : '');
+}
+
+/**
+ * When one person joins or leaves a group: shares the Restricted documents ticked for addGroup
+ * with them, and stops sharing the ones ticked only for removeGroup. Returns '' or a warning.
+ */
+function syncMemberDocShares_(email, removeGroup, addGroup) {
+  const nowMs = Date.now();
+  const failed = [];
+  getAllDocuments_().forEach(function(d) {
+    if (d.visibility !== 'Restricted' || !d.fileId) return;
+    const live = d.status === 'Published' && (!d.fromMs || nowMs >= d.fromMs) && (!d.untilMs || nowMs <= d.untilMs);
+    const should = live && addGroup && addGroup !== 'Staff' && d.audience.indexOf(addGroup) !== -1;
+    const had = removeGroup && removeGroup !== 'Staff' && d.audience.indexOf(removeGroup) !== -1;
+    if (!should && !had) return;
+    try {
+      const file = DriveApp.getFileById(d.fileId);
+      if (should) file.addViewer(email);
+      else file.removeViewer(email);
+    } catch (e) {
+      if (should || live) failed.push('"' + d.title.slice(0, 40) + '"');
+    }
+  });
+  return failed.length ? ' WARNING: Google Drive sharing could not be updated for ' + shortList_(failed) + '.' : '';
+}
+
+/**
+ * Run ONCE from the editor (Administrator), after setupMembers(). Safe to run again.
+ * Creates a Staff area list for each group other than Staff, shares each list with the people
+ * already in that group, and shares the Restricted documents ticked for each group.
+ */
+function setupGroups() {
+  requireRole_(['Administrator']);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const sh = db_().getSheetByName(APP.MEMBERS);
+    if (!sh || !props.getProperty('RESTRICTED_FOLDER_ID')) throw new Error('Run setupMembers() first.');
+    ensureMemberGroupColumn_(sh);
+    ensureExtraColumns_(db_().getSheetByName(APP.SHEET));
+
+    let folder;
+    const folderId = props.getProperty('GROUP_FOLDER_ID');
+    if (folderId) {
+      folder = DriveApp.getFolderById(folderId);
+    } else {
+      folder = DriveApp.getFolderById(prop_('ROOT_FOLDER_ID')).createFolder('Group area lists');
+      props.setProperty('GROUP_FOLDER_ID', folder.getId());
+    }
+
+    const members = getMembersList_();
+    APP.GROUPS.filter(g => g !== 'Staff').forEach(function(group) {
+      const key = groupIndexKey_(group);
+      if (!props.getProperty(key)) {
+        const idx = SpreadsheetApp.create('DIET Chamba WebSite – ' + group + ' Area Index');
+        const ish = idx.getSheets()[0];
+        ish.setName('Index');
+        ish.appendRow(['ID', 'Title', 'Category', 'Reference Number', 'Issue Date', 'Description', 'File Name', 'Drive File ID', 'Updated At']);
+        ish.setFrozenRows(1);
+        DriveApp.getFileById(idx.getId()).moveTo(folder);   // managers can edit it through the main folder
+        props.setProperty(key, idx.getId());
+      }
+      const emails = members.filter(m => m.group === group).map(m => normaliseEmail_(m.email)).filter(Boolean);
+      if (emails.length) {
+        const file = DriveApp.getFileById(props.getProperty(key));
+        try { file.addViewers(emails); }
+        catch (e) { emails.forEach(function(x) { try { file.addViewer(x); } catch (err) { Logger.log('Could not share the ' + group + ' list with ' + x); } }); }
+      }
+      Logger.log(group + ': list ready, ' + emails.length + ' user(s).');
+    });
+
+    // The DEO directory: DEOs enter BEEOs, BPOs and schools here.
+    if (!props.getProperty('DIRECTORY_ID')) {
+      const dss = SpreadsheetApp.create('DIET Chamba WebSite – DEO Directory');
+      const dsh = dss.getSheets()[0];
+      dsh.setName('Directory');
+      dsh.getRange(1, 1, 1, DIRECTORY_HEADERS.length).setValues([DIRECTORY_HEADERS]);
+      dsh.setFrozenRows(1);
+      dsh.getRange(1, 1, dsh.getMaxRows(), DIRECTORY_HEADERS.length).setNumberFormat('@');
+      const dfile = DriveApp.getFileById(dss.getId());
+      dfile.moveTo(folder);
+      try { dfile.setShareableByEditors(false); } catch (e) { /* not critical */ }
+      props.setProperty('DIRECTORY_ID', dss.getId());
+    }
+    members.filter(m => m.group === 'DEOs').forEach(function(m) {
+      const w = setDirectoryEditor_(normaliseEmail_(m.email), true);
+      if (w) Logger.log(w);
+    });
+    Logger.log('DEO directory: https://docs.google.com/spreadsheets/d/' + props.getProperty('DIRECTORY_ID'));
+
+    // Share the Restricted documents with the groups ticked on them.
+    const docSheet = db_().getSheetByName(APP.SHEET);
+    const data = docSheet.getDataRange().getValues();
+    const nowMs = Date.now();
+    for (let i = 1; i < data.length; i++) {
+      const r = data[i];
+      if (!r[0] || String(r[9]) !== 'Restricted') continue;
+      try {
+        const access = windowAccess_(String(r[10]), toDate_(r[14]), toDate_(r[15]), nowMs);
+        const warning = applyDocumentAccess_(DriveApp.getFileById(String(r[8])), 'Restricted', access.effectiveStatus, r[25]);
+        if (warning) Logger.log('"' + r[1] + '":' + warning);
+      } catch (e) {
+        Logger.log('"' + r[1] + '": ' + e.message);
+      }
+    }
+
+    syncMembersIndex_();
+    Logger.log('User groups are ready. Group lists folder: ' + folder.getUrl());
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function getMembersList_() {
   const sh = db_().getSheetByName(APP.MEMBERS);
   if (!sh || sh.getLastRow() < 2) return [];
-  const cols = Math.min(3, sh.getMaxColumns());
+  const cols = Math.min(4, sh.getMaxColumns());
   return sh.getRange(2, 1, sh.getLastRow() - 1, cols).getValues()
     .filter(r => r[0])
     .map(r => {
       const g = String(r[2] || '').trim();
-      return { email: String(r[0]), group: APP.GROUPS.indexOf(g) !== -1 ? g : 'Staff' };   // older rows have no group: Staff
+      return {
+        email: String(r[0]),
+        group: APP.GROUPS.indexOf(g) !== -1 ? g : 'Staff',   // older rows have no group: Staff
+        source: String(r[3] || '').trim()                    // 'Directory' = added from the DEO directory
+      };
     });
 }
 
@@ -866,9 +1113,10 @@ function normaliseGroup_(value) {
 
 /** Makes sure the Members sheet has its Group column (C). */
 function ensureMemberGroupColumn_(sh) {
-  if (sh.getMaxColumns() < 3) sh.insertColumnsAfter(sh.getMaxColumns(), 3 - sh.getMaxColumns());
-  const head = sh.getRange(1, 3);
-  if (!head.getValue()) head.setValue('Group');
+  if (sh.getMaxColumns() < 4) sh.insertColumnsAfter(sh.getMaxColumns(), 4 - sh.getMaxColumns());
+  const head = sh.getRange(1, 3, 1, 2);
+  const v = head.getValues()[0];
+  if (!v[0] || !v[1]) head.setValues([[v[0] || 'Group', v[1] || 'Source']]);
 }
 
 /**
@@ -892,22 +1140,25 @@ function addMember(email, group) {
       throw new Error('This person is already in a group. Use the Group box in the list to move them.');
     }
 
-    let restricted = null;
-    if (group === 'Staff') {
-      restricted = DriveApp.getFolderById(prop_('RESTRICTED_FOLDER_ID'));
-      restricted.addViewer(email);
-    }
+    // Staff see Restricted documents through the folder; other groups through their own list
+    // and direct sharing of the documents ticked for their group.
+    const access = group === 'Staff'
+      ? DriveApp.getFolderById(prop_('RESTRICTED_FOLDER_ID'))
+      : groupIndexFile_(group);
+    access.addViewer(email);
     try {
       ensureMemberGroupColumn_(sh);
       appendTextRow_(sh, [email, new Date(), group]);
     } catch (err) {
-      if (restricted) { try { restricted.removeViewer(email); } catch (ignored) {} }
+      try { access.removeViewer(email); } catch (ignored) {}
       throw err;
     }
+    let shareWarning = group === 'Staff' ? '' : syncMemberDocShares_(email, null, group);
+    if (group === 'DEOs') shareWarning += setDirectoryEditor_(email, true);
     audit_(actor, 'ADD_MEMBER', email, group);
     return { message: group === 'Staff'
-      ? email + ' was added to Staff and can now view restricted documents.'
-      : email + ' was added to ' + group + '. This group does not have access to documents yet.' };
+      ? email + ' was added to Staff and can now view the Restricted documents ticked for Staff.'
+      : email + ' was added to ' + group + ' and can now view the Restricted documents ticked for ' + group + '.' + shareWarning };
   } finally {
     lock.releaseLock();
   }
@@ -930,18 +1181,29 @@ function setMemberGroup(email, group) {
     const old = APP.GROUPS.indexOf(String(data[rowIndex][2] || '').trim()) !== -1 ? String(data[rowIndex][2]).trim() : 'Staff';
     if (old === group) return { message: 'No change: ' + email + ' is already in ' + group + '.' };
 
-    let warning = '';
-    const restricted = DriveApp.getFolderById(prop_('RESTRICTED_FOLDER_ID'));
-    if (old === 'Staff' && group !== 'Staff') {
-      try { restricted.removeViewer(email); }
-      catch (e) { warning = ' WARNING: could not remove their Google Drive access. Remove them from the restricted folder\'s sharing manually.'; }
-    }
-    if (old !== 'Staff' && group === 'Staff') restricted.addViewer(email);
+    // Give the new access first, so a failure leaves them where they were.
+    const newAccess = group === 'Staff'
+      ? DriveApp.getFolderById(prop_('RESTRICTED_FOLDER_ID'))
+      : groupIndexFile_(group);
+    newAccess.addViewer(email);
 
     ensureMemberGroupColumn_(sh);
     const cell = sh.getRange(rowIndex + 1, 3);
     cell.setNumberFormat('@');
     cell.setValue(group);
+
+    let warning = '';
+    try {
+      const oldAccess = old === 'Staff'
+        ? DriveApp.getFolderById(prop_('RESTRICTED_FOLDER_ID'))
+        : groupIndexFile_(old);
+      oldAccess.removeViewer(email);
+    } catch (e) {
+      warning = ' WARNING: could not remove their access to the ' + old + ' list or folder. Remove them from its sharing in Google Drive.';
+    }
+    warning += syncMemberDocShares_(email, old, group);
+    if (old === 'DEOs') warning += setDirectoryEditor_(email, false);
+    if (group === 'DEOs') warning += setDirectoryEditor_(email, true);
     audit_(actor, 'SET_MEMBER_GROUP', email, old + ' -> ' + group);
     return { message: email + ' is now in ' + group + '.' + warning };
   } finally {
@@ -967,13 +1229,16 @@ function removeMember(email) {
 
     sh.deleteRow(rowIndex + 1);
     let warning = '';
-    if (group === 'Staff') {
-      try {
-        DriveApp.getFolderById(prop_('RESTRICTED_FOLDER_ID')).removeViewer(email);
-      } catch (e) {
-        warning = ' WARNING: could not revoke Drive access. Remove this person manually from the restricted documents folder\'s sharing.';
-      }
+    try {
+      const access = group === 'Staff'
+        ? DriveApp.getFolderById(prop_('RESTRICTED_FOLDER_ID'))
+        : groupIndexFile_(group);
+      access.removeViewer(email);
+    } catch (e) {
+      warning = ' WARNING: could not revoke Drive access. Remove this person manually from the ' + group + ' folder or list\'s sharing.';
     }
+    if (group !== 'Staff') warning += syncMemberDocShares_(email, group, null);
+    if (group === 'DEOs') warning += setDirectoryEditor_(email, false);
     audit_(actor, 'REMOVE_MEMBER', email, group + (warning ? ' | Drive revoke failed' : ''));
     return { message: email + ' was removed from ' + group + '.' + warning };
   } finally {
@@ -990,6 +1255,273 @@ function renameMembersToStaff() {
   if (folderId) { DriveApp.getFolderById(folderId).setName('Restricted (Staff)'); Logger.log('Folder renamed to "Restricted (Staff)".'); }
   if (indexId) { DriveApp.getFileById(indexId).setName('DIET Chamba WebSite – Staff Area Index'); Logger.log('Index renamed.'); }
   Logger.log('Done.');
+}
+
+/* ------------------------------------------------------------------ */
+/*  DEO DIRECTORY (DEOs enter BEEOs, BPOs and schools)                 */
+/* ------------------------------------------------------------------ */
+/*
+ * The directory is a spreadsheet shared (as editor) only with the DEOs group and managers.
+ * DEOs fill it in from the Staff area page. Every 15 minutes the owner's scheduler
+ * (visibilityTick_) turns each entry into group membership: the email joins its group and gets
+ * the Restricted documents ticked for that group. Removing an entry, or changing its group,
+ * changes the access the same way. People an Administrator added by hand are never changed.
+ */
+
+const DIRECTORY_GROUPS = ['BEEOs', 'BPOs', 'GSSS', 'GHS', 'GMS', 'GPS'];
+const DIRECTORY_HEADERS = ['ID', 'Group', 'Name', 'School / Office', 'Block', 'Mobile', 'Email',
+  'Entered By', 'Updated At', 'Status'];
+const DIRECTORY_SOURCE = 'Directory';
+const DIRECTORY_WAITING = 'Waiting: access is given within 15 minutes';
+
+function directorySheet_() {
+  const id = PropertiesService.getScriptProperties().getProperty('DIRECTORY_ID');
+  if (!id) throw new Error('The DEO directory is not set up yet. An administrator must run setupGroups() once.');
+  const sh = SpreadsheetApp.openById(id).getSheetByName('Directory');
+  if (!sh) throw new Error('The DEO directory has no "Directory" sheet.');
+  return sh;
+}
+
+/** Shares (or unshares) the directory with a DEO as editor. Returns '' or a warning. */
+function setDirectoryEditor_(email, add) {
+  const id = PropertiesService.getScriptProperties().getProperty('DIRECTORY_ID');
+  if (!id) return '';   // set up later by setupGroups()
+  try {
+    const file = DriveApp.getFileById(id);
+    if (add) file.addEditor(email); else file.removeEditor(email);
+    return '';
+  } catch (e) {
+    return ' WARNING: could not ' + (add ? 'share' : 'unshare') + ' the DEO directory with ' + email + '.';
+  }
+}
+
+/** The signed-in person's email, checked the same way as the Staff area. */
+function directoryUser_() {
+  const email = normaliseEmail_(Session.getActiveUser().getEmail());
+  const effective = normaliseEmail_(Session.getEffectiveUser().getEmail());
+  if (!email || email !== effective) {
+    throw new Error('Google could not verify who you are. Please open the page from the website\'s "Log in" link.');
+  }
+  return email;
+}
+
+/** Opens the directory as the signed-in person: only DEOs and managers can. */
+function openDirectoryForUser_() {
+  try { return directorySheet_(); }
+  catch (e) {
+    if (/not set up/.test(String(e.message))) throw e;
+    throw new Error('Only DEOs can open the directory. Please contact the website administrator.');
+  }
+}
+
+function readDirectory_(sh) {
+  const last = sh.getLastRow();
+  if (last < 2) return [];
+  const tz = Session.getScriptTimeZone();
+  return sh.getRange(2, 1, last - 1, DIRECTORY_HEADERS.length).getValues()
+    .filter(r => r[0])
+    .map(r => {
+      const updated = toDate_(r[8]);
+      return {
+        id: String(r[0]), group: String(r[1] || ''), name: String(r[2] || ''),
+        office: String(r[3] || ''), block: String(r[4] || ''), mobile: String(r[5] || ''),
+        email: String(r[6] || ''), enteredBy: String(r[7] || ''),
+        updatedAt: updated ? Utilities.formatDate(updated, tz, 'dd MMM yyyy HH:mm') : String(r[8] || ''),
+        status: String(r[9] || '')
+      };
+    });
+}
+
+/** For the Staff area page (DEOs only). */
+function getDirectoryData() {
+  directoryUser_();
+  return { groups: DIRECTORY_GROUPS, entries: readDirectory_(openDirectoryForUser_()) };
+}
+
+/** Adds an entry, or changes one when entry.id is given. DEOs only. */
+function saveDirectoryEntry(entry) {
+  const actor = directoryUser_();
+  if (!entry || typeof entry !== 'object') throw new Error('Invalid request.');
+  const sh = openDirectoryForUser_();
+
+  const group = DIRECTORY_GROUPS.find(g => g.toLowerCase() === String(entry.group || '').trim().toLowerCase());
+  if (!group) throw new Error('Choose a group: ' + DIRECTORY_GROUPS.join(', ') + '.');
+  const name = clean_(entry.name, 150);
+  if (!name) throw new Error('Enter the name.');
+  const office = clean_(entry.office, 200);
+  const block = clean_(entry.block, 100);
+  const email = normaliseEmail_(entry.email);
+  if (!isValidEmail_(email)) throw new Error('Enter a valid Google account email. Documents are shared with this email.');
+  let mobile = String(entry.mobile || '').replace(/[\s\-()]/g, '');
+  if (mobile) {
+    mobile = mobile.replace(/^(\+?91|0)(?=\d{10}$)/, '');
+    if (!/^[6-9]\d{9}$/.test(mobile)) throw new Error('Enter a 10-digit mobile number.');
+  }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const last = sh.getLastRow();
+    const data = last < 2 ? [] : sh.getRange(2, 1, last - 1, DIRECTORY_HEADERS.length).getValues();
+    const id = String(entry.id || '').trim();
+    const clash = data.findIndex(r => r[0] && String(r[0]) !== id && normaliseEmail_(r[6]) === email);
+    if (clash !== -1) throw new Error('This email is already in the directory (' + String(data[clash][2] || '') + ').');
+
+    const row = [id || Utilities.getUuid(), group, name, office, block, mobile, email, actor, new Date(), DIRECTORY_WAITING];
+    if (id) {
+      const at = data.findIndex(r => String(r[0]) === id);
+      if (at === -1) throw new Error('This entry was removed by someone else. Please reload the page.');
+      const unchanged = String(data[at][1]) === group && normaliseEmail_(data[at][6]) === email;
+      if (unchanged && data[at][9]) row[9] = String(data[at][9]);   // access does not change
+      const range = sh.getRange(at + 2, 1, 1, row.length);
+      range.setNumberFormats([row.map(v => v instanceof Date ? DATETIME_FORMAT : '@')]);
+      range.setValues([row]);
+    } else {
+      appendTextRow_(sh, row);
+    }
+    return {
+      message: (id ? 'Entry updated.' : 'Entry added.') + (row[9] === DIRECTORY_WAITING
+        ? ' ' + email + ' will get the documents for ' + group + ' within 15 minutes.' : ''),
+      entries: readDirectory_(sh)
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Removes an entry. Their access ends within 15 minutes. DEOs only. */
+function deleteDirectoryEntry(id) {
+  directoryUser_();
+  const sh = openDirectoryForUser_();
+  id = String(id || '').trim();
+  if (!id) throw new Error('Entry ID is required.');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const last = sh.getLastRow();
+    const ids = last < 2 ? [] : sh.getRange(2, 1, last - 1, 1).getValues().map(r => String(r[0]));
+    const at = ids.indexOf(id);
+    if (at === -1) throw new Error('Entry not found. Please reload the page.');
+    sh.deleteRow(at + 2);
+    return { message: 'Entry removed. Their access to documents ends within 15 minutes.', entries: readDirectory_(sh) };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Manual run from the editor (Administrator): applies the directory now instead of waiting. */
+function syncDirectoryNow() {
+  requireRole_(['Administrator']);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    syncDirectory_();
+    Logger.log('DEO directory applied.');
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Turns directory entries into group membership. Runs as the owner from visibilityTick_
+ * (the caller holds the script lock). At most 25 people change per run; the rest follow.
+ */
+function syncDirectory_() {
+  const props = PropertiesService.getScriptProperties();
+  if (!props.getProperty('DIRECTORY_ID')) return;
+  const dsh = directorySheet_();
+  const msh = db_().getSheetByName(APP.MEMBERS);
+  if (!msh) return;
+  ensureMemberGroupColumn_(msh);
+
+  const last = dsh.getLastRow();
+  const rows = last < 2 ? [] : dsh.getRange(2, 1, last - 1, DIRECTORY_HEADERS.length).getValues();
+  const statuses = rows.map(r => String(r[9] || ''));
+  const managers = {};
+  getStaffList_().forEach(x => { managers[normaliseEmail_(x.email)] = true; });
+
+  // What the directory asks for.
+  const wanted = {};   // email -> { group, i }
+  rows.forEach(function(r, i) {
+    if (!r[0]) return;
+    const email = normaliseEmail_(r[6]);
+    const group = DIRECTORY_GROUPS.find(g => g.toLowerCase() === String(r[1] || '').trim().toLowerCase());
+    if (!isValidEmail_(email)) { statuses[i] = 'Not shared: the email is not valid'; return; }
+    if (!group) { statuses[i] = 'Not shared: choose a group'; return; }
+    if (wanted[email]) { statuses[i] = 'Not shared: this email is listed twice'; return; }
+    if (managers[email]) { statuses[i] = 'Not needed: this person is a manager and sees everything'; return; }
+    wanted[email] = { group: group, i: i };
+  });
+
+  // Who is in the groups now.
+  const mlast = msh.getLastRow();
+  const mrows = mlast < 2 ? [] : msh.getRange(2, 1, mlast - 1, 4).getValues();
+  const current = {};   // email -> { group, source, row }
+  mrows.forEach(function(r, k) {
+    const email = normaliseEmail_(r[0]);
+    if (!email) return;
+    const g = String(r[2] || '').trim();
+    current[email] = { group: APP.GROUPS.indexOf(g) !== -1 ? g : 'Staff', source: String(r[3] || '').trim(), row: k + 2 };
+  });
+
+  let budget = 25;
+  const log = [];
+  const deleteRows = [];
+
+  Object.keys(wanted).forEach(function(email) {
+    const w = wanted[email];
+    const m = current[email];
+    if (m && m.source !== DIRECTORY_SOURCE) {
+      statuses[w.i] = m.group === w.group ? 'Active'
+        : 'Not changed: an administrator has put this person in ' + m.group;
+      return;
+    }
+    if (m && m.group === w.group) { statuses[w.i] = 'Active'; return; }
+    if (budget <= 0) { statuses[w.i] = DIRECTORY_WAITING; return; }
+    budget--;
+    try {
+      groupIndexFile_(w.group).addViewer(email);
+      let warning;
+      if (!m) {
+        appendTextRow_(msh, [email, new Date(), w.group, DIRECTORY_SOURCE]);
+        warning = syncMemberDocShares_(email, null, w.group);
+        log.push(email + ' -> ' + w.group);
+      } else {
+        const cell = msh.getRange(m.row, 3);
+        cell.setNumberFormat('@');
+        cell.setValue(w.group);
+        try { groupIndexFile_(m.group).removeViewer(email); } catch (e) { /* reported below if it matters */ }
+        warning = syncMemberDocShares_(email, m.group, w.group);
+        log.push(email + ': ' + m.group + ' -> ' + w.group);
+      }
+      statuses[w.i] = warning ? 'Active, but some documents could not be shared' : 'Active';
+    } catch (e) {
+      statuses[w.i] = 'Not shared yet: ' + String(e.message).slice(0, 120);
+    }
+  });
+
+  // Entries the DEOs removed: end the access that the directory gave.
+  Object.keys(current).forEach(function(email) {
+    const m = current[email];
+    if (m.source !== DIRECTORY_SOURCE || wanted[email] || budget <= 0) return;
+    budget--;
+    try { groupIndexFile_(m.group).removeViewer(email); } catch (e) { /* the list may already be unshared */ }
+    syncMemberDocShares_(email, m.group, null);
+    deleteRows.push(m.row);
+    log.push(email + ' removed from ' + m.group);
+  });
+  deleteRows.sort((a, b) => b - a).forEach(r => msh.deleteRow(r));
+
+  // Show each entry's result in the directory.
+  if (rows.length) {
+    const changed = statuses.some((v, i) => v !== String(rows[i][9] || ''));
+    if (changed) {
+      const range = dsh.getRange(2, 10, rows.length, 1);
+      range.setNumberFormat('@');
+      range.setValues(statuses.map(v => [v]));
+    }
+  }
+  if (log.length) audit_('DEO directory', 'DIRECTORY_SYNC', '', log.join('; ').slice(0, 45000));
 }
 
 /* ------------------------------------------------------------------ */
@@ -1059,20 +1591,34 @@ function getMembersPageData() {
     throw new Error('This page must be opened from the web app link that runs as the signed-in user (the same link used for administration), not from the public link.');
   }
 
-  const indexId = PropertiesService.getScriptProperties().getProperty('MEMBERS_INDEX_ID');
-  if (!indexId) throw new Error('The Staff area has not been set up yet.');
+  const props = PropertiesService.getScriptProperties();
+  if (!props.getProperty('MEMBERS_INDEX_ID')) throw new Error('The Staff area has not been set up yet.');
 
-  let sh;
-  try {
-    sh = SpreadsheetApp.openById(indexId).getSheetByName('Index');
-  } catch (e) {
+  // Each group has its own list, shared only with that group. Read every list this person can open.
+  const myGroups = [];
+  const seen = {};
+  let rows = [];
+  APP.GROUPS.forEach(function(group) {
+    const indexId = group === 'Staff' ? props.getProperty('MEMBERS_INDEX_ID') : props.getProperty(groupIndexKey_(group));
+    if (!indexId) return;
+    let sh = null;
+    try { sh = SpreadsheetApp.openById(indexId).getSheetByName('Index'); } catch (e) { sh = null; }
+    if (!sh) return;
+    myGroups.push(group);
+    const last = sh.getLastRow();
+    if (last < 2) return;
+    sh.getRange(2, 1, last - 1, 9).getValues().forEach(function(r) {
+      const key = String(r[0]);
+      if (!r[0] || seen[key]) return;
+      seen[key] = true;
+      rows.push(r);
+    });
+  });
+  if (!myGroups.length) {
     throw new Error('Your Google account (' + email + ') is not registered for the Staff area. Please contact the website administrator.');
   }
-  if (!sh) throw new Error('The Staff area list is unavailable. Please contact the website administrator.');
 
   const tz = Session.getScriptTimeZone();
-  const last = sh.getLastRow();
-  const rows = last < 2 ? [] : sh.getRange(2, 1, last - 1, 9).getValues();
   const auth = encodeURIComponent(email);   // opens Drive links with the right Google account
 
   const documents = rows.filter(r => r[0] && r[7]).map(r => {
@@ -1095,7 +1641,10 @@ function getMembersPageData() {
   });
 
   const categories = Array.from(new Set(documents.map(d => d.category).filter(Boolean))).sort();
-  return { email: email, categories: categories, documents: documents };
+  let canEditDirectory = false;
+  try { canEditDirectory = !!directorySheet_(); } catch (e) { canEditDirectory = false; }
+  return { email: email, groups: myGroups, categories: categories, documents: documents,
+           canEditDirectory: canEditDirectory };
 }
 
 /* ------------------------------------------------------------------ */
@@ -1232,7 +1781,7 @@ function safeHttpsUrl_(value) {
 // X Coordinator Phone, Y Coordinator Email.
 const EXTRA_COLUMN_HEADERS = ['Alternate Link', 'Visible From', 'Visible Until', 'Access State', 'Needs Review',
   'Addressed To', 'Sender', 'Intervention', 'Coordinator',
-  'Coordinator Designation', 'Coordinator Phone', 'Coordinator Email'];
+  'Coordinator Designation', 'Coordinator Phone', 'Coordinator Email', 'Audience'];
 const DATETIME_FORMAT = 'yyyy-mm-dd hh:mm:ss';
 
 /** Makes sure the Documents sheet has the extra columns (N to R) and their headings. */
@@ -1311,6 +1860,9 @@ function visibilityTick_() {
   let changed = false;
   let membersChanged = false;
   try {
+    // DEO directory entries become group access (and stop it when removed).
+    try { syncDirectory_(); } catch (e) { failures.push('DEO directory: ' + e.message); }
+
     const sh = db_().getSheetByName(APP.SHEET);
     if (!sh || sh.getLastRow() < 2) return;
     ensureExtraColumns_(sh);
@@ -1323,7 +1875,8 @@ function visibilityTick_() {
       if (String(r[16] || '') === access.state) continue;   // nothing to change (most rows)
       try {
         const file = DriveApp.getFileById(String(r[8]));
-        applyDocumentAccess_(file, String(r[9]), access.effectiveStatus);
+        const shareWarning = applyDocumentAccess_(file, String(r[9]), access.effectiveStatus, r[25]);
+        if (shareWarning) failures.push('"' + String(r[1] || '').slice(0, 60) + '":' + shareWarning);
         const cell = sh.getRange(i + 1, 17);
         cell.setNumberFormat('@');
         cell.setValue(access.state);
@@ -1409,7 +1962,8 @@ function getAllDocuments_() {
       coordinator: String(r[21] || ''),
       coordinatorDesignation: String(r[22] || ''),
       coordinatorPhone: String(r[23] || ''),
-      coordinatorEmail: String(r[24] || '')
+      coordinatorEmail: String(r[24] || ''),
+      audience: parseAudience_(r[25])
     };
   });
 }
@@ -1960,6 +2514,7 @@ function findMissingFiles_() {
       fileId: fileId,
       visibility: String(r[9] || 'Private'),
       status: String(r[10] || 'Draft'),
+      audience: String(r[25] || ''),
       backupId: backupBySource[fileId] || ''
     });
   });
@@ -1999,7 +2554,7 @@ function repairMissingFiles() {
         }
         const copy = DriveApp.getFileById(m.backupId)
           .makeCopy(m.fileName, DriveApp.getFolderById(prop_('ROOT_FOLDER_ID')));
-        applyDocumentAccess_(copy, m.visibility, m.status);
+        applyDocumentAccess_(copy, m.visibility, m.status, m.audience);
         const cell = sh.getRange(m.rowNumber, 9);
         cell.setNumberFormat('@');
         cell.setValue(copy.getId());

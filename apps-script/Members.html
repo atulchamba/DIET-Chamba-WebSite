@@ -39,6 +39,24 @@
     dialog h2{margin:0 0 10px;font-size:20px}
     dialog p{margin:0 0 18px;line-height:1.5;overflow-wrap:anywhere}
     .dialogactions{text-align:right}
+    .tabs{display:flex;gap:8px;margin-bottom:18px;flex-wrap:wrap}
+    .tabs button{padding:10px 16px;border:1px solid var(--line);border-radius:9px;background:white;color:var(--blue);font-weight:600;font-size:14px;cursor:pointer}
+    .tabs button.active{background:var(--blue);color:white;border-color:var(--blue)}
+    .panel{background:white;border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:18px}
+    .form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:12px}
+    .form label{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:600}
+    .form input,.form select{padding:10px;border:1px solid #cbd5e1;border-radius:8px;font-size:14px;min-width:0}
+    .formactions{display:flex;gap:9px;margin-top:14px;flex-wrap:wrap}
+    button.btn{border:0;cursor:pointer}
+    .btn.red{background:#b42318}
+    .msg{margin:12px 0 0;font-size:13px;line-height:1.5}
+    .msg.ok{color:#166534}.msg.bad{color:#991b1b}
+    .tablewrap{overflow-x:auto}
+    table{width:100%;border-collapse:collapse;font-size:13px;background:white}
+    th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+    th{background:#f8fafc}
+    .st{font-size:12px;color:var(--muted)}
+    .st.on{color:#166534}.st.no{color:#991b1b}
     footer{text-align:center;color:var(--muted);font-size:12px;padding:28px}
     @media(max-width:600px){h1{font-size:20px}.sectionhead{align-items:flex-start;flex-direction:column}}
   </style>
@@ -56,6 +74,46 @@
   </header>
 
   <main>
+    <div class="tabs" id="tabs" hidden>
+      <button type="button" class="active" data-tab="docsPanel">Documents</button>
+      <button type="button" data-tab="dirPanel">DEO directory</button>
+    </div>
+    <section id="dirPanel" hidden>
+      <div class="panel">
+        <h2 id="dirFormTitle">Add a BEEO, BPO or school</h2>
+        <p class="meta">Documents are shared with the email you enter, for the group you choose, within 15 minutes. Use the person's or school's Google account (for example a Gmail address).</p>
+        <form id="dirForm" class="form" autocomplete="off">
+          <label>Group *<select id="dGroup" required></select></label>
+          <label>Name *<input id="dName" required maxlength="150" placeholder="Officer or school name"></label>
+          <label>School / Office<input id="dOffice" maxlength="200" placeholder="e.g. GHS Sarol"></label>
+          <label>Block<input id="dBlock" maxlength="100"></label>
+          <label>Mobile<input id="dMobile" type="tel" maxlength="15" placeholder="10-digit number"></label>
+          <label>Email *<input id="dEmail" type="email" required maxlength="200" placeholder="name@gmail.com"></label>
+        </form>
+        <div class="formactions">
+          <button type="submit" form="dirForm" class="btn" id="dSave">Add entry</button>
+          <button type="button" class="btn secondary" id="dCancel" hidden>Cancel editing</button>
+        </div>
+        <p id="dMsg" class="msg" role="status" aria-live="polite"></p>
+      </div>
+      <div class="panel">
+        <div class="sectionhead">
+          <h2>Directory</h2>
+          <span id="dCount" class="meta"></span>
+        </div>
+        <div class="tools">
+          <input id="dSearch" type="search" placeholder="Search name, school, block, mobile or email..." aria-label="Search the directory">
+          <select id="dFilter" aria-label="Filter by group"><option value="">All groups</option></select>
+        </div>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Group</th><th>Name</th><th>School / Office</th><th>Block</th><th>Mobile</th><th>Email</th><th>Access</th><th></th></tr></thead>
+            <tbody id="dRows"><tr><td colspan="8">Loading…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+    <section id="docsPanel">
     <div class="tools">
       <input id="q" type="search" placeholder="Search by title, reference number or keyword..." aria-label="Search documents">
       <select id="category" aria-label="Filter by category"><option value="">All categories</option></select>
@@ -70,6 +128,7 @@
       <span id="count" class="meta"></span>
     </div>
     <div id="docs" class="docs"><div class="empty">Loading documents…</div></div>
+    </section>
   </main>
   <dialog id="errorDialog">
     <h2 id="errorTitle">Access problem</h2>
@@ -86,11 +145,16 @@
       google.script.run
         .withSuccessHandler(data => {
           allDocs = data.documents || [];
-          document.getElementById('who').textContent = 'Signed in as ' + data.email;
+          document.getElementById('who').textContent = 'Signed in as ' + data.email +
+            ((data.groups || []).length ? ' · ' + data.groups.join(', ') : '');
           document.getElementById('category').innerHTML =
             '<option value="">All categories</option>' +
             (data.categories || []).map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
           renderDocs();
+          if (data.canEditDirectory) {
+            document.getElementById('tabs').hidden = false;
+            loadDirectory();
+          }
         })
         .withFailureHandler(error => {
           document.getElementById('who').textContent = 'Access not available';
@@ -164,6 +228,136 @@
     document.getElementById('q').addEventListener('input', renderDocs);
     document.getElementById('category').addEventListener('change', renderDocs);
     document.getElementById('sort').addEventListener('change', renderDocs);
+
+    // ---- DEO directory ----
+    let dirEntries = [];
+    let editingEntry = '';
+
+    function showTab(id) {
+      document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === id));
+      document.getElementById('docsPanel').hidden = id !== 'docsPanel';
+      document.getElementById('dirPanel').hidden = id !== 'dirPanel';
+    }
+
+    function dirMessage(text, ok) {
+      const el = document.getElementById('dMsg');
+      el.textContent = text || '';
+      el.className = 'msg ' + (ok ? 'ok' : 'bad');
+    }
+
+    function loadDirectory() {
+      google.script.run
+        .withSuccessHandler(data => {
+          const groups = data.groups || [];
+          document.getElementById('dGroup').innerHTML = groups.map(g => `<option>${esc(g)}</option>`).join('');
+          document.getElementById('dFilter').innerHTML = '<option value="">All groups</option>' +
+            groups.map(g => `<option>${esc(g)}</option>`).join('');
+          dirEntries = data.entries || [];
+          renderDirectory();
+        })
+        .withFailureHandler(error => dirMessage(error && error.message ? error.message : String(error), false))
+        .getDirectoryData();
+    }
+
+    function statusClass(s) {
+      return /^Active/.test(s) ? 'on' : /^Not/.test(s) ? 'no' : '';
+    }
+
+    function renderDirectory() {
+      const q = document.getElementById('dSearch').value.trim().toLowerCase();
+      const g = document.getElementById('dFilter').value;
+      const list = dirEntries.filter(e => (!g || e.group === g) &&
+        [e.name, e.office, e.block, e.mobile, e.email].join(' ').toLowerCase().includes(q));
+      document.getElementById('dCount').textContent = list.length + ' of ' + dirEntries.length + ' entr' + (dirEntries.length === 1 ? 'y' : 'ies');
+      document.getElementById('dRows').innerHTML = list.map(e => `<tr>
+          <td>${esc(e.group)}</td><td>${esc(e.name)}</td><td>${esc(e.office)}</td><td>${esc(e.block)}</td>
+          <td>${esc(e.mobile)}</td><td>${esc(e.email)}</td>
+          <td><span class="st ${statusClass(e.status)}">${esc(e.status || '')}</span><div class="st">by ${esc(e.enteredBy)}${e.updatedAt ? ', ' + esc(e.updatedAt) : ''}</div></td>
+          <td><button type="button" class="btn secondary" data-edit="${esc(e.id)}">Edit</button>
+              <button type="button" class="btn red" data-del="${esc(e.id)}">Remove</button></td>
+        </tr>`).join('') || '<tr><td colspan="8">No entries yet.</td></tr>';
+    }
+
+    function resetDirForm() {
+      editingEntry = '';
+      document.getElementById('dirForm').reset();
+      document.getElementById('dirFormTitle').textContent = 'Add a BEEO, BPO or school';
+      document.getElementById('dSave').textContent = 'Add entry';
+      document.getElementById('dCancel').hidden = true;
+    }
+
+    function startEdit(id) {
+      const e = dirEntries.find(x => x.id === id);
+      if (!e) return;
+      editingEntry = id;
+      document.getElementById('dGroup').value = e.group;
+      document.getElementById('dName').value = e.name;
+      document.getElementById('dOffice').value = e.office;
+      document.getElementById('dBlock').value = e.block;
+      document.getElementById('dMobile').value = e.mobile;
+      document.getElementById('dEmail').value = e.email;
+      document.getElementById('dirFormTitle').textContent = 'Edit entry';
+      document.getElementById('dSave').textContent = 'Save changes';
+      document.getElementById('dCancel').hidden = false;
+      dirMessage('', true);
+      document.getElementById('dirFormTitle').scrollIntoView({behavior: 'smooth'});
+    }
+
+    function saveEntry(event) {
+      event.preventDefault();
+      const button = document.getElementById('dSave');
+      button.disabled = true;
+      google.script.run
+        .withSuccessHandler(result => {
+          button.disabled = false;
+          dirEntries = result.entries || [];
+          resetDirForm();
+          renderDirectory();
+          dirMessage(result.message, true);
+        })
+        .withFailureHandler(error => {
+          button.disabled = false;
+          dirMessage(error && error.message ? error.message : String(error), false);
+        })
+        .saveDirectoryEntry({
+          id: editingEntry,
+          group: document.getElementById('dGroup').value,
+          name: document.getElementById('dName').value,
+          office: document.getElementById('dOffice').value,
+          block: document.getElementById('dBlock').value,
+          mobile: document.getElementById('dMobile').value,
+          email: document.getElementById('dEmail').value
+        });
+    }
+
+    function removeEntry(id) {
+      const e = dirEntries.find(x => x.id === id);
+      if (!e || !confirm('Remove ' + e.name + ' (' + e.email + ')? They will stop getting documents.')) return;
+      google.script.run
+        .withSuccessHandler(result => {
+          dirEntries = result.entries || [];
+          if (editingEntry === id) resetDirForm();
+          renderDirectory();
+          dirMessage(result.message, true);
+        })
+        .withFailureHandler(error => dirMessage(error && error.message ? error.message : String(error), false))
+        .deleteDirectoryEntry(id);
+    }
+
+    document.getElementById('tabs').addEventListener('click', ev => {
+      const b = ev.target.closest('button[data-tab]');
+      if (b) showTab(b.dataset.tab);
+    });
+    document.getElementById('dirForm').addEventListener('submit', saveEntry);
+    document.getElementById('dCancel').addEventListener('click', () => { resetDirForm(); dirMessage('', true); });
+    document.getElementById('dSearch').addEventListener('input', renderDirectory);
+    document.getElementById('dFilter').addEventListener('change', renderDirectory);
+    document.getElementById('dRows').addEventListener('click', ev => {
+      const ed = ev.target.closest('button[data-edit]');
+      if (ed) { startEdit(ed.dataset.edit); return; }
+      const del = ev.target.closest('button[data-del]');
+      if (del) removeEntry(del.dataset.del);
+    });
 
     load();
   </script>
