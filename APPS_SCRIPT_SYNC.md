@@ -50,7 +50,9 @@ Manage deployments → Edit → New version in the Apps Script editor.
    Deploy → Manage deployments. Copy the Deployment ID of the public web app
    and of the staff login web app (they start with `AKfy`). In GitHub go to
    Settings → Secrets and variables → Actions → Variables → New repository
-   variable. Name: `DEPLOYMENT_IDS`. Value: both IDs, separated by a comma.
+   variable. Name: `DEPLOYMENT_IDS`. Value: both IDs (or both /exec links), separated by a comma or a new line.
+   The staff login one (the ID in `LOGIN_URL` in Code.gs) is put live to run as
+   the signed-in user; the others run as the owner, as `appsscript.json` says.
 
 5. **Optional:** add another variable `AUTO_DEPLOY` with value `true` if every
    merge should go live without the manual step.

@@ -59,11 +59,45 @@ jobs:
             exit 1
           fi
           desc="GitHub ${GITHUB_SHA::7}: $(git log -1 --format=%s | cut -c1-80)"
-          IFS=',' read -ra ids <<< "$DEPLOYMENT_IDS"
-          for id in "${ids[@]}"; do
-            id="$(echo "$id" | xargs)"
-            [ -n "$id" ] && clasp create-deployment --deploymentId "$id" --description "$desc"
+
+          # The variable may hold IDs or full /exec links, separated by commas,
+          # spaces or new lines. Keep only the IDs (they start with AKfy).
+          ids=$(printf '%s\n' "$DEPLOYMENT_IDS" | grep -oE 'AKfy[A-Za-z0-9_-]+' | sort -u)
+          if [ -z "$ids" ]; then
+            echo "::error::No deployment ID (starting with AKfy) found in DEPLOYMENT_IDS."
+            exit 1
+          fi
+
+          # Each deployment takes its "Execute as" and "Who has access" settings
+          # from appsscript.json. The staff login link (LOGIN_URL in Code.gs)
+          # must run as the signed-in user; every other link keeps the file as is.
+          login_id=$(grep -oE "LOGIN_URL *= *'[^']*" apps-script/Code.gs | grep -oE 'AKfy[A-Za-z0-9_-]+' | head -1)
+          cp apps-script/appsscript.json "$RUNNER_TEMP/appsscript.json"
+          failed=0
+          for id in $ids; do
+            if [ "$id" = "$login_id" ]; then
+              jq '.webapp = {"executeAs":"USER_ACCESSING","access":"ANYONE"}' \
+                "$RUNNER_TEMP/appsscript.json" > apps-script/appsscript.json
+              label="staff login"
+            else
+              cp "$RUNNER_TEMP/appsscript.json" apps-script/appsscript.json
+              label="public"
+            fi
+            clasp push --force
+            out=$(clasp create-deployment --deploymentId "$id" --description "$desc" 2>&1) || true
+            echo "$out"
+            if echo "$out" | grep -q "Deployed"; then
+              echo "Put live: $label ($id)"
+            else
+              echo "::error::Could not put live the $label deployment $id: $out"
+              failed=1
+            fi
           done
+
+          # Leave the Apps Script project matching the repository.
+          cp "$RUNNER_TEMP/appsscript.json" apps-script/appsscript.json
+          clasp push --force
+          exit $failed
 
       - name: Remove Google login
         if: always()
