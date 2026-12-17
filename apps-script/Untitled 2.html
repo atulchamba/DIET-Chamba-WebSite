@@ -1,0 +1,57 @@
+DIET CHAMBA DIGITAL DOCUMENT PORTAL
+===================================
+
+WHAT THIS PROJECT PROVIDES
+- Public document portal with category browsing, search, year filter, view and download links.
+- Separate staff administration portal.
+- Google account allowlist for admin operations.
+- Upload common office formats (PDF, DOC/DOCX, XLS/XLSX, PPT/PPTX, TXT, CSV, JPG, PNG).
+- Public/Private visibility and Published/Draft status.
+- Google Drive file storage and Google Sheets metadata database.
+
+IMPORTANT LIMITS
+- Upload limit in this starter project: 10 MB per file.
+- Google Apps Script, Drive and Sheets quotas apply.
+- Public + Published files are shared as "Anyone with the link can view".
+- Private or Draft files are changed to private sharing by the application.
+- Do not upload confidential personal, student, financial, or sensitive records to the public repository.
+- This starter project does not yet include a custom domain, audit log, bulk upload, or advanced full-text search inside PDFs.
+
+INSTALLATION
+1. Sign in to the Google account that will own the portal.
+2. Open https://script.google.com/ and create a New project.
+3. Rename it: DIET Chamba Digital Document Portal.
+4. Replace Code.gs with the supplied Code.gs.
+5. Add two HTML files named exactly Index and Admin. Paste Index.html and Admin.html respectively.
+6. Save the project.
+7. In the function selector, choose setupPortal and click Run.
+8. Review and accept Google permissions.
+9. Open the execution log. Record the Drive folder and database spreadsheet URLs.
+10. Open the database spreadsheet. In the Staff tab, add the owner's Google account email in column A, role Administrator in column B, and a date in column C. This is the initial owner bootstrap.
+11. Return to Apps Script and deploy the PUBLIC portal:
+    Deploy > New deployment > Web app
+    Execute as: Me
+    Who has access: Anyone
+    Copy the deployment URL. This is the public website.
+12. Deploy the ADMIN portal as a second deployment:
+    Deploy > New deployment > Web app
+    Execute as: User accessing the web app
+    Who has access: Anyone with Google account (or your organisation's users, if appropriate)
+    Copy this URL and add ?page=admin to its end.
+13. Open the admin URL while signed into the Google account listed in the Staff sheet.
+14. Use Authorised staff in the admin portal to add other staff accounts. They receive editor access to the Drive folder and database.
+15. Test with one harmless public PDF and one private test file before announcing the site.
+
+SECURITY / DEPLOYMENT NOTES
+- The public deployment must execute as the owner. Do not use the public deployment URL for administrative tasks.
+- The admin deployment must execute as the accessing user so Session.getActiveUser() can identify the signed-in Google account. If your Google Workspace policy does not expose the email, use a Workspace-only deployment or adjust the authentication design before launch.
+- Every server-side administrative function checks the allowlist in the Staff sheet.
+- Adding staff shares the portal folder and database with their Google account. They should not be given editor access to the Apps Script source project unless they are also developers.
+- If a document was ever made public, changing it to Private removes general link sharing, but check any separately granted permissions.
+- Review Google Drive sharing settings and test in an incognito window to confirm public/private behaviour.
+- Google Apps Script deployments may require redeployment when code changes. Use Deploy > Manage deployments > Edit > New version.
+
+CUSTOMISATION
+- Edit the categories in the Categories sheet or add categories from the admin portal.
+- Replace the simple "D" logo and institute header in Index.html to add an official logo, address, phone, email, and institute photographs.
+- Set the correct time zone under Apps Script Project Settings.

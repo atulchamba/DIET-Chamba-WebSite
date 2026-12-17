@@ -1,0 +1,70 @@
+name: Sync Apps Script
+
+# Copies the code in apps-script/ to the Apps Script project after a change
+# reaches the main branch. It can also put the new code live on the web app
+# deployments (see "Put live" below). Setup steps: APPS_SCRIPT_SYNC.md
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps-script/**'
+      - '.clasp.json'
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: 'Also put the new code live on the web app deployments'
+        type: boolean
+        default: false
+
+concurrency:
+  group: apps-script-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install clasp
+        run: npm install -g @google/clasp@3.4.1
+
+      - name: Load Google login
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: |
+          if [ -z "$CLASPRC_JSON" ]; then
+            echo "::error::The CLASPRC_JSON secret is missing. See APPS_SCRIPT_SYNC.md."
+            exit 1
+          fi
+          printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+
+      - name: Copy code to Apps Script
+        run: clasp push --force
+
+      - name: Put live
+        if: >-
+          (github.event_name == 'workflow_dispatch' && inputs.deploy) ||
+          (github.event_name == 'push' && vars.AUTO_DEPLOY == 'true')
+        env:
+          DEPLOYMENT_IDS: ${{ vars.DEPLOYMENT_IDS }}
+        run: |
+          if [ -z "$DEPLOYMENT_IDS" ]; then
+            echo "::error::The DEPLOYMENT_IDS variable is missing. See APPS_SCRIPT_SYNC.md."
+            exit 1
+          fi
+          desc="GitHub ${GITHUB_SHA::7}: $(git log -1 --format=%s | cut -c1-80)"
+          IFS=',' read -ra ids <<< "$DEPLOYMENT_IDS"
+          for id in "${ids[@]}"; do
+            id="$(echo "$id" | xargs)"
+            [ -n "$id" ] && clasp create-deployment --deploymentId "$id" --description "$desc"
+          done
+
+      - name: Remove Google login
+        if: always()
+        run: rm -f "$HOME/.clasprc.json"

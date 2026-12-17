@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <style>
+    :root{color-scheme:light;--navy:#173b5f;--blue:#2463a6;--ink:#203040;--muted:#64748b;--line:#e2e8f0;--bg:#f4f7fb}
+    *{box-sizing:border-box}
+    html{background:#f4f7fb;-webkit-text-size-adjust:100%}
+    body{margin:0;font:15px Arial,sans-serif;color:var(--ink);background:var(--bg);max-width:100%;overflow-x:hidden}
+    header{background:linear-gradient(120deg,#153653,#245987);color:white;padding:25px max(20px,calc((100% - 1120px)/2))}
+    .brand{display:flex;align-items:center;gap:14px}
+    .logo{width:54px;height:54px;border-radius:12px;background:white;color:var(--navy);display:grid;place-items:center;font-size:25px;font-weight:bold}
+    h1{font-size:25px;margin:0 0 5px}
+    header p{margin:0;color:#d9e7f4}
+    .badge{display:inline-block;margin-top:14px;background:rgba(255,255,255,.16);border-radius:20px;padding:5px 12px;font-size:13px}
+    main{max-width:1120px;margin:26px auto;padding:0 18px}
+    .tools{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:20px}
+    .tools input,.tools select{padding:12px;border:1px solid var(--line);border-radius:9px;background:white;font-size:14px}
+    .tools input{flex:1 1 220px;min-width:0}
+    .tools select{max-width:100%}
+    .sectionhead{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+    h2{font-size:20px;margin:0}
+    .docs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(270px,100%),1fr));gap:14px}
+    .doc{min-width:0;overflow-wrap:anywhere}
+    .doc{background:white;border:1px solid var(--line);border-radius:12px;padding:17px}
+    .doc h3{font-size:16px;margin:0 0 8px}
+    .meta{color:var(--muted);font-size:12px;margin:5px 0}
+    .desc{font-size:13px;line-height:1.5;color:#475569;min-height:38px}
+    .actions{display:flex;gap:9px;margin-top:14px;flex-wrap:wrap}
+    .btn{display:inline-block;padding:9px 13px;border-radius:8px;background:var(--blue);color:white;text-decoration:none;font-weight:600;font-size:13px}
+    .btn.secondary{background:#eaf1f8;color:var(--blue)}
+    .empty{overflow-wrap:anywhere}
+    .empty{background:white;padding:30px;border:1px dashed #cbd5e1;border-radius:12px;color:var(--muted);text-align:center;grid-column:1/-1;line-height:1.6}
+    .empty.error{border-color:#f1b5b5;background:#fff5f5;color:#991b1b}
+    dialog{border:0;border-radius:14px;padding:22px;width:min(440px,92vw);box-shadow:0 12px 40px rgba(0,0,0,.3)}
+    dialog::backdrop{background:rgba(15,30,50,.5)}
+    dialog h2{margin:0 0 10px;font-size:20px}
+    dialog p{margin:0 0 18px;line-height:1.5;overflow-wrap:anywhere}
+    .dialogactions{text-align:right}
+    footer{text-align:center;color:var(--muted);font-size:12px;padding:28px}
+    @media(max-width:600px){h1{font-size:20px}.sectionhead{align-items:flex-start;flex-direction:column}}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="logo">D</div>
+      <div>
+        <h1>DIET CHAMBA</h1>
+        <p>Staff area · Restricted documents</p>
+      </div>
+    </div>
+    <div class="badge" id="who">Verifying your account…</div>
+  </header>
+
+  <main>
+    <div class="tools">
+      <input id="q" type="search" placeholder="Search by title, reference number or keyword..." aria-label="Search documents">
+      <select id="category" aria-label="Filter by category"><option value="">All categories</option></select>
+      <select id="sort" aria-label="Sort documents">
+        <option value="new">Newest first</option>
+        <option value="old">Oldest first</option>
+        <option value="az">Title A–Z</option>
+      </select>
+    </div>
+    <div class="sectionhead">
+      <h2>Restricted documents</h2>
+      <span id="count" class="meta"></span>
+    </div>
+    <div id="docs" class="docs"><div class="empty">Loading documents…</div></div>
+  </main>
+  <dialog id="errorDialog">
+    <h2 id="errorTitle">Access problem</h2>
+    <p id="errorText"></p>
+    <div class="dialogactions"><a class="btn" id="errorOk" target="_top" rel="noopener">OK</a></div>
+  </dialog>
+
+  <footer>© DIET Chamba · These documents are for authorised staff only. Please do not share them.</footer>
+
+  <script>
+    let allDocs = [];
+
+    function load() {
+      google.script.run
+        .withSuccessHandler(data => {
+          allDocs = data.documents || [];
+          document.getElementById('who').textContent = 'Signed in as ' + data.email;
+          document.getElementById('category').innerHTML =
+            '<option value="">All categories</option>' +
+            (data.categories || []).map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+          renderDocs();
+        })
+        .withFailureHandler(error => {
+          document.getElementById('who').textContent = 'Access not available';
+          document.getElementById('count').textContent = '';
+          document.getElementById('docs').innerHTML = '<div class="empty">No documents to show.</div>';
+          showProblem(error && error.message ? error.message : String(error));
+        })
+        .getMembersPageData();
+    }
+
+    // Where the OK button goes (your public website).
+    const HOME_URL = 'https://atulchamba.github.io/DIET-Chamba-WebSite/';
+
+    function friendlyMessage(text) {
+      const s = String(text || '');
+      return /do not have permission to access the requested document|access denied/i.test(s)
+        ? 'Your Google account does not have access to this area. If you think it should, please contact the website administrator.'
+        : s;
+    }
+
+    function showProblem(text) {
+      document.getElementById('errorText').textContent = friendlyMessage(text);
+      document.getElementById('errorOk').href = HOME_URL;
+      const dialog = document.getElementById('errorDialog');
+      if (!dialog.open) dialog.showModal();
+    }
+
+    function dateValue(iso) {
+      const parsed = Date.parse(iso || '');
+      return Number.isNaN(parsed) ? 0 : parsed;
+    }
+
+    function renderDocs() {
+      const q = document.getElementById('q').value.trim().toLowerCase();
+      const cat = document.getElementById('category').value;
+      const sort = document.getElementById('sort').value;
+
+      const docs = allDocs.filter(d =>
+        (!cat || d.category === cat) &&
+        [d.title, d.category, d.referenceNumber, d.description].join(' ').toLowerCase().includes(q)
+      );
+
+      docs.sort((a, b) => {
+        if (sort === 'az') return String(a.title || '').localeCompare(String(b.title || ''));
+        return sort === 'old'
+          ? dateValue(a.issueDateIso) - dateValue(b.issueDateIso)
+          : dateValue(b.issueDateIso) - dateValue(a.issueDateIso);
+      });
+
+      document.getElementById('count').textContent = docs.length + ' document(s)';
+      document.getElementById('docs').innerHTML = docs.length ? docs.map(d => `
+        <article class="doc">
+          <h3>${esc(d.title)}</h3>
+          <div class="meta">${esc(d.category)} · ${esc(d.issueDate || 'Date not specified')}</div>
+          ${d.referenceNumber ? `<div class="meta">Reference: ${esc(d.referenceNumber)}</div>` : ''}
+          <p class="desc">${esc(d.description || 'No description provided.')}</p>
+          <div class="actions">
+            <a class="btn" href="${esc(d.viewUrl)}" target="_blank" rel="noopener noreferrer">View document</a>
+            <a class="btn secondary" href="${esc(d.downloadUrl)}" target="_blank" rel="noopener noreferrer">Download</a>
+          </div>
+        </article>`).join('') :
+        '<div class="empty">No documents to show. Try another keyword or category, or check back later.</div>';
+    }
+
+    function esc(value) {
+      return String(value == null ? '' : value).replace(/[&<>"']/g, c => ({
+        '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+      }[c]));
+    }
+
+    document.getElementById('q').addEventListener('input', renderDocs);
+    document.getElementById('category').addEventListener('change', renderDocs);
+    document.getElementById('sort').addEventListener('change', renderDocs);
+
+    load();
+  </script>
+</body>
+</html>
