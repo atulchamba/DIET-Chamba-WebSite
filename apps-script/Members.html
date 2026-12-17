@@ -63,6 +63,36 @@
     .st.on{color:#166534}.st.no{color:#991b1b}
     footer{text-align:center;color:var(--muted);font-size:12px;padding:28px}
     @media(max-width:600px){h1{font-size:20px}.sectionhead{align-items:flex-start;flex-direction:column}}
+    /* ---- Shared look: keep in step with the public site's styles.css ---- */
+    body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans","Noto Sans Devanagari","Mangal",Arial,sans-serif;font-size:15px;line-height:1.45;color:#1e293b;background:#f4f7fb}
+    html{background:#f4f7fb}
+    header{background:linear-gradient(120deg,#132f4a,#22548a);color:#fff;padding:20px max(18px,calc((100% - 1120px)/2))}
+    header h1{font-size:22px;line-height:1.25;letter-spacing:.01em}
+    input,select,textarea,button{font-family:inherit}
+    input:not([type=checkbox]):not([type=radio]):not([type=file]),select,textarea{font-size:16px;min-height:44px;padding:10px 12px;border:1px solid #94a3b8;border-radius:10px;background:#fff;color:#1e293b}
+    textarea{min-height:90px}
+    .tools input,.tools select,.managebar input,.managebar select{font-size:16px;min-height:44px;border:1px solid #94a3b8;border-radius:10px;color:#1e293b}
+    .btn,button.btn,a.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:10px 16px;border:0;border-radius:9px;background:#1f5a99;color:#fff;font-size:15px;font-weight:600;line-height:1.2;text-decoration:none;cursor:pointer}
+    .btn:hover{filter:brightness(1.08)}
+    .btn.secondary{background:#e3edf8;color:#174a80}
+    .btn.gray{background:#64748b;color:#fff}
+    .btn.red,.btn.liked{background:#b42318;color:#fff}
+    .btn.wa{background:#1f8f4e;color:#fff}
+    .btn.small,.rowactions .btn{min-height:36px;padding:7px 12px;font-size:14px}
+    .rowactions select{min-height:36px;font-size:14px;padding:6px 8px;border-radius:8px}
+    .tabs{gap:8px}
+    .tabs button{min-height:44px;padding:9px 16px;border:1px solid #94a3b8;border-radius:999px;background:#fff;color:#1f5a99;font-size:15px;font-weight:600;cursor:pointer}
+    .tabs button.active{background:#1f5a99;border-color:#1f5a99;color:#fff}
+    .wrap{max-width:1120px;padding:0 18px}
+    .panel,.doc,.cat{border-color:#d5dde8;border-radius:12px}
+    .note,.meta{color:#475569}
+    a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid #f5b400;outline-offset:2px;box-shadow:0 0 0 5px #173b5f}
+    @media(max-width:600px){
+      header{padding:14px 16px}
+      header h1{font-size:19px}
+      .tabs{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:4px}
+      .tabs button{flex:0 0 auto;white-space:nowrap}
+    }
   </style>
 </head>
 <body>
