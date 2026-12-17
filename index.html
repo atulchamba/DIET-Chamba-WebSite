@@ -13,16 +13,19 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="DIET Chamba">
+  <link rel="preconnect" href="https://script.google.com">
+  <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
   <link rel="stylesheet" href="styles.css">
   <script src="app.js" defer></script>
 </head>
 <body>
+  <a class="skip" href="#documents">Skip to documents</a>
   <header>
     <div class="brand">
-      <div class="logo">D</div>
+      <div class="logo" aria-hidden="true">D</div>
       <div>
         <h1>DIET CHAMBA</h1>
-        <p>District Institute of Education and Training · Himachal Pradesh</p>
+        <p class="subtitle">District Institute of Education and Training · Himachal Pradesh</p>
       </div>
     </div>
     <div class="hero">
@@ -31,14 +34,14 @@
     </div>
   </header>
 
-  <nav>
+  <nav aria-label="Main">
     <a href="#" id="homeLink">Home</a>
     <a href="#categories">Categories</a>
     <a href="#documents">Documents</a>
     <a href="#" id="staffLink" class="navright" target="_blank" rel="noopener noreferrer" hidden>Staff login</a>
   </nav>
 
-  <main>
+  <main id="main">
     <div id="status" class="status" role="status" aria-live="polite" hidden></div>
 
     <div class="tools">
@@ -55,9 +58,9 @@
       <h2 id="catTitle">Browse by Category</h2>
       <span id="count" class="meta"></span>
     </div>
-    <div id="categories" class="categories"></div>
+    <div id="categories" class="categories" role="group" aria-labelledby="catTitle"></div>
 
-    <div class="sectionhead" id="documents"><h2>Published Documents</h2></div>
+    <div class="sectionhead"><h2 id="documents" tabindex="-1">Published Documents</h2></div>
     <div id="docs" class="docs"><div class="empty">Loading documents…</div></div>
 
     <p class="meta help">Trouble opening a file? Google Drive sometimes pauses very popular files for a few hours. Please try again later, or use the Alternate link where one is shown.</p>

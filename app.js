@@ -125,7 +125,7 @@ function applyData(data) {
   const cats = data.categories || [];
 
   $('categories').innerHTML = cats.map(function(c) {
-    return '<button type="button" class="cat' + (c === activeCat ? ' active' : '') + '" data-category="' + esc(c) + '">' +
+    return '<button type="button" class="cat' + (c === activeCat ? ' active' : '') + '" aria-pressed="' + (c === activeCat) + '" data-category="' + esc(c) + '">' +
       '<span aria-hidden="true">📁</span><strong>' + esc(c) + '</strong><small>Explore documents</small></button>';
   }).join('');
 
@@ -146,7 +146,9 @@ function chooseCat(category) {
   activeCat = activeCat === category ? '' : category;
   $('catTitle').textContent = activeCat || 'Browse by Category';
   document.querySelectorAll('.cat').forEach(function(button) {
-    button.classList.toggle('active', button.dataset.category === activeCat && !!activeCat);
+    const on = button.dataset.category === activeCat && !!activeCat;
+    button.classList.toggle('active', on);
+    button.setAttribute('aria-pressed', String(on));
   });
   renderDocs();
 }
@@ -154,7 +156,10 @@ function chooseCat(category) {
 function showAll() {
   activeCat = '';
   $('catTitle').textContent = 'Browse by Category';
-  document.querySelectorAll('.cat').forEach(function(button) { button.classList.remove('active'); });
+  document.querySelectorAll('.cat').forEach(function(button) {
+    button.classList.remove('active');
+    button.setAttribute('aria-pressed', 'false');
+  });
   renderDocs();
 }
 
@@ -193,9 +198,9 @@ function renderDocs() {
       (d.referenceNumber ? '<div class="meta">Reference: ' + esc(d.referenceNumber) + '</div>' : '') +
       '<p class="desc">' + esc(d.description || 'No description provided.') + '</p>' +
       '<div class="actions">' +
-        (view ? '<a class="btn" href="' + esc(view) + '" target="_blank" rel="noopener noreferrer">View document</a>' : '') +
-        (download ? '<a class="btn secondary" href="' + esc(download) + '" target="_blank" rel="noopener noreferrer">Download</a>' : '') +
-        (alt ? '<a class="btn secondary" href="' + esc(alt) + '" target="_blank" rel="noopener noreferrer">Alternate link</a>' : '') +
+        (view ? '<a class="btn" href="' + esc(view) + '" target="_blank" rel="noopener noreferrer" aria-label="View ' + esc(d.title) + ' (opens in a new tab)">View document</a>' : '') +
+        (download ? '<a class="btn secondary" href="' + esc(download) + '" target="_blank" rel="noopener noreferrer" aria-label="Download ' + esc(d.title) + '">Download</a>' : '') +
+        (alt ? '<a class="btn secondary" href="' + esc(alt) + '" target="_blank" rel="noopener noreferrer" aria-label="Alternate link for ' + esc(d.title) + '">Alternate link</a>' : '') +
       '</div></article>';
   }).join('');
 }
