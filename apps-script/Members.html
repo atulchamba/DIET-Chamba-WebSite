@@ -15,6 +15,10 @@
     h1{font-size:25px;margin:0 0 5px}
     header p{margin:0;color:#d9e7f4}
     .badge{display:inline-block;margin-top:14px;background:rgba(255,255,255,.16);border-radius:20px;padding:5px 12px;font-size:13px}
+    .acct{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+    .acct a{display:inline-flex;align-items:center;min-height:38px;padding:7px 14px;border-radius:8px;background:rgba(255,255,255,.14);color:#fff;text-decoration:none;font-weight:600;font-size:14px;border:1px solid rgba(255,255,255,.35)}
+    .acct a:hover{background:rgba(255,255,255,.24)}
+    .acct a.signout{background:#fff;color:#173b5f;border-color:#fff}
     main{max-width:1120px;margin:26px auto;padding:0 18px}
     .tools{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:20px}
     .tools input,.tools select{padding:12px;border:1px solid var(--line);border-radius:9px;background:white;font-size:14px}
@@ -71,6 +75,10 @@
       </div>
     </div>
     <div class="badge" id="who">Verifying your account…</div>
+    <div class="acct">
+      <a href="https://atulchamba.github.io/DIET-Chamba-WebSite/" target="_top">Public website</a>
+      <a class="signout" href="https://accounts.google.com/Logout" target="_top" title="Signs you out of Google in this browser (Gmail and Drive too)">Sign out</a>
+    </div>
   </header>
 
   <main>
