@@ -141,8 +141,12 @@ function loginPage_() {
       'Google could not verify who you are. Please open the login link from the website\'s "Log in" button and sign in with your Google account.');
   }
 
+  // Google stops the whole page (even inside try/catch) when the signed-in person's account
+  // cannot open the database, so look them up in the access list first.
+  const access = getAccess_(email);
   let role = '';
-  try { role = getStaffRole_(email); } catch (e) { role = ''; }   // non-staff cannot open the database
+  if (access.ready) role = access.role;
+  else { try { role = getStaffRole_(email); } catch (e) { role = ''; } }
   if (role) return adminPage_();
 
   if (MEMBERS_APP_URL) {
@@ -662,6 +666,12 @@ function deleteDocument(id) {
 
 /** Only Administrators may add staff. */
 function addAuthorisedStaff(email, role) {
+  const result = addAuthorisedStaffImpl_(email, role);
+  refreshAccessListQuietly_();
+  return result;
+}
+
+function addAuthorisedStaffImpl_(email, role) {
   const actor = requireRole_(['Administrator']).email;
   email = normaliseEmail_(email);
   role = String(role || 'Uploader').trim();
@@ -704,6 +714,12 @@ function addAuthorisedStaff(email, role) {
 
 /** Only Administrators may remove staff. Prevent removal of the last Administrator. */
 function removeAuthorisedStaff(email) {
+  const result = removeAuthorisedStaffImpl_(email);
+  refreshAccessListQuietly_();
+  return result;
+}
+
+function removeAuthorisedStaffImpl_(email) {
   const actor = requireRole_(['Administrator']).email;
   email = normaliseEmail_(email);
   if (!isValidEmail_(email)) throw new Error('Invalid staff email.');
@@ -1140,6 +1156,12 @@ function ensureMemberGroupColumn_(sh) {
  * are recorded but are not given access to documents yet.
  */
 function addMember(email, group) {
+  const result = addMemberImpl_(email, group);
+  refreshAccessListQuietly_();
+  return result;
+}
+
+function addMemberImpl_(email, group) {
   const actor = requireRole_(['Administrator']).email;
   email = normaliseEmail_(email);
   group = normaliseGroup_(group);
@@ -1181,6 +1203,12 @@ function addMember(email, group) {
 
 /** Only Administrators. Moves a user to another group (Drive access follows the Staff group). */
 function setMemberGroup(email, group) {
+  const result = setMemberGroupImpl_(email, group);
+  refreshAccessListQuietly_();
+  return result;
+}
+
+function setMemberGroupImpl_(email, group) {
   const actor = requireRole_(['Administrator']).email;
   email = normaliseEmail_(email);
   group = normaliseGroup_(group);
@@ -1228,6 +1256,12 @@ function setMemberGroup(email, group) {
 
 /** Only Administrators. */
 function removeMember(email) {
+  const result = removeMemberImpl_(email);
+  refreshAccessListQuietly_();
+  return result;
+}
+
+function removeMemberImpl_(email) {
   const actor = requireRole_(['Administrator']).email;
   email = normaliseEmail_(email);
   if (!isValidEmail_(email)) throw new Error('Invalid email.');
@@ -1426,6 +1460,12 @@ function deleteDirectoryEntry(id) {
 
 /** Manual run from the editor (Administrator): applies the directory now instead of waiting. */
 function syncDirectoryNow() {
+  const result = syncDirectoryNowImpl_();
+  refreshAccessListQuietly_();
+  return result;
+}
+
+function syncDirectoryNowImpl_() {
   requireRole_(['Administrator']);
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
@@ -1613,7 +1653,9 @@ function getMembersPageData() {
   const myGroups = [];
   const seen = {};
   let rows = [];
-  APP.GROUPS.forEach(function(group) {
+  const access = getAccess_(email);
+  const groupsToRead = access.ready ? APP.GROUPS.filter(g => access.groups.indexOf(g) !== -1) : APP.GROUPS;
+  groupsToRead.forEach(function(group) {
     const indexId = group === 'Staff' ? props.getProperty('MEMBERS_INDEX_ID') : props.getProperty(groupIndexKey_(group));
     if (!indexId) return;
     let sh = null;
@@ -1657,7 +1699,9 @@ function getMembersPageData() {
 
   const categories = Array.from(new Set(documents.map(d => d.category).filter(Boolean))).sort();
   let canEditDirectory = false;
-  try { canEditDirectory = !!directorySheet_(); } catch (e) { canEditDirectory = false; }
+  if (!access.ready || access.groups.indexOf('DEOs') !== -1 || access.role) {
+    try { canEditDirectory = !!directorySheet_(); } catch (e) { canEditDirectory = false; }
+  }
   return { email: email, groups: myGroups, categories: categories, documents: documents,
            canEditDirectory: canEditDirectory };
 }
@@ -1877,6 +1921,7 @@ function visibilityTick_() {
   try {
     // DEO directory entries become group access (and stop it when removed).
     try { syncDirectory_(); } catch (e) { failures.push('DEO directory: ' + e.message); }
+    try { refreshAccessList_(); } catch (e) { failures.push('Access list: ' + e.message); }
 
     const sh = db_().getSheetByName(APP.SHEET);
     if (!sh || sh.getLastRow() < 2) return;
@@ -2978,4 +3023,71 @@ function checkGeminiModel() {
     ? 'OK: this model is available to your key.'
     : 'NOT FOUND: set GEMINI_MODEL in Script Properties to one of the names below.');
   Logger.log('Models available:\n' + names.join('\n'));
+}
+
+/* ------------------------------------------------------------------ */
+/*  ACCESS LIST                                                        */
+/* ------------------------------------------------------------------ */
+// Who is a manager and who is in which group, kept in Script Properties (one entry per email).
+// The login page and the Staff area run as the signed-in person; reading this list lets them
+// skip files that person cannot open. Opening such a file stops the page with Google's
+// "You do not have permission to access the requested document", which try/catch cannot stop.
+// Rebuilt every 15 minutes by visibilityTick_ and after every change to managers or groups.
+
+const ACL_PREFIX = 'ACL_';
+const ACL_UPDATED = 'ACCESS_LIST_UPDATED';
+
+/** { ready, role, groups } for one email. ready is false until the list has been built once. */
+function getAccess_(email) {
+  const props = PropertiesService.getScriptProperties();
+  const ready = !!props.getProperty(ACL_UPDATED);
+  let entry = null;
+  try { entry = JSON.parse(props.getProperty(ACL_PREFIX + normaliseEmail_(email)) || 'null'); } catch (e) { entry = null; }
+  return {
+    ready: ready,
+    role: entry && APP.ROLES.indexOf(entry.r) !== -1 ? entry.r : '',
+    groups: entry && Array.isArray(entry.g) ? entry.g.filter(g => APP.GROUPS.indexOf(g) !== -1) : []
+  };
+}
+
+/** Rebuilds the list from the Staff and Members sheets. Runs as the owner or a manager. */
+function refreshAccessList_() {
+  const map = {};
+  const add = function(email) {
+    const e = normaliseEmail_(email);
+    if (!e) return null;
+    return map[e] = map[e] || { r: '', g: [] };
+  };
+  const staff = db_().getSheetByName(APP.STAFF);
+  if (staff && staff.getLastRow() >= 2) {
+    staff.getRange(2, 1, staff.getLastRow() - 1, 2).getValues().forEach(function(r) {
+      const role = String(r[1] || '').trim();
+      const entry = APP.ROLES.indexOf(role) !== -1 ? add(r[0]) : null;
+      if (entry) entry.r = role;
+    });
+  }
+  getMembersList_().forEach(function(m) {
+    const entry = add(m.email);
+    if (entry && entry.g.indexOf(m.group) === -1) entry.g.push(m.group);
+  });
+
+  const props = PropertiesService.getScriptProperties();
+  const next = {};
+  Object.keys(map).forEach(function(e) { next[ACL_PREFIX + e] = JSON.stringify(map[e]); });
+  Object.keys(props.getProperties()).forEach(function(k) {
+    if (k.indexOf(ACL_PREFIX) === 0 && !(k in next)) props.deleteProperty(k);
+  });
+  next[ACL_UPDATED] = new Date().toISOString();
+  props.setProperties(next);   // keeps every other property
+}
+
+function refreshAccessListQuietly_() {
+  try { refreshAccessList_(); } catch (e) { console.warn('Access list not refreshed: ' + e.message); }
+}
+
+/** Run once from the editor after putting this version live (the timer also does it within 15 minutes). */
+function refreshAccessListNow() {
+  requireRole_(['Administrator']);
+  refreshAccessList_();
+  Logger.log('Access list rebuilt.');
 }
