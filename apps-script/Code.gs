@@ -1109,15 +1109,17 @@ function getMembersPageData() {
  */
 function getPublicData() {
   let base = cacheGetLarge_(APP.PUBLIC_CACHE_KEY);
-  if (!base) {
+  if (!base || !Array.isArray(base.interventions)) {
     base = {
       categories: getCategories_(),
+      interventions: getInterventions_().map(x => x.name),
       documents: getAllDocuments_()
         .filter(d => d.visibility === 'Public' && d.status === 'Published')
         .map(d => ({
           id: d.id,
           title: d.title,
           category: d.category,
+          intervention: d.intervention,
           referenceNumber: d.referenceNumber,
           issueDate: d.issueDate,
           issueDateIso: d.issueDateIso,
@@ -1138,6 +1140,7 @@ function getPublicData() {
   const now = Date.now();
   return {
     categories: base.categories,
+    interventions: base.interventions,
     documents: base.documents
       .filter(d => (!d.fromMs || now >= d.fromMs) && (!d.untilMs || now <= d.untilMs))
       .map(({ fromMs, untilMs, ...visible }) => visible)
@@ -1204,7 +1207,7 @@ function publicApiResponse_() {
   let body;
   try {
     const d = getPublicData();
-    body = { ok: true, categories: d.categories, documents: d.documents };
+    body = { ok: true, categories: d.categories, interventions: d.interventions, documents: d.documents };
   } catch (err) {
     console.error('Public API error: ' + err.message);
     body = { ok: false, error: 'Temporarily unavailable' };
