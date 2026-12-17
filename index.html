@@ -36,7 +36,7 @@
 
   <nav aria-label="Main">
     <a href="#" id="homeLink">Home</a>
-    <a href="#categories">Categories</a>
+    <a href="#categories">Browse</a>
     <a href="#documents">Documents</a>
     <a href="#" id="staffLink" class="navright" target="_blank" rel="noopener noreferrer" hidden>Staff login</a>
   </nav>
@@ -57,6 +57,11 @@
     <div class="sectionhead">
       <h2 id="catTitle">Browse by Category</h2>
       <span id="count" class="meta"></span>
+    </div>
+    <div class="browseby" role="group" aria-label="Browse documents by">
+      <span class="meta">Browse by:</span>
+      <button type="button" class="seg" data-mode="category" aria-pressed="true">Category</button>
+      <button type="button" class="seg" data-mode="intervention" aria-pressed="false">Intervention</button>
     </div>
     <div id="categories" class="categories" role="group" aria-labelledby="catTitle"></div>
 
