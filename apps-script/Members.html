@@ -86,7 +86,8 @@
           <label>Group *<select id="dGroup" required></select></label>
           <label>Name *<input id="dName" required maxlength="150" placeholder="Officer or school name"></label>
           <label>School / Office<input id="dOffice" maxlength="200" placeholder="e.g. GHS Sarol"></label>
-          <label>Block<input id="dBlock" maxlength="100"></label>
+          <label>Block *<select id="dBlock" required></select></label>
+          <label>UDISE code <span class="meta" id="dUdiseHint">(11 digits, required for schools)</span><input id="dUdise" inputmode="numeric" maxlength="11" pattern="\d{11}" placeholder="e.g. 02010100101"></label>
           <label>Mobile<input id="dMobile" type="tel" maxlength="15" placeholder="10-digit number"></label>
           <label>Email *<input id="dEmail" type="email" required maxlength="200" placeholder="name@gmail.com"></label>
         </form>
@@ -95,6 +96,23 @@
           <button type="button" class="btn secondary" id="dCancel" hidden>Cancel editing</button>
         </div>
         <p id="dMsg" class="msg" role="status" aria-live="polite"></p>
+      </div>
+      <div class="panel">
+        <h2>Add many from an Excel sheet</h2>
+        <p class="meta">Use one row per person or school, with these column headings in the first row:
+          <strong>Group, Name, School / Office, Block, UDISE Code, Mobile, Email</strong>.
+          Group is one of BEEOs, BPOs, GSSS, GHS, GMS or GPS. Schools need their 11-digit UDISE code.
+          <span id="dBlockNote"></span>
+          A row whose email is already in the directory is updated.</p>
+        <div class="formactions">
+          <button type="button" class="btn secondary" id="dTemplate">Download a blank sheet</button>
+          <label class="btn secondary" for="dFile" style="cursor:pointer">Choose Excel file…</label>
+          <input id="dFile" type="file" accept=".xlsx,.xls,.csv" hidden>
+          <button type="button" class="btn" id="dImport" disabled>Upload</button>
+        </div>
+        <p id="dFileInfo" class="meta"></p>
+        <p id="dImportMsg" class="msg" role="status" aria-live="polite"></p>
+        <ul id="dImportErrors" class="msg bad"></ul>
       </div>
       <div class="panel">
         <div class="sectionhead">
@@ -107,8 +125,8 @@
         </div>
         <div class="tablewrap">
           <table>
-            <thead><tr><th>Group</th><th>Name</th><th>School / Office</th><th>Block</th><th>Mobile</th><th>Email</th><th>Access</th><th></th></tr></thead>
-            <tbody id="dRows"><tr><td colspan="8">Loading…</td></tr></tbody>
+            <thead><tr><th>Group</th><th>Name</th><th>School / Office</th><th>Block</th><th>UDISE</th><th>Mobile</th><th>Email</th><th>Access</th><th></th></tr></thead>
+            <tbody id="dRows"><tr><td colspan="9">Loading…</td></tr></tbody>
           </table>
         </div>
       </div>
@@ -232,6 +250,8 @@
     // ---- DEO directory ----
     let dirEntries = [];
     let editingEntry = '';
+    let dirInfo = { blocks: [], myBlock: '', isManager: false, schoolGroups: [] };
+    let importRows = [];
 
     function showTab(id) {
       document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === id));
@@ -252,6 +272,18 @@
           document.getElementById('dGroup').innerHTML = groups.map(g => `<option>${esc(g)}</option>`).join('');
           document.getElementById('dFilter').innerHTML = '<option value="">All groups</option>' +
             groups.map(g => `<option>${esc(g)}</option>`).join('');
+          dirInfo = data;
+          const blockSel = document.getElementById('dBlock');
+          const blocks = data.isManager ? (data.blocks || []) : (data.myBlock ? [data.myBlock] : []);
+          blockSel.innerHTML = (data.isManager && blocks.length > 1 ? '<option value="">Choose a block</option>' : '') +
+            blocks.map(b => `<option>${esc(b)}</option>`).join('');
+          blockSel.disabled = !data.isManager;
+          document.getElementById('dBlockNote').textContent = data.isManager
+            ? 'Block must be one of: ' + (data.blocks || []).join(', ') + '.'
+            : (data.myBlock ? 'Every row is saved for ' + data.myBlock + ' block.' : '');
+          if (!data.isManager && !data.myBlock) {
+            dirMessage('Your block has not been set yet, so you cannot add entries. Please ask the website administrator to set your block.', false);
+          }
           dirEntries = data.entries || [];
           renderDirectory();
         })
@@ -267,20 +299,23 @@
       const q = document.getElementById('dSearch').value.trim().toLowerCase();
       const g = document.getElementById('dFilter').value;
       const list = dirEntries.filter(e => (!g || e.group === g) &&
-        [e.name, e.office, e.block, e.mobile, e.email].join(' ').toLowerCase().includes(q));
+        [e.name, e.office, e.block, e.udise, e.mobile, e.email].join(' ').toLowerCase().includes(q));
       document.getElementById('dCount').textContent = list.length + ' of ' + dirEntries.length + ' entr' + (dirEntries.length === 1 ? 'y' : 'ies');
       document.getElementById('dRows').innerHTML = list.map(e => `<tr>
           <td>${esc(e.group)}</td><td>${esc(e.name)}</td><td>${esc(e.office)}</td><td>${esc(e.block)}</td>
-          <td>${esc(e.mobile)}</td><td>${esc(e.email)}</td>
+          <td>${esc(e.udise)}</td><td>${esc(e.mobile)}</td><td>${esc(e.email)}</td>
           <td><span class="st ${statusClass(e.status)}">${esc(e.status || '')}</span><div class="st">by ${esc(e.enteredBy)}${e.updatedAt ? ', ' + esc(e.updatedAt) : ''}</div></td>
           <td><button type="button" class="btn secondary" data-edit="${esc(e.id)}">Edit</button>
               <button type="button" class="btn red" data-del="${esc(e.id)}">Remove</button></td>
-        </tr>`).join('') || '<tr><td colspan="8">No entries yet.</td></tr>';
+        </tr>`).join('') || '<tr><td colspan="9">No entries yet.</td></tr>';
     }
 
     function resetDirForm() {
       editingEntry = '';
+      const blockSel = document.getElementById('dBlock');
+      const keepBlock = blockSel.value;
       document.getElementById('dirForm').reset();
+      if (!dirInfo.isManager) blockSel.value = keepBlock;
       document.getElementById('dirFormTitle').textContent = 'Add a BEEO, BPO or school';
       document.getElementById('dSave').textContent = 'Add entry';
       document.getElementById('dCancel').hidden = true;
@@ -294,6 +329,7 @@
       document.getElementById('dName').value = e.name;
       document.getElementById('dOffice').value = e.office;
       document.getElementById('dBlock').value = e.block;
+      document.getElementById('dUdise').value = e.udise || '';
       document.getElementById('dMobile').value = e.mobile;
       document.getElementById('dEmail').value = e.email;
       document.getElementById('dirFormTitle').textContent = 'Edit entry';
@@ -325,6 +361,7 @@
           name: document.getElementById('dName').value,
           office: document.getElementById('dOffice').value,
           block: document.getElementById('dBlock').value,
+          udise: document.getElementById('dUdise').value,
           mobile: document.getElementById('dMobile').value,
           email: document.getElementById('dEmail').value
         });
@@ -343,6 +380,107 @@
         .withFailureHandler(error => dirMessage(error && error.message ? error.message : String(error), false))
         .deleteDirectoryEntry(id);
     }
+
+    // ---- Excel upload ----
+    const IMPORT_HEADINGS = ['Group', 'Name', 'School / Office', 'Block', 'UDISE Code', 'Mobile', 'Email'];
+    const HEADING_KEYS = {
+      group: /^group/, name: /^name/, office: /school|office/, block: /^block/,
+      udise: /udise/, mobile: /mobile|phone/, email: /mail/
+    };
+
+    function importMessage(text, ok) {
+      const el = document.getElementById('dImportMsg');
+      el.textContent = text || '';
+      el.className = 'msg ' + (ok ? 'ok' : 'bad');
+    }
+
+    function downloadTemplate() {
+      const block = dirInfo.isManager ? '' : (dirInfo.myBlock || '');
+      const lines = [IMPORT_HEADINGS.join(','),
+        ['GHS', 'Head Teacher', 'GHS Example', block, '02010100101', '9876543210', 'school@gmail.com'].join(',')];
+      const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'DEO directory.csv';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+
+    function loadSheetLibrary() {
+      if (window.XLSX) return Promise.resolve();
+      return new Promise((resolve, reject) => {
+        const tag = document.createElement('script');
+        tag.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+        tag.onload = () => resolve();
+        tag.onerror = () => reject(new Error('Could not load the Excel reader. Check the internet connection and try again.'));
+        document.head.appendChild(tag);
+      });
+    }
+
+    function readImportFile(file) {
+      importRows = [];
+      document.getElementById('dImport').disabled = true;
+      document.getElementById('dImportErrors').innerHTML = '';
+      importMessage('', true);
+      if (!file) { document.getElementById('dFileInfo').textContent = ''; return; }
+      document.getElementById('dFileInfo').textContent = 'Reading ' + file.name + '…';
+      loadSheetLibrary()
+        .then(() => file.arrayBuffer())
+        .then(buffer => {
+          const book = XLSX.read(buffer, { type: 'array' });
+          const sheet = book.Sheets[book.SheetNames[0]];
+          const grid = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: false, defval: '' });
+          if (!grid.length) throw new Error('The sheet is empty.');
+          const head = grid[0].map(h => String(h || '').trim().toLowerCase());
+          const col = {};
+          Object.keys(HEADING_KEYS).forEach(k => { col[k] = head.findIndex(h => HEADING_KEYS[k].test(h)); });
+          const missing = ['group', 'name', 'email'].filter(k => col[k] === -1);
+          if (missing.length) throw new Error('The first row must have the headings ' + IMPORT_HEADINGS.join(', ') + '.');
+          grid.slice(1).forEach((r, i) => {
+            const get = k => col[k] === -1 ? '' : String(r[col[k]] == null ? '' : r[col[k]]).trim();
+            if (!get('name') && !get('email') && !get('udise')) return;   // empty row
+            importRows.push({ sheetRow: i + 2, group: get('group'), name: get('name'), office: get('office'),
+              block: get('block'), udise: get('udise'), mobile: get('mobile'), email: get('email') });
+          });
+          if (!importRows.length) throw new Error('No rows found under the headings.');
+          if (importRows.length > 1000) throw new Error('At most 1000 rows at a time. Please split the sheet.');
+          document.getElementById('dFileInfo').textContent = file.name + ': ' + importRows.length + ' row' + (importRows.length === 1 ? '' : 's') + ' ready.';
+          document.getElementById('dImport').disabled = false;
+        })
+        .catch(error => {
+          importRows = [];
+          document.getElementById('dFileInfo').textContent = '';
+          importMessage(error && error.message ? error.message : String(error), false);
+        });
+    }
+
+    function uploadImport() {
+      if (!importRows.length) return;
+      const button = document.getElementById('dImport');
+      button.disabled = true;
+      importMessage('Uploading ' + importRows.length + ' rows…', true);
+      google.script.run
+        .withSuccessHandler(result => {
+          dirEntries = result.entries || [];
+          renderDirectory();
+          importMessage(result.message, !(result.errors || []).length);
+          document.getElementById('dImportErrors').innerHTML = (result.errors || [])
+            .map(e => `<li>Row ${esc(e.row)}: ${esc(e.message)}</li>`).join('');
+          importRows = [];
+          document.getElementById('dFile').value = '';
+          document.getElementById('dFileInfo').textContent = '';
+        })
+        .withFailureHandler(error => {
+          button.disabled = false;
+          importMessage(error && error.message ? error.message : String(error), false);
+        })
+        .importDirectoryEntries(importRows);
+    }
+
+    document.getElementById('dTemplate').addEventListener('click', downloadTemplate);
+    document.getElementById('dFile').addEventListener('change', ev => readImportFile(ev.target.files[0]));
+    document.getElementById('dImport').addEventListener('click', uploadImport);
 
     document.getElementById('tabs').addEventListener('click', ev => {
       const b = ev.target.closest('button[data-tab]');
