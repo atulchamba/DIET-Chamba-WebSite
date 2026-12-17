@@ -1,7 +1,7 @@
 'use strict';
 
 // Change this number whenever you want every device to drop its old cached files.
-const CACHE = 'diet-chamba-v2';
+const CACHE = 'diet-chamba-v4';
 const SHELL = [
   './',
   './index.html',

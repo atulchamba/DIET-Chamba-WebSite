@@ -14,11 +14,15 @@ const CONFIG = {
   MEMBERS_URL: '',
 
   STORAGE_KEY: 'diet-chamba-public-v1',
+  MODE_KEY: 'diet-chamba-browse-mode',
   TIMEOUT_MS: 25000
 };
 
 let allDocs = [];
-let activeCat = '';
+let allCats = [];
+let allInterventions = [];
+let browseMode = 'category';   // 'category' or 'intervention'
+let activeCat = '';            // the chosen category or intervention ('' = all)
 let installPrompt = null;
 
 /* ------------------------------------------------------------------ */
@@ -122,12 +126,14 @@ async function load() {
 /* ------------------------------------------------------------------ */
 function applyData(data) {
   allDocs = data.documents || [];
-  const cats = data.categories || [];
+  allCats = data.categories || [];
+  // Older back ends send no interventions list: fall back to the ones used by documents.
+  allInterventions = Array.isArray(data.interventions) ? data.interventions.slice() : [];
+  allDocs.forEach(function(d) {
+    if (d.intervention && allInterventions.indexOf(d.intervention) === -1) allInterventions.push(d.intervention);
+  });
 
-  $('categories').innerHTML = cats.map(function(c) {
-    return '<button type="button" class="cat' + (c === activeCat ? ' active' : '') + '" data-category="' + esc(c) + '">' +
-      '<span aria-hidden="true">📁</span><strong>' + esc(c) + '</strong><small>Explore documents</small></button>';
-  }).join('');
+  renderTiles();
 
   const years = Array.from(new Set(allDocs.map(function(d) {
     return d.issueDateIso ? String(d.issueDateIso).slice(0, 4) : '';
@@ -142,19 +148,63 @@ function applyData(data) {
   renderDocs();
 }
 
+function docGroup(d) { return browseMode === 'intervention' ? d.intervention : d.category; }
+
+function browseTitle() { return browseMode === 'intervention' ? 'Browse by Intervention' : 'Browse by Category'; }
+
+function renderTiles() {
+  const names = browseMode === 'intervention' ? allInterventions : allCats;
+  const icon = browseMode === 'intervention' ? '🎯' : '📁';
+  const counts = {};
+  allDocs.forEach(function(d) { const g = docGroup(d); if (g) counts[g] = (counts[g] || 0) + 1; });
+
+  if (activeCat && names.indexOf(activeCat) === -1) activeCat = '';
+  $('catTitle').textContent = activeCat || browseTitle();
+
+  if (!names.length) {
+    if (!allDocs.length) { $('categories').innerHTML = ''; return; }   // nothing loaded yet
+    $('categories').innerHTML = '<div class="empty">' +
+      (browseMode === 'intervention' ? 'No interventions have been listed yet.' : 'No categories have been listed yet.') + '</div>';
+    return;
+  }
+  $('categories').innerHTML = names.map(function(c) {
+    const n = counts[c] || 0;
+    return '<button type="button" class="cat' + (c === activeCat ? ' active' : '') + '" aria-pressed="' + (c === activeCat) + '" data-category="' + esc(c) + '">' +
+      '<span aria-hidden="true">' + icon + '</span><strong>' + esc(c) + '</strong><small>' +
+      (n ? n + (n === 1 ? ' document' : ' documents') : 'No documents yet') + '</small></button>';
+  }).join('');
+}
+
+function setMode(mode) {
+  if (mode !== 'category' && mode !== 'intervention') mode = 'category';
+  if (mode !== browseMode) activeCat = '';
+  browseMode = mode;
+  try { localStorage.setItem(CONFIG.MODE_KEY, mode); } catch (e) { /* not essential */ }
+  document.querySelectorAll('.seg').forEach(function(button) {
+    button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
+  });
+  renderTiles();
+  renderDocs();
+}
+
 function chooseCat(category) {
   activeCat = activeCat === category ? '' : category;
-  $('catTitle').textContent = activeCat || 'Browse by Category';
+  $('catTitle').textContent = activeCat || browseTitle();
   document.querySelectorAll('.cat').forEach(function(button) {
-    button.classList.toggle('active', button.dataset.category === activeCat && !!activeCat);
+    const on = button.dataset.category === activeCat && !!activeCat;
+    button.classList.toggle('active', on);
+    button.setAttribute('aria-pressed', String(on));
   });
   renderDocs();
 }
 
 function showAll() {
   activeCat = '';
-  $('catTitle').textContent = 'Browse by Category';
-  document.querySelectorAll('.cat').forEach(function(button) { button.classList.remove('active'); });
+  $('catTitle').textContent = browseTitle();
+  document.querySelectorAll('.cat').forEach(function(button) {
+    button.classList.remove('active');
+    button.setAttribute('aria-pressed', 'false');
+  });
   renderDocs();
 }
 
@@ -164,9 +214,9 @@ function renderDocs() {
   const sort = $('sort').value;
 
   const docs = allDocs.filter(function(d) {
-    return (!activeCat || d.category === activeCat) &&
+    return (!activeCat || docGroup(d) === activeCat) &&
       (!year || String(d.issueDateIso || '').slice(0, 4) === year) &&
-      [d.title, d.category, d.referenceNumber, d.description].join(' ').toLowerCase().indexOf(q) !== -1;
+      [d.title, d.category, d.intervention, d.referenceNumber, d.description].join(' ').toLowerCase().indexOf(q) !== -1;
   });
 
   docs.sort(function(a, b) {
@@ -179,7 +229,7 @@ function renderDocs() {
   $('count').textContent = docs.length + ' document(s)';
 
   if (!docs.length) {
-    $('docs').innerHTML = '<div class="empty">No documents match your search. Try another keyword or category.</div>';
+    $('docs').innerHTML = '<div class="empty">No documents match your search. Try another keyword, ' + (browseMode === 'intervention' ? 'intervention' : 'category') + ' or year.</div>';
     return;
   }
 
@@ -190,12 +240,13 @@ function renderDocs() {
     return '<article class="doc">' +
       '<h3>' + esc(d.title) + '</h3>' +
       '<div class="meta">' + esc(d.category) + ' · ' + esc(d.issueDate || 'Date not specified') + '</div>' +
+      (d.intervention ? '<div class="meta">Intervention: ' + esc(d.intervention) + '</div>' : '') +
       (d.referenceNumber ? '<div class="meta">Reference: ' + esc(d.referenceNumber) + '</div>' : '') +
       '<p class="desc">' + esc(d.description || 'No description provided.') + '</p>' +
       '<div class="actions">' +
-        (view ? '<a class="btn" href="' + esc(view) + '" target="_blank" rel="noopener noreferrer">View document</a>' : '') +
-        (download ? '<a class="btn secondary" href="' + esc(download) + '" target="_blank" rel="noopener noreferrer">Download</a>' : '') +
-        (alt ? '<a class="btn secondary" href="' + esc(alt) + '" target="_blank" rel="noopener noreferrer">Alternate link</a>' : '') +
+        (view ? '<a class="btn" href="' + esc(view) + '" target="_blank" rel="noopener noreferrer" aria-label="View ' + esc(d.title) + ' (opens in a new tab)">View document</a>' : '') +
+        (download ? '<a class="btn secondary" href="' + esc(download) + '" target="_blank" rel="noopener noreferrer" aria-label="Download ' + esc(d.title) + '">Download</a>' : '') +
+        (alt ? '<a class="btn secondary" href="' + esc(alt) + '" target="_blank" rel="noopener noreferrer" aria-label="Alternate link for ' + esc(d.title) + '">Alternate link</a>' : '') +
       '</div></article>';
   }).join('');
 }
@@ -246,6 +297,10 @@ document.addEventListener('DOMContentLoaded', function() {
     const button = event.target.closest('button[data-category]');
     if (button) chooseCat(button.dataset.category);
   });
+  document.querySelectorAll('.seg').forEach(function(button) {
+    button.addEventListener('click', function() { setMode(button.dataset.mode); });
+  });
+  try { setMode(localStorage.getItem(CONFIG.MODE_KEY) || 'category'); } catch (e) { setMode('category'); }
   $('q').addEventListener('input', renderDocs);
   $('year').addEventListener('change', renderDocs);
   $('sort').addEventListener('change', renderDocs);
