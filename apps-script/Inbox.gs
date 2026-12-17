@@ -1,9 +1,10 @@
 /**
  * DIET Chamba WebSite - Drive inbox
  *
- * Drop PDF files into one Google Drive folder. Every 10 minutes the system picks up each
- * new PDF, runs AI/OCR (Gemini) to suggest the title, category, reference number, date
- * and description, and saves it as a PRIVATE DRAFT marked "Needs review". Nothing is ever
+ * Drop files into one Google Drive folder (any type the website accepts). Every 10 minutes the
+ * system picks up each new file, runs AI/OCR (Gemini) where the type allows it (PDF, JPG, PNG,
+ * WebP, Word) to suggest the subject, a short file name, category, reference number, date,
+ * sender, recipient and intervention, and saves it as a PRIVATE DRAFT marked "Needs review". Nothing is ever
  * published automatically: you review each document in the admin page and then set its
  * category, visibility, status and visibility period.
  *
@@ -20,9 +21,9 @@
 // or paste the link (or ID) of a folder you already use.
 const INBOX_FOLDER_URL_OR_ID = '';
 
-// Every PDF in the inbox is sent to Google's Gemini API for AI/OCR. Set this to true only
+// Files that support AI/OCR (PDF, JPG, PNG, WebP, Word) are sent to Google's Gemini API. Set this to true only
 // if you confirm that PDFs placed in this folder are non-confidential.
-const I_CONFIRM_INBOX_FILES_ARE_NON_CONFIDENTIAL = false;
+const I_CONFIRM_INBOX_FILES_ARE_NON_CONFIDENTIAL = true;
 
 // ============================================================================
 
@@ -44,7 +45,7 @@ function setupInbox() {
   requireRole_(['Administrator']);
   if (!I_CONFIRM_INBOX_FILES_ARE_NON_CONFIDENTIAL) {
     throw new Error('Before enabling the inbox, set I_CONFIRM_INBOX_FILES_ARE_NON_CONFIDENTIAL to true near the top of Inbox.gs. ' +
-      'Every PDF dropped in the inbox is sent to Google\'s Gemini API for AI/OCR, so use it only for non-confidential documents.');
+      'Files dropped in the inbox are sent to Google\'s Gemini API for AI/OCR, so use it only for non-confidential documents.');
   }
 
   const props = PropertiesService.getScriptProperties();
@@ -70,13 +71,15 @@ function setupInbox() {
   props.setProperty(INBOX.FOLDER_PROP, folder.getId());
   ensureSheet_(db_(), APP.INBOX_LOG, INBOX.LOG_HEADERS);
 
+  // Also remove any schedule that was pointed at runInboxNow by hand (it should never run on a timer).
   ScriptApp.getProjectTriggers().forEach(function(t) {
-    if (t.getHandlerFunction() === INBOX.TICK_FN) ScriptApp.deleteTrigger(t);
+    const fn = t.getHandlerFunction();
+    if (fn === INBOX.TICK_FN || fn === 'runInboxNow') ScriptApp.deleteTrigger(t);
   });
   ScriptApp.newTrigger(INBOX.TICK_FN).timeBased().everyMinutes(INBOX.TICK_MINUTES).create();
 
-  Logger.log('Inbox ready. Drop PDF files into: ' + folder.getUrl());
-  Logger.log('New PDFs are picked up every ' + INBOX.TICK_MINUTES + ' minutes and saved as Private Drafts marked "Needs review".');
+  Logger.log('Inbox ready. Drop your files into: ' + folder.getUrl());
+  Logger.log('New files are picked up every ' + INBOX.TICK_MINUTES + ' minutes and saved as Private Drafts marked "Needs review".');
   if (!props.getProperty('GEMINI_API_KEY')) {
     Logger.log('NOTE: GEMINI_API_KEY is not set, so documents will be imported without AI suggestions.');
   }
@@ -86,7 +89,8 @@ function setupInbox() {
 function stopInbox() {
   requireRole_(['Administrator']);
   ScriptApp.getProjectTriggers().forEach(function(t) {
-    if (t.getHandlerFunction() === INBOX.TICK_FN) ScriptApp.deleteTrigger(t);
+    const fn = t.getHandlerFunction();
+    if (fn === INBOX.TICK_FN || fn === 'runInboxNow') ScriptApp.deleteTrigger(t);
   });
   Logger.log('Inbox stopped. Run setupInbox() to start it again.');
 }
@@ -128,9 +132,111 @@ function inboxStatus() {
   Logger.log('Log summary: ' + JSON.stringify(counts));
 }
 
-/** Trigger handler (private): processes new PDFs in the inbox. */
-function inboxTick_() {
+/**
+ * Run this when the inbox is not picking files up. It prints a checklist to the Execution log:
+ * [OK] fine, [FAIL] a problem with the fix, [INFO] for your information.
+ */
+function inboxDiagnose() {
+  requireRole_(['Administrator']);
   const props = PropertiesService.getScriptProperties();
+  const say = function(state, text) {
+    Logger.log((state === true ? '[OK]   ' : state === false ? '[FAIL] ' : '[INFO] ') + text);
+  };
+
+  // 1. The confirmation line
+  say(I_CONFIRM_INBOX_FILES_ARE_NON_CONFIDENTIAL === true,
+    'Confirmation line in Inbox.gs is ' + I_CONFIRM_INBOX_FILES_ARE_NON_CONFIDENTIAL +
+    (I_CONFIRM_INBOX_FILES_ARE_NON_CONFIDENTIAL ? '' : ' - setupInbox() refuses to run until it is true.'));
+
+  // 2. The folder being watched
+  const folderId = props.getProperty(INBOX.FOLDER_PROP);
+  let folder = null;
+  if (!folderId) {
+    say(false, 'No inbox folder is saved yet. Run setupInbox() once (it must finish without an error).');
+  } else {
+    try {
+      folder = DriveApp.getFolderById(folderId);
+      say(true, 'The system is watching this folder: "' + folder.getName() + '"  ' + folder.getUrl());
+    } catch (e) {
+      say(false, 'The saved inbox folder cannot be opened (' + e.message + '). Run setupInbox() again.');
+    }
+  }
+
+  // 3. Other folders with the standard name (a very common cause: files dropped in a different folder)
+  const sameName = [];
+  const byName = DriveApp.getFoldersByName('DIET Chamba – Inbox (drop PDFs here)');
+  while (byName.hasNext()) sameName.push(byName.next());
+  say(sameName.length <= 1 ? true : false, 'Folders with the standard inbox name in your Drive: ' + sameName.length +
+    (sameName.length > 1 ? ' - make sure you drop files into the watched one.' : ''));
+  sameName.forEach(function(f) {
+    say(null, '   ' + f.getUrl() + (f.getId() === folderId ? '   <- WATCHED' : '   <- not watched'));
+  });
+
+  // 4. The schedule
+  const triggers = ScriptApp.getProjectTriggers();
+  const mine = triggers.filter(function(t) { return t.getHandlerFunction() === INBOX.TICK_FN; });
+  say(mine.length === 1, 'Scheduled run: ' + mine.length + ' trigger(s) named ' + INBOX.TICK_FN +
+    (mine.length === 0 ? ' - run setupInbox() while signed in as the account that owns this project.' : ''));
+  say(null, 'All triggers visible to this account: ' +
+    (triggers.map(function(t) { return t.getHandlerFunction(); }).join(', ') || 'none'));
+
+  // 5. Is the schedule actually firing?
+  const minutesAgo = function(iso) { return Math.round((Date.now() - Date.parse(iso)) / 60000); };
+  const lastTrigger = props.getProperty('INBOX_LAST_TRIGGER_RUN');
+  const lastAny = props.getProperty('INBOX_LAST_RUN');
+  if (lastTrigger) {
+    const m = minutesAgo(lastTrigger);
+    say(m <= 30, 'The schedule last started a run ' + m + ' minute(s) ago.' +
+      (m > 30 ? ' It should run every ' + INBOX.TICK_MINUTES + ' minutes: check Executions in the left menu for errors.' : ''));
+  } else {
+    say(false, 'The schedule has not started a run since this check was added. ' +
+      'Wait ' + (INBOX.TICK_MINUTES + 2) + ' minutes and run inboxDiagnose() again. If it still says this, ' +
+      'the trigger is not firing: see Triggers (clock icon, left menu) and Executions for errors, and run probePrivateTrigger() then probeResult() from DevTools.');
+  }
+  say(null, 'Last run of any kind (including manual): ' + (lastAny ? minutesAgo(lastAny) + ' minute(s) ago' : 'never'));
+  say(null, 'Result of the last run: ' + (props.getProperty('INBOX_LAST_NOTE') || 'none yet'));
+  const busyUntil = Number(props.getProperty(INBOX.BUSY_PROP) || 0);
+  if (busyUntil > Date.now()) say(null, 'A run is marked as in progress for about ' + Math.ceil((busyUntil - Date.now()) / 60000) + ' more minute(s).');
+
+  // 6. Things a run needs
+  say(!!props.getProperty('GEMINI_API_KEY'), 'Gemini API key ' + (props.getProperty('GEMINI_API_KEY') ? 'is set.' : 'is NOT set: files will be imported without AI suggestions.'));
+  try {
+    say(getCategories_().length > 0, 'Categories available: ' + getCategories_().length + ' (an import needs at least one).');
+  } catch (e) { say(false, 'Could not read the categories: ' + e.message); }
+
+  // 7. What is in the folder and what the log says about each file
+  if (folder) {
+    const log = db_().getSheetByName(APP.INBOX_LOG);
+    const statusById = {};
+    if (log && log.getLastRow() > 1) {
+      log.getRange(2, 1, log.getLastRow() - 1, 6).getValues().forEach(function(r) {
+        const id = String(r[1] || '');
+        if (id) statusById[id] = String(r[3] || '') + (r[5] ? ' (' + String(r[5]).slice(0, 80) + ')' : '');
+      });
+    }
+    const files = folder.getFiles();
+    let n = 0;
+    while (files.hasNext() && n < 25) {
+      const f = files.next();
+      n++;
+      say(null, 'File: "' + f.getName() + '" | ' + f.getMimeType() + ' | ' + Math.round(f.getSize() / 1024) + ' KB | log: ' +
+        (statusById[f.getId()] || 'not processed yet'));
+    }
+    say(null, n === 0
+      ? 'The folder is empty (processed files are moved to its "Processed" subfolder).'
+      : n + ' file(s) listed. A file marked Done/Skipped/Failed in the log is never picked up again.');
+  }
+  Logger.log('To process the folder immediately, run runInboxNow().');
+}
+
+/** Trigger handler (private): processes new PDFs in the inbox. */
+function inboxTick_(e) {
+  const props = PropertiesService.getScriptProperties();
+  // Remember when this ran, and whether the schedule (not a manual run) started it.
+  // inboxDiagnose() reads these to tell whether the trigger is really firing.
+  props.setProperty('INBOX_LAST_RUN', new Date().toISOString());
+  if (e && e.triggerUid) props.setProperty('INBOX_LAST_TRIGGER_RUN', new Date().toISOString());
+
   const folderId = props.getProperty(INBOX.FOLDER_PROP);
   if (!folderId) return;
 
@@ -174,11 +280,13 @@ function inboxTick_() {
   } finally {
     props.deleteProperty(INBOX.BUSY_PROP);
   }
+  props.setProperty('INBOX_LAST_NOTE', new Date().toISOString() + ' - imported ' + imported.length +
+    ', problems ' + problems.length + (problems.length ? ' (' + problems[0] + ')' : ''));
 
   if (imported.length || problems.length) {
     const lines = [];
     if (imported.length) {
-      lines.push('These PDFs were imported from the Drive inbox as Private Drafts:');
+      lines.push('These files were imported from the Drive inbox as Private Drafts:');
       imported.forEach(function(t) { lines.push('- ' + t); });
       lines.push('');
       lines.push('Open the admin page, go to Manage documents and tick "Needs review". Then check each one and set its category, visibility, publication status and visibility period.');
@@ -194,38 +302,71 @@ function inboxTick_() {
   }
 }
 
-/** Imports one PDF. Returns { worked, usedAi, title }. */
+/**
+ * Imports one file of any supported type. Returns { worked, usedAi, title }.
+ * - Every type the website accepts is imported. Google Docs, Sheets, Slides and Drawings are
+ *   converted to PDF first.
+ * - AI/OCR runs only for PDF, JPG, PNG, WebP and (small) Word files; other types are imported
+ *   without suggestions, with the file name as the subject.
+ * - Everything is saved as a PRIVATE DRAFT marked "Needs review".
+ */
 function processInboxFile_(file, retries, log, inbox) {
   const id = file.getId();
   const name = file.getName();
+  const sourceMime = file.getMimeType();
 
-  const isPdf = file.getMimeType() === MimeType.PDF || /\.pdf$/i.test(name);
-  if (!isPdf) {
-    logInbox_(log, id, name, 'Skipped', '', 'Not a PDF');
-    return { worked: false };
+  // 1. Get the file's bytes (converting Google-native files to PDF).
+  let bytes;
+  let workingName = name;
+  try {
+    if (sourceMime.indexOf('application/vnd.google-apps.') === 0) {
+      const exportable = ['document', 'spreadsheet', 'presentation', 'drawing'];
+      const kind = sourceMime.replace('application/vnd.google-apps.', '');
+      if (exportable.indexOf(kind) === -1) {
+        logInbox_(log, id, name, 'Skipped', '', 'Google ' + kind + ' files cannot be imported');
+        return { worked: false };
+      }
+      bytes = file.getAs(MimeType.PDF).getBytes();
+      workingName = name.replace(/\.pdf$/i, '') + '.pdf';
+    } else {
+      if (file.getSize() > APP.MAX_FILE_BYTES) {
+        logInbox_(log, id, name, 'Skipped', '', 'Larger than the 10 MB limit');
+        return { worked: false };
+      }
+      bytes = file.getBlob().getBytes();
+    }
+  } catch (e) {
+    throw new Error('Could not read the file: ' + e.message);   // retried on the next run
   }
-  if (file.getSize() > APP.MAX_FILE_BYTES) {
+  if (bytes.length > APP.MAX_FILE_BYTES) {
     logInbox_(log, id, name, 'Skipped', '', 'Larger than the 10 MB limit');
     return { worked: false };
   }
 
-  const safeName = safeFileName_(/\.pdf$/i.test(name) ? name : name + '.pdf');
-  const bytes = file.getBlob().getBytes();
+  // 2. Only file types the website accepts can be stored (others are listed in the log, never lost silently).
+  const safeName = safeFileName_(workingName);
+  let mime;
   try {
-    validateFileType_(safeName, 'application/pdf', bytes);
+    mime = validateFileType_(safeName, sourceMime.indexOf('application/vnd.google-apps.') === 0 ? 'application/pdf' : sourceMime, bytes);
   } catch (e) {
-    logInbox_(log, id, name, 'Skipped', '', e.message);
+    logInbox_(log, id, name, 'Skipped', '', 'Not a supported file type: ' + e.message);
     return { worked: false };
   }
 
-  // 1. AI / OCR suggestions (a failure never loses the file).
+  // 3. AI / OCR suggestions where the file type allows it (a failure never loses the file).
+  const aiTypes = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', DOCX_MIME];
   let meta = null;
   let aiNote = '';
   let usedAi = false;
-  if (PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY')) {
+  const tooBigForAi = mime === DOCX_MIME && bytes.length > APP.AI_DOCX_MAX_BYTES;
+  if (aiTypes.indexOf(mime) === -1 || tooBigForAi) {
+    aiNote = tooBigForAi ? 'Word file over 3 MB: no AI suggestions' : 'AI/OCR is not available for this file type';
+  } else if (!I_CONFIRM_INBOX_FILES_ARE_NON_CONFIDENTIAL) {
+    aiNote = 'AI is off: the confirmation line at the top of Inbox.gs is false';
+  } else if (PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY')) {
     usedAi = true;
     try {
-      meta = extractMetadataWithGemini_(bytes, 'application/pdf', safeName);
+      meta = extractMetadataWithGemini_(bytes, mime, safeName);
     } catch (e) {
       const msg = String(e && e.message ? e.message : e);
       const temporary = /HTTP (429|5\d\d)|timeout|timed out|too many times|temporar/i.test(msg);
@@ -239,7 +380,7 @@ function processInboxFile_(file, retries, log, inbox) {
     aiNote = 'Gemini key not configured, so no AI suggestions';
   }
 
-  // 2. Work out the draft's details.
+  // 4. Work out the draft's details.
   const categories = getCategories_();
   const proposed = meta && meta.category ? String(meta.category).toLowerCase() : '';
   const category = categories.find(function(c) { return proposed && c.toLowerCase() === proposed; }) ||
@@ -247,18 +388,19 @@ function processInboxFile_(file, retries, log, inbox) {
     categories[0];
   if (!category) throw new Error('No categories exist yet. Add a category first.');
 
-  const baseName = safeName.replace(/\.pdf$/i, '').replace(/_+/g, ' ').trim() || 'Untitled document';
-  const title = clean_(meta && meta.title ? meta.title : baseName, 250) || baseName;
+  const baseName = safeName.replace(/\.[^.]+$/, '').replace(/_+/g, ' ').trim() || 'Untitled document';
+  const subject = clean_(meta && meta.title ? meta.title : baseName, 500) || baseName;
+  const storedName = composeFileName_(meta ? meta.fileName : '', safeName);   // renamed from the AI's short name
   let issueDate = '';
   try { issueDate = parseIssueDate_(meta ? meta.issueDate : ''); } catch (e) { issueDate = ''; }
   const letterHit = meta ? findIntervention_(meta.intervention) : null;
 
-  // 3. Make an owner-owned copy in the website folder, private, and record it as a draft.
+  // 5. Make an owner-owned copy in the website folder, private, and record it as a draft.
   let copy = null;
   let committed = false;
   try {
     copy = DriveApp.getFolderById(prop_('ROOT_FOLDER_ID'))
-      .createFile(Utilities.newBlob(bytes, 'application/pdf', safeName));
+      .createFile(Utilities.newBlob(bytes, mime, storedName));
     applyDocumentAccess_(copy, 'Private', 'Draft');
 
     const docId = Utilities.getUuid();
@@ -268,22 +410,25 @@ function processInboxFile_(file, retries, log, inbox) {
       const docSheet = db_().getSheetByName(APP.SHEET);
       ensureExtraColumns_(docSheet);
       appendTextRow_(docSheet, [
-        docId, title, category,
+        docId, subject, category,
         clean_(meta ? meta.referenceNumber : '', 100),
         issueDate,
         clean_(meta ? meta.description : '', 1500),
-        safeName, 'application/pdf', copy.getId(),
+        storedName, mime, copy.getId(),
         'Private', 'Draft', 'Drive inbox', new Date(),
         '', '', '', '', 'Yes',         // alternate link, from, until, access state, needs review
         clean_(meta ? meta.addressedTo : '', 300),
         clean_(meta ? meta.sender : '', 300),
         letterHit ? letterHit.name : '',
-        letterHit ? letterHit.coordinator : ''
+        letterHit ? letterHit.coordinator : '',
+        letterHit ? letterHit.designation : '',
+        letterHit ? letterHit.phone : '',
+        letterHit ? letterHit.email : ''
       ]);
       committed = true;
       try {
         appendTextRow_(log, [new Date(), id, name, 'Done', docId, clean_(aiNote || 'Imported with AI suggestions', 500)]);
-        audit_('Drive inbox', 'INBOX_IMPORT', docId, name + (aiNote ? ' | ' + aiNote : ''));
+        audit_('Drive inbox', 'INBOX_IMPORT', docId, name + ' -> ' + storedName + (aiNote ? ' | ' + aiNote : ''));
       } catch (logErr) {
         console.error('Inbox log write failed: ' + logErr.message);
       }
@@ -297,10 +442,10 @@ function processInboxFile_(file, retries, log, inbox) {
     throw err;
   }
 
-  // 4. Tidy up: move the original into "Processed" (the log already prevents re-importing).
+  // 6. Tidy up: move the original into "Processed" (the log already prevents re-importing).
   try { file.moveTo(getOrCreateSubfolder_(inbox, INBOX.PROCESSED_NAME)); } catch (e) { /* not essential */ }
 
-  return { worked: true, usedAi: usedAi, title: title };
+  return { worked: true, usedAi: usedAi, title: subject };
 }
 
 function readInboxLog_(sh) {
@@ -313,6 +458,7 @@ function readInboxLog_(sh) {
     const status = String(r[3] || '');
     const k = known[id] || (known[id] = { final: false, retries: 0 });
     if (status === 'Retry') k.retries++;
+    else if (status === 'Skipped' && String(r[5] || '') === 'Not a PDF') k.final = false;   // the old PDF-only rule: try again
     else if (status === 'Done' || status === 'Skipped' || status === 'Failed') k.final = true;
   });
   return known;

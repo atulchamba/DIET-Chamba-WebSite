@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <style>
+    :root{color-scheme:light;--navy:#173b5f;--blue:#2463a6;--ink:#203040;--muted:#64748b;--line:#e2e8f0;--bg:#f4f7fb}
+    *{box-sizing:border-box}
+    html{background:#f4f7fb;-webkit-text-size-adjust:100%}
+    body{margin:0;font:15px Arial,sans-serif;color:var(--ink);background:var(--bg);max-width:100%;overflow-x:hidden}
+    header{background:linear-gradient(120deg,#153653,#245987);color:white;padding:25px max(20px,calc((100% - 1120px)/2))}
+    .brand{display:flex;align-items:center;gap:14px}
+    .logo{width:54px;height:54px;border-radius:12px;background:white;color:var(--navy);display:grid;place-items:center;font-size:25px;font-weight:bold}
+    h1{font-size:25px;margin:0 0 5px}
+    header p{margin:0;color:#d9e7f4}
+    .hero{padding:28px 0 6px}
+    .hero h2{font-size:30px;margin:0 0 8px}
+    .hero p{color:#dbe8f4;max-width:680px;line-height:1.5}
+    nav{background:#fff;border-bottom:1px solid var(--line);padding:12px max(20px,calc((100% - 1120px)/2));display:flex;gap:20px;flex-wrap:wrap}
+    nav a{color:var(--blue);text-decoration:none;font-weight:600}
+    nav a.navlogin{margin-left:auto;background:#eaf1f8;padding:6px 12px;border-radius:8px}
+    main{max-width:1120px;margin:26px auto;padding:0 18px}
+    .tools{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:20px}
+    .tools input,.tools select{padding:12px;border:1px solid var(--line);border-radius:9px;background:white;font-size:14px}
+    .tools input{flex:1 1 220px;min-width:0}
+    .tools select{max-width:100%}
+    .categories{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:12px;margin:18px 0 28px}
+    .cat,.doc{min-width:0;overflow-wrap:anywhere}
+    .cat{background:white;border:1px solid var(--line);border-radius:12px;padding:17px;text-align:left;cursor:pointer}
+    .cat:hover,.cat.active{border-color:#4b83bc;background:#f0f6fd}
+    .cat strong{display:block;margin:8px 0 4px}
+    .cat small{color:var(--muted)}
+    .sectionhead{display:flex;align-items:center;justify-content:space-between;gap:12px}
+    .docs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(270px,100%),1fr));gap:14px}
+    .doc{background:white;border:1px solid var(--line);border-radius:12px;padding:17px}
+    .doc h3{font-size:16px;margin:0 0 8px}
+    .meta{color:var(--muted);font-size:12px;margin:5px 0}
+    .desc{font-size:13px;line-height:1.5;color:#475569;min-height:38px}
+    .actions{display:flex;gap:9px;margin-top:14px;flex-wrap:wrap}
+    .btn{display:inline-block;padding:9px 13px;border-radius:8px;background:var(--blue);color:white;text-decoration:none;font-weight:600;font-size:13px}
+    .btn.secondary{background:#eaf1f8;color:var(--blue)}
+    .actions.share{margin-top:8px;padding-top:10px;border-top:1px solid var(--line)}
+    .btn.small{padding:7px 11px;font-size:12px;border:0;cursor:pointer;font-family:inherit}
+    .btn.wa{background:#1f8f4e;color:white}
+    .note{background:#eef5ff;color:#1d4e89;padding:11px 14px;border-radius:9px;margin:0 0 16px;font-size:14px;line-height:1.45}
+    .empty{background:white;padding:30px;border:1px dashed #cbd5e1;border-radius:12px;color:var(--muted);text-align:center;grid-column:1/-1}
+    footer{text-align:center;color:var(--muted);font-size:12px;padding:28px}
+    @media(max-width:600px){h1{font-size:20px}.hero h2{font-size:24px}.sectionhead{align-items:flex-start;flex-direction:column}}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="logo">D</div>
+      <div>
+        <h1>DIET CHAMBA</h1>
+        <p>District Institute of Education and Training · Himachal Pradesh</p>
+      </div>
+    </div>
+    <div class="hero">
+      <h2>DIET Chamba WebSite</h2>
+      <p>Official letters, circulars, office orders, academic resources and important institute publications — organised in one place.</p>
+    </div>
+  </header>
+  <nav>
+    <a href="#" id="homeLink">Home</a>
+    <a href="#categories">Categories</a>
+    <a href="#documents">Documents</a>
+    <? if (loginUrl) { ?><a class="navlogin" href="<?= loginUrl ?>" target="_top">Log in</a><? } ?>
+  </nav>
+  <main>
+    <div class="tools">
+      <input id="q" type="search" placeholder="Search by document title, reference number or keyword..." aria-label="Search documents">
+      <select id="year" aria-label="Filter by year"><option value="">All years</option></select>
+      <select id="sort" aria-label="Sort documents">
+        <option value="new">Newest first</option>
+        <option value="old">Oldest first</option>
+        <option value="az">Title A–Z</option>
+      </select>
+    </div>
+    <div class="sectionhead">
+      <h2 id="catTitle">Browse by Category</h2>
+      <span id="count" class="meta"></span>
+    </div>
+    <div id="categories" class="categories"></div>
+    <div class="sectionhead" id="documents"><h2>Published Documents</h2></div>
+    <p id="note" class="note" hidden></p>
+    <div id="docs" class="docs"><div class="empty">Loading documents…</div></div>
+    <p class="meta" style="margin-top:18px">Trouble opening a file? Google Drive sometimes pauses very popular files for a few hours. Please try again later, or use the Alternate link where one is shown.</p>
+  </main>
+  <footer>© DIET Chamba · DIET Chamba WebSite</footer>
+
+  <script>
+    let allDocs = [];
+    let shownDocs = [];
+    let activeCat = '';
+
+    function load() {
+      google.script.run
+        .withSuccessHandler(data => {
+          allDocs = data.documents || [];
+          const cats = data.categories || [];
+          const categoryHost = document.getElementById('categories');
+          categoryHost.innerHTML = cats.map(c =>
+            `<button type="button" class="cat" data-category="${esc(c)}">
+              <span aria-hidden="true">📁</span>
+              <strong>${esc(c)}</strong>
+              <small>Explore documents</small>
+            </button>`
+          ).join('');
+
+          const years = [...new Set(allDocs.map(d =>
+            d.issueDateIso ? d.issueDateIso.slice(0, 4) : ''
+          ).filter(Boolean))].sort().reverse();
+
+          document.getElementById('year').innerHTML =
+            '<option value="">All years</option>' +
+            years.map(y => `<option value="${esc(y)}">${esc(y)}</option>`).join('');
+          renderDocs();
+        })
+        .withFailureHandler(() => {
+          document.getElementById('docs').innerHTML =
+            '<div class="empty">Unable to load documents. Please try again later.</div>';
+        })
+        .getPublicData();
+    }
+
+    function chooseCat(category) {
+      activeCat = activeCat === category ? '' : category;
+      document.getElementById('catTitle').textContent = activeCat || 'Browse by Category';
+      document.querySelectorAll('.cat').forEach(button => {
+        button.classList.toggle('active', button.dataset.category === activeCat && !!activeCat);
+      });
+      renderDocs();
+    }
+
+    function showAll() {
+      activeCat = '';
+      document.getElementById('catTitle').textContent = 'Browse by Category';
+      document.querySelectorAll('.cat').forEach(button => button.classList.remove('active'));
+      renderDocs();
+    }
+
+    function dateValue(iso) {
+      const parsed = Date.parse(iso || '');
+      return Number.isNaN(parsed) ? 0 : parsed;
+    }
+
+    function renderDocs() {
+      const q = document.getElementById('q').value.trim().toLowerCase();
+      const year = document.getElementById('year').value;
+      const sort = document.getElementById('sort').value;
+
+      const docs = allDocs.filter(d =>
+        (!activeCat || d.category === activeCat) &&
+        (!year || String(d.issueDateIso || '').slice(0, 4) === year) &&
+        [d.title, d.category, d.referenceNumber, d.description].join(' ').toLowerCase().includes(q)
+      );
+
+      docs.sort((a, b) => {
+        if (sort === 'az') return String(a.title || '').localeCompare(String(b.title || ''));
+        return sort === 'old'
+          ? dateValue(a.issueDateIso) - dateValue(b.issueDateIso)
+          : dateValue(b.issueDateIso) - dateValue(a.issueDateIso);
+      });
+
+      document.getElementById('count').textContent = docs.length + ' document(s)';
+      shownDocs = docs;
+      document.getElementById('docs').innerHTML = docs.length ? docs.map((d, i) => `
+        <article class="doc">
+          <h3>${esc(d.title)}</h3>
+          <div class="meta">${esc(d.category)} · ${esc(d.issueDate || 'Date not specified')}</div>
+          ${d.referenceNumber ? `<div class="meta">Reference: ${esc(d.referenceNumber)}</div>` : ''}
+          ${d.availableUntil ? `<div class="meta">Available until ${esc(d.availableUntil)}</div>` : ''}
+          <p class="desc">${esc(d.description || 'No description provided.')}</p>
+          <div class="actions">
+            <a class="btn" href="${esc(d.viewUrl)}" target="_blank" rel="noopener noreferrer">View document</a>
+            <a class="btn secondary" href="${esc(d.downloadUrl)}" target="_blank" rel="noopener noreferrer">Download</a>
+            ${/^https:[/][/]/i.test(d.altUrl || '') ? `<a class="btn secondary" href="${esc(d.altUrl)}" target="_blank" rel="noopener noreferrer">Alternate link</a>` : ''}
+          </div>
+          ${shareRow(d, i)}
+        </article>`).join('') :
+        '<div class="empty">No documents match your search. Try another keyword or category.</div>';
+    }
+
+    function shareLink(d) {
+      const v = String(d.viewUrl || '');
+      if (/^https:[/][/]drive[.]google[.]com[/]/i.test(v)) return v;
+      const a = String(d.altUrl || '');
+      return /^https:[/][/][^\s"'<>]+$/i.test(a) ? a : '';
+    }
+
+    function shareText(d) {
+      return [d.title, d.referenceNumber ? 'Reference: ' + d.referenceNumber : '', 'DIET Chamba', shareLink(d)]
+        .filter(Boolean).join('\n');
+    }
+
+    function shareRow(d, i) {
+      if (!shareLink(d)) return '';
+      const text = shareText(d);
+      const wa = 'https:' + '\/\/wa.me\/?text=' + encodeURIComponent(text);
+      const mail = 'mailto:?subject=' + encodeURIComponent(d.title || 'DIET Chamba document') + '&body=' + encodeURIComponent(text);
+      return '<div class="actions share">' +
+        '<a class="btn small wa" href="' + esc(wa) + '" target="_blank" rel="noopener noreferrer">WhatsApp</a>' +
+        '<a class="btn small secondary" href="' + esc(mail) + '" target="_blank">Email</a>' +
+        (navigator.share
+          ? '<button type="button" class="btn small secondary" data-act="share" data-i="' + i + '">Other apps</button>'
+          : '<button type="button" class="btn small secondary" data-act="copy" data-i="' + i + '">Copy link</button>') +
+        '<button type="button" class="btn small secondary" data-act="print" data-i="' + i + '">Print</button>' +
+        '</div>';
+    }
+
+    function showNote(text) {
+      const el = document.getElementById('note');
+      el.textContent = text;
+      el.hidden = !text;
+    }
+
+    function copyLink(d, link) {
+      const done = () => showNote('Link copied. You can paste it into any app.');
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(shareText(d)).then(done, () => window.prompt('Copy this link:', link));
+      } else {
+        window.prompt('Copy this link:', link);
+      }
+    }
+
+    function onDocAction(event) {
+      const button = event.target.closest('button[data-act]');
+      if (!button) return;
+      const d = shownDocs[Number(button.dataset.i)];
+      if (!d) return;
+      const link = shareLink(d);
+      const act = button.dataset.act;
+      if (act === 'share') {
+        navigator.share({ title: d.title || 'DIET Chamba document', text: shareText(d).replace(link, '').trim(), url: link })
+          .catch(err => { if (!err || err.name !== 'AbortError') copyLink(d, link); });
+      } else if (act === 'copy') {
+        copyLink(d, link);
+      } else if (act === 'print') {
+        window.open(link, '_blank', 'noopener');
+        showNote('The document is opening in Google Drive. To print it, use the printer icon at the top of the viewer (on a phone: the ⋮ menu, then Print).');
+      }
+    }
+
+    function esc(value) {
+      return String(value == null ? '' : value).replace(/[&<>"']/g, c => ({
+        '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+      }[c]));
+    }
+
+    document.getElementById('categories').addEventListener('click', event => {
+      const button = event.target.closest('button[data-category]');
+      if (button) chooseCat(button.dataset.category);
+    });
+    document.getElementById('docs').addEventListener('click', onDocAction);
+    document.getElementById('q').addEventListener('input', renderDocs);
+    document.getElementById('year').addEventListener('change', renderDocs);
+    document.getElementById('sort').addEventListener('change', renderDocs);
+    document.getElementById('homeLink').addEventListener('click', event => {
+      event.preventDefault();
+      showAll();
+    });
+
+    load();
+  </script>
+</body>
+</html>

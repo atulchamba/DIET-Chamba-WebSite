@@ -3,9 +3,12 @@
 <head>
   <base target="_top">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
   <style>
+    :root{color-scheme:light}
     *{box-sizing:border-box}
-    body{margin:0;background:#f3f6fa;color:#203040;font:14px "Noto Sans Devanagari","Mangal",Arial,sans-serif}
+    html{background:#f3f6fa;-webkit-text-size-adjust:100%}
+    body{margin:0;max-width:100%;overflow-x:hidden;background:#f3f6fa;color:#203040;font:14px "Noto Sans Devanagari","Mangal",Arial,sans-serif}
     header{background:#173b5f;color:white;padding:20px}
     header h1{margin:0 0 5px;font-size:22px}
     .wrap{max-width:1050px;margin:24px auto;padding:0 16px}
@@ -34,17 +37,38 @@
     th{background:#f8fafc}
     .tag{font-size:11px;background:#eaf1f8;padding:4px 7px;border-radius:12px}
     .rowactions{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-    .rowactions .btn{padding:6px 8px;font-size:11px}
+    .rowactions .btn{padding:7px 10px;font-size:12px}
+    tr.docrow td{border-bottom:0;padding-bottom:6px;background:#fff}
+    tr.actionrow td{padding-top:4px;padding-bottom:14px;background:#f8fafc;border-bottom:2px solid #e5eaf0}
     .rowactions select{padding:5px 6px;font-size:11px;border-radius:6px}
     .tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
     .tabs button{background:#e8eef5;color:#24415f;border:0;border-radius:7px;padding:9px 12px;cursor:pointer}
     .tabs button.active{background:#173b5f;color:white}
     .managebar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 0}
-    .managebar input{flex:1;min-width:200px}
+    .managebar input{flex:1 1 200px;min-width:0}
+    .field input:not([type=checkbox]):not([type=radio]),.field select,.field textarea{width:100%;min-width:0;max-width:100%}
+    .panel,.wrap{min-width:0}
     .pager{display:flex;gap:10px;align-items:center;justify-content:flex-end;margin-top:12px}
     dialog{border:0;border-radius:12px;padding:20px;width:min(640px,94vw);box-shadow:0 10px 40px rgba(0,0,0,.25)}
     dialog::backdrop{background:rgba(15,30,50,.45)}
     .dialogactions{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
+    .dzactions{margin-top:10px}
+    .scanpanel{margin-top:12px;border:1px solid #cbd5e1;border-radius:12px;padding:14px;background:#fff}
+    .scanactions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+    .thumbs{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
+    .thumb{width:96px}
+    .thumb img{display:block;width:100%;height:120px;object-fit:cover;border:1px solid #cbd5e1;border-radius:8px}
+    .thumbbar{display:flex;align-items:center;justify-content:space-between;gap:2px;margin-top:4px;font-size:12px}
+    .thumbbar button{border:0;background:#e8eef5;border-radius:6px;padding:5px 7px;cursor:pointer;font-size:12px}
+    .thumbbar button:disabled{opacity:.35;cursor:default}
+    dialog.msgbox{width:min(460px,92vw)}
+    dialog.msgbox p{line-height:1.5;margin:0 0 14px;overflow-wrap:anywhere}
+    .sharegrid{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+    .btn.wa{background:#1f9d55}
+    .btn.liked{background:#b42318}
+    .linkrow{display:flex;gap:8px}
+    .linkrow input{flex:1;min-width:0}
+    .warnnote{background:#fff7e6;color:#8a5a00;padding:9px 11px;border-radius:8px;font-size:13px}
     .dropzone{border:2px dashed #94a3b8;border-radius:12px;padding:18px;text-align:center;background:#f8fafc;transition:background .15s,border-color .15s}
     .dropzone.over{border-color:#2463a6;background:#eaf1f8}
     .dropzone input[type=file]{max-width:100%}
@@ -55,6 +79,14 @@
     p.note.full{grid-column:1/-1;margin:0}
     .checkline{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:500;color:#475569}
     .checkline input{padding:0}
+    .combo{position:relative}
+    .combo .comboInput{width:100%}
+    .managebar .combo{min-width:230px}
+    .comboList{position:absolute;z-index:60;left:0;right:0;top:100%;max-height:240px;overflow:auto;margin:2px 0 0;padding:4px 0;list-style:none;background:#fff;border:1px solid #cbd5e1;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.15)}
+    .comboList li{padding:8px 11px;cursor:pointer;font-size:13px;line-height:1.35}
+    .comboList li.active,.comboList li:hover{background:#eaf1f8}
+    .comboList li.sel{font-weight:700}
+    .comboList li.none{color:#64748b;cursor:default;background:#fff}
     [hidden]{display:none!important}
     @media(max-width:650px){.grid{grid-template-columns:1fr}.field.full{grid-column:auto}}
   </style>
@@ -71,9 +103,9 @@
     <div class="tabs" id="tabs">
       <button type="button" data-tab="upload">Upload document</button>
       <button type="button" data-tab="manage">Manage documents</button>
-      <button type="button" data-tab="staff" data-admin-only>Authorised staff</button>
+      <button type="button" data-tab="staff" data-admin-only>Managers</button>
       <button type="button" data-tab="categories" data-admin-only>Categories</button>
-      <button type="button" data-tab="members" data-admin-only>Members</button>
+      <button type="button" data-tab="members" data-admin-only>Staff</button>
       <button type="button" data-tab="interventions" data-admin-only>Interventions</button>
     </div>
 
@@ -81,9 +113,14 @@
       <h2>Upload a new document</h2>
       <form id="uploadForm">
         <div class="grid">
-          <div class="field">
-            <label for="title">Document title *</label>
-            <input id="title" required maxlength="250">
+          <div class="field full">
+            <label for="title">Subject *</label>
+            <textarea id="title" rows="2" required maxlength="500" placeholder="The subject exactly as written in the document"></textarea>
+          </div>
+          <div class="field full">
+            <label for="fname">File Name</label>
+            <input id="fname" maxlength="80" placeholder="A short name; the uploaded file is renamed to this">
+            <span class="note">The AI suggests a short name. The file keeps its type (for example .pdf). Leave empty to keep the original name.</span>
           </div>
           <div class="field">
             <label for="category">Category *</label>
@@ -112,6 +149,7 @@
           <div class="field">
             <label for="coordinator">Coordinator (set automatically)</label>
             <input id="coordinator" readonly placeholder="Chosen from the intervention">
+            <span id="coordDetails" class="note"></span>
           </div>
           <div class="field full">
             <label for="description">Description</label>
@@ -138,8 +176,22 @@
             <label for="file">Select file *</label>
             <div id="dropzone" class="dropzone">
               <p class="dzhint"><strong>Drag and drop a file here</strong>, or choose one:</p>
-              <input id="file" type="file" required accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.rtf,.odt,.ods,.odp,.jpg,.jpeg,.png,.gif,.webp,.zip,.mp3,.wav,.mp4">
+              <input id="file" type="file" required multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.rtf,.odt,.ods,.odp,.jpg,.jpeg,.png,.gif,.webp,.zip,.mp3,.wav">
               <p id="fileInfo" class="note"></p>
+              <div class="dzactions"><button type="button" class="btn gray" id="scanBtn">📷 Take photos / join pages into one PDF</button></div>
+            </div>
+            <div id="scanPanel" class="scanpanel" hidden>
+              <strong>Join pages into one PDF</strong>
+              <p class="note" id="scanMsg"></p>
+              <div id="scanThumbs" class="thumbs"></div>
+              <div class="scanactions">
+                <button type="button" class="btn gray" id="scanCamera">📷 Take a photo</button>
+                <button type="button" class="btn gray" id="scanGallery">🖼 Add from gallery</button>
+                <button type="button" class="btn" id="scanMake" disabled>Create PDF</button>
+                <button type="button" class="btn gray" id="scanCancel">Cancel</button>
+              </div>
+              <input id="scanCameraInput" type="file" accept="image/*" capture="environment" hidden>
+              <input id="scanGalleryInput" type="file" accept="image/*" multiple hidden>
             </div>
           </div>
           <div class="field full">
@@ -151,7 +203,7 @@
             <p class="note">Privacy: AI analysis sends the selected PDF/image/document text to Google's Gemini API. Do not use this feature for confidential, personal or sensitive documents. Review all extracted details; AI may make mistakes. Other file types can still be uploaded with manual metadata.</p>
           </div>
         </div>
-        <p class="note">Supported: PDF, Word, Excel, PowerPoint, TXT, CSV, RTF, OpenDocument (ODT/ODS/ODP), JPG/JPEG, PNG, GIF, WebP, ZIP, MP3, WAV and MP4. Maximum upload size: 10 MB per file. Public + Published files become viewable by anyone with the link. Restricted + Published files are viewable only by Members and staff. Private files are visible to staff only.</p>
+        <p class="note">Supported: PDF, Word, Excel, PowerPoint, TXT, CSV, RTF, OpenDocument (ODT/ODS/ODP), JPG/JPEG, PNG, GIF, WebP, ZIP, MP3 and WAV. Video files are not accepted. Several photos can be joined into one PDF with the camera button above. Maximum upload size: 10 MB per file. Public + Published files become viewable by anyone with the link. Restricted + Published files are viewable only by Staff-group users and managers. Private files are visible to managers only.</p>
         <button class="btn" id="uploadBtn" type="submit">Upload document</button>
       </form>
     </section>
@@ -167,7 +219,7 @@
       </div>
       <div class="tablewrap">
         <table>
-          <thead><tr><th>Title</th><th>Category</th><th>Visibility</th><th>Status</th><th>Actions</th></tr></thead>
+          <thead><tr><th>Subject</th><th>Category</th></tr></thead>
           <tbody id="docRows"></tbody>
         </table>
       </div>
@@ -179,7 +231,7 @@
     </section>
 
     <section id="staff" class="panel" hidden>
-      <h2>Authorised staff</h2>
+      <h2>Managers (can upload and manage documents)</h2>
       <div class="grid">
         <div class="field">
           <label for="staffEmail">Google account email</label>
@@ -192,14 +244,14 @@
           </select>
         </div>
       </div>
-      <p><button class="btn" id="addStaffBtn" type="button">Authorise staff member</button></p>
+      <p><button class="btn" id="addStaffBtn" type="button">Authorise manager</button></p>
       <div class="tablewrap">
         <table>
           <thead><tr><th>Email</th><th>Role</th><th>Action</th></tr></thead>
           <tbody id="staffRows"></tbody>
         </table>
       </div>
-      <p class="note">Authorised staff are granted editor access to the website's Drive folder and database, as agreed. This direct access also means they can edit those resources outside this interface.</p>
+      <p class="note">Managers (Uploaders, Publishers and Administrators) are granted editor access to the website's Drive folder and database, as agreed. This direct access also means they can edit those resources outside this interface.</p>
     </section>
 
     <section id="categories" class="panel" hidden>
@@ -213,19 +265,25 @@
     </section>
 
     <section id="members" class="panel" hidden>
-      <h2>Members (can view Restricted documents)</h2>
-      <div class="field">
-        <label for="memberEmail">Google account email</label>
-        <input id="memberEmail" type="email" placeholder="name@gmail.com">
+      <h2>Staff and user groups</h2>
+      <div class="grid">
+        <div class="field">
+          <label for="memberEmail">Google account email</label>
+          <input id="memberEmail" type="email" placeholder="name@gmail.com">
+        </div>
+        <div class="field">
+          <label for="memberGroup">Group</label>
+          <select id="memberGroup"></select>
+        </div>
       </div>
-      <p><button class="btn" id="addMemberBtn" type="button">Add member</button></p>
+      <p><button class="btn" id="addMemberBtn" type="button">Add user</button></p>
       <div class="tablewrap">
         <table>
-          <thead><tr><th>Email</th><th>Action</th></tr></thead>
+          <thead><tr><th>Email</th><th>Group</th><th>Action</th></tr></thead>
           <tbody id="memberRows"></tbody>
         </table>
       </div>
-      <p class="note">Members can open Restricted documents and nothing else. They cannot upload, edit or open this administration area. Staff can already see Restricted documents.</p>
+      <p class="note">Groups: Staff, DEOs, BPOs, BEEOs, GSSS, GHS, GMS and GPS. Users in the <strong>Staff</strong> group can open Restricted documents and nothing else; they cannot upload, edit or open this administration area. The other groups are set up and ready, but do not have access to documents yet. Managers can already see Restricted documents.</p>
     </section>
 
     <section id="interventions" class="panel" hidden>
@@ -237,13 +295,27 @@
         </div>
         <div class="field">
           <label for="ivCoord">Coordinator</label>
-          <input id="ivCoord" maxlength="150">
+          <input id="ivCoord" maxlength="150" list="coordList" autocomplete="off" placeholder="Choose from the list or type a new name">
+          <datalist id="coordList"></datalist>
+          <span class="note">Choosing an existing coordinator fills in their designation, phone and email.</span>
+        </div>
+        <div class="field">
+          <label for="ivDesig">Designation</label>
+          <input id="ivDesig" maxlength="150">
+        </div>
+        <div class="field">
+          <label for="ivPhone">Phone no.</label>
+          <input id="ivPhone" maxlength="60">
+        </div>
+        <div class="field">
+          <label for="ivEmail">Email</label>
+          <input id="ivEmail" type="email" maxlength="150">
         </div>
       </div>
       <p><button class="btn" id="saveIvBtn" type="button">Add or update</button></p>
       <div class="tablewrap">
         <table>
-          <thead><tr><th>Intervention</th><th>Coordinator</th><th>Actions</th></tr></thead>
+          <thead><tr><th>Intervention</th><th>Coordinator</th><th>Designation</th><th>Phone</th><th>Email</th><th>Actions</th></tr></thead>
           <tbody id="ivRows"></tbody>
         </table>
       </div>
@@ -251,13 +323,47 @@
     </section>
   </div>
 
+  <dialog id="errorDialog" class="msgbox">
+    <h2 id="errorTitle">Please check</h2>
+    <p id="errorText"></p>
+    <div class="dialogactions">
+      <a class="btn" id="errorHome" target="_top" rel="noopener" hidden>OK</a>
+      <button type="button" class="btn" id="errorOk">OK</button>
+    </div>
+  </dialog>
+
+  <dialog id="shareDialog" class="msgbox">
+    <h2>Share document</h2>
+    <p id="shareTitle" class="note"></p>
+    <p id="shareWarn" class="warnnote" hidden>This document is not public. Only managers and signed-in people who already have access can open the link.</p>
+    <div class="sharegrid">
+      <a class="btn wa" id="shWhatsApp" target="_blank" rel="noopener noreferrer">WhatsApp</a>
+      <a class="btn" id="shEmail" target="_blank" rel="noopener noreferrer">Email</a>
+      <a class="btn gray" id="shPrint" target="_blank" rel="noopener noreferrer">Print</a>
+      <a class="btn gray" id="shDownload" target="_blank" rel="noopener noreferrer">Download</a>
+      <button type="button" class="btn gray" id="shLike">♡ Like (0)</button>
+    </div>
+    <p class="note">Print opens the document in a new tab: use the printer icon there (or Ctrl+P).</p>
+    <div class="field">
+      <label for="shLink">Link</label>
+      <div class="linkrow"><input id="shLink" readonly><button type="button" class="btn gray" id="shCopy">Copy</button></div>
+      <span class="note" id="shCopyMsg"></span>
+    </div>
+    <div class="dialogactions"><button type="button" class="btn gray" id="shClose">Close</button></div>
+  </dialog>
+
   <dialog id="editDialog">
     <h2>Edit document details</h2>
     <form id="editForm">
       <div class="grid">
         <div class="field full">
-          <label for="editTitle">Document title *</label>
-          <input id="editTitle" required maxlength="250">
+          <label for="editTitle">Subject *</label>
+          <textarea id="editTitle" rows="2" required maxlength="500"></textarea>
+        </div>
+        <div class="field full">
+          <label for="editFileName">File Name</label>
+          <input id="editFileName" maxlength="80">
+          <span class="note">Changing this renames the file (it keeps its type, for example .pdf).</span>
         </div>
         <div class="field">
           <label for="editCategory">Category *</label>
@@ -286,6 +392,7 @@
         <div class="field">
           <label for="editCoordinator">Coordinator (set automatically)</label>
           <input id="editCoordinator" readonly placeholder="Chosen from the intervention">
+          <span id="editCoordDetails" class="note"></span>
         </div>
         <div class="field full">
           <label for="editDescription">Description</label>
@@ -323,15 +430,21 @@
     const manuallyEditedFields = new Set();
 
     function init() {
+      // If the server never answers, say so instead of leaving every button dead.
+      const watchdog = state ? null : setTimeout(() => {
+        if (!state) showFatal(new Error(
+          'The page could not reach the server, so its buttons will not work. Please reload the page and try again.'));
+      }, 20000);
       google.script.run
         .withSuccessHandler(data => {
+          if (watchdog) clearTimeout(watchdog);
           state = data;
           document.getElementById('who').textContent =
             'Signed in as ' + data.email + ' · Role: ' + data.role;
           configureInterface();
           refresh();
         })
-        .withFailureHandler(showError)
+        .withFailureHandler(error => { if (watchdog) clearTimeout(watchdog); showFatal(error); })
         .getAdminData();
     }
 
@@ -378,11 +491,18 @@
         ).join('') || '<tr><td colspan="3">No staff records found.</td></tr>';
       }
       if (p.manageMembers) {
+        const groups = state.groups || ['Staff'];
+        const pick = document.getElementById('memberGroup');
+        const keepGroup = pick.value;
+        pick.innerHTML = groups.map(g => `<option>${esc(g)}</option>`).join('');
+        if (groups.includes(keepGroup)) pick.value = keepGroup;
         document.getElementById('memberRows').innerHTML = (state.members || []).map(m =>
-          `<tr><td>${esc(m.email)}</td><td>
-            <button type="button" class="btn red" data-action="remove-member" data-email="${esc(m.email)}">Remove</button>
-          </td></tr>`
-        ).join('') || '<tr><td colspan="2">No members yet.</td></tr>';
+          `<tr><td>${esc(m.email)}</td>
+            <td><select class="grpSelect" data-email="${esc(m.email)}" aria-label="Group">
+              ${groups.map(g => `<option${g === m.group ? ' selected' : ''}>${esc(g)}</option>`).join('')}
+            </select></td>
+            <td><button type="button" class="btn red" data-action="remove-member" data-email="${esc(m.email)}">Remove</button></td></tr>`
+        ).join('') || '<tr><td colspan="3">No users yet.</td></tr>';
       }
     }
 
@@ -401,14 +521,38 @@
       return hit ? hit.coordinator : '';
     }
 
+    function coordinatorDetails(name) {
+      const hit = (state.interventions || []).find(i => i.name === name);
+      return hit ? [hit.designation, hit.phone, hit.email].filter(Boolean).join(' · ') : '';
+    }
+
     function renderInterventions() {
       const list = state.interventions || [];
+
+      // One entry per coordinator (the most complete record wins), used by the Coordinator suggestions.
+      const people = {};
+      list.forEach(i => {
+        const key = String(i.coordinator || '').trim().toLowerCase();
+        if (!key) return;
+        const score = [i.designation, i.phone, i.email].filter(Boolean).length;
+        if (!people[key] || score > people[key].score) {
+          people[key] = { name: i.coordinator, designation: i.designation, phone: i.phone, email: i.email, score: score };
+        }
+      });
+      state.people = people;
+      const suggestions = document.getElementById('coordList');
+      if (suggestions) {
+        suggestions.innerHTML = Object.keys(people).sort().map(k =>
+          `<option value="${esc(people[k].name)}" label="${esc([people[k].designation, people[k].phone].filter(Boolean).join(' · '))}"></option>`
+        ).join('');
+      }
 
       const up = document.getElementById('intervention');
       const keepUp = up.value;
       up.innerHTML = interventionOptions('');
       if (list.some(i => i.name === keepUp)) up.value = keepUp;
       document.getElementById('coordinator').value = coordinatorFor(up.value);
+      document.getElementById('coordDetails').textContent = coordinatorDetails(up.value);
 
       const filter = document.getElementById('ivFilter');
       const keepFilter = filter.value;
@@ -418,11 +562,11 @@
 
       if ((state.permissions || {}).manageInterventions) {
         document.getElementById('ivRows').innerHTML = list.map(i =>
-          `<tr><td>${esc(i.name)}</td><td>${esc(i.coordinator)}</td><td><div class="rowactions">
-            <button type="button" class="btn gray" data-action="edit-iv" data-name="${esc(i.name)}" data-coord="${esc(i.coordinator)}">Edit</button>
+          `<tr><td>${esc(i.name)}</td><td>${esc(i.coordinator)}</td><td>${esc(i.designation)}</td><td>${esc(i.phone)}</td><td>${esc(i.email)}</td><td><div class="rowactions">
+            <button type="button" class="btn gray" data-action="edit-iv" data-name="${esc(i.name)}" data-coord="${esc(i.coordinator)}" data-desig="${esc(i.designation)}" data-phone="${esc(i.phone)}" data-email="${esc(i.email)}">Edit</button>
             <button type="button" class="btn red" data-action="remove-iv" data-name="${esc(i.name)}">Remove</button>
           </div></td></tr>`
-        ).join('') || '<tr><td colspan="3">No interventions yet. Run importInterventions() in the Apps Script editor, or add them above.</td></tr>';
+        ).join('') || '<tr><td colspan="6">No interventions yet. Run importInterventions() in the Apps Script editor, or add them above.</td></tr>';
       }
     }
 
@@ -434,6 +578,8 @@
       if (d.intervention) {
         html += '<div class="note">Intervention: ' + esc(d.intervention) +
           (d.coordinator ? ' · Coordinator: ' + esc(d.coordinator) : '') + '</div>';
+        const contact = [d.coordinatorDesignation, d.coordinatorPhone, d.coordinatorEmail].filter(Boolean).join(' · ');
+        if (contact) html += '<div class="note">' + esc(contact) + '</div>';
       }
       return html;
     }
@@ -449,14 +595,13 @@
       button.disabled = true;
       google.script.run.withSuccessHandler(result => {
         showOk(result.message);
-        document.getElementById('ivName').value = '';
-        document.getElementById('ivCoord').value = '';
+        ['ivName', 'ivCoord', 'ivDesig', 'ivPhone', 'ivEmail'].forEach(id => { document.getElementById(id).value = ''; });
         button.disabled = false;
         init();
       }).withFailureHandler(error => {
         showError(error);
         button.disabled = false;
-      }).saveIntervention(name, coordinator);
+      }).saveIntervention(name, coordinator, val('ivDesig').trim(), val('ivPhone').trim(), val('ivEmail').trim());
     }
 
     function windowNote(d) {
@@ -491,7 +636,8 @@
 
       document.getElementById('docRows').innerHTML = slice.map(d => {
         const actions = [
-          `<a class="btn gray" href="${esc(d.viewUrl)}" target="_blank" rel="noopener noreferrer">View</a>`
+          `<a class="btn gray" href="${esc(d.viewUrl)}" target="_blank" rel="noopener noreferrer">View</a>`,
+          `<button type="button" class="btn gray" data-action="share" data-id="${esc(d.id)}">Share</button>`
         ];
         if (p.editMetadata) {
           actions.push(`<button type="button" class="btn gray" data-action="edit" data-id="${esc(d.id)}">Edit</button>`);
@@ -505,14 +651,14 @@
         if (p.deleteDocuments) {
           actions.push(`<button type="button" class="btn red" data-action="delete-document" data-id="${esc(d.id)}">Delete</button>`);
         }
-        return `<tr>
-          <td>${esc(d.title)}${d.needsReview ? '<span class="tag review">Needs review</span>' : ''}<div class="note">${esc(d.issueDate)}${d.referenceNumber ? ' · Ref: ' + esc(d.referenceNumber) : ''}</div>${windowNote(d)}${letterNote(d)}</td>
+        return `<tr class="docrow">
+          <td>${esc(d.title)}${d.needsReview ? '<span class="tag review">Needs review</span>' : ''}<div class="note">${esc(d.issueDate)}${d.referenceNumber ? ' · Ref: ' + esc(d.referenceNumber) : ''}${d.fileName ? ' · File: ' + esc(d.fileName) : ''}</div>${windowNote(d)}${letterNote(d)}</td>
           <td>${esc(d.category)}</td>
-          <td><span class="tag">${esc(d.visibility)}</span></td>
-          <td><span class="tag">${esc(d.status)}</span></td>
-          <td><div class="rowactions">${actions.join('')}</div></td>
+        </tr>
+        <tr class="actionrow">
+          <td colspan="2"><div class="rowactions">${actions.join('')}</div></td>
         </tr>`;
-      }).join('') || '<tr><td colspan="5">No documents found.</td></tr>';
+      }).join('') || '<tr><td colspan="2">No documents found.</td></tr>';
 
       document.getElementById('manageCount').textContent = docs.length + ' record(s)';
       document.getElementById('pageInfo').textContent = 'Page ' + managePage + ' of ' + pages;
@@ -549,7 +695,7 @@
         return;
       }
       const mime = file.type || mimeFromName(file.name);
-      if (!['application/pdf', AI_DOCX, 'image/jpeg', 'image/png'].includes(mime)) {
+      if (!['application/pdf', AI_DOCX, 'image/jpeg', 'image/png', 'image/webp'].includes(mime)) {
         setAiStatus('AI/OCR auto-fill supports PDF, DOCX, JPG/JPEG and PNG. You can still upload this file and enter its metadata manually.');
         return;
       }
@@ -570,7 +716,8 @@
           .withSuccessHandler(result => {
             if (requestNumber !== aiRequestNumber) return;
             applyAiMetadata(result || {});
-            setAiStatus((result && result.message) || 'AI/OCR suggestions are ready. Please verify every field.', 'success');
+            setAiStatus(((result && result.message) || 'AI/OCR suggestions are ready. Please verify every field.') +
+              ' Visibility has been set to Private and the status to Draft until you change them.', 'success');
           })
           .withFailureHandler(error => {
             if (requestNumber !== aiRequestNumber) return;
@@ -592,7 +739,8 @@
       const mapping = [
         ['title','title'], ['category','category'], ['ref','referenceNumber'],
         ['date','issueDate'], ['description','description'],
-        ['addressedTo','addressedTo'], ['sender','sender'], ['intervention','intervention']
+        ['addressedTo','addressedTo'], ['sender','sender'], ['intervention','intervention'],
+        ['fname','fileName']
       ];
       mapping.forEach(([elementId, key]) => {
         if (manuallyEditedFields.has(elementId)) return;   // never overwrite what the user typed
@@ -606,7 +754,11 @@
           el.value = value;   // an empty suggestion clears an old AI value
         }
       });
+      // Anything the AI has filled in must be checked before it can be seen by others.
+      document.getElementById('visibility').value = 'Private';
+      document.getElementById('status').value = 'Draft';
       document.getElementById('coordinator').value = coordinatorFor(document.getElementById('intervention').value);
+      document.getElementById('coordDetails').textContent = coordinatorDetails(document.getElementById('intervention').value);
     }
 
     function uploadFile(event) {
@@ -630,6 +782,7 @@
           visibility:val('visibility'), status:val('status'),
           visibleFrom:val('visFrom'), visibleUntil:val('visUntil'),
           addressedTo:val('addressedTo'), sender:val('sender'), intervention:val('intervention'),
+          newFileName:val('fname'),
           fileName:file.name, mimeType:file.type || mimeFromName(file.name),
           data:reader.result.split(',')[1]
         };
@@ -675,7 +828,7 @@
         ods:'application/vnd.oasis.opendocument.spreadsheet',
         odp:'application/vnd.oasis.opendocument.presentation',
         jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',gif:'image/gif',webp:'image/webp',
-        zip:'application/zip',mp3:'audio/mpeg',wav:'audio/wav',mp4:'video/mp4'
+        zip:'application/zip',mp3:'audio/mpeg',wav:'audio/wav'
       })[ext] || 'application/octet-stream';
     }
 
@@ -690,6 +843,8 @@
           init();
         }).withFailureHandler(showError)
           .updateDocumentStatus(button.dataset.id, button.dataset.value, button.dataset.status);
+      } else if (action === 'share') {
+        openShare(button.dataset.id);
       } else if (action === 'edit') {
         openEdit(button.dataset.id);
       } else if (action === 'delete-document') {
@@ -708,6 +863,9 @@
       } else if (action === 'edit-iv') {
         document.getElementById('ivName').value = button.dataset.name;
         document.getElementById('ivCoord').value = button.dataset.coord;
+        document.getElementById('ivDesig').value = button.dataset.desig || '';
+        document.getElementById('ivPhone').value = button.dataset.phone || '';
+        document.getElementById('ivEmail').value = button.dataset.email || '';
         document.getElementById('ivCoord').focus();
       } else if (action === 'remove-iv') {
         const name = button.dataset.name;
@@ -718,7 +876,7 @@
         }).withFailureHandler(showError).removeIntervention(name);
       } else if (action === 'remove-member') {
         const email = button.dataset.email;
-        if (!confirm('Remove member access for ' + email + '?')) return;
+        if (!confirm('Remove ' + email + ' from their group?')) return;
         google.script.run.withSuccessHandler(result => {
           showOk(result.message);
           init();
@@ -736,6 +894,7 @@
       document.getElementById('editDate').value = d.issueDateIso || '';
       document.getElementById('editDescription').value = d.description;
       document.getElementById('editAlt').value = d.alternateUrl || '';
+      document.getElementById('editFileName').value = String(d.fileName || '').replace(/\.[^.]+$/, '');
       document.getElementById('editFrom').value = d.visibleFromInput || '';
       document.getElementById('editUntil').value = d.visibleUntilInput || '';
       document.getElementById('editAddressed').value = d.addressedTo || '';
@@ -744,6 +903,8 @@
       editIv.innerHTML = interventionOptions(d.intervention || '');
       editIv.value = d.intervention || '';
       document.getElementById('editCoordinator').value = d.coordinator || '';
+      document.getElementById('editCoordDetails').textContent =
+        [d.coordinatorDesignation, d.coordinatorPhone, d.coordinatorEmail].filter(Boolean).join(' · ');
       document.getElementById('editDialog').showModal();
     }
 
@@ -770,6 +931,7 @@
           issueDate: val('editDate'),
           description: val('editDescription'),
           alternateUrl: val('editAlt'),
+          fileName: val('editFileName'),
           visibleFrom: val('editFrom'),
           visibleUntil: val('editUntil'),
           addressedTo: val('editAddressed'),
@@ -781,7 +943,7 @@
     function addStaff() {
       const email = val('staffEmail').trim();
       if (!email) {
-        showError({message:'Enter the staff member’s Google account email.'});
+        showError({message:'Enter the manager’s Google account email.'});
         return;
       }
       const button = document.getElementById('addStaffBtn');
@@ -799,7 +961,7 @@
 
     function addMemberUi() {
       const email = val('memberEmail').trim();
-      if (!email) { showError({message:'Enter the member’s Google account email.'}); return; }
+      if (!email) { showError({message:'Enter the user’s Google account email.'}); return; }
       const button = document.getElementById('addMemberBtn');
       button.disabled = true;
       google.script.run.withSuccessHandler(result => {
@@ -810,7 +972,7 @@
       }).withFailureHandler(error => {
         showError(error);
         button.disabled = false;
-      }).addMember(email);
+      }).addMember(email, val('memberGroup'));
     }
 
     function addCat() {
@@ -836,13 +998,29 @@
       box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
 
-    function showError(error) {
-      const box = document.getElementById('message');
-      box.className = 'msg err';
-      box.textContent = error && error.message ? error.message : String(error);
-      box.style.display = 'block';
-      box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    // Where the OK button goes when the page cannot be used at all (your public website).
+    const HOME_URL = 'https:\/\/atulchamba.github.io/DIET-Chamba-WebSite/';
+
+    function friendlyMessage(text) {
+      const s = String(text || '');
+      return /do not have permission to access the requested document|access denied/i.test(s)
+        ? 'Your Google account does not have access to this area. If you think it should, please contact the website administrator.'
+        : s;
     }
+
+    // Problems are shown in a box with an OK button. fatal = the page cannot be used, so OK leaves for the website.
+    function showError(error, fatal) {
+      const raw = error && error.message ? error.message : String(error);
+      document.getElementById('errorTitle').textContent = fatal === true ? 'Access problem' : 'Please check';
+      document.getElementById('errorText').textContent = friendlyMessage(raw);
+      const home = document.getElementById('errorHome');
+      home.href = HOME_URL;
+      home.hidden = fatal !== true;
+      document.getElementById('errorOk').hidden = fatal === true;
+      const dialog = document.getElementById('errorDialog');
+      if (!dialog.open) dialog.showModal();
+    }
+    function showFatal(error) { showError(error, true); }
 
     function esc(value) {
       return String(value == null ? '' : value).replace(/[&<>"']/g, c => ({
@@ -855,13 +1033,17 @@
       if (button && !button.hidden) activateTab(button.dataset.tab);
     });
     document.getElementById('uploadForm').addEventListener('submit', uploadFile);
-    document.getElementById('file').addEventListener('change', event => analyseSelectedFile(event.target.files[0]));
+    document.getElementById('file').addEventListener('change', event => {
+      const files = Array.from(event.target.files || []);
+      if (files.length > 1) { handleMultipleFiles(files); return; }   // offers to join them into one PDF
+      analyseSelectedFile(files[0]);
+    });
     document.getElementById('aiConsent').addEventListener('change', () => {
       if (document.getElementById('aiConsent').checked) analyseSelectedFile(document.getElementById('file').files[0]);
       else { aiRequestNumber++; setAiStatus('AI/OCR consent is off. You can still upload the file and enter metadata manually.'); }
     });
     [['title','input'],['category','change'],['ref','input'],['date','change'],['description','input'],
-     ['addressedTo','input'],['sender','input'],['intervention','change']].forEach(([id,eventName]) => {
+     ['addressedTo','input'],['sender','input'],['intervention','change'],['fname','input']].forEach(([id,eventName]) => {
       document.getElementById(id).addEventListener(eventName, () => manuallyEditedFields.add(id));
     });
     document.getElementById('docRows').addEventListener('click', handleTableAction);
@@ -878,6 +1060,17 @@
     });
     document.getElementById('staffRows').addEventListener('click', handleTableAction);
     document.getElementById('memberRows').addEventListener('click', handleTableAction);
+    document.getElementById('memberRows').addEventListener('change', event => {
+      const sel = event.target.closest('select.grpSelect');
+      if (!sel) return;
+      google.script.run.withSuccessHandler(result => {
+        showOk(result.message);
+        init();
+      }).withFailureHandler(error => {
+        showError(error);
+        init();   // put the box back to the saved group
+      }).setMemberGroup(sel.dataset.email, sel.value);
+    });
     document.getElementById('addStaffBtn').addEventListener('click', addStaff);
     document.getElementById('addMemberBtn').addEventListener('click', addMemberUi);
     document.getElementById('addCategoryBtn').addEventListener('click', addCat);
@@ -887,10 +1080,14 @@
 
     // The coordinator is chosen automatically from the intervention.
     document.getElementById('intervention').addEventListener('change', () => {
-      document.getElementById('coordinator').value = coordinatorFor(document.getElementById('intervention').value);
+      const name = document.getElementById('intervention').value;
+      document.getElementById('coordinator').value = coordinatorFor(name);
+      document.getElementById('coordDetails').textContent = coordinatorDetails(name);
     });
     document.getElementById('editIntervention').addEventListener('change', () => {
-      document.getElementById('editCoordinator').value = coordinatorFor(document.getElementById('editIntervention').value);
+      const name = document.getElementById('editIntervention').value;
+      document.getElementById('editCoordinator').value = coordinatorFor(name);
+      document.getElementById('editCoordDetails').textContent = coordinatorDetails(name);
     });
 
     document.getElementById('saveIvBtn').addEventListener('click', saveInterventionUi);
@@ -921,6 +1118,7 @@
       zone.addEventListener('drop', event => {
         const files = event.dataTransfer && event.dataTransfer.files;
         if (!files || !files.length) return;
+        if (files.length > 1) { handleMultipleFiles(Array.from(files)); return; }
         try {
           const transfer = new DataTransfer();
           transfer.items.add(files[0]);
@@ -940,6 +1138,428 @@
     document.getElementById('pageNext').addEventListener('click', () => { managePage++; renderManage(); });
     document.getElementById('editForm').addEventListener('submit', saveEdit);
     document.getElementById('editCancel').addEventListener('click', () => document.getElementById('editDialog').close());
+
+    // Choosing an existing coordinator fills in their other details, so nothing has to be typed again.
+    function fillCoordinatorDetails() {
+      const person = (state && state.people || {})[document.getElementById('ivCoord').value.trim().toLowerCase()];
+      if (!person) return;
+      if (person.designation) document.getElementById('ivDesig').value = person.designation;
+      if (person.phone) document.getElementById('ivPhone').value = person.phone;
+      if (person.email) document.getElementById('ivEmail').value = person.email;
+    }
+    document.getElementById('ivCoord').addEventListener('input', fillCoordinatorDetails);
+    document.getElementById('ivCoord').addEventListener('change', fillCoordinatorDetails);
+
+    // A dropdown you can type into to search. The original <select> stays in the page (hidden) so
+    // all other code keeps working: setting select.value or changing its options updates the box.
+    function makeSearchable(selectId, placeholder) {
+      const select = document.getElementById(selectId);
+      if (!select) return;
+
+      const wrap = document.createElement('div');
+      wrap.className = 'combo';
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'comboInput';
+      input.id = selectId + 'Search';
+      input.autocomplete = 'off';
+      input.placeholder = placeholder || 'Type to search…';
+      input.setAttribute('role', 'combobox');
+      input.setAttribute('aria-autocomplete', 'list');
+      input.setAttribute('aria-expanded', 'false');
+      const list = document.createElement('ul');
+      list.className = 'comboList';
+      list.setAttribute('role', 'listbox');
+      list.hidden = true;
+
+      const label = document.querySelector('label[for="' + selectId + '"]');
+      if (label) label.setAttribute('for', input.id);
+      select.parentNode.insertBefore(wrap, select);
+      wrap.appendChild(input);
+      wrap.appendChild(list);
+      wrap.appendChild(select);
+      select.hidden = true;
+
+      let active = -1;
+
+      function selectedText() {
+        const option = select.options[select.selectedIndex];
+        return option && option.value ? option.textContent : '';
+      }
+      function close() { list.hidden = true; input.setAttribute('aria-expanded', 'false'); active = -1; }
+      function open() { list.hidden = false; input.setAttribute('aria-expanded', 'true'); }
+      function highlight(items) {
+        items.forEach((li, i) => li.classList.toggle('active', i === active));
+        if (items[active]) items[active].scrollIntoView({ block: 'nearest' });
+      }
+      function render(filter) {
+        const q = String(filter || '').trim().toLowerCase();
+        const options = Array.from(select.options).filter(o => !q ? true : (o.value && o.textContent.toLowerCase().indexOf(q) !== -1));
+        list.innerHTML = '';
+        active = -1;
+        if (!options.length) {
+          const li = document.createElement('li');
+          li.className = 'none';
+          li.textContent = 'No match';
+          list.appendChild(li);
+          return;
+        }
+        options.forEach(o => {
+          const li = document.createElement('li');
+          li.setAttribute('role', 'option');
+          li.dataset.value = o.value;
+          li.textContent = o.textContent;
+          if (o.value === select.value) li.classList.add('sel');
+          li.addEventListener('mousedown', ev => { ev.preventDefault(); choose(o.value); });
+          list.appendChild(li);
+        });
+      }
+      function choose(value) {
+        const changed = select.value !== value;
+        select.value = value;
+        input.value = selectedText();
+        close();
+        if (changed) select.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      function refresh() {
+        input.value = selectedText();
+        if (!list.hidden) render('');
+      }
+
+      input.addEventListener('focus', () => { input.select(); render(''); open(); });
+      input.addEventListener('click', () => { if (list.hidden) { render(''); open(); } });
+      input.addEventListener('input', () => { render(input.value); open(); });
+      input.addEventListener('keydown', ev => {
+        const items = Array.from(list.querySelectorAll('li:not(.none)'));
+        if (ev.key === 'ArrowDown') {
+          ev.preventDefault();
+          if (list.hidden) { render(''); open(); return; }
+          active = Math.min(active + 1, items.length - 1);
+          highlight(items);
+        } else if (ev.key === 'ArrowUp') {
+          ev.preventDefault();
+          active = Math.max(active - 1, 0);
+          highlight(items);
+        } else if (ev.key === 'Enter') {
+          ev.preventDefault();   // never submit the form from this box
+          if (!list.hidden) {
+            if (active >= 0 && items[active]) choose(items[active].dataset.value);
+            else if (items.length === 1) choose(items[0].dataset.value);
+          }
+        } else if (ev.key === 'Escape') {
+          input.value = selectedText();
+          close();
+        }
+      });
+      input.addEventListener('blur', () => setTimeout(() => { input.value = selectedText(); close(); }, 120));
+
+      // Keep the box in step when other code sets .value, replaces the options, or the form is reset.
+      const valueDescriptor = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+      Object.defineProperty(select, 'value', {
+        configurable: true,
+        get() { return valueDescriptor.get.call(select); },
+        set(v) { valueDescriptor.set.call(select, v); refresh(); }
+      });
+      new MutationObserver(refresh).observe(select, { childList: true, subtree: true });
+      const form = select.closest('form');
+      if (form) form.addEventListener('reset', () => setTimeout(refresh, 0));
+      refresh();
+    }
+
+    // ---- Take photos / join several images into ONE PDF (all done in this browser, nothing extra is uploaded) ----
+    const scanner = { pages: [], busy: false };
+
+    function isImageFile(f) {
+      return /^image[/]/.test(f.type) || /\.(jpe?g|png|webp|gif)$/i.test(f.name);
+    }
+
+    // Puts one file into the upload form, exactly as if it had been chosen.
+    function useSingleFile(file, note) {
+      const input = document.getElementById('file');
+      const info = document.getElementById('fileInfo');
+      try {
+        const transfer = new DataTransfer();
+        transfer.items.add(file);
+        input.files = transfer.files;
+      } catch (e) {
+        info.textContent = 'Your browser could not accept this file. Please use the Choose file button.';
+        return;
+      }
+      input.dispatchEvent(new Event('change', { bubbles: true }));   // also starts AI/OCR if consent is ticked
+      if (note) info.textContent += ' ' + note;
+    }
+
+    // Several files were chosen or dropped: ask whether to join them into one PDF.
+    function handleMultipleFiles(files) {
+      const input = document.getElementById('file');
+      const images = files.filter(isImageFile);
+      if (images.length === files.length) {
+        input.value = '';
+        document.getElementById('fileInfo').textContent = '';
+        openScanner(images);
+      } else {
+        useSingleFile(files[0], 'Only photos can be joined into one PDF. Please upload PDFs and other files one at a time; the first file was used.');
+      }
+    }
+
+    function openScanner(files) {
+      const panel = document.getElementById('scanPanel');
+      panel.hidden = false;
+      addScanFiles(files || []);
+      panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    function addScanFiles(files) {
+      files.forEach(f => scanner.pages.push({ file: f, url: URL.createObjectURL(f) }));
+      renderScanner();
+    }
+
+    function closeScanner() {
+      scanner.pages.forEach(p => URL.revokeObjectURL(p.url));
+      scanner.pages = [];
+      document.getElementById('scanPanel').hidden = true;
+      renderScanner();
+    }
+
+    function renderScanner() {
+      const n = scanner.pages.length;
+      document.getElementById('scanMsg').textContent = n
+        ? 'You have ' + n + ' page' + (n === 1 ? '' : 's') + '. Take or add more pages if needed, put them in order, then create one PDF.'
+        : 'No pages yet. Take a photo, or add images from your gallery.';
+      document.getElementById('scanThumbs').innerHTML = scanner.pages.map((p, i) =>
+        `<div class="thumb"><img src="${p.url}" alt="Page ${i + 1}">
+          <div class="thumbbar"><span>${i + 1}</span>
+            <button type="button" data-scan="up" data-i="${i}" ${i === 0 ? 'disabled' : ''} aria-label="Move earlier">◀</button>
+            <button type="button" data-scan="down" data-i="${i}" ${i === n - 1 ? 'disabled' : ''} aria-label="Move later">▶</button>
+            <button type="button" data-scan="del" data-i="${i}" aria-label="Remove page">✕</button>
+          </div></div>`).join('');
+      const make = document.getElementById('scanMake');
+      make.disabled = scanner.busy || n < 1;
+      make.textContent = n > 1 ? 'Join ' + n + ' pages into one PDF' : 'Create PDF';
+    }
+
+    // Reads one image, applies the camera's rotation, shrinks it and returns JPEG bytes.
+    async function imageToJpeg(file, maxSide, quality) {
+      let source = null;
+      let tempUrl = null;
+      let width, height;
+      try {
+        source = await createImageBitmap(file, { imageOrientation: 'from-image' });
+        width = source.width;
+        height = source.height;
+      } catch (e) {
+        source = null;
+      }
+      if (!source) {
+        tempUrl = URL.createObjectURL(file);
+        source = await new Promise((resolve, reject) => {
+          const img = new Image();
+          img.onload = () => resolve(img);
+          img.onerror = () => reject(new Error('Could not read the image "' + file.name + '".'));
+          img.src = tempUrl;
+        });
+        width = source.naturalWidth;
+        height = source.naturalHeight;
+      }
+      const scale = Math.min(1, maxSide / Math.max(width, height));
+      const cw = Math.max(1, Math.round(width * scale));
+      const ch = Math.max(1, Math.round(height * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = cw;
+      canvas.height = ch;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, cw, ch);
+      ctx.drawImage(source, 0, 0, cw, ch);
+      if (source.close) source.close();
+      if (tempUrl) URL.revokeObjectURL(tempUrl);
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
+      if (!blob) throw new Error('Could not process the image "' + file.name + '".');
+      return { bytes: new Uint8Array(await blob.arrayBuffer()), width: cw, height: ch };
+    }
+
+    // Builds a PDF with one A4 page per image (portrait or landscape to suit the photo).
+    function buildPdf(images) {
+      const enc = new TextEncoder();
+      const chunks = [];
+      const offsets = [];
+      let length = 0;
+      function push(part) {
+        const bytes = typeof part === 'string' ? enc.encode(part) : part;
+        chunks.push(bytes);
+        length += bytes.length;
+      }
+      function startObject(n) { offsets[n] = length; push(n + ' 0 obj\n'); }
+
+      const count = images.length;
+      push('%PDF-1.4\n');
+      push(new Uint8Array([0x25, 0xE2, 0xE3, 0xCF, 0xD3, 0x0A]));
+      startObject(1);
+      push('<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+      const kids = images.map((_, i) => (3 + 3 * i) + ' 0 R').join(' ');
+      startObject(2);
+      push('<< /Type /Pages /Kids [' + kids + '] /Count ' + count + ' >>\nendobj\n');
+
+      images.forEach((img, i) => {
+        const pageNo = 3 + 3 * i, imgNo = 4 + 3 * i, contentNo = 5 + 3 * i;
+        const landscape = img.width > img.height;
+        const pw = landscape ? 841.89 : 595.28;
+        const ph = landscape ? 595.28 : 841.89;
+        const s = Math.min(pw / img.width, ph / img.height);
+        const dw = img.width * s, dh = img.height * s;
+        const dx = (pw - dw) / 2, dy = (ph - dh) / 2;
+        const content = 'q ' + dw.toFixed(2) + ' 0 0 ' + dh.toFixed(2) + ' ' + dx.toFixed(2) + ' ' + dy.toFixed(2) + ' cm /Im0 Do Q';
+
+        startObject(pageNo);
+        push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + pw + ' ' + ph + '] /Resources << /XObject << /Im0 ' + imgNo +
+          ' 0 R >> >> /Contents ' + contentNo + ' 0 R >>\nendobj\n');
+        startObject(imgNo);
+        push('<< /Type /XObject /Subtype /Image /Width ' + img.width + ' /Height ' + img.height +
+          ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + img.bytes.length + ' >>\nstream\n');
+        push(img.bytes);
+        push('\nendstream\nendobj\n');
+        startObject(contentNo);
+        push('<< /Length ' + content.length + ' >>\nstream\n' + content + '\nendstream\nendobj\n');
+      });
+
+      const total = 3 + 3 * count;   // entry 0 (free) plus objects 1 .. 2 + 3 * count
+      const xrefStart = length;
+      let xref = 'xref\n0 ' + total + '\n0000000000 65535 f \n';
+      for (let n = 1; n < total; n++) xref += String(offsets[n]).padStart(10, '0') + ' 00000 n \n';
+      push(xref);
+      push('trailer\n<< /Size ' + total + ' /Root 1 0 R >>\nstartxref\n' + xrefStart + '\n%%EOF\n');
+      return new Blob(chunks, { type: 'application/pdf' });
+    }
+
+    async function makeScanPdf() {
+      if (scanner.busy || !scanner.pages.length) return;
+      scanner.busy = true;
+      const msg = document.getElementById('scanMsg');
+      renderScanner();
+      try {
+        let pdfBlob = null;
+        // Try a good quality first; if the PDF would exceed the 10 MB limit, shrink the pages and try again.
+        const attempts = [[1700, 0.8], [1400, 0.7], [1100, 0.6], [900, 0.5]];
+        for (let a = 0; a < attempts.length && !pdfBlob; a++) {
+          const jpegs = [];
+          for (let i = 0; i < scanner.pages.length; i++) {
+            msg.textContent = 'Preparing page ' + (i + 1) + ' of ' + scanner.pages.length + (a ? ' (making the file smaller)' : '') + '…';
+            jpegs.push(await imageToJpeg(scanner.pages[i].file, attempts[a][0], attempts[a][1]));
+          }
+          const blob = buildPdf(jpegs);
+          if (blob.size <= 9.5 * 1024 * 1024) pdfBlob = blob;
+        }
+        if (!pdfBlob) throw new Error('These pages are too large even after shrinking them. Please use fewer pages.');
+
+        const t = new Date();
+        const pad = n => String(n).padStart(2, '0');
+        const name = 'Scan_' + t.getFullYear() + pad(t.getMonth() + 1) + pad(t.getDate()) + '_' + pad(t.getHours()) + pad(t.getMinutes()) + '.pdf';
+        const pdfFile = new File([pdfBlob], name, { type: 'application/pdf' });
+        closeScanner();
+        useSingleFile(pdfFile, 'Created from your photos. Check the details below, then upload.');
+      } catch (err) {
+        msg.textContent = 'Could not create the PDF: ' + (err && err.message ? err.message : err);
+      } finally {
+        scanner.busy = false;
+        renderScanner();
+      }
+    }
+
+    document.getElementById('scanBtn').addEventListener('click', () => openScanner([]));
+    document.getElementById('scanCamera').addEventListener('click', () => document.getElementById('scanCameraInput').click());
+    document.getElementById('scanGallery').addEventListener('click', () => document.getElementById('scanGalleryInput').click());
+    ['scanCameraInput', 'scanGalleryInput'].forEach(id => {
+      document.getElementById(id).addEventListener('change', event => {
+        const files = Array.from(event.target.files || []).filter(isImageFile);
+        event.target.value = '';
+        if (files.length) addScanFiles(files);
+      });
+    });
+    document.getElementById('scanThumbs').addEventListener('click', event => {
+      const button = event.target.closest('button[data-scan]');
+      if (!button) return;
+      const i = Number(button.dataset.i);
+      const pages = scanner.pages;
+      if (button.dataset.scan === 'del') {
+        URL.revokeObjectURL(pages[i].url);
+        pages.splice(i, 1);
+      } else if (button.dataset.scan === 'up' && i > 0) {
+        [pages[i - 1], pages[i]] = [pages[i], pages[i - 1]];
+      } else if (button.dataset.scan === 'down' && i < pages.length - 1) {
+        [pages[i + 1], pages[i]] = [pages[i], pages[i + 1]];
+      }
+      renderScanner();
+    });
+    document.getElementById('scanCancel').addEventListener('click', closeScanner);
+    document.getElementById('scanMake').addEventListener('click', makeScanPdf);
+
+    // ---- Share (WhatsApp, Email, Print, Download, Like) ----
+    const shareState = { id: '' };
+
+    function isPubliclyOpen(d) {
+      return d.visibility === 'Public' && d.status === 'Published' && (d.windowState === 'none' || d.windowState === 'live');
+    }
+    function likeInfo(id) {
+      const likes = state.likes || { counts: {}, mine: {} };
+      return { count: likes.counts[id] || 0, mine: !!likes.mine[id] };
+    }
+    function renderLikeButton(id) {
+      const info = likeInfo(id);
+      const button = document.getElementById('shLike');
+      button.textContent = (info.mine ? '♥ Liked' : '♡ Like') + ' (' + info.count + ')';
+      button.classList.toggle('liked', info.mine);
+    }
+    function openShare(id) {
+      const d = (state.documents || []).find(x => x.id === id);
+      if (!d) return;
+      shareState.id = id;
+      const text = d.title + '\n' + d.viewUrl;
+      document.getElementById('shareTitle').textContent = d.title;
+      document.getElementById('shLink').value = d.viewUrl;
+      document.getElementById('shCopyMsg').textContent = '';
+      document.getElementById('shWhatsApp').href = 'https:\/\/wa.me/?text=' + encodeURIComponent('DIET Chamba: ' + text);
+      document.getElementById('shEmail').href = 'mailto:?subject=' + encodeURIComponent('DIET Chamba: ' + d.title) + '&body=' + encodeURIComponent(text);
+      document.getElementById('shPrint').href = d.viewUrl;
+      document.getElementById('shDownload').href = d.downloadUrl;
+      document.getElementById('shareWarn').hidden = isPubliclyOpen(d);
+      renderLikeButton(id);
+      document.getElementById('shareDialog').showModal();
+    }
+    document.getElementById('shClose').addEventListener('click', () => document.getElementById('shareDialog').close());
+    document.getElementById('errorOk').addEventListener('click', () => document.getElementById('errorDialog').close());
+    document.getElementById('shCopy').addEventListener('click', () => {
+      const input = document.getElementById('shLink');
+      const msg = document.getElementById('shCopyMsg');
+      input.select();
+      const fallback = () => {
+        try { document.execCommand('copy'); msg.textContent = 'Link copied.'; }
+        catch (e) { msg.textContent = 'Press Ctrl+C to copy the selected link.'; }
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(input.value).then(() => { msg.textContent = 'Link copied.'; }, fallback);
+      } else {
+        fallback();
+      }
+    });
+    document.getElementById('shLike').addEventListener('click', () => {
+      const id = shareState.id;
+      const button = document.getElementById('shLike');
+      button.disabled = true;
+      google.script.run.withSuccessHandler(result => {
+        const likes = state.likes || (state.likes = { counts: {}, mine: {} });
+        likes.counts[id] = result.count;
+        if (result.liked) likes.mine[id] = true; else delete likes.mine[id];
+        button.disabled = false;
+        renderLikeButton(id);
+      }).withFailureHandler(error => {
+        button.disabled = false;
+        showError(error);
+      }).toggleLike(id);
+    });
+
+    makeSearchable('intervention', 'Type to search interventions…');
+    makeSearchable('editIntervention', 'Type to search interventions…');
+    makeSearchable('ivFilter', 'All interventions (type to search)');
 
     init();
   </script>
