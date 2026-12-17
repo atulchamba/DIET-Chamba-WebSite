@@ -11,6 +11,10 @@
     body{margin:0;max-width:100%;overflow-x:hidden;background:#f3f6fa;color:#203040;font:14px "Noto Sans Devanagari","Mangal",Arial,sans-serif}
     header{background:#173b5f;color:white;padding:20px}
     header h1{margin:0 0 5px;font-size:22px}
+    .acct{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+    .acct a{display:inline-flex;align-items:center;min-height:38px;padding:7px 14px;border-radius:8px;background:rgba(255,255,255,.14);color:#fff;text-decoration:none;font-weight:600;font-size:14px;border:1px solid rgba(255,255,255,.35)}
+    .acct a:hover{background:rgba(255,255,255,.24)}
+    .acct a.signout{background:#fff;color:#173b5f;border-color:#fff}
     .wrap{max-width:1050px;margin:24px auto;padding:0 16px}
     .panel{background:white;border:1px solid #e1e7ef;border-radius:12px;padding:20px;margin-bottom:18px}
     h2{font-size:18px;margin:0 0 16px}
@@ -97,6 +101,10 @@
   <header>
     <h1>DIET Chamba WebSite · Administration</h1>
     <div id="who">Verifying authorised account…</div>
+    <div class="acct">
+      <a href="https://atulchamba.github.io/DIET-Chamba-WebSite/" target="_top">Public website</a>
+      <a class="signout" href="https://accounts.google.com/Logout" target="_top" title="Signs you out of Google in this browser (Gmail and Drive too)">Sign out</a>
+    </div>
   </header>
 
   <div class="wrap">
