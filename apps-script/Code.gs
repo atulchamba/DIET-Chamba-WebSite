@@ -743,16 +743,17 @@ function deleteDocument(id) {
 }
 
 /** Only Administrators may add staff. */
-function addAuthorisedStaff(email, role) {
-  const result = addAuthorisedStaffImpl_(email, role);
+function addAuthorisedStaff(email, role, name) {
+  const result = addAuthorisedStaffImpl_(email, role, name);
   refreshAccessListQuietly_();
   return result;
 }
 
-function addAuthorisedStaffImpl_(email, role) {
+function addAuthorisedStaffImpl_(email, role, name) {
   const actor = requireRole_(['Administrator']).email;
   email = normaliseEmail_(email);
   role = String(role || 'Uploader').trim();
+  name = clean_(name, 120);
 
   if (!isValidEmail_(email)) throw new Error('Enter a valid Google account email.');
   if (!APP.ROLES.includes(role)) throw new Error('Select a valid staff role.');
@@ -775,7 +776,8 @@ function addAuthorisedStaffImpl_(email, role) {
     folder.addEditor(email);
     try {
       databaseFile.addEditor(email);
-      appendTextRow_(staff, [email, role, new Date()]);
+      ensureStaffNameHeader_(staff);
+      appendTextRow_(staff, [email, role, new Date(), name]);
     } catch (err) {
       try { folder.removeEditor(email); } catch (ignored) {}
       try { databaseFile.removeEditor(email); } catch (ignored) {}
@@ -788,6 +790,62 @@ function addAuthorisedStaffImpl_(email, role) {
   } finally {
     lock.releaseLock();
   }
+}
+
+/** Staff sheet column D holds the person's name, shown as "Uploaded by" on documents. */
+function ensureStaffNameHeader_(sh) {
+  if (sh.getMaxColumns() < 4) sh.insertColumnsAfter(sh.getMaxColumns(), 4 - sh.getMaxColumns());
+  const head = sh.getRange(1, 4);
+  if (!String(head.getValue() || '').trim()) head.setValue('Name');
+}
+
+/** Administrators: set the name shown for a manager (as "Uploaded by" on their documents). */
+function setStaffName(email, name) {
+  const actor = requireRole_(['Administrator']).email;
+  email = normaliseEmail_(email);
+  name = clean_(name, 120);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const sh = db_().getSheetByName(APP.STAFF);
+    const rows = sh.getRange(2, 1, Math.max(1, sh.getLastRow() - 1), 1).getValues();
+    const index = rows.findIndex(r => normaliseEmail_(r[0]) === email);
+    if (index < 0) throw new Error('Manager not found.');
+    ensureStaffNameHeader_(sh);
+    const cell = sh.getRange(index + 2, 4);
+    cell.setNumberFormat('@');
+    cell.setValue(name);
+    audit_(actor, 'SET_STAFF_NAME', email, name);
+  } finally {
+    lock.releaseLock();
+  }
+  clearPublicCache_();
+  return { message: name ? email + ' will be shown as "' + name + '".' : 'Name removed for ' + email + '.' };
+}
+
+/**
+ * email -> name of the people who upload documents: the Name column of the Staff sheet,
+ * else the coordinator name from the Interventions list. Only reads the database spreadsheet.
+ */
+function peopleNames_() {
+  const names = {};
+  try {
+    getInterventions_().forEach(function(i) {
+      const e = normaliseEmail_(i.email);
+      if (e && i.coordinator && !names[e]) names[e] = String(i.coordinator).trim();
+    });
+  } catch (e) { /* no interventions sheet yet */ }
+  try {
+    const sh = db_().getSheetByName(APP.STAFF);
+    if (sh && sh.getLastRow() > 1 && sh.getMaxColumns() >= 4) {
+      sh.getRange(2, 1, sh.getLastRow() - 1, 4).getValues().forEach(function(r) {
+        const e = normaliseEmail_(r[0]);
+        const n = String(r[3] || '').trim();
+        if (e && n) names[e] = n;   // the Staff sheet wins
+      });
+    }
+  } catch (e) { /* ignore */ }
+  return names;
 }
 
 /** Only Administrators may remove staff. Prevent removal of the last Administrator. */
@@ -2243,6 +2301,7 @@ function getPublicData() {
           viewUrl: d.viewUrl,
           downloadUrl: d.downloadUrl,
           altUrl: d.alternateUrl,
+          uploadedBy: d.uploadedByName,   // the uploader's name only, never their email
           availableUntil: d.visibleUntil,
           fromMs: d.fromMs,
           untilMs: d.untilMs
@@ -2491,6 +2550,7 @@ function getAllDocuments_() {
   if (!sh || sh.getLastRow() < 2) return [];
   const tz = Session.getScriptTimeZone();
   const nowMs = Date.now();
+  const names = peopleNames_();
 
   return sh.getDataRange().getValues().slice(1).filter(r => r[0]).map(r => {
     const issued = toDate_(r[4]);
@@ -2512,6 +2572,7 @@ function getAllDocuments_() {
       visibility: String(r[9] || ''),
       status: String(r[10] || ''),
       uploadedBy: String(r[11] || ''),
+      uploadedByName: names[normaliseEmail_(r[11])] || '',
       uploadedAt: uploaded ? Utilities.formatDate(uploaded, tz, 'dd MMM yyyy HH:mm') : '',
       viewUrl: 'https://drive.google.com/file/d/' + encodeURIComponent(fileId) + '/view',
       downloadUrl: 'https://drive.google.com/uc?export=download&id=' + encodeURIComponent(fileId),
@@ -2550,7 +2611,7 @@ function getStaffList_() {
   if (!sh || sh.getLastRow() < 2) return [];
   return sh.getDataRange().getValues().slice(1)
     .filter(r => r[0])
-    .map(r => ({ email: String(r[0]), role: String(r[1] || 'Uploader') }));
+    .map(r => ({ email: String(r[0]), role: String(r[1] || 'Uploader'), name: String(r[3] || '').trim() }));
 }
 
 /* ------------------------------------------------------------------ */
