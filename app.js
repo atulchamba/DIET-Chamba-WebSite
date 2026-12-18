@@ -456,3 +456,9 @@ document.addEventListener('DOMContentLoaded', function() {
   buildFooterLinks();
   load();
 });
+
+// Long subject, From/To and description are cut with "…"; a tap shows all of it.
+document.addEventListener('click', function(ev) {
+  var t = ev.target.closest && ev.target.closest('.doc h3, .doc .desc, .doc .facts dd');
+  if (t && !ev.target.closest('a,button')) t.classList.toggle('shown');
+});
