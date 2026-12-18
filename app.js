@@ -14,10 +14,15 @@ var CardKit = (function() {
   function day(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
   function bounds() {
     var now = new Date(), t = day(now);
+    // Whole calendar periods: this week is Monday to Sunday, this month the 1st to the last day.
     if (state.range === 'today') return [t, t];
-    if (state.range === 'week') { var m = new Date(now); m.setDate(m.getDate() - ((m.getDay() + 6) % 7)); return [day(m), t]; }
-    if (state.range === 'month') return [t.slice(0, 8) + '01', t];
-    if (state.range === 'year') return [t.slice(0, 5) + '01-01', t];
+    if (state.range === 'week') {
+      var m = new Date(now); m.setDate(m.getDate() - ((m.getDay() + 6) % 7));
+      var s = new Date(m); s.setDate(m.getDate() + 6);
+      return [day(m), day(s)];
+    }
+    if (state.range === 'month') return [t.slice(0, 8) + '01', day(new Date(now.getFullYear(), now.getMonth() + 1, 0))];
+    if (state.range === 'year') return [t.slice(0, 5) + '01-01', t.slice(0, 5) + '12-31'];
     if (state.range === 'custom') return [state.from || '0000-01-01', state.to || '9999-12-31'];
     return null;
   }
