@@ -260,6 +260,8 @@ function getAdminData() {
     likes: getLikesSummary_(ctx.email),
     interventions: getInterventions_(),
     coordinators: getCoordinators_(),
+    staffOnlyCoordinators: role === 'Administrator' ? getStaffOnlyCoordinators_() : [],
+    interventionStaffSync: interventionStaffSyncOn_(),
     categoryRequests: role === 'Administrator' ? getCategoryRequests_() : [],
     ownerTools: ownerTools_(ctx)
   };
@@ -1552,6 +1554,10 @@ function setMemberGroupImpl_(email, group) {
     const cell = sh.getRange(rowIndex + 1, 3);
     cell.setNumberFormat('@');
     cell.setValue(group);
+    // Moved out of Staff by hand: the Interventions sheet no longer manages this person.
+    if (String(data[rowIndex][3] || '').trim() === INTERVENTIONS_SOURCE) {
+      sh.getRange(rowIndex + 1, 4).setValue('');
+    }
 
     let warning = '';
     try {
@@ -1593,6 +1599,10 @@ function removeMemberImpl_(email) {
     const rowIndex = data.findIndex((r, i) => i > 0 && normaliseEmail_(r[0]) === email);
     if (rowIndex < 1) throw new Error('User not found.');
     const group = APP.GROUPS.indexOf(String(data[rowIndex][2] || '').trim()) !== -1 ? String(data[rowIndex][2]).trim() : 'Staff';
+    if (group === 'Staff' && interventionStaffSyncOn_() && interventionEmails_()[email]) {
+      throw new Error(email + ' is a coordinator in the Interventions list, which decides who is in Staff. ' +
+        'Remove or change their email in the Interventions tab instead.');
+    }
 
     sh.deleteRow(rowIndex + 1);
     let warning = '';
@@ -2498,6 +2508,8 @@ function visibilityTick_() {
   try {
     // DEO directory entries become group access (and stop it when removed).
     try { syncDirectory_(); } catch (e) { failures.push('DEO directory: ' + e.message); }
+    // Coordinators in the Interventions sheet are Staff (InterventionStaff.gs; off until turned on).
+    try { syncInterventionStaff_(25); } catch (e) { failures.push('Interventions to Staff: ' + e.message); }
     try { refreshAccessList_(); } catch (e) { failures.push('Access list: ' + e.message); }
 
     const sh = db_().getSheetByName(APP.SHEET);
@@ -3411,7 +3423,8 @@ function saveIntervention(name, coordinator, designation, phone, email) {
     }
     const lockWarning = existed ? '' : applySheetLocks_();
     lock.releaseLock();
-    return { message: message + lockWarning + refreshDriveDescriptions_(linked) };
+    const driveNote = refreshDriveDescriptions_(linked);
+    return { message: message + lockWarning + driveNote + afterInterventionChange_() };
   } finally {
     lock.releaseLock();
   }
@@ -3506,10 +3519,10 @@ function removeIntervention(name) {
     if (index < 0) throw new Error('Intervention not found.');
     sh.deleteRow(index + 2);
     audit_(actor, 'REMOVE_INTERVENTION', '', name);
-    return { message: 'Intervention removed. Letters already filed under it keep their value.' };
   } finally {
     lock.releaseLock();
   }
+  return { message: 'Intervention removed. Letters already filed under it keep their value.' + afterInterventionChange_() };
 }
 
 /**
@@ -3656,6 +3669,8 @@ function importInterventions() {
       (x.designation ? ', ' + x.designation : '') + (x.phone ? ' | ' + x.phone : '') + (x.email ? ' | ' + x.email : ''));
   });
   notes.forEach(function(n) { Logger.log('CHECK: ' + n); });
+  const staffNote = afterInterventionChange_();
+  if (staffNote) Logger.log(staffNote.trim());
   Logger.log('Please compare this list with your spreadsheet.');
 }
 

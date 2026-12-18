@@ -437,6 +437,7 @@
         </table>
       </div>
       <p class="note">When a letter is filed under an intervention, its coordinator is filled in automatically. Changing a coordinator here also updates every letter already filed under that intervention, and its Google Drive details. Rename keeps the letters linked under the new name. To load the whole list from your spreadsheet, run importInterventions() in the Apps Script editor.</p>
+      <p class="note" id="ivStaffNote" hidden>Every email in this list is in the Staff user group. Adding a coordinator's email here adds them to Staff; removing or changing it takes the old email out of Staff (within a minute, or 15 minutes for edits made straight in the spreadsheet).</p>
     </section>
   </div>
 
@@ -683,7 +684,7 @@
         }
 
         document.getElementById('memberRows').innerHTML = (state.members || []).map(m =>
-          `<tr><td>${esc(m.email)}${m.source === 'Directory' ? ' <span class="tag">DEO directory</span>' : ''}</td>
+          `<tr><td>${esc(m.email)}${m.source === 'Directory' ? ' <span class="tag">DEO directory</span>' : ''}${m.source === 'Interventions' ? ' <span class="tag">Interventions list</span>' : ''}</td>
             <td><select class="grpSelect" data-email="${esc(m.email)}" aria-label="Group">
               ${groups.map(g => `<option${g === m.group ? ' selected' : ''}>${esc(g)}</option>`).join('')}
             </select></td>
@@ -851,7 +852,12 @@
             <button type="button" class="btn gray" data-action="rename-iv" data-name="${esc(i.name)}">Rename</button>
             <button type="button" class="btn red" data-action="remove-iv" data-name="${esc(i.name)}">Remove</button>
           </div></td></tr>`
-        ).join('') || '<tr><td colspan="6">No interventions yet. Run importInterventions() in the Apps Script editor, or add them above.</td></tr>';
+        ).concat((state.staffOnlyCoordinators || []).map(c =>
+          `<tr><td><span class="note">No intervention (staff member)</span></td><td>${esc(c.coordinator)}</td><td>${esc(c.designation)}</td><td>${esc(c.phone)}</td><td>${esc(c.email)}</td><td><div class="rowactions">
+            <button type="button" class="btn red" data-action="remove-staff-coord" data-coord="${esc(c.coordinator)}" data-email="${esc(c.email)}">Remove</button>
+          </div></td></tr>`
+        )).join('') || '<tr><td colspan="6">No interventions yet. Run importInterventions() in the Apps Script editor, or add them above.</td></tr>';
+        document.getElementById('ivStaffNote').hidden = !state.interventionStaffSync;
       }
     }
 
@@ -1272,6 +1278,14 @@
           showOk(result.message);
           init();
         }).withFailureHandler(showError).removeIntervention(name);
+      } else if (action === 'remove-staff-coord') {
+        const who = button.dataset.coord || button.dataset.email;
+        if (!confirm('Remove ' + who + ' from the Interventions list?' +
+          (state.interventionStaffSync ? ' They also leave the Staff group unless their email is on another row.' : ''))) return;
+        staffRun().withSuccessHandler(result => {
+          showOk(result.message);
+          init();
+        }).withFailureHandler(showError).removeStaffOnlyCoordinator(button.dataset.coord, button.dataset.email);
       } else if (action === 'remove-member') {
         const email = button.dataset.email;
         if (!confirm('Remove ' + email + ' from their group?')) return;

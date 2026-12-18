@@ -53,6 +53,7 @@ function staffApi_() {
     approveCategoryRequest: approveCategoryRequest, declineCategoryRequest: declineCategoryRequest,
     saveIntervention: saveIntervention, renameIntervention: renameIntervention,
     removeIntervention: removeIntervention, importInterventions: importInterventions,
+    removeStaffOnlyCoordinator: removeStaffOnlyCoordinator,
     addMember: addMember, setMemberGroup: setMemberGroup, removeMember: removeMember,
     setBlocks: setBlocks, setMemberBlock: setMemberBlock,
     getDirectoryData: getDirectoryData, saveDirectoryEntry: saveDirectoryEntry,
