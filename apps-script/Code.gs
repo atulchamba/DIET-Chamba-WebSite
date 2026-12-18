@@ -255,6 +255,7 @@ function getAdminData() {
     blocks: getBlocks_(),
     likes: getLikesSummary_(ctx.email),
     interventions: getInterventions_(),
+    categoryRequests: role === 'Administrator' ? getCategoryRequests_() : [],
     ownerTools: ownerTools_(ctx)
   };
 }
@@ -266,9 +267,19 @@ function saveDocument(payload) {
   const actorRole = ctx.role;
   validateDocumentPayload_(payload);
 
-  const categoryInput = clean_(payload.category, 150);
-  const category = getCategories_().find(c => c.toLowerCase() === categoryInput.toLowerCase());
-  if (!category) throw new Error('Select a valid category from the category list.');
+  // "Ask for a new category": the document is filed under Miscellaneous and the request goes
+  // to the administrator (CategoryRequests.gs).
+  const categoryRequest = clean_(payload.newCategoryRequest, 150);
+  let category;
+  if (categoryRequest) {
+    const existing = getCategories_().find(c => c.toLowerCase() === categoryRequest.toLowerCase());
+    if (existing) throw new Error('"' + existing + '" is already in the category list. Choose it there instead.');
+    category = miscellaneousCategory_();
+  } else {
+    const categoryInput = clean_(payload.category, 150);
+    category = getCategories_().find(c => c.toLowerCase() === categoryInput.toLowerCase());
+    if (!category) throw new Error('Select a valid category from the category list.');
+  }
 
   const bytes = Utilities.base64Decode(payload.data);
   if (bytes.length > APP.MAX_FILE_BYTES) {
@@ -299,7 +310,8 @@ function saveDocument(payload) {
   // Which user groups may open it (only used for Restricted documents).
   const audience = visibility === 'Restricted' ? audienceFromInput_(payload.audience) : [];
 
-  // Letter details. The coordinator is always looked up from the intervention on the server.
+  // Letter details. The coordinator comes from the intervention unless another coordinator
+  // from the list was chosen; the details are always looked up on the server.
   const addressedTo = clean_(payload.addressedTo, 300);
   const sender = clean_(payload.sender, 300);
   let interventionName = '';
@@ -316,10 +328,20 @@ function saveDocument(payload) {
     coordinatorPhone = hit.phone;
     coordinatorEmail = hit.email;
   }
+  const chosenCoordinator = String(payload.coordinator || '').trim();
+  if (chosenCoordinator && chosenCoordinator.toLowerCase() !== coordinatorName.toLowerCase()) {
+    const person = findCoordinator_(chosenCoordinator);
+    if (!person) throw new Error('Select a coordinator from the list.');
+    coordinatorName = person.name;
+    coordinatorDesignation = person.designation;
+    coordinatorPhone = person.phone;
+    coordinatorEmail = person.email;
+  }
 
   let file = null;
   let rowSaved = false;
   let syncWarning = '';
+  let requestNote = '';
   try {
     // Create the Drive file OUTSIDE the lock so concurrent uploads do not queue.
     const blob = Utilities.newBlob(bytes, mime, storedName);
@@ -373,6 +395,7 @@ function saveDocument(payload) {
         console.error('Audit write failed: ' + auditErr.message);
       }
       if (visibility === 'Restricted' && status === 'Published') syncWarning = trySyncMembersIndex_();
+      if (categoryRequest) requestNote = recordCategoryRequest_(actor, categoryRequest, id, clean_(payload.title, 500));
     } finally {
       lock.releaseLock();
     }
@@ -380,7 +403,7 @@ function saveDocument(payload) {
     clearPublicCache_();
     const hiddenNote = (status === 'Published' && !access.live)
       ? ' It is outside the visibility period you set, so it is not visible right now.' : '';
-    return { message: 'Document uploaded successfully.' + hiddenNote + shareWarning + syncWarning, id: id };
+    return { message: 'Document uploaded successfully.' + requestNote + hiddenNote + shareWarning + syncWarning, id: id };
   } catch (err) {
     // Prevent an orphaned Drive file if saving the database row fails.
     if (file && !rowSaved) {
@@ -502,8 +525,10 @@ function updateDocumentMetadata(id, fields) {
   // Letter details are only changed when the request includes them.
   const hasFileName = Object.prototype.hasOwnProperty.call(fields, 'fileName');
   const requestedFileBase = String(fields.fileName || '').trim();
-  const hasLetter = ['addressedTo', 'sender', 'intervention']
+  const hasLetter = ['addressedTo', 'sender', 'intervention', 'coordinator']
     .some(k => Object.prototype.hasOwnProperty.call(fields, k));
+  const hasCoordinator = Object.prototype.hasOwnProperty.call(fields, 'coordinator');
+  const newCoordinator = String(fields.coordinator || '').trim();
   const newAddressedTo = clean_(fields.addressedTo, 300);
   const newSender = clean_(fields.sender, 300);
   const newIntervention = String(fields.intervention || '').trim();
@@ -535,6 +560,23 @@ function updateDocumentMetadata(id, fields) {
             letterContact = [String(data[i][22] || ''), String(data[i][23] || ''), String(data[i][24] || '')];
           } else {
             throw new Error('Select a valid intervention from the list.');
+          }
+        }
+        // Another coordinator from the list may be chosen instead of the intervention's.
+        if (hasCoordinator && newCoordinator.toLowerCase() !== letterCoordinator.toLowerCase()) {
+          const currentCoord = String(data[i][21] || '').trim();
+          const person = findCoordinator_(newCoordinator);
+          if (!newCoordinator) {
+            letterCoordinator = '';
+            letterContact = ['', '', ''];
+          } else if (person) {
+            letterCoordinator = person.name;
+            letterContact = [person.designation, person.phone, person.email];
+          } else if (currentCoord && currentCoord.toLowerCase() === newCoordinator.toLowerCase()) {
+            letterCoordinator = currentCoord;
+            letterContact = [String(data[i][22] || ''), String(data[i][23] || ''), String(data[i][24] || '')];
+          } else {
+            throw new Error('Select a coordinator from the list.');
           }
         }
 
@@ -643,6 +685,7 @@ function updateDocumentMetadata(id, fields) {
           if (newSender !== String(data[i][19] || '')) changed.push('sender');
           if (newAddressedTo !== String(data[i][18] || '')) changed.push('addressed to');
           if (letterName !== String(data[i][20] || '')) changed.push(letterName ? 'intervention (' + letterName + ')' : 'intervention (removed)');
+          if (letterCoordinator !== String(data[i][21] || '')) changed.push(letterCoordinator ? 'coordinator (' + letterCoordinator + ')' : 'coordinator (removed)');
         }
         if (renamed) changed.push('file name');
         const list = changed.length > 1
@@ -3234,7 +3277,7 @@ function saveIntervention(name, coordinator, designation, phone, email) {
     const sh = ensureSheet_(ss, APP.INTERVENTIONS, INTERVENTION_HEADERS);
     ensureInterventionColumns_(sh);
     const last = sh.getLastRow();
-    const rows = last > 1 ? sh.getRange(2, 1, last - 1, 1).getValues() : [];
+    const rows = last > 1 ? sh.getRange(2, 1, last - 1, 2).getValues() : [];
     const index = rows.findIndex(r => String(r[0] || '').trim().toLowerCase() === name.toLowerCase());
 
     let message;
@@ -3246,8 +3289,11 @@ function saveIntervention(name, coordinator, designation, phone, email) {
       audit_(actor, 'UPDATE_INTERVENTION', '', name + ' -> ' + coordinator);
       const ivName = String(rows[index][0]).trim();
       // Letters filed under this intervention now name the new coordinator, so that the
-      // Staff area and Google Drive search show who is responsible today.
-      linked = updateLinkedDocuments_(r => String(r[20] || '').trim().toLowerCase() === ivName.toLowerCase(),
+      // Staff area and Google Drive search show who is responsible today. A letter where
+      // someone chose a different coordinator by hand keeps that choice.
+      const oldCoord = String(rows[index][1] || '').trim().toLowerCase();
+      linked = updateLinkedDocuments_(r => String(r[20] || '').trim().toLowerCase() === ivName.toLowerCase() &&
+        (!String(r[21] || '').trim() || String(r[21] || '').trim().toLowerCase() === oldCoord),
         { 22: coordinator, 23: designation, 24: phone, 25: email });
       message = 'Coordinator details updated for "' + ivName + '".' +
         (linked.length ? ' ' + linked.length + ' letter' + (linked.length === 1 ? '' : 's') + ' filed under it now show' +
