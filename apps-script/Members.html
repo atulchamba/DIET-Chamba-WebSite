@@ -258,9 +258,26 @@
     });
     let allDocs = [];
 
-    function load() {
+    let firstLoadDone = false;
+    let lastLoad = 0;
+
+    function load(quiet) {
+      lastLoad = Date.now();
       staffRun()
         .withSuccessHandler(data => {
+          if (quiet) {
+            // A quiet re-read (see keepFresh): only the list changes, nothing the person is doing.
+            allDocs = data.documents || [];
+            const pick = document.getElementById('category');
+            const keep = pick.value;
+            const cats = data.categories || [];
+            pick.innerHTML = '<option value="">All categories</option>' +
+              cats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+            pick.value = cats.includes(keep) ? keep : '';
+            renderDocs();
+            return;
+          }
+          firstLoadDone = true;
           allDocs = data.documents || [];
           document.getElementById('who').textContent = 'Signed in as ' + data.email +
             ((data.groups || []).length ? ' · ' + data.groups.join(', ') : '');
@@ -277,6 +294,7 @@
           if (data.lettersOnly) showTab('lettersPanel');
         })
         .withFailureHandler(error => {
+          if (quiet) return;   // the next try comes soon
           document.getElementById('who').textContent = 'Access not available';
           document.getElementById('count').textContent = '';
           document.getElementById('docs').innerHTML = '<div class="empty">No documents to show.</div>';
@@ -602,6 +620,18 @@
     });
 
     load();
+
+    // Pressing Reload opens this page again instead of asking to "resubmit the form".
+    try {
+      if (STAFF_SESSION && google.script.history) google.script.history.replace(null, { page: 'members', s: STAFF_SESSION });
+    } catch (e) { /* the page still works; Reload just asks to resubmit */ }
+
+    // Documents shared, published or made public by staff show up without Reload: the list
+    // is read again every minute while the page is in view, and when the person comes back to it.
+    setInterval(() => { if (firstLoadDone && !document.hidden) load(true); }, 60000);
+    document.addEventListener('visibilitychange', () => {
+      if (firstLoadDone && !document.hidden && Date.now() - lastLoad > 15000) load(true);
+    });
   </script>
 </body>
 </html>

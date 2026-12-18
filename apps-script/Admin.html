@@ -2027,6 +2027,57 @@
     makeSearchable('ivFilter', 'All interventions (type to search)');
 
     init();
+    rememberPageInAddress('admin');
+    keepFresh();
+
+    /**
+     * Keeps the address bar on a plain link to this page (with this sign-in), so that
+     * pressing Reload opens the page again instead of asking to "resubmit the form".
+     */
+    function rememberPageInAddress(page) {
+      try {
+        if (STAFF_SESSION && google.script.history) google.script.history.replace(null, { page: page, s: STAFF_SESSION });
+      } catch (e) { /* the page still works; Reload just asks to resubmit */ }
+    }
+
+    /**
+     * Changes made by other staff (sharing, publishing, new uploads) show up without Reload:
+     * the lists are read again every minute while the page is in view, when the person comes
+     * back to the page, and when they open a tab other than Upload. Never while they are
+     * typing, editing or uploading, so nothing they are doing is lost.
+     */
+    function keepFresh() {
+      let lastLoad = Date.now();
+      let loading = false;
+      const busy = () =>
+        !state || loading || document.hidden || activeTab === 'upload' ||
+        !!document.querySelector('dialog[open]') ||
+        (document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) &&
+          !/^(checkbox|radio|button|submit)$/.test(document.activeElement.type || ''));
+      const reload = () => {
+        if (busy()) return;
+        loading = true;
+        staffRun()
+          .withSuccessHandler(data => {
+            loading = false;
+            lastLoad = Date.now();
+            if (busy()) return;   // the person started something while the list was loading
+            state = data;
+            configureInterface();
+            refresh();
+          })
+          .withFailureHandler(() => { loading = false; })   // quiet: the next try comes soon
+          .getAdminData();
+      };
+      setInterval(reload, 60000);
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && Date.now() - lastLoad > 15000) reload();
+      });
+      document.querySelectorAll('.tabs button').forEach(button =>
+        button.addEventListener('click', () => setTimeout(() => {
+          if (Date.now() - lastLoad > 15000) reload();
+        }, 0)));
+    }
   </script>
 </body>
 </html>
