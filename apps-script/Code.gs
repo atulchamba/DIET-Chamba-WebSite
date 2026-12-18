@@ -478,9 +478,11 @@ function updateDocumentStatus(id, visibility, status) {
         audit_(actor, 'UPDATE_DOCUMENT_STATUS', id, vis + ' | ' + stat);
         const warning = (oldVis === 'Restricted' || vis === 'Restricted') ? trySyncMembersIndex_() : '';
         clearPublicCache_();
+        const oldStat = String(data[i][10]);
         const hiddenNote = (stat === 'Published' && !access.live)
           ? ' Note: it is outside its visibility period, so it is not visible right now.' : '';
-        return { message: 'Document settings updated.' + hiddenNote +
+        return { message: statusChangeMessage_(String(data[i][1] || ''), oldVis, oldStat, vis, stat,
+            parseAudience_(data[i][25])) + hiddenNote +
           (file ? '' : ' (Note: the Drive file was already missing.)') + shareWarning + warning };
       }
     }
@@ -488,6 +490,38 @@ function updateDocumentStatus(id, visibility, status) {
   } finally {
     lock.releaseLock();
   }
+}
+
+/**
+ * Message after Publish, Unpublish or a visibility change, naming the document,
+ * what changed and who can now see it. For example:
+ * '"CSSS scholarship letter" is now Published (was Draft). Anyone can see it on the public website.'
+ */
+function statusChangeMessage_(title, oldVis, oldStat, vis, stat, audience) {
+  const name = title ? '"' + title + '"' : 'The document';
+  const changes = [];
+  if (oldStat !== stat) changes.push({ now: stat, was: oldStat });
+  if (oldVis !== vis) changes.push({ now: vis, was: oldVis });
+  let first;
+  if (!changes.length) {
+    first = name + ' was already ' + stat + ' and ' + vis + '. Nothing changed.';
+  } else {
+    first = name + ' is now ' + changes.map(c => c.now).join(' and ') +
+      ' (was ' + changes.map(c => c.was || 'not set').join(' and ') + ').';
+  }
+  let who;
+  if (stat !== 'Published') {
+    who = vis === 'Private'
+      ? 'It is hidden from the website; only managers can see it.'
+      : 'It is hidden from the website; only managers can see it until it is published as ' + vis + '.';
+  } else if (vis === 'Public') {
+    who = 'Anyone can see it on the public website.';
+  } else if (vis === 'Restricted') {
+    who = 'Only these groups can open it in the staff area: ' + (audience || ['Staff']).join(', ') + '.';
+  } else {
+    who = 'It is Private, so only managers can see it, even though it is published.';
+  }
+  return first + ' ' + who;
 }
 
 /** Publisher or Administrator may correct title, category, reference, date and description. */
@@ -609,6 +643,7 @@ function updateDocumentMetadata(id, fields) {
 
         // Rename the Drive file when a new File Name was given (the extension is kept).
         let renameWarning = '';
+        let renamed = false;
         if (hasFileName && requestedFileBase) {
           const currentName = String(data[i][6] || '');
           const newName = composeFileName_(requestedFileBase, currentName);
@@ -618,17 +653,47 @@ function updateDocumentMetadata(id, fields) {
               const nameCell = sh.getRange(i + 1, 7);
               nameCell.setNumberFormat('@');
               nameCell.setValue(newName);
+              renamed = true;
             } catch (e) {
               renameWarning = ' WARNING: the file could not be renamed (' + e.message + ').';
             }
           }
         }
 
-        audit_(actor, 'UPDATE_DOCUMENT_METADATA', id, title);
+        // Name what was actually changed, so the person can see their edit took effect.
+        const tz = Session.getScriptTimeZone();
+        const dayOf = d => d instanceof Date ? Utilities.formatDate(d, tz, 'yyyy-MM-dd') : '';
+        const msOf = d => d instanceof Date ? d.getTime() : 0;
+        const changed = [];
+        if (title !== String(data[i][1] || '')) changed.push('subject');
+        if (category !== String(data[i][2] || '')) changed.push('category');
+        if (reference !== String(data[i][3] || '')) changed.push('reference number');
+        if (dayOf(issueDate || null) !== dayOf(toDate_(data[i][4]))) {
+          changed.push(issueDate ? 'issue date (' + Utilities.formatDate(issueDate, tz, 'dd MMM yyyy') + ')' : 'issue date (removed)');
+        }
+        if (description !== String(data[i][5] || '')) changed.push('description');
+        if (alternateUrl !== String(data[i][13] || '')) changed.push('alternate link');
+        if (hasWindow && (msOf(fromD) !== msOf(toDate_(data[i][14])) || msOf(untilD) !== msOf(toDate_(data[i][15])))) {
+          changed.push('visibility period');
+        }
+        if (audienceChanged) changed.push('groups (now ' + newAudience + ')');
+        if (hasLetter) {
+          if (newSender !== String(data[i][19] || '')) changed.push('sender');
+          if (newAddressedTo !== String(data[i][18] || '')) changed.push('addressed to');
+          if (letterName !== String(data[i][20] || '')) changed.push(letterName ? 'intervention (' + letterName + ')' : 'intervention (removed)');
+        }
+        if (renamed) changed.push('file name');
+        const list = changed.length > 1
+          ? changed.slice(0, -1).join(', ') + ' and ' + changed[changed.length - 1] : changed.join('');
+        const summary = changed.length
+          ? '"' + title + '": saved changes to ' + list + '.'
+          : '"' + title + '": nothing was changed.';
+
+        audit_(actor, 'UPDATE_DOCUMENT_METADATA', id, title + (changed.length ? ' | ' + changed.join(', ') : ''));
         const warning = (String(data[i][9]) === 'Restricted' && String(data[i][10]) === 'Published')
           ? trySyncMembersIndex_() : '';
         clearPublicCache_();
-        return { message: 'Document details updated.' + renameWarning + windowWarning + warning };
+        return { message: summary + renameWarning + windowWarning + warning };
       }
     }
     throw new Error('Document not found.');
