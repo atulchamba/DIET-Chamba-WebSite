@@ -108,6 +108,13 @@
     .doc .actions{margin-top:auto;padding-top:14px;display:flex;gap:9px;flex-wrap:wrap}
     .doc .uploader{margin:10px 0 0;padding-top:8px;border-top:1px solid #e5eaf0;font-size:13px;color:#475569;overflow-wrap:anywhere}
     @media(max-width:600px){.doc{padding:15px}}
+      /* ---- Long text on document cards: subject and description 2 lines, From/To 1 line, then "…".
+       Tap or click the text to see all of it. ---- */
+    .doc h3{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer}
+    .doc .desc{-webkit-line-clamp:2;cursor:pointer}
+    .doc .facts div{max-width:100%}
+    .doc .facts dd{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+    .doc .shown{display:block;-webkit-line-clamp:unset;overflow:visible;white-space:normal}
   </style>
 </head>
 <body>
@@ -632,6 +639,12 @@
     document.addEventListener('visibilitychange', () => {
       if (firstLoadDone && !document.hidden && Date.now() - lastLoad > 15000) load(true);
     });
+  
+// Long subject, From/To and description are cut with "…"; a tap shows all of it.
+document.addEventListener('click', function(ev) {
+  var t = ev.target.closest && ev.target.closest('.doc h3, .doc .desc, .doc .facts dd');
+  if (t && !ev.target.closest('a,button')) t.classList.toggle('shown');
+});
   </script>
 </body>
 </html>
