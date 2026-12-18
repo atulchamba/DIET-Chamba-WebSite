@@ -93,6 +93,7 @@
       .tabs{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:4px}
       .tabs button{flex:0 0 auto;white-space:nowrap}
     }
+      .doc .uploader{margin:10px 0 0;padding-top:8px;border-top:1px solid #e5eaf0;font-size:13px;color:#475569;overflow-wrap:anywhere}
   </style>
 </head>
 <body>
@@ -319,6 +320,7 @@
           <div class="actions">
             <a class="btn" href="${esc(d.viewUrl)}" target="_blank" rel="noopener noreferrer">View document</a>
           </div>
+          ${d.uploadedBy ? `<p class="uploader">Uploaded by ${esc(d.uploadedBy)}</p>` : ''}
         </article>`).join('') :
         '<div class="empty">No documents to show. Try another keyword or category, or check back later.</div>';
     }

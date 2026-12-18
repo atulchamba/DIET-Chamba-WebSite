@@ -2267,6 +2267,11 @@ function getMembersPageData() {
   const tz = Session.getScriptTimeZone();
   const auth = encodeURIComponent(email);   // opens Drive links with the right Google account
 
+  // The uploader's name (never the email), from the main Documents sheet.
+  const uploaderOf = {};
+  try {
+    getAllDocuments_().forEach(function(d) { uploaderOf[d.id] = d.uploadedBy === 'Drive inbox' ? '' : d.uploadedByName; });
+  } catch (e) { console.warn('Uploader names not read: ' + e.message); }
   const documents = rows.filter(r => r[0] && r[7]).map(r => {
     const iso = r[4] instanceof Date
       ? Utilities.formatDate(r[4], tz, 'yyyy-MM-dd')
@@ -2282,6 +2287,7 @@ function getMembersPageData() {
       issueDate: validIso ? Utilities.formatDate(new Date(validIso + 'T12:00:00'), tz, 'dd MMM yyyy') : '',
       description: String(r[5] || ''),
       viewUrl: 'https://drive.google.com/file/d/' + fileId + '/view?authuser=' + auth,
+      uploadedBy: uploaderOf[String(r[0])] || ''
     };
   });
 

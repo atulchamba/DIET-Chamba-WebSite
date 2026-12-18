@@ -77,6 +77,7 @@
       .tabs{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:4px}
       .tabs button{flex:0 0 auto;white-space:nowrap}
     }
+      .doc .uploader{margin:10px 0 0;padding-top:8px;border-top:1px solid #e5eaf0;font-size:13px;color:#475569;overflow-wrap:anywhere}
   </style>
 </head>
 <body>
@@ -210,6 +211,7 @@
             ${/^https:[/][/]/i.test(d.altUrl || '') ? `<a class="btn secondary" href="${esc(d.altUrl)}" target="_blank" rel="noopener noreferrer">Alternate link</a>` : ''}
           </div>
           ${shareRow(d, i)}
+          ${d.uploadedBy ? `<p class="uploader">Uploaded by ${esc(d.uploadedBy)}</p>` : ''}
         </article>`).join('') :
         '<div class="empty">No documents match your search. Try another keyword or category.</div>';
     }
