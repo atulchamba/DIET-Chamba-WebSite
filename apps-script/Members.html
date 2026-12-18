@@ -114,7 +114,8 @@
   <main>
     <div class="tabs" id="tabs" hidden>
       <button type="button" class="active" data-tab="docsPanel">Documents</button>
-      <button type="button" data-tab="dirPanel">DEO directory</button>
+      <button type="button" data-tab="lettersPanel">My letters</button>
+      <button type="button" data-tab="dirPanel" id="dirTab" hidden>DEO directory</button>
     </div>
     <section id="dirPanel" hidden>
       <div class="panel">
@@ -168,6 +169,9 @@
           </table>
         </div>
       </div>
+    </section>
+    <section id="lettersPanel" hidden>
+      <?!= include_('LettersUi') ?>
     </section>
     <section id="docsPanel">
     <div class="tools">
@@ -249,10 +253,13 @@
             '<option value="">All categories</option>' +
             (data.categories || []).map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
           renderDocs();
+          document.getElementById('tabs').hidden = false;
           if (data.canEditDirectory) {
-            document.getElementById('tabs').hidden = false;
+            document.getElementById('dirTab').hidden = false;
             loadDirectory();
           }
+          // People who only have letters to act on start on "My letters".
+          if (data.lettersOnly) showTab('lettersPanel');
         })
         .withFailureHandler(error => {
           document.getElementById('who').textContent = 'Access not available';
@@ -336,6 +343,7 @@
       document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === id));
       document.getElementById('docsPanel').hidden = id !== 'docsPanel';
       document.getElementById('dirPanel').hidden = id !== 'dirPanel';
+      document.getElementById('lettersPanel').hidden = id !== 'lettersPanel';
     }
 
     function dirMessage(text, ok) {

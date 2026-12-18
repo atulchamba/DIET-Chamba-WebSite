@@ -1,0 +1,354 @@
+<!-- "My letters": shared by Admin.html and Members.html (included by include_('LettersUi')).
+     Needs the page's staffRun() and esc(). Server side: Letters.gs. -->
+<style>
+  .lt-wrap{display:block}
+  .lt-bar{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+  .lt-chip{padding:9px 14px;border:1px solid #cbd5e1;border-radius:999px;background:#fff;color:#174a80;font-weight:600;font-size:14px;cursor:pointer;min-height:40px}
+  .lt-chip.on{background:#1f5a99;color:#fff;border-color:#1f5a99}
+  .lt-list{display:grid;gap:12px}
+  .lt-card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:15px;overflow-wrap:anywhere}
+  .lt-card.lt-late{border-left:5px solid #b42318}
+  .lt-card h3{font-size:16px;margin:4px 0 6px}
+  .lt-meta{color:#64748b;font-size:13px;margin:3px 0;line-height:1.45}
+  .lt-pill{display:inline-block;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;background:#e8f1fb;color:#174a80;margin-right:6px}
+  .lt-pill.Assigned{background:#fef3c7;color:#92400e}.lt-pill.Returned{background:#fde2e1;color:#991b1b}
+  .lt-pill.Action{background:#dbeafe;color:#1e40af}.lt-pill.Closed{background:#dcfce7;color:#166534}
+  .lt-pill.No{background:#e5e7eb;color:#374151}.lt-pill.late{background:#b42318;color:#fff}
+  .lt-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  .lt-acts .btn{min-height:38px;padding:8px 12px;font-size:14px}
+  .lt-box{background:#f8fafc;border-radius:8px;padding:9px 11px;margin-top:8px;font-size:13px;line-height:1.5}
+  .lt-kids{margin:10px 0 0 10px;padding-left:12px;border-left:3px solid #cbd5e1;display:grid;gap:10px}
+  .lt-form{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr))}
+  .lt-form label{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:600}
+  .lt-form .lt-full{grid-column:1/-1}
+  .lt-msg{font-size:14px;margin:10px 0;line-height:1.5;display:block}
+  .lt-msg.ok{color:#166534}.lt-msg.bad{color:#991b1b}
+  .lt-empty{background:#fff;padding:24px;border:1px dashed #cbd5e1;border-radius:12px;color:#64748b;text-align:center}
+  .lt-pick{max-height:300px;overflow:auto;border:1px solid #e2e8f0;border-radius:8px;padding:6px;background:#fff}
+  .lt-pick label{display:flex;gap:8px;align-items:flex-start;font-weight:400;padding:4px 2px;flex-direction:row}
+  .lt-table{width:100%;border-collapse:collapse;font-size:14px;background:#fff}
+  .lt-table th,.lt-table td{text-align:left;padding:8px;border-bottom:1px solid #e2e8f0}
+  #ltDialog{border:0;border-radius:14px;padding:20px;width:min(640px,94vw);max-height:90vh;overflow:auto;box-shadow:0 12px 40px rgba(0,0,0,.3)}
+  #ltDialog::backdrop{background:rgba(15,30,50,.5)}
+  #ltDialog h2{font-size:19px;margin:0 0 10px}
+</style>
+
+<div class="lt-wrap">
+  <div class="sectionhead"><h2>My letters</h2><span id="ltCount" class="lt-meta"></span></div>
+  <p class="lt-meta">Letters sent to you for action, and letters you sent that wait for your review. Report the action taken, upload your reply or Action Taken Report, or send a follow-up letter to block officers or schools.</p>
+  <div id="ltTrack" hidden>
+    <details class="lt-box" id="ltTrackBox">
+      <summary><strong>Track a letter: send it to a coordinator for action</strong></summary>
+      <form id="ltAssignForm" class="lt-form" style="margin-top:10px">
+        <label class="lt-full">Letter *<input id="ltDocSearch" list="ltDocList" placeholder="Type to find the letter by subject or reference" required></label>
+        <datalist id="ltDocList"></datalist>
+        <label>Coordinator *<select id="ltCoord" required></select></label>
+        <label>Due date *<input id="ltDue" type="date" required></label>
+        <label class="lt-full">Note for the coordinator<textarea id="ltNote" maxlength="1000" placeholder="Optional"></textarea></label>
+        <div class="lt-full"><button class="btn" type="submit" id="ltAssignBtn">Send for action</button></div>
+      </form>
+    </details>
+  </div>
+  <div class="lt-bar" id="ltBar"></div>
+  <p id="ltMsg" class="lt-msg" role="status" aria-live="polite"></p>
+  <div id="ltList" class="lt-list"><div class="lt-empty">Loading letters…</div></div>
+</div>
+
+<dialog id="ltDialog"><div id="ltDialogBody"></div></dialog>
+
+<script>
+// Runs once the page's own script (staffRun, esc) has loaded.
+document.addEventListener('DOMContentLoaded', function() {
+  let data = null;
+  let view = 'todo';
+  let docsByLabel = {};
+  let recipients = [];
+  const $ = id => document.getElementById(id);
+  const e = v => esc(v);
+
+  function msg(text, ok) {
+    const el = $('ltMsg');
+    el.textContent = text || '';
+    el.className = 'lt-msg' + (text ? (ok ? ' ok' : ' bad') : '');
+  }
+  function errText(err) { return err && err.message ? err.message : String(err); }
+
+  function load(after) {
+    staffRun().withSuccessHandler(d => { data = d; render(); if (after) after(); })
+      .withFailureHandler(err => { $('ltList').innerHTML = '<div class="lt-empty">' + e(errText(err)) + '</div>'; })
+      .getMyLetters();
+  }
+  window.loadMyLetters = load;
+
+  function byId(id) { return (data.items || []).find(i => i.id === id); }
+  function kidsOf(id) { return (data.items || []).filter(i => i.parentId === id); }
+
+  function lists() {
+    const items = data.items || [];
+    return {
+      todo: items.filter(i => i.mine && (i.status === 'Assigned' || i.status === 'Returned')),
+      review: items.filter(i => i.canReview),
+      sent: items.filter(i => i.assignedBy === data.email && !i.mine),
+      done: items.filter(i => i.mine && (i.status === 'Action taken' || i.status === 'Closed' || i.status === 'No reply')),
+      all: items.filter(i => !i.parentId),
+      overdue: items.filter(i => i.overdue)
+    };
+  }
+
+  function render() {
+    const L = lists();
+    const tabs = [['todo', 'To do'], ['review', 'To review'], ['sent', 'Sent by me'], ['done', 'Done']];
+    if (data.isManager) tabs.push(['all', 'All letters'], ['overdue', 'Overdue'], ['people', 'Pending by person']);
+    $('ltBar').innerHTML = tabs.map(([k, label]) =>
+      `<button type="button" class="lt-chip${view === k ? ' on' : ''}" data-ltview="${k}">${label}${k === 'people' ? '' : ' (' + L[k].length + ')'}</button>`).join('');
+    $('ltCount').textContent = L.todo.length ? L.todo.length + ' waiting for your action' : '';
+    $('ltTrack').hidden = !data.isManager;
+    if (data.isManager) fillAssignForm();
+    if (view === 'people') { renderPeople(); return; }
+    const list = L[view] || [];
+    $('ltList').innerHTML = list.length ? list.map(i => card(i, view === 'all')).join('')
+      : '<div class="lt-empty">' + ({ todo: 'Nothing waiting for your action.', review: 'Nothing waiting for your review.',
+        sent: 'You have not sent any letters for action.', done: 'Nothing here yet.' }[view] || 'Nothing here.') + '</div>';
+  }
+
+  function statusPill(i) {
+    const cls = String(i.status).split(' ')[0];
+    return `<span class="lt-pill ${e(cls)}">${e(i.status)}</span>` + (i.overdue ? '<span class="lt-pill late">Overdue</span>' : '');
+  }
+
+  function card(i, withTree) {
+    const parent = i.parentId ? byId(i.parentId) : null;
+    const acts = [];
+    if (i.docUrl) acts.push(`<a class="btn secondary" href="${e(i.docUrl)}" target="_blank" rel="noopener">View letter</a>`);
+    if (i.replyUrl) acts.push(`<a class="btn secondary" href="${e(i.replyUrl)}" target="_blank" rel="noopener">View reply</a>`);
+    if (i.canAct && i.mine) acts.push(`<button type="button" class="btn" data-lt="act" data-id="${e(i.id)}">Report action taken</button>`);
+    if (i.canAct && i.mine) acts.push(`<button type="button" class="btn secondary" data-lt="follow" data-id="${e(i.id)}">Send follow-up letter</button>`);
+    if (i.canReview) {
+      acts.push(`<button type="button" class="btn" data-lt="close" data-id="${e(i.id)}">Close</button>`);
+      acts.push(`<button type="button" class="btn secondary" data-lt="return" data-id="${e(i.id)}">Return with comment</button>`);
+    }
+    if (i.canRecord && !i.mine) acts.push(`<button type="button" class="btn secondary" data-lt="record" data-id="${e(i.id)}">Record reply received</button>`);
+    if (i.canDrop) acts.push(`<button type="button" class="btn secondary" data-lt="noreply" data-id="${e(i.id)}">No reply</button>`);
+    if (i.children && !withTree) acts.push(`<button type="button" class="btn secondary" data-lt="tree" data-id="${e(i.id)}">Follow-ups (${i.childrenDone}/${i.children} done)</button>`);
+    const kidsLine = i.children ? `<div class="lt-meta"><strong>Follow-ups:</strong> ${i.childrenDone} of ${i.children} replied or closed` +
+      (i.childrenOverdue ? ` · <span style="color:#b42318">${i.childrenOverdue} overdue</span>` : '') + '</div>' : '';
+    return `<article class="lt-card${i.overdue ? ' lt-late' : ''}" id="lt-${e(i.id)}">
+      <div>${statusPill(i)}<span class="lt-meta">${e(i.assigneeType)}${i.block ? ' · ' + e(i.block) : ''}</span></div>
+      <h3>${e(i.title)}</h3>
+      ${i.reference ? `<div class="lt-meta">Reference: ${e(i.reference)}</div>` : ''}
+      <div class="lt-meta">To <strong>${e(i.assigneeName || i.assigneeEmail)}</strong> · from ${e(i.assignedBy)} on ${e(i.assignedAt)} · due <strong>${e(i.due)}</strong></div>
+      ${parent ? `<div class="lt-meta">Follow-up to: ${e(parent.title)}</div>` : ''}
+      ${kidsLine}
+      ${i.note ? `<div class="lt-box"><strong>Action taken${i.actionAt ? ' (' + e(i.actionAt) + ')' : ''}:</strong> ${e(i.note)}</div>` : ''}
+      ${i.reviewComment ? `<div class="lt-box"><strong>${i.status === 'Returned' ? 'Returned: ' : i.status === 'Assigned' ? 'Note: ' : 'Comment: '}</strong>${e(i.reviewComment)}</div>` : ''}
+      <div class="lt-acts">${acts.join('')}</div>
+      ${withTree && i.children ? `<div class="lt-kids">${kidsOf(i.id).map(k => card(k, true)).join('')}</div>` : ''}
+      <div class="lt-kids" id="ltk-${e(i.id)}" hidden></div>
+    </article>`;
+  }
+
+  function renderPeople() {
+    const people = {};
+    (data.items || []).forEach(i => {
+      if (!(i.status === 'Assigned' || i.status === 'Returned' || i.status === 'Action taken')) return;
+      const p = people[i.assigneeEmail] = people[i.assigneeEmail] || { name: i.assigneeName, type: i.assigneeType, block: i.block, open: 0, late: 0, review: 0 };
+      if (i.status === 'Action taken') p.review++; else p.open++;
+      if (i.overdue) p.late++;
+    });
+    const rows = Object.entries(people).sort((a, b) => b[1].late - a[1].late || b[1].open - a[1].open);
+    $('ltList').innerHTML = rows.length ? `<div style="overflow-x:auto"><table class="lt-table"><thead><tr><th>Person</th><th>Type / block</th><th>To act</th><th>Overdue</th><th>Waiting for review</th></tr></thead><tbody>` +
+      rows.map(([email, p]) => `<tr><td>${e(p.name || email)}<div class="lt-meta">${e(email)}</div></td><td>${e(p.type)}${p.block ? ' · ' + e(p.block) : ''}</td><td>${p.open}</td><td${p.late ? ' style="color:#b42318;font-weight:700"' : ''}>${p.late}</td><td>${p.review}</td></tr>`).join('') +
+      '</tbody></table></div>' : '<div class="lt-empty">Nothing pending.</div>';
+  }
+
+  function fillAssignForm() {
+    if ($('ltCoord').options.length) return;
+    $('ltCoord').innerHTML = '<option value="">The letter\'s own coordinator</option>' +
+      (data.coordinators || []).map(c => `<option value="${e(c.name)}">${e(c.name)}${c.designation ? ' (' + e(c.designation) + ')' : ''}</option>`).join('');
+    docsByLabel = {};
+    $('ltDocList').innerHTML = (data.trackable || []).map(d => {
+      const label = d.title + (d.reference ? ' [' + d.reference + ']' : '') + (d.issueDate ? ' · ' + d.issueDate : '');
+      docsByLabel[label] = d;
+      return `<option value="${e(label)}"></option>`;
+    }).join('');
+    const due = new Date(Date.now() + 7 * 86400000);
+    $('ltDue').value = due.toISOString().slice(0, 10);
+    $('ltDue').min = new Date().toISOString().slice(0, 10);
+  }
+
+  // Lets the Manage documents list open this form for one document.
+  window.trackLetter = function(docId) {
+    const run = () => {
+      const d = (data.trackable || []).find(x => x.id === docId);
+      if (!d) return;
+      const label = Object.keys(docsByLabel).find(k => docsByLabel[k].id === docId);
+      $('ltDocSearch').value = label || '';
+      $('ltTrackBox').open = true;
+      $('ltDocSearch').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
+    load(run);   // reloads, so a letter uploaded a moment ago is in the list
+  };
+
+  $('ltAssignForm').addEventListener('submit', ev => {
+    ev.preventDefault();
+    const d = docsByLabel[$('ltDocSearch').value];
+    if (!d) { msg('Choose the letter from the list that appears while you type.', false); return; }
+    $('ltAssignBtn').disabled = true;
+    msg('Sending…', true);
+    staffRun().withSuccessHandler(res => {
+      $('ltAssignBtn').disabled = false;
+      $('ltDocSearch').value = ''; $('ltNote').value = '';
+      msg(res.message, true); view = 'all'; load();
+    }).withFailureHandler(err => { $('ltAssignBtn').disabled = false; msg(errText(err), false); })
+      .assignLetter({ documentId: d.id, coordinator: $('ltCoord').value, dueDate: $('ltDue').value, note: $('ltNote').value });
+  });
+
+  /* ---------- dialogs ---------- */
+  function openDialog(html) {
+    $('ltDialogBody').innerHTML = html;
+    const dlg = $('ltDialog');
+    if (!dlg.open) dlg.showModal();
+  }
+  function closeDialog() { $('ltDialog').close(); }
+  function dlgMsg(text, ok) { const el = $('ltDlgMsg'); if (el) { el.textContent = text; el.className = 'lt-msg ' + (ok ? 'ok' : 'bad'); } }
+
+  function readFile(input) {
+    return new Promise((resolve, reject) => {
+      const f = input && input.files && input.files[0];
+      if (!f) { resolve(null); return; }
+      if (f.size > 10 * 1024 * 1024) { reject(new Error('The file is larger than 10 MB.')); return; }
+      const r = new FileReader();
+      r.onload = () => resolve({ data: String(r.result).split(',')[1], fileName: f.name, mimeType: f.type });
+      r.onerror = () => reject(new Error('The file could not be read.'));
+      r.readAsDataURL(f);
+    });
+  }
+
+  const FILE_ACCEPT = '.pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.odt,.ods,.zip';
+
+  function actDialog(i, onBehalf) {
+    const open = kidsOf(i.id).filter(k => !['Closed', 'No reply'].includes(k.status)).length;
+    openDialog(`<h2>${onBehalf ? 'Record a reply received' : 'Report action taken'}</h2>
+      <p class="lt-meta">${e(i.title)}</p>
+      ${onBehalf ? `<p class="lt-meta">Use this when ${e(i.assigneeName)} replied on paper, by WhatsApp or another way. It is recorded and closed.</p>` : ''}
+      ${open ? `<p class="lt-msg bad">${open} follow-up letter(s) are still open. Close them, or mark the ones that never replied as "No reply", before reporting.</p>` : ''}
+      <form id="ltActForm" class="lt-form">
+        <label class="lt-full">What was done *<textarea id="ltActNote" required maxlength="2000" placeholder="e.g. Information compiled from all blocks and sent to SPD vide letter no. ... dated ..."></textarea></label>
+        <label class="lt-full">Reply or Action Taken Report (PDF, Word, Excel or photo, 10 MB at most)<input id="ltActFile" type="file" accept="${FILE_ACCEPT}"></label>
+        ${!onBehalf && i.assigneeType === 'Coordinator' ? '<label class="lt-full" style="flex-direction:row;font-weight:400"><input type="checkbox" id="ltNoFile"> No file to attach</label>' : ''}
+        <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltActBtn">${onBehalf ? 'Record and close' : 'Send for review'}</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div>
+      </form><p id="ltDlgMsg" class="lt-msg"></p>`);
+    $('ltActForm').addEventListener('submit', async ev => {
+      ev.preventDefault();
+      $('ltActBtn').disabled = true; dlgMsg('Saving…', true);
+      let file = null;
+      try { file = await readFile($('ltActFile')); } catch (err) { dlgMsg(errText(err), false); $('ltActBtn').disabled = false; return; }
+      staffRun().withSuccessHandler(res => { closeDialog(); msg(res.message, true); load(); })
+        .withFailureHandler(err => { $('ltActBtn').disabled = false; dlgMsg(errText(err), false); })
+        .submitLetterAction({ itemId: i.id, note: $('ltActNote').value, file: file, onBehalf: !!onBehalf,
+          noFile: !!($('ltNoFile') && $('ltNoFile').checked) });
+    });
+  }
+
+  function reviewDialog(i, decision) {
+    const words = { close: ['Close this letter', 'Close', 'Comment (optional)'], 'return': ['Return for more action', 'Return', 'What more is needed *'],
+      noreply: ['Mark as "No reply"', 'Mark No reply', 'Comment (optional)'] }[decision];
+    openDialog(`<h2>${words[0]}</h2><p class="lt-meta">${e(i.title)} · ${e(i.assigneeName)}</p>
+      <form id="ltRevForm" class="lt-form"><label class="lt-full">${words[2]}<textarea id="ltRevNote" maxlength="1000"${decision === 'return' ? ' required' : ''}></textarea></label>
+      <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltRevBtn">${words[1]}</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div></form>
+      <p id="ltDlgMsg" class="lt-msg"></p>`);
+    $('ltRevForm').addEventListener('submit', ev => {
+      ev.preventDefault();
+      $('ltRevBtn').disabled = true;
+      staffRun().withSuccessHandler(res => { closeDialog(); msg(res.message, true); load(); })
+        .withFailureHandler(err => { $('ltRevBtn').disabled = false; dlgMsg(errText(err), false); })
+        .reviewLetterAction(i.id, decision, $('ltRevNote').value);
+    });
+  }
+
+  function followDialog(i) {
+    openDialog(`<h2>Send a follow-up letter</h2><p class="lt-meta">Follow-up to: ${e(i.title)} (your due date: ${e(i.due)})</p>
+      <p id="ltDlgMsg" class="lt-msg">Loading the list of block officers and schools…</p>`);
+    staffRun().withSuccessHandler(res => {
+      recipients = res.recipients || [];
+      const due = i.dueIso && i.dueIso > new Date().toISOString().slice(0, 10)
+        ? new Date(Date.parse(i.dueIso) - 2 * 86400000) : new Date(Date.now() + 5 * 86400000);
+      const dueIso = (due.getTime() < Date.now() ? new Date() : due).toISOString().slice(0, 10);
+      openDialog(`<h2>Send a follow-up letter</h2><p class="lt-meta">Follow-up to: ${e(i.title)} (your due date: ${e(i.due)})</p>
+        <form id="ltFolForm" class="lt-form">
+          <label class="lt-full">Subject *<input id="ltFolTitle" required maxlength="400"></label>
+          <label>Reference number<input id="ltFolRef" maxlength="100"></label>
+          <label>Reply due by *<input id="ltFolDue" type="date" required value="${dueIso}" min="${new Date().toISOString().slice(0, 10)}"></label>
+          <label class="lt-full">Letter (file) *<input id="ltFolFile" type="file" required accept="${FILE_ACCEPT}"></label>
+          <label class="lt-full">Short note<textarea id="ltFolNote" maxlength="1500" placeholder="Optional: what you need from them"></textarea></label>
+          <div class="lt-full"><strong style="font-size:13px">Send to *</strong>${res.myBlock ? ` <span class="lt-meta">(your block: ${e(res.myBlock)})</span>` : ''}
+            <div class="lt-acts" style="margin:6px 0">
+              <select id="ltFolGroup"><option value="">All types</option>${(res.groups || []).map(g => `<option>${e(g)}</option>`).join('')}</select>
+              ${res.myBlock ? '' : `<select id="ltFolBlock"><option value="">All blocks</option>${(res.blocks || []).map(b => `<option>${e(b)}</option>`).join('')}</select>`}
+              <input id="ltFolSearch" type="search" placeholder="Search name, school or UDISE" style="flex:1 1 180px">
+            </div>
+            <div class="lt-acts" style="margin:0 0 6px"><button type="button" class="btn secondary" id="ltFolAll">Tick all shown</button><button type="button" class="btn secondary" id="ltFolNone">Untick all</button><span class="lt-meta" id="ltFolCount"></span></div>
+            <div class="lt-pick" id="ltFolPick"></div>
+          </div>
+          <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltFolBtn">Send follow-up</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div>
+        </form><p id="ltDlgMsg" class="lt-msg"></p>`);
+      const ticked = new Set();
+      const shown = () => {
+        const g = $('ltFolGroup').value, b = $('ltFolBlock') ? $('ltFolBlock').value : '', q = $('ltFolSearch').value.trim().toLowerCase();
+        return recipients.filter(r => (!g || r.group === g) && (!b || r.block === b) &&
+          (!q || [r.name, r.office, r.udise, r.email, r.block].join(' ').toLowerCase().includes(q)));
+      };
+      const draw = () => {
+        const list = shown();
+        $('ltFolPick').innerHTML = list.slice(0, 400).map(r => `<label><input type="checkbox" value="${e(r.email)}"${ticked.has(r.email) ? ' checked' : ''}>
+          <span>${e(r.name)}${r.office ? ', ' + e(r.office) : ''} <span class="lt-meta">${e(r.group)} · ${e(r.block)}${r.udise ? ' · ' + e(r.udise) : ''}</span></span></label>`).join('') +
+          (list.length > 400 ? `<p class="lt-meta">${list.length - 400} more: narrow the list, or use "Tick all shown".</p>` : '') +
+          (list.length ? '' : '<p class="lt-meta">No one matches. Block officers and schools come from the DEO directory.</p>');
+        $('ltFolCount').textContent = ticked.size + ' ticked';
+      };
+      ['ltFolGroup', 'ltFolBlock', 'ltFolSearch'].forEach(id => $(id) && $(id).addEventListener('input', draw));
+      $('ltFolPick').addEventListener('change', ev => { const c = ev.target; if (c.type === 'checkbox') { c.checked ? ticked.add(c.value) : ticked.delete(c.value); $('ltFolCount').textContent = ticked.size + ' ticked'; } });
+      $('ltFolAll').addEventListener('click', () => { shown().forEach(r => ticked.add(r.email)); draw(); });
+      $('ltFolNone').addEventListener('click', () => { ticked.clear(); draw(); });
+      draw();
+      $('ltFolForm').addEventListener('submit', async ev => {
+        ev.preventDefault();
+        if (!ticked.size) { dlgMsg('Tick at least one recipient.', false); return; }
+        $('ltFolBtn').disabled = true; dlgMsg('Sending to ' + ticked.size + ' recipient(s)…', true);
+        let file = null;
+        try { file = await readFile($('ltFolFile')); } catch (err) { dlgMsg(errText(err), false); $('ltFolBtn').disabled = false; return; }
+        staffRun().withSuccessHandler(r2 => { closeDialog(); msg(r2.message, true); load(); })
+          .withFailureHandler(err => { $('ltFolBtn').disabled = false; dlgMsg(errText(err), false); })
+          .sendFollowUpLetter({ itemId: i.id, title: $('ltFolTitle').value, referenceNumber: $('ltFolRef').value,
+            note: $('ltFolNote').value, dueDate: $('ltFolDue').value, recipients: Array.from(ticked), file: file });
+      });
+    }).withFailureHandler(err => dlgMsg(errText(err), false)).getLetterRecipients(i.id);
+  }
+
+  document.addEventListener('click', ev => {
+    const chip = ev.target.closest('[data-ltview]');
+    if (chip) { view = chip.dataset.ltview; render(); return; }
+    const b = ev.target.closest('[data-lt]');
+    if (!b) return;
+    if (b.dataset.lt === 'cancel') { closeDialog(); return; }
+    const i = byId(b.dataset.id);
+    if (!i) return;
+    msg('');
+    switch (b.dataset.lt) {
+      case 'act': actDialog(i, false); break;
+      case 'record': actDialog(i, true); break;
+      case 'follow': followDialog(i); break;
+      case 'close': case 'return': case 'noreply': reviewDialog(i, b.dataset.lt); break;
+      case 'tree': {
+        const box = document.getElementById('ltk-' + i.id);
+        if (!box) return;
+        box.hidden = !box.hidden;
+        if (!box.hidden) box.innerHTML = kidsOf(i.id).map(k => card(k, true)).join('');
+        break;
+      }
+    }
+  });
+
+  load();
+});
+</script>
