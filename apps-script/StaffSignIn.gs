@@ -50,6 +50,7 @@ function staffApi_() {
     deleteDocument: deleteDocument, suggestDocumentMetadata: suggestDocumentMetadata,
     addAuthorisedStaff: addAuthorisedStaff, removeAuthorisedStaff: removeAuthorisedStaff,
     addCategory: addCategory, renameCategory: renameCategory,
+    approveCategoryRequest: approveCategoryRequest, declineCategoryRequest: declineCategoryRequest,
     saveIntervention: saveIntervention, renameIntervention: renameIntervention,
     removeIntervention: removeIntervention, importInterventions: importInterventions,
     addMember: addMember, setMemberGroup: setMemberGroup, removeMember: removeMember,

@@ -88,6 +88,8 @@
     .taskrow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid #d5dde8;border-radius:10px;background:#fff}
     .tasklog{margin-top:12px;padding:12px;background:#0f172a;color:#e2e8f0;border-radius:10px;font-size:13px;white-space:pre-wrap;max-height:360px;overflow:auto}
     #catList{padding-left:0;list-style:none}
+    #catRequestRows{list-style:none;padding:0;margin:0 0 12px}
+    #catRequestRows .catrow{flex-wrap:wrap;padding:10px 0}
     .catrow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid #e5eaf0}
     .checkline{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:500;color:#475569}
     .checkline input{padding:0}
@@ -227,6 +229,11 @@
             <label for="category">Category *</label>
             <select id="category" required></select>
           </div>
+          <div class="field full" id="newCatField" hidden>
+            <label for="newCatRequest">New category you want *</label>
+            <input id="newCatRequest" maxlength="150" placeholder="Name of the category">
+            <span class="note">None of the categories fits? The document is filed under Miscellaneous now, and your request goes to the administrator. If they create the category, the document moves into it.</span>
+          </div>
           <div class="field">
             <label for="ref">Reference number</label>
             <input id="ref" maxlength="100">
@@ -248,9 +255,10 @@
             <select id="intervention"><option value="">— Not set —</option></select>
           </div>
           <div class="field">
-            <label for="coordinator">Coordinator (set automatically)</label>
-            <input id="coordinator" readonly placeholder="Chosen from the intervention">
+            <label for="coordinator">Coordinator</label>
+            <select id="coordinator"><option value="">— Not set —</option></select>
             <span id="coordDetails" class="note"></span>
+            <span class="note">Filled in from the intervention. You can choose any other coordinator from the list.</span>
           </div>
           <div class="field full">
             <label for="description">Description</label>
@@ -331,6 +339,12 @@
         <input id="newCategory" maxlength="150" placeholder="Enter category">
       </div>
       <p><button class="btn" id="addCategoryBtn" type="button">Add category</button></p>
+      <div id="catRequestsBox" hidden>
+        <h3>Requests for new categories</h3>
+        <p class="note">People who uploaded a document that fits no category asked for these. Their document is under Miscellaneous until you decide. Approve creates the category (you can change the name, or type an existing category) and moves the document into it. Decline leaves it under Miscellaneous.</p>
+        <ul id="catRequestRows"></ul>
+      </div>
+      <h3>Categories</h3>
       <ul id="catList"></ul>
     </section>
 
@@ -481,8 +495,8 @@
           <select id="editIntervention"></select>
         </div>
         <div class="field">
-          <label for="editCoordinator">Coordinator (set automatically)</label>
-          <input id="editCoordinator" readonly placeholder="Chosen from the intervention">
+          <label for="editCoordinator">Coordinator</label>
+          <select id="editCoordinator"><option value="">— Not set —</option></select>
           <span id="editCoordDetails" class="note"></span>
         </div>
         <div class="field full">
@@ -614,8 +628,13 @@
       const categories = state.categories || [];
       const options = categories.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
       const currentCategory = document.getElementById('category').value;
-      document.getElementById('category').innerHTML = options;
-      if (currentCategory && categories.includes(currentCategory)) document.getElementById('category').value = currentCategory;
+      document.getElementById('category').innerHTML = options +
+        `<option value="${NEW_CATEGORY}">Other: ask for a new category…</option>`;
+      if (currentCategory && (categories.includes(currentCategory) || currentCategory === NEW_CATEGORY)) {
+        document.getElementById('category').value = currentCategory;
+      }
+      updateNewCategoryField();
+      renderCategoryRequests();
       document.getElementById('editCategory').innerHTML = options;
       document.getElementById('catList').innerHTML =
         categories.map(c => `<li class="catrow"><span>${esc(c)}</span>${(state.permissions || {}).manageCategories
@@ -665,6 +684,55 @@
             <td><button type="button" class="btn red" data-action="remove-member" data-email="${esc(m.email)}">Remove</button></td></tr>`
         ).join('') || '<tr><td colspan="4">No users yet.</td></tr>';
       }
+    }
+
+    // The category list's last choice: file under Miscellaneous and ask the administrator for a new one.
+    const NEW_CATEGORY = '__new_category__';
+    function updateNewCategoryField() {
+      const asking = document.getElementById('category').value === NEW_CATEGORY;
+      document.getElementById('newCatField').hidden = !asking;
+      document.getElementById('newCatRequest').required = asking;
+    }
+
+    function renderCategoryRequests() {
+      const list = state.categoryRequests || [];
+      const pending = list.filter(r => r.status === 'Pending');
+      const tab = document.querySelector('[data-tab="categories"]');
+      tab.textContent = pending.length ? 'Categories (' + pending.length + ' new)' : 'Categories';
+      document.getElementById('catRequestsBox').hidden = !list.length;
+      document.getElementById('catRequestRows').innerHTML = list.map(r =>
+        `<li class="catrow"><div><strong>${esc(r.askedFor)}</strong>
+          <div class="note">For "${esc(r.document)}" · asked by ${esc(r.requestedBy)} on ${esc(r.requestedAt)}</div>
+          ${r.status === 'Pending' ? '' : `<div class="note">${esc(r.status + (r.status === 'Approved' && r.categoryUsed && r.categoryUsed !== r.askedFor ? ' as ' + r.categoryUsed : '') +
+              (r.handledBy ? ' by ' + r.handledBy : ''))}</div>`}</div>
+          ${r.status === 'Pending'
+          ? `<div class="rowactions"><button type="button" class="btn small" data-action="approve-cat" data-id="${esc(r.id)}" data-name="${esc(r.askedFor)}">Approve</button>
+             <button type="button" class="btn gray small" data-action="decline-cat" data-id="${esc(r.id)}" data-name="${esc(r.askedFor)}">Decline</button></div>` : ''}</li>`).join('');
+    }
+
+    // Every coordinator in the Interventions list, once each, for the Coordinator choices.
+    function coordinatorOptions(selected) {
+      const people = state.people || {};
+      const names = Object.keys(people).sort().map(k => people[k].name);
+      let html = '<option value="">— Not set —</option>' +
+        names.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
+      if (selected && !names.some(n => n.toLowerCase() === selected.toLowerCase())) {
+        html += `<option value="${esc(selected)}">${esc(selected)} (no longer in the list)</option>`;
+      }
+      return html;
+    }
+
+    function personDetails(name) {
+      const p = (state.people || {})[String(name || '').trim().toLowerCase()];
+      return p ? [p.designation, p.phone, p.email].filter(Boolean).join(' · ') : '';
+    }
+
+    // Shows a coordinator in a Coordinator list (and their contact details below it).
+    function setCoordinator(selectId, detailsId, name) {
+      const select = document.getElementById(selectId);
+      const match = Array.from(select.options).find(o => o.value && o.value.toLowerCase() === String(name || '').toLowerCase());
+      select.value = match ? match.value : '';
+      document.getElementById(detailsId).textContent = personDetails(select.value);
     }
 
     function interventionOptions(selected) {
@@ -741,8 +809,10 @@
       const keepUp = up.value;
       up.innerHTML = interventionOptions('');
       if (list.some(i => i.name === keepUp)) up.value = keepUp;
-      document.getElementById('coordinator').value = coordinatorFor(up.value);
-      document.getElementById('coordDetails').textContent = coordinatorDetails(up.value);
+      const coordPick = document.getElementById('coordinator');
+      const keepCoord = coordPick.value;
+      coordPick.innerHTML = coordinatorOptions('');
+      setCoordinator('coordinator', 'coordDetails', keepCoord || coordinatorFor(up.value));
 
       const filter = document.getElementById('ivFilter');
       const keepFilter = filter.value;
@@ -977,8 +1047,10 @@
       document.getElementById('visibility').value = 'Private';
       document.getElementById('status').value = 'Draft';
       updateAudienceField();
-      document.getElementById('coordinator').value = coordinatorFor(document.getElementById('intervention').value);
-      document.getElementById('coordDetails').textContent = coordinatorDetails(document.getElementById('intervention').value);
+      if (!manuallyEditedFields.has('coordinator')) {
+        setCoordinator('coordinator', 'coordDetails', coordinatorFor(document.getElementById('intervention').value));
+      }
+      updateNewCategoryField();
     }
 
     function uploadFile(event) {
@@ -989,6 +1061,11 @@
         showError({message:'Maximum file size is 10 MB.'});
         return;
       }
+      const askingCategory = val('category') === NEW_CATEGORY;
+      if (askingCategory && !val('newCatRequest').trim()) {
+        showError({message:'Enter the name of the new category you want, or choose a category from the list.'});
+        return;
+      }
 
       const button = document.getElementById('uploadBtn');
       button.disabled = true;
@@ -997,12 +1074,14 @@
       const reader = new FileReader();
       reader.onload = () => {
         const payload = {
-          title:val('title'), category:val('category'), referenceNumber:val('ref'),
+          title:val('title'), category:askingCategory ? '' : val('category'), referenceNumber:val('ref'),
+          newCategoryRequest:askingCategory ? val('newCatRequest').trim() : '',
           issueDate:val('date'), description:val('description'),
           visibility:val('visibility'), status:val('status'),
           audience:checkedGroups('audienceChecks'),
           visibleFrom:val('visFrom'), visibleUntil:val('visUntil'),
           addressedTo:val('addressedTo'), sender:val('sender'), intervention:val('intervention'),
+          coordinator:val('coordinator'),
           newFileName:val('fname'),
           fileName:file.name, mimeType:file.type || mimeFromName(file.name),
           data:reader.result.split(',')[1]
@@ -1013,6 +1092,8 @@
             showOk(result.message);
             document.getElementById('uploadForm').reset();
             updateAudienceField();
+            updateNewCategoryField();
+            document.getElementById('coordDetails').textContent = '';
             document.getElementById('fileInfo').textContent = '';
             manuallyEditedFields.clear();
             aiRequestNumber++;
@@ -1091,6 +1172,24 @@
         document.getElementById('ivCoord').focus();
       } else if (action === 'owner-task') {
         runOwnerTaskUi(button);
+      } else if (action === 'approve-cat') {
+        const next = prompt('Create the category "' + button.dataset.name + '" and move the document into it?\n' +
+          'You can change the name first, or type an existing category to use that instead.', button.dataset.name);
+        if (next === null || !next.trim()) return;
+        button.disabled = true;
+        staffRun().withSuccessHandler(result => {
+          showOk(result.message);
+          init();
+        }).withFailureHandler(error => { showError(error); button.disabled = false; })
+          .approveCategoryRequest(button.dataset.id, next.trim());
+      } else if (action === 'decline-cat') {
+        if (!confirm('Decline the request for "' + button.dataset.name + '"? The document stays under Miscellaneous.')) return;
+        button.disabled = true;
+        staffRun().withSuccessHandler(result => {
+          showOk(result.message);
+          init();
+        }).withFailureHandler(error => { showError(error); button.disabled = false; })
+          .declineCategoryRequest(button.dataset.id);
       } else if (action === 'rename-iv' || action === 'rename-cat') {
         const name = button.dataset.name;
         const isCat = action === 'rename-cat';
@@ -1145,9 +1244,12 @@
       const editIv = document.getElementById('editIntervention');
       editIv.innerHTML = interventionOptions(d.intervention || '');
       editIv.value = d.intervention || '';
-      document.getElementById('editCoordinator').value = d.coordinator || '';
-      document.getElementById('editCoordDetails').textContent =
-        [d.coordinatorDesignation, d.coordinatorPhone, d.coordinatorEmail].filter(Boolean).join(' · ');
+      document.getElementById('editCoordinator').innerHTML = coordinatorOptions(d.coordinator || '');
+      setCoordinator('editCoordinator', 'editCoordDetails', d.coordinator || '');
+      if (!personDetails(d.coordinator)) {
+        document.getElementById('editCoordDetails').textContent =
+          [d.coordinatorDesignation, d.coordinatorPhone, d.coordinatorEmail].filter(Boolean).join(' · ');
+      }
       document.getElementById('editDialog').showModal();
     }
 
@@ -1180,6 +1282,7 @@
           addressedTo: val('editAddressed'),
           sender: val('editSender'),
           intervention: val('editIntervention'),
+          coordinator: val('editCoordinator'),
           audience: checkedGroups('editAudienceChecks')
         });
     }
@@ -1288,7 +1391,7 @@
       else { aiRequestNumber++; setAiStatus('AI/OCR consent is off. You can still upload the file and enter metadata manually.'); }
     });
     [['title','input'],['category','change'],['ref','input'],['date','change'],['description','input'],
-     ['addressedTo','input'],['sender','input'],['intervention','change'],['fname','input']].forEach(([id,eventName]) => {
+     ['addressedTo','input'],['sender','input'],['intervention','change'],['fname','input'],['coordinator','change']].forEach(([id,eventName]) => {
       document.getElementById(id).addEventListener(eventName, () => manuallyEditedFields.add(id));
     });
     document.getElementById('docRows').addEventListener('click', handleTableAction);
@@ -1348,20 +1451,27 @@
     document.getElementById('addCategoryBtn').addEventListener('click', addCat);
     document.getElementById('ownerTasks').addEventListener('click', handleTableAction);
     document.getElementById('catList').addEventListener('click', handleTableAction);
+    document.getElementById('catRequestRows').addEventListener('click', handleTableAction);
     document.getElementById('manageSearch').addEventListener('input', () => { managePage = 1; renderManage(); });
     document.getElementById('reviewOnly').addEventListener('change', () => { managePage = 1; renderManage(); });
     document.getElementById('ivFilter').addEventListener('change', () => { managePage = 1; renderManage(); });
 
-    // The coordinator is chosen automatically from the intervention.
+    // Choosing an intervention fills in its coordinator; any other coordinator can then be chosen.
+    document.getElementById('category').addEventListener('change', updateNewCategoryField);
+    document.getElementById('coordinator').addEventListener('change', () => {
+      document.getElementById('coordDetails').textContent = personDetails(val('coordinator'));
+    });
+    document.getElementById('editCoordinator').addEventListener('change', () => {
+      document.getElementById('editCoordDetails').textContent = personDetails(val('editCoordinator'));
+    });
     document.getElementById('intervention').addEventListener('change', () => {
       const name = document.getElementById('intervention').value;
-      document.getElementById('coordinator').value = coordinatorFor(name);
-      document.getElementById('coordDetails').textContent = coordinatorDetails(name);
+      manuallyEditedFields.delete('coordinator');
+      setCoordinator('coordinator', 'coordDetails', coordinatorFor(name));
     });
     document.getElementById('editIntervention').addEventListener('change', () => {
       const name = document.getElementById('editIntervention').value;
-      document.getElementById('editCoordinator').value = coordinatorFor(name);
-      document.getElementById('editCoordDetails').textContent = coordinatorDetails(name);
+      setCoordinator('editCoordinator', 'editCoordDetails', coordinatorFor(name));
     });
 
     document.getElementById('saveIvBtn').addEventListener('click', saveInterventionUi);
@@ -1833,6 +1943,8 @@
 
     makeSearchable('intervention', 'Type to search interventions…');
     makeSearchable('editIntervention', 'Type to search interventions…');
+    makeSearchable('coordinator', 'Type to search coordinators…');
+    makeSearchable('editCoordinator', 'Type to search coordinators…');
     makeSearchable('ivFilter', 'All interventions (type to search)');
 
     init();
