@@ -1267,7 +1267,7 @@
       } else if (action === 'name-staff') {
         const next = prompt('Name to show as "Uploaded by" for ' + button.dataset.email + ' (shown on the public website too):', button.dataset.name || '');
         if (next === null) return;
-        google.script.run.withSuccessHandler(result => {
+        staffRun().withSuccessHandler(result => {
           showOk(result.message);
           init();
         }).withFailureHandler(showError).setStaffName(button.dataset.email, next.trim());

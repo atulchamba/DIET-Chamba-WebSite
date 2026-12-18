@@ -5,12 +5,10 @@
   .lt-bar{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
   .lt-chip{padding:9px 14px;border:1px solid #cbd5e1;border-radius:999px;background:#fff;color:#174a80;font-weight:600;font-size:14px;cursor:pointer;min-height:40px}
   .lt-chip.on{background:#1f5a99;color:#fff;border-color:#1f5a99}
-  .lt-list{display:grid;gap:12px}
-  .lt-card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:15px;overflow-wrap:anywhere}
+  .lt-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:14px}
   .lt-card.lt-late{border-left:5px solid #b42318}
-  .lt-card h3{font-size:16px;margin:4px 0 6px}
   .lt-meta{color:#64748b;font-size:13px;margin:3px 0;line-height:1.45}
-  .lt-pill{display:inline-block;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;background:#e8f1fb;color:#174a80;margin-right:6px}
+  .lt-pill{display:inline-block;font-size:12px;font-weight:600;line-height:1.3;padding:3px 9px;border-radius:999px;background:#e8f1fb;color:#174a80}
   .lt-pill.Assigned{background:#fef3c7;color:#92400e}.lt-pill.Returned{background:#fde2e1;color:#991b1b}
   .lt-pill.Action{background:#dbeafe;color:#1e40af}.lt-pill.Closed{background:#dcfce7;color:#166534}
   .lt-pill.No{background:#e5e7eb;color:#374151}.lt-pill.late{background:#b42318;color:#fff}
@@ -69,7 +67,8 @@ function renderLetterTrail(steps, opts) {
     const cls = /^Returned/.test(st.what) ? 'ret' : /^Closed/.test(st.what) ? 'done' : '';
     const letters = (st.letters || []).map(l => '<li>' +
       (l.url ? '<a href="' + esc(l.url) + '" target="_blank" rel="noopener">' + esc(l.title) + '</a>' : esc(l.title)) +
-      (l.to ? ' · to ' + esc(l.to) : '') + ' <span class="lt-meta">(' + esc(l.visibility) + ', ' + esc(l.status) + ')</span>' +
+      (l.to ? ' · to ' + esc(l.to) : '') + ' <span class="lt-meta">(' + esc(l.visibility) + ', ' + esc(l.status) +
+      (l.by ? ', uploaded by ' + esc(l.by) : '') + ')</span>' +
       (opts.publish ? ' <button type="button" class="btn secondary small" data-action="status" data-id="' + esc(l.id) +
         '" data-value="' + esc(l.visibility) + '" data-status="' + (l.status === 'Published' ? 'Draft' : 'Published') + '">' +
         (l.status === 'Published' ? 'Unpublish' : 'Publish') + '</button>' : '') + '</li>').join('');
@@ -149,15 +148,16 @@ document.addEventListener('DOMContentLoaded', function() {
     const steps = i.history || [];
     const lettersCount = steps.reduce((n, st) => n + (st.letters || []).length, 0);
     const latest = steps.length ? steps[steps.length - 1] : null;
-    return `<article class="lt-card${i.overdue ? ' lt-late' : ''}">
-      <div>${statusPill(i)}</div>
+    const fact = (label, value) => value ? `<div><dt>${label}</dt><dd>${e(value)}</dd></div>` : '';
+    return `<article class="doc lt-card${i.overdue ? ' lt-late' : ''}">
+      <div class="tags">${statusPill(i)}${i.category ? `<span class="tag">${e(i.category)}</span>` : ''}</div>
       <h3>${e(i.title)}</h3>
-      ${i.reference || i.sender ? `<div class="lt-meta">${i.reference ? 'Reference: ' + e(i.reference) : ''}${i.reference && i.sender ? ' · ' : ''}${i.sender ? 'From: ' + e(i.sender) : ''}</div>` : ''}
-      <div class="lt-meta">Assigned to <strong>${e(i.assigneeName || i.assigneeEmail)}</strong> by ${e(i.assignedBy)} on ${e(i.assignedAt)} · due <strong>${e(i.due)}</strong></div>
+      <dl class="facts">${fact('Ref. no.', i.reference)}${fact('From', i.sender)}${fact('Assigned to', i.assigneeName || i.assigneeEmail)}${fact('By', i.assignedBy)}${fact('On', i.assignedAt)}${fact('Due', i.due)}</dl>
       ${i.status === 'Returned' && i.reviewComment ? `<div class="lt-box"><strong>Returned:</strong> ${e(i.reviewComment)}</div>` : ''}
       ${latest && i.status !== 'Returned' && steps.length > 1 ? `<div class="lt-meta">Latest: ${e(latest.what)}, ${e(latest.when)}</div>` : ''}
-      <div class="lt-acts">${acts.join('')}</div>
+      <div class="actions lt-acts">${acts.join('')}</div>
       ${steps.length ? `<details class="lt-trail"${i.canReview ? " open" : ""}><summary>View action history (${steps.length} step${steps.length === 1 ? '' : 's'}${lettersCount ? ', ' + lettersCount + ' letter' + (lettersCount === 1 ? '' : 's') : ''})</summary>${renderLetterTrail(steps)}</details>` : ''}
+      ${i.uploadedBy ? `<p class="uploader">Uploaded by ${e(i.uploadedBy)}</p>` : ''}
     </article>`;
   }
 

@@ -93,6 +93,21 @@
       .tabs{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:4px}
       .tabs button{flex:0 0 auto;white-space:nowrap}
     }
+        /* ---- Document cards: same look as Admin > Manage documents ---- */
+    .doc{display:flex;flex-direction:column;background:#fff;border:1px solid #d5dde8;border-radius:12px;padding:18px;box-shadow:0 1px 2px rgba(15,23,42,.04);min-width:0;overflow-wrap:anywhere}
+    .doc h3{font-size:17px;line-height:1.35;margin:6px 0 8px}
+    .tags{display:flex;flex-wrap:wrap;gap:6px}
+    .tag{display:inline-block;font-size:12px;font-weight:600;line-height:1.3;padding:3px 9px;border-radius:999px;background:#e8f1fb;color:#174a80}
+    .tag.soft{background:#f1f5f9;color:#475569}
+    .tag.new{background:#fef3c7;color:#92400e}
+    .facts{display:flex;flex-wrap:wrap;gap:4px 18px;margin:0 0 6px;font-size:14px}
+    .facts div{display:flex;gap:6px;min-width:0}
+    .facts dt{color:#475569}
+    .facts dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+    .doc .desc{font-size:15px;line-height:1.5;color:#334155;margin:4px 0 0;min-height:0;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+    .doc .actions{margin-top:auto;padding-top:14px;display:flex;gap:9px;flex-wrap:wrap}
+    .doc .uploader{margin:10px 0 0;padding-top:8px;border-top:1px solid #e5eaf0;font-size:13px;color:#475569;overflow-wrap:anywhere}
+    @media(max-width:600px){.doc{padding:15px}}
   </style>
 </head>
 <body>
@@ -310,15 +325,17 @@
       });
 
       document.getElementById('count').textContent = docs.length + ' document(s)';
+      const fact = (label, value) => value ? `<div><dt>${label}</dt><dd>${esc(value)}</dd></div>` : '';
       document.getElementById('docs').innerHTML = docs.length ? docs.map(d => `
         <article class="doc">
+          <div class="tags">${d.category ? `<span class="tag">${esc(d.category)}</span>` : ''}${d.intervention ? `<span class="tag soft">${esc(d.intervention)}</span>` : ''}</div>
           <h3>${esc(d.title)}</h3>
-          <div class="meta">${esc(d.category)} · ${esc(d.issueDate || 'Date not specified')}</div>
-          ${d.referenceNumber ? `<div class="meta">Reference: ${esc(d.referenceNumber)}</div>` : ''}
-          <p class="desc">${esc(d.description || 'No description provided.')}</p>
+          <dl class="facts">${fact('Issued', d.issueDate)}${fact('Ref. no.', d.referenceNumber)}${fact('From', d.sender)}${fact('To', d.addressedTo)}</dl>
+          ${d.description ? `<p class="desc">${esc(d.description)}</p>` : ''}
           <div class="actions">
-            <a class="btn" href="${esc(d.viewUrl)}" target="_blank" rel="noopener noreferrer">View document</a>
+            <a class="btn" href="${esc(d.viewUrl)}" target="_blank" rel="noopener noreferrer" aria-label="View ${esc(d.title)} (opens in a new tab)">View</a>
           </div>
+          ${d.uploadedBy ? `<p class="uploader">Uploaded by ${esc(d.uploadedBy)}</p>` : ''}
         </article>`).join('') :
         '<div class="empty">No documents to show. Try another keyword or category, or check back later.</div>';
     }
