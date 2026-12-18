@@ -12,7 +12,7 @@ const OWNER_TASKS = [
   { fn: 'organiseDriveFolders', label: 'Sort Drive files into category folders',
     note: 'Moves every file into its category folder and refreshes its Drive details. Safe to run again.' },
   { fn: 'adoptUploadedFilesNow', label: 'Make the website own every uploaded file',
-    note: 'Copies files that staff own into your Drive and points the website at the copies. Also runs by itself every 15 minutes.' },
+    note: 'Copies files that staff uploaded before the new sign-in (they own those) into your Drive. Also runs by itself every 15 minutes.' },
   { fn: 'refreshAccessListNow', label: 'Refresh who can sign in',
     note: 'Rebuilds the sign-in access list from the Staff, Members and DEO directory sheets.' },
   { fn: 'rebuildMembersIndex', label: 'Rebuild the Staff area list',
@@ -28,7 +28,9 @@ const OWNER_TASKS = [
   { fn: 'installWarmup', label: 'Install the site warm-up',
     note: 'Keeps the public site fast by refreshing its cache every 5 minutes. Safe to run again.' },
   { fn: 'installWebsiteBackup', label: 'Install the nightly backup',
-    note: 'Sets up the daily Drive backup. Safe to run again.' }
+    note: 'Sets up the daily Drive backup. Safe to run again.' },
+  { fn: 'resetStaffSignIn', label: 'Reset the staff sign-in',
+    note: 'Forgets which sign-in page the website trusts. Staff cannot sign in until you open the sign-in link once yourself.' }
 ];
 
 /** The owner of the Documents folder, remembered for 6 hours. '' when it cannot be read. */

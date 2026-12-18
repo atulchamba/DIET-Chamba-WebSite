@@ -162,7 +162,7 @@
     <h1>DIET Chamba · Administration</h1>
     <div id="who">Verifying authorised account…</div>
     <div class="acct">
-      <a href="https://accounts.google.com/AccountChooser?continue=https%3A%2F%2Fscript.google.com%2Fmacros%2Fs%2FAKfycbwB2rDUAMR5ONnpwNdgiE5Jr6ok-08Ypo_eV1PlsrAzHpPRcyENtN0wGoZQpcHjLbJk%2Fexec%3Fpage%3Dlogin" target="_top" title="Choose another Google account for the staff area. You stay signed in to your other Google apps.">Switch account</a>
+      <a href="<?= switchUrl ?>" target="_top" title="Choose another Google account for the staff area. You stay signed in to your other Google apps.">Switch account</a>
       <a class="signout" href="https://atulchamba.github.io/DIET-Chamba-WebSite/" target="_top" title="Leave the staff area and go back to the public website">Exit to website</a>
     </div>
   </header>
@@ -351,7 +351,7 @@
         </div>
       </div>
       <p><button class="btn" id="addMemberBtn" type="button">Add user</button>
-         <a class="btn secondary" id="openDirectory" target="_blank" rel="noopener" href="#">Open the DEO directory</a></p>
+         <button class="btn secondary" id="openDirectory" type="button" onclick="openStaffPage({ page: 'members' }, '_blank')">Open the DEO directory</button></p>
       <div class="tablewrap">
         <table>
           <thead><tr><th>Email</th><th>Group</th><th>Block</th><th>Action</th></tr></thead>
@@ -517,6 +517,48 @@
   </dialog>
 
   <script>
+    // Every call to the server carries this page's sign-in session (StaffSignIn.gs), so the
+    // server knows who is using the page. staffRun() works like google.script.run.
+    const STAFF_SESSION = <?!= JSON.stringify(String(session || '')) ?>;
+    const STAFF_URL = <?!= JSON.stringify(String(staffUrl || '')) ?>;
+    function staffRun() {
+      const make = (ok, fail, user) => new Proxy({}, {
+        get: (target, name) => {
+          if (name === 'withSuccessHandler') return f => make(f, fail, user);
+          if (name === 'withFailureHandler') return f => make(ok, f, user);
+          if (name === 'withUserObject') return u => make(ok, fail, u);
+          return (...args) => {
+            let run = google.script.run;
+            if (ok) run = run.withSuccessHandler(ok);
+            if (fail) run = run.withFailureHandler(fail);
+            if (user !== undefined) run = run.withUserObject(user);
+            run.staffCall(STAFF_SESSION, String(name), args);
+          };
+        }
+      });
+      return make(null, null, undefined);
+    }
+    // Opens another staff page (or signs out) with this sign-in, without putting it in the address.
+    function openStaffPage(fields, target) {
+      const form = document.createElement('form');
+      form.method = 'post';
+      form.action = STAFF_URL;
+      form.target = target || '_top';
+      Object.entries(Object.assign({ session: STAFF_SESSION }, fields || {})).forEach(([k, v]) => {
+        const input = document.createElement('input');
+        input.type = 'hidden'; input.name = k; input.value = v;
+        form.appendChild(input);
+      });
+      document.body.appendChild(form);
+      form.submit();
+      form.remove();
+    }
+    document.addEventListener('click', event => {
+      const link = event.target.closest && event.target.closest('a.signout');
+      if (!link || !STAFF_SESSION || !STAFF_URL) return;
+      event.preventDefault();
+      openStaffPage({ signout: '1' });
+    });
     const PAGE_SIZE = 25;
     let state = null;
     let activeTab = '';
@@ -531,7 +573,7 @@
         if (!state) showFatal(new Error(
           'The page could not reach the server, so its buttons will not work. Please reload the page and try again.'));
       }, 20000);
-      google.script.run
+      staffRun()
         .withSuccessHandler(data => {
           if (watchdog) clearTimeout(watchdog);
           state = data;
@@ -607,7 +649,7 @@
         if (document.activeElement !== document.getElementById('blocksText')) {
           document.getElementById('blocksText').value = blocks.join('\n');
         }
-        if (state.directoryUrl) document.getElementById('openDirectory').href = state.directoryUrl;
+
         document.getElementById('memberRows').innerHTML = (state.members || []).map(m =>
           `<tr><td>${esc(m.email)}${m.source === 'Directory' ? ' <span class="tag">DEO directory</span>' : ''}</td>
             <td><select class="grpSelect" data-email="${esc(m.email)}" aria-label="Group">
@@ -662,7 +704,7 @@
       const out = document.getElementById('ownerLog');
       out.hidden = false;
       out.textContent = 'Running "' + button.dataset.label + '"… This can take a few minutes.';
-      google.script.run.withSuccessHandler(result => {
+      staffRun().withSuccessHandler(result => {
         buttons.forEach(b => b.disabled = false);
         (result.ok ? showOk : showError)(result.ok ? result.message : { message: result.message });
         out.textContent = result.log || 'Done. Nothing was logged.';
@@ -769,7 +811,7 @@
       }
       const button = document.getElementById('saveIvBtn');
       button.disabled = true;
-      google.script.run.withSuccessHandler(result => {
+      staffRun().withSuccessHandler(result => {
         showOk(result.message);
         ['ivName', 'ivCoord', 'ivDesig', 'ivPhone', 'ivEmail'].forEach(id => { document.getElementById(id).value = ''; });
         button.disabled = false;
@@ -889,7 +931,7 @@
       const reader = new FileReader();
       reader.onload = () => {
         if (requestNumber !== aiRequestNumber) return;
-        google.script.run
+        staffRun()
           .withSuccessHandler(result => {
             if (requestNumber !== aiRequestNumber) return;
             applyAiMetadata(result || {});
@@ -966,7 +1008,7 @@
           data:reader.result.split(',')[1]
         };
 
-        google.script.run
+        staffRun()
           .withSuccessHandler(result => {
             showOk(result.message);
             document.getElementById('uploadForm').reset();
@@ -1018,7 +1060,7 @@
       const action = button.dataset.action;
 
       if (action === 'status') {
-        google.script.run.withSuccessHandler(result => {
+        staffRun().withSuccessHandler(result => {
           showOk(result.message);
           init();
         }).withFailureHandler(showError)
@@ -1029,14 +1071,14 @@
         openEdit(button.dataset.id);
       } else if (action === 'delete-document') {
         if (!confirm('Move this document to the Drive trash and remove its record from the website?')) return;
-        google.script.run.withSuccessHandler(result => {
+        staffRun().withSuccessHandler(result => {
           showOk(result.message);
           init();
         }).withFailureHandler(showError).deleteDocument(button.dataset.id);
       } else if (action === 'remove-staff') {
         const email = button.dataset.email;
         if (!confirm('Remove website access for ' + email + '?')) return;
-        google.script.run.withSuccessHandler(result => {
+        staffRun().withSuccessHandler(result => {
           showOk(result.message);
           init();
         }).withFailureHandler(showError).removeAuthorisedStaff(email);
@@ -1056,7 +1098,7 @@
           'Documents filed under it, and their Google Drive ' + (isCat ? 'folders' : 'details') + ', will use the new name.', name);
         if (next === null || !next.trim() || next.trim() === name) return;
         button.disabled = true;
-        const run = google.script.run.withSuccessHandler(result => {
+        const run = staffRun().withSuccessHandler(result => {
           showOk(result.message);
           init();
         }).withFailureHandler(error => { showError(error); button.disabled = false; });
@@ -1064,14 +1106,14 @@
       } else if (action === 'remove-iv') {
         const name = button.dataset.name;
         if (!confirm('Remove "' + name + '" from the list? Letters already filed under it keep their value.')) return;
-        google.script.run.withSuccessHandler(result => {
+        staffRun().withSuccessHandler(result => {
           showOk(result.message);
           init();
         }).withFailureHandler(showError).removeIntervention(name);
       } else if (action === 'remove-member') {
         const email = button.dataset.email;
         if (!confirm('Remove ' + email + ' from their group?')) return;
-        google.script.run.withSuccessHandler(result => {
+        staffRun().withSuccessHandler(result => {
           showOk(result.message);
           init();
         }).withFailureHandler(showError).removeMember(email);
@@ -1110,7 +1152,7 @@
       event.preventDefault();
       const button = document.getElementById('editSave');
       button.disabled = true;
-      google.script.run
+      staffRun()
         .withSuccessHandler(result => {
           button.disabled = false;
           document.getElementById('editDialog').close();
@@ -1147,7 +1189,7 @@
       }
       const button = document.getElementById('addStaffBtn');
       button.disabled = true;
-      google.script.run.withSuccessHandler(result => {
+      staffRun().withSuccessHandler(result => {
         showOk(result.message);
         document.getElementById('staffEmail').value = '';
         button.disabled = false;
@@ -1163,7 +1205,7 @@
       if (!email) { showError({message:'Enter the user’s Google account email.'}); return; }
       const button = document.getElementById('addMemberBtn');
       button.disabled = true;
-      google.script.run.withSuccessHandler(result => {
+      staffRun().withSuccessHandler(result => {
         showOk(result.message);
         document.getElementById('memberEmail').value = '';
         button.disabled = false;
@@ -1180,7 +1222,7 @@
         showError({message:'Enter a category name.'});
         return;
       }
-      google.script.run.withSuccessHandler(result => {
+      staffRun().withSuccessHandler(result => {
         showOk(result.message);
         document.getElementById('newCategory').value = '';
         init();
@@ -1250,7 +1292,7 @@
     document.getElementById('docRows').addEventListener('change', event => {
       const sel = event.target.closest('select.visSelect');
       if (!sel) return;
-      google.script.run.withSuccessHandler(result => {
+      staffRun().withSuccessHandler(result => {
         showOk(result.message);
         init();
       }).withFailureHandler(error => {
@@ -1263,7 +1305,7 @@
     document.getElementById('memberRows').addEventListener('change', event => {
       const blockSel = event.target.closest('select.blockSelect');
       if (blockSel) {
-        google.script.run.withSuccessHandler(result => {
+        staffRun().withSuccessHandler(result => {
           showOk(result.message);
           init();
         }).withFailureHandler(error => {
@@ -1274,7 +1316,7 @@
       }
       const sel = event.target.closest('select.grpSelect');
       if (!sel) return;
-      google.script.run.withSuccessHandler(result => {
+      staffRun().withSuccessHandler(result => {
         showOk(result.message);
         init();
       }).withFailureHandler(error => {
@@ -1290,7 +1332,7 @@
     document.getElementById('saveBlocksBtn').addEventListener('click', () => {
       const button = document.getElementById('saveBlocksBtn');
       button.disabled = true;
-      google.script.run.withSuccessHandler(result => {
+      staffRun().withSuccessHandler(result => {
         showOk(result.message);
         button.disabled = false;
         document.getElementById('blocksText').blur();
@@ -1774,7 +1816,7 @@
       const id = shareState.id;
       const button = document.getElementById('shLike');
       button.disabled = true;
-      google.script.run.withSuccessHandler(result => {
+      staffRun().withSuccessHandler(result => {
         const likes = state.likes || (state.likes = { counts: {}, mine: {} });
         likes.counts[id] = result.count;
         if (result.liked) likes.mine[id] = true; else delete likes.mine[id];
