@@ -82,6 +82,11 @@
     .tag.sched{background:#e6f0ff;color:#1d4e89}
     .tag.expired{background:#fde8e8;color:#991b1b}
     p.note.full{grid-column:1/-1;margin:0}
+    .subhead{font-size:16px;margin:18px 0 8px}
+    .toollinks{display:flex;flex-wrap:wrap;gap:8px}
+    .tasklist{display:grid;gap:8px}
+    .taskrow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid #d5dde8;border-radius:10px;background:#fff}
+    .tasklog{margin-top:12px;padding:12px;background:#0f172a;color:#e2e8f0;border-radius:10px;font-size:13px;white-space:pre-wrap;max-height:360px;overflow:auto}
     .checkline{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:500;color:#475569}
     .checkline input{padding:0}
     .groupchecks{display:flex;flex-wrap:wrap;gap:8px 18px;padding:4px 0}
@@ -170,6 +175,7 @@
       <button type="button" data-tab="categories" data-admin-only>Categories</button>
       <button type="button" data-tab="members" data-admin-only>Staff</button>
       <button type="button" data-tab="interventions" data-admin-only>Interventions</button>
+      <button type="button" data-tab="ownertools" hidden>Owner tools</button>
     </div>
 
     <section id="upload" class="panel" hidden>
@@ -358,6 +364,17 @@
       <p class="note">DEOs can enter BEEOs, BPOs and schools in the <strong>DEO directory</strong> on their Staff area page. Those people are added here automatically within 15 minutes and are marked "DEO directory". To change or remove them, ask a DEO to edit the directory: changes made here are put back on the next run.</p>
     </section>
 
+    <section id="ownertools" class="panel" hidden>
+      <h2>Owner tools</h2>
+      <p class="note">Only you see this tab, because your account owns the website's files. Links open in a new tab.</p>
+      <h3 class="subhead">Open</h3>
+      <div class="toollinks" id="ownerLinks"></div>
+      <h3 class="subhead">Run a task</h3>
+      <p class="note">These are the jobs that used to need the Apps Script editor. Each one is safe to run again.</p>
+      <div class="tasklist" id="ownerTasks"></div>
+      <pre class="tasklog" id="ownerLog" hidden></pre>
+    </section>
+
     <section id="interventions" class="panel" hidden>
       <h2>Interventions and coordinators</h2>
       <div class="grid">
@@ -532,6 +549,8 @@
       document.querySelector('[data-tab="categories"]').hidden = !p.manageCategories;
       document.querySelector('[data-tab="members"]').hidden = !p.manageMembers;
       document.querySelector('[data-tab="interventions"]').hidden = !p.manageInterventions;
+      document.querySelector('[data-tab="ownertools"]').hidden = !state.ownerTools;
+      renderOwnerTools();
       document.getElementById('staff').hidden = !p.manageStaff || activeTab !== 'staff';
       document.getElementById('categories').hidden = !p.manageCategories || activeTab !== 'categories';
       document.getElementById('members').hidden = !p.manageMembers || activeTab !== 'members';
@@ -621,6 +640,35 @@
     function coordinatorDetails(name) {
       const hit = (state.interventions || []).find(i => i.name === name);
       return hit ? [hit.designation, hit.phone, hit.email].filter(Boolean).join(' · ') : '';
+    }
+
+    function renderOwnerTools() {
+      const t = state.ownerTools;
+      if (!t) return;
+      document.getElementById('ownerLinks').innerHTML = (t.links || []).map(l =>
+        `<a class="btn secondary" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.label)}</a>`).join('');
+      document.getElementById('ownerTasks').innerHTML = (t.tasks || []).map(k =>
+        `<div class="taskrow"><div><strong>${esc(k.label)}</strong><div class="note">${esc(k.note)}</div></div>
+          <button type="button" class="btn small" data-action="owner-task" data-fn="${esc(k.fn)}" data-label="${esc(k.label)}">Run</button></div>`).join('');
+    }
+
+    function runOwnerTaskUi(button) {
+      if (!confirm('Run "' + button.dataset.label + '" now?')) return;
+      const buttons = document.querySelectorAll('#ownerTasks button');
+      buttons.forEach(b => b.disabled = true);
+      const out = document.getElementById('ownerLog');
+      out.hidden = false;
+      out.textContent = 'Running "' + button.dataset.label + '"… This can take a few minutes.';
+      google.script.run.withSuccessHandler(result => {
+        buttons.forEach(b => b.disabled = false);
+        (result.ok ? showOk : showError)(result.ok ? result.message : { message: result.message });
+        out.textContent = result.log || 'Done. Nothing was logged.';
+      }).withFailureHandler(error => {
+        buttons.forEach(b => b.disabled = false);
+        out.textContent = '';
+        out.hidden = true;
+        showError(error);
+      }).runOwnerTask(button.dataset.fn);
     }
 
     function renderInterventions() {
@@ -995,6 +1043,8 @@
         document.getElementById('ivPhone').value = button.dataset.phone || '';
         document.getElementById('ivEmail').value = button.dataset.email || '';
         document.getElementById('ivCoord').focus();
+      } else if (action === 'owner-task') {
+        runOwnerTaskUi(button);
       } else if (action === 'remove-iv') {
         const name = button.dataset.name;
         if (!confirm('Remove "' + name + '" from the list? Letters already filed under it keep their value.')) return;
@@ -1235,6 +1285,7 @@
       }).setBlocks(document.getElementById('blocksText').value);
     });
     document.getElementById('addCategoryBtn').addEventListener('click', addCat);
+    document.getElementById('ownerTasks').addEventListener('click', handleTableAction);
     document.getElementById('manageSearch').addEventListener('input', () => { managePage = 1; renderManage(); });
     document.getElementById('reviewOnly').addEventListener('change', () => { managePage = 1; renderManage(); });
     document.getElementById('ivFilter').addEventListener('change', () => { managePage = 1; renderManage(); });

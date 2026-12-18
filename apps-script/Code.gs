@@ -310,7 +310,8 @@ function getAdminData() {
     blocks: getBlocks_(),
     directoryUrl: LOGIN_URL.replace(/\?.*$/, '') + '?page=members',
     likes: getLikesSummary_(ctx.email),
-    interventions: getInterventions_()
+    interventions: getInterventions_(),
+    ownerTools: ownerTools_(ctx)
   };
 }
 
