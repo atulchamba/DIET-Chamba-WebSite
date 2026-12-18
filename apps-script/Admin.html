@@ -119,7 +119,30 @@
     .panel,.doc,.cat{border-color:#d5dde8;border-radius:12px}
     .note,.meta{color:#475569}
     a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid #f5b400;outline-offset:2px;box-shadow:0 0 0 5px #173b5f}
+    /* Document cards: same look as "Latest documents" in the public styles.css */
+    .docs{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;margin-top:6px}
+    .doc{display:flex;flex-direction:column;background:#fff;border:1px solid #d5dde8;border-radius:12px;padding:18px;box-shadow:0 1px 2px rgba(15,23,42,.04);min-width:0}
+    .doc h3{font-size:17px;line-height:1.35;margin:6px 0 8px;overflow-wrap:anywhere}
+    .tags{display:flex;flex-wrap:wrap;gap:6px}
+    .tag{display:inline-block;font-size:12px;font-weight:600;line-height:1.3;padding:3px 9px;border-radius:999px;background:#e8f1fb;color:#174a80}
+    .tag.soft{background:#f1f5f9;color:#475569}
+    .tag.live{background:#e8f7ee;color:#166534}
+    .tag.draft{background:#e2e8f0;color:#334155}
+    .tag.vis{background:#fff;color:#174a80;box-shadow:inset 0 0 0 1px #94a3b8}
+    .tag.review{background:#fef3c7;color:#92400e;margin-left:0}
+    .facts{display:flex;flex-wrap:wrap;gap:4px 18px;margin:0 0 6px;font-size:14px}
+    .facts div{display:flex;gap:6px;min-width:0}
+    .facts dt{color:#475569}
+    .facts dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+    .desc{font-size:15px;line-height:1.5;color:#334155;margin:4px 0 0;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+    .doc .note{margin-top:6px}
+    .doc .actions{margin-top:auto;padding-top:14px}
+    .managebar .checkline{white-space:nowrap}
+    .managebar .checkline input{flex:0 0 auto;width:18px;height:18px;min-height:0}
+    .empty{background:#fff;padding:28px;border:1px dashed #cbd5e1;border-radius:12px;color:#475569;text-align:center;grid-column:1/-1}
     @media(max-width:600px){
+      .docs{grid-template-columns:1fr}
+      .doc{padding:15px}
       header{padding:14px 16px}
       header h1{font-size:19px}
       .tabs{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:4px}
@@ -262,12 +285,7 @@
         <label class="checkline"><input type="checkbox" id="reviewOnly"> Needs review only (<span id="reviewCount">0</span>)</label>
         <span class="note" id="manageCount"></span>
       </div>
-      <div class="tablewrap">
-        <table>
-          <thead><tr><th>Subject</th><th>Category</th></tr></thead>
-          <tbody id="docRows"></tbody>
-        </table>
-      </div>
+      <div class="docs" id="docRows" aria-live="polite"></div>
       <div class="pager">
         <button type="button" class="btn gray" id="pagePrev">‹ Previous</button>
         <span class="note" id="pageInfo"></span>
@@ -665,23 +683,30 @@
       document.getElementById('audienceField').hidden = !(p.publish && val('visibility') === 'Restricted');
     }
 
-    function audienceNote(d) {
-      if (d.visibility !== 'Restricted') return '';
-      return `<div class="note">For: ${esc((d.audience || ['Staff']).join(', '))}</div>`;
+    // Document cards use the same layout as "Latest documents" on the public website.
+    function docTags(d) {
+      const live = d.status === 'Published';
+      return [
+        `<span class="tag ${live ? 'live' : 'draft'}">${esc(d.status || 'Draft')}</span>`,
+        `<span class="tag vis">${esc(d.visibility)}</span>`,
+        d.category ? `<span class="tag">${esc(d.category)}</span>` : '',
+        d.intervention ? `<span class="tag soft">${esc(d.intervention)}</span>` : '',
+        d.needsReview ? '<span class="tag review">Needs review</span>' : ''
+      ].join('');
     }
-
-    function letterNote(d) {
-      const parts = [];
-      if (d.sender) parts.push('From: ' + d.sender);
-      if (d.addressedTo) parts.push('To: ' + d.addressedTo);
-      let html = parts.length ? '<div class="note">' + esc(parts.join(' · ')) + '</div>' : '';
-      if (d.intervention) {
-        html += '<div class="note">Intervention: ' + esc(d.intervention) +
-          (d.coordinator ? ' · Coordinator: ' + esc(d.coordinator) : '') + '</div>';
-        const contact = [d.coordinatorDesignation, d.coordinatorPhone, d.coordinatorEmail].filter(Boolean).join(' · ');
-        if (contact) html += '<div class="note">' + esc(contact) + '</div>';
-      }
-      return html;
+    function docFacts(d) {
+      const fact = (label, value) => value ? `<div><dt>${label}</dt><dd>${esc(value)}</dd></div>` : '';
+      return fact('Issued', d.issueDate) +
+        fact('Ref. no.', d.referenceNumber) +
+        fact('From', d.sender) +
+        fact('To', d.addressedTo) +
+        (d.visibility === 'Restricted' ? fact('For', (d.audience || ['Staff']).join(', ')) : '') +
+        fact('File', d.fileName);
+    }
+    function coordinatorNote(d) {
+      if (!d.intervention || !d.coordinator) return '';
+      const contact = [d.coordinator, d.coordinatorDesignation, d.coordinatorPhone, d.coordinatorEmail].filter(Boolean).join(' · ');
+      return `<div class="note">Coordinator: ${esc(contact)}</div>`;
     }
 
     function saveInterventionUi() {
@@ -736,29 +761,30 @@
 
       document.getElementById('docRows').innerHTML = slice.map(d => {
         const actions = [
-          `<a class="btn gray" href="${esc(d.viewUrl)}" target="_blank" rel="noopener noreferrer">View</a>`,
-          `<button type="button" class="btn gray" data-action="share" data-id="${esc(d.id)}">Share</button>`
+          `<a class="btn" href="${esc(d.viewUrl)}" target="_blank" rel="noopener noreferrer" aria-label="View ${esc(d.title)} (opens in a new tab)">View</a>`,
+          `<button type="button" class="btn secondary" data-action="share" data-id="${esc(d.id)}" aria-label="Share ${esc(d.title)}">Share</button>`
         ];
         if (p.editMetadata) {
-          actions.push(`<button type="button" class="btn gray" data-action="edit" data-id="${esc(d.id)}">Edit</button>`);
+          actions.push(`<button type="button" class="btn secondary" data-action="edit" data-id="${esc(d.id)}" aria-label="Edit ${esc(d.title)}">Edit</button>`);
         }
         if (p.publish) {
-          actions.push(`<select class="visSelect" data-id="${esc(d.id)}" data-status="${esc(d.status)}" aria-label="Visibility">
+          actions.push(`<select class="visSelect" data-id="${esc(d.id)}" data-status="${esc(d.status)}" aria-label="Visibility of ${esc(d.title)}">
             ${['Public','Restricted','Private'].map(v => `<option${v === d.visibility ? ' selected' : ''}>${v}</option>`).join('')}
           </select>`);
-          actions.push(`<button type="button" class="btn gray" data-action="status" data-id="${esc(d.id)}" data-value="${esc(d.visibility)}" data-status="${d.status === 'Published' ? 'Draft' : 'Published'}">${d.status === 'Published' ? 'Unpublish' : 'Publish'}</button>`);
+          actions.push(`<button type="button" class="btn secondary" data-action="status" data-id="${esc(d.id)}" data-value="${esc(d.visibility)}" data-status="${d.status === 'Published' ? 'Draft' : 'Published'}">${d.status === 'Published' ? 'Unpublish' : 'Publish'}</button>`);
         }
         if (p.deleteDocuments) {
-          actions.push(`<button type="button" class="btn red" data-action="delete-document" data-id="${esc(d.id)}">Delete</button>`);
+          actions.push(`<button type="button" class="btn red" data-action="delete-document" data-id="${esc(d.id)}" aria-label="Delete ${esc(d.title)}">Delete</button>`);
         }
-        return `<tr class="docrow">
-          <td>${esc(d.title)}${d.needsReview ? '<span class="tag review">Needs review</span>' : ''}<div class="note">${esc(d.issueDate)}${d.referenceNumber ? ' · Ref: ' + esc(d.referenceNumber) : ''}${d.fileName ? ' · File: ' + esc(d.fileName) : ''}</div>${windowNote(d)}${audienceNote(d)}${letterNote(d)}</td>
-          <td>${esc(d.category)}</td>
-        </tr>
-        <tr class="actionrow">
-          <td colspan="2"><div class="rowactions">${actions.join('')}</div></td>
-        </tr>`;
-      }).join('') || '<tr><td colspan="2">No documents found.</td></tr>';
+        return `<article class="doc">
+          <div class="tags">${docTags(d)}</div>
+          <h3>${esc(d.title)}</h3>
+          <dl class="facts">${docFacts(d)}</dl>
+          ${d.description ? `<p class="desc">${esc(d.description)}</p>` : ''}
+          ${windowNote(d)}${coordinatorNote(d)}
+          <div class="actions rowactions">${actions.join('')}</div>
+        </article>`;
+      }).join('') || '<div class="empty">No documents found.</div>';
 
       document.getElementById('manageCount').textContent = docs.length + ' record(s)';
       document.getElementById('pageInfo').textContent = 'Page ' + managePage + ' of ' + pages;
