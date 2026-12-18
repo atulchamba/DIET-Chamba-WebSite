@@ -406,7 +406,7 @@ function saveDocument(payload) {
     }
 
     // Email the document to its coordinator when the person uploading left the box ticked.
-    const mailNote = payload.emailCoordinator ? emailDocumentToCoordinator_(actor, coordinatorName, coordinatorEmail, blob, {
+    const mailNote = payload.emailCoordinator === true ? emailDocumentToCoordinator_(actor, coordinatorName, coordinatorEmail, blob, {
       id: id, title: clean_(payload.title, 500), category: category, referenceNumber: clean_(payload.referenceNumber, 100),
       issueDate: issueDate, sender: sender, intervention: interventionName, status: status, visibility: visibility
     }) : '';
