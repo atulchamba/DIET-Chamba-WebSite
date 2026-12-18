@@ -41,7 +41,7 @@ function recordCategoryRequest_(actor, askedFor, docId, title) {
   }
   try {
     const to = websiteOwnerEmail_() || normaliseEmail_(Session.getEffectiveUser().getEmail());
-    if (to && to !== normaliseEmail_(actor)) {
+    if (to) {
       MailApp.sendEmail(to, '[DIET Chamba WebSite] New category requested: ' + askedFor,
         actor + ' uploaded a document and asked for a new category.\n\n' +
         'Category asked for: ' + askedFor + '\n' +
@@ -209,13 +209,21 @@ const COORDINATOR_MAIL_MAX_ATTACHMENT = 10 * 1024 * 1024;
  * attached. Returns a sentence for the person uploading. Never throws: the upload already worked.
  */
 function emailDocumentToCoordinator_(actor, name, email, blob, d) {
+  // Every outcome is written to the Audit Log, so a missing email can be traced.
+  const skip = function(reason, note) {
+    try { audit_(actor, 'EMAIL_COORDINATOR_NOT_SENT', d.id, (name || '-') + ' <' + (email || '') + '> | ' + reason); } catch (e) { /* ignore */ }
+    return note;
+  };
   email = normaliseEmail_(email);
-  if (!name) return ' No email was sent: no coordinator is chosen.';
-  if (!isValidEmail_(email)) return ' No email was sent: ' + name + ' has no email address in the Interventions list.';
-  if (email === normaliseEmail_(actor)) return '';   // they uploaded it themselves
+  if (!name) return skip('no coordinator chosen', ' No email was sent: no coordinator is chosen.');
+  if (!isValidEmail_(email)) return skip('no valid email', ' No email was sent: ' + name + ' has no email address in the Interventions list.');
+  if (email === normaliseEmail_(actor)) {
+    return skip('uploader is the coordinator', ' No email was sent: you are the coordinator (' + email + ').');
+  }
   try {
-    if (MailApp.getRemainingDailyQuota() < 5) {
-      return ' The email to ' + name + ' was not sent: the daily email limit is used up. Send it tomorrow or by hand.';
+    const left = MailApp.getRemainingDailyQuota();
+    if (left < 5) {
+      return skip('daily quota ' + left, ' The email to ' + name + ' was not sent: the daily email limit is used up. Send it tomorrow or by hand.');
     }
     const tz = Session.getScriptTimeZone();
     const issued = d.issueDate instanceof Date ? Utilities.formatDate(d.issueDate, tz, 'dd MMM yyyy') : '';
@@ -242,6 +250,6 @@ function emailDocumentToCoordinator_(actor, name, email, blob, d) {
     return ' It was emailed to ' + name + ' (' + email + ').';
   } catch (e) {
     console.error('Could not email the coordinator: ' + e.message);
-    return ' The email to ' + name + ' could not be sent (' + e.message + ').';
+    return skip('error: ' + e.message, ' The email to ' + name + ' could not be sent (' + e.message + ').');
   }
 }
