@@ -10,7 +10,7 @@ const CONFIG = {
   // Optional footer links. Leave '' to hide a link.
   // STAFF_URL: the full staff sign-in link (used exactly as written).
   // MEMBERS_URL: the full URL of the Members area, if you want it linked publicly.
-  STAFF_URL: 'https://script.google.com/macros/s/AKfycbwB2rDUAMR5ONnpwNdgiE5Jr6ok-08Ypo_eV1PlsrAzHpPRcyENtN0wGoZQpcHjLbJk/exec?page=login',
+  STAFF_URL: 'https://script.google.com/macros/s/AKfycbyRS9mAg_W7Ac2gi6Qs5QJRZjiV6BQhAIJCIu4UoX4sxTNimr75HXxBBpgjNfMuafEF4Q/exec',
   MEMBERS_URL: '',
 
   STORAGE_KEY: 'diet-chamba-public-v1',

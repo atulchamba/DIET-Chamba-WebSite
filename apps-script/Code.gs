@@ -97,7 +97,7 @@ function doGetInner_(e) {
   if (page === 'login' || page === 'admin' || page === 'members') return signInPage_();
 
   const home = HtmlService.createTemplateFromFile('Index');
-  home.loginUrl = LOGIN_URL;
+  home.loginUrl = signinUrl_() || LOGIN_URL;   // straight to the staff sign-in page
   return home.evaluate()
     .setTitle(APP.NAME)
     .addMetaTag('viewport', 'width=device-width, initial-scale=1')
