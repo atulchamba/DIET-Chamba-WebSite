@@ -787,9 +787,11 @@
     function renderInterventions() {
       const list = state.interventions || [];
 
-      // One entry per coordinator (the most complete record wins), used by the Coordinator suggestions.
+      // One entry per coordinator (the most complete record wins), used by the Coordinator lists.
+      // state.coordinators also has people whose row in the Interventions sheet has no intervention.
       const people = {};
-      list.forEach(i => {
+      (state.coordinators || []).map(c => ({ coordinator: c.name, designation: c.designation, phone: c.phone, email: c.email }))
+        .concat(list).forEach(i => {
         const key = String(i.coordinator || '').trim().toLowerCase();
         if (!key) return;
         const score = [i.designation, i.phone, i.email].filter(Boolean).length;

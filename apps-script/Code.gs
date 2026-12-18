@@ -255,6 +255,7 @@ function getAdminData() {
     blocks: getBlocks_(),
     likes: getLikesSummary_(ctx.email),
     interventions: getInterventions_(),
+    coordinators: getCoordinators_(),
     categoryRequests: role === 'Administrator' ? getCategoryRequests_() : [],
     ownerTools: ownerTools_(ctx)
   };

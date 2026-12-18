@@ -169,10 +169,17 @@ function declineCategoryRequest(requestId) {
 /*  COORDINATORS (any coordinator from the list may be chosen)         */
 /* ------------------------------------------------------------------ */
 
-/** Every coordinator named in the Interventions list, once each, with their fullest details. */
+/**
+ * Every coordinator named in the Interventions sheet, once each, with their fullest details.
+ * Rows with a coordinator but no intervention count too, so people can be listed on their own.
+ */
 function getCoordinators_() {
   const people = {};
-  getInterventions_().forEach(function(i) {
+  const sh = db_().getSheetByName(APP.INTERVENTIONS);
+  if (!sh || sh.getLastRow() < 2) return [];
+  const t = v => String(v == null ? '' : v).trim();
+  sh.getRange(2, 1, sh.getLastRow() - 1, Math.min(5, sh.getMaxColumns())).getValues().forEach(function(r) {
+    const i = { coordinator: t(r[1]), designation: t(r[2]), phone: t(r[3]), email: t(r[4]) };
     const key = i.coordinator.toLowerCase();
     if (!key) return;
     const score = [i.designation, i.phone, i.email].filter(Boolean).length;
