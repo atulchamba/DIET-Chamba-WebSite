@@ -1,0 +1,572 @@
+/**
+ * DIET Chamba WebSite - action on assigned letters
+ *
+ * A letter that "needs action" becomes a tracked item with a due date:
+ *   Assigned     -> the coordinator reports what was done and uploads the letters they wrote:
+ *                   a reply to the sender and/or letters issued to block or school officials
+ *   Action taken -> whoever assigned it reviews: Close, or Return with a comment
+ *   Returned     -> back to the coordinator, who reports again
+ *   Closed       -> finished
+ *
+ * The uploaded letters are ordinary Documents rows (Private drafts, linked to the original letter
+ * by the item), filed in the letter's category folder. A Publisher can publish them as usual.
+ *
+ * Later (paused by the user on 2026-12-18): letters to block officers and schools may become
+ * tracked items of their own. The sheet already has "Parent ID" and "Root ID" for that tree.
+ */
+
+const LETTERS = {
+  SHEET: 'Letter Actions',
+  HEADERS: ['ID', 'Parent ID', 'Root ID', 'Document ID', 'Assignee Email', 'Assignee Name',
+    'Assignee Type', 'Block', 'UDISE Code', 'Assigned By', 'Assigned At', 'Due Date', 'Status',
+    'Action Note', 'Reply Document ID', 'Action At', 'Review Comment', 'Reviewed By', 'Reviewed At',
+    'Notified', 'Last Reminder', 'History'],
+  OPEN: ['Assigned', 'Returned'],            // waiting for the coordinator
+  WAITING_REVIEW: 'Action taken',            // waiting for whoever assigned it
+  DONE: ['Closed'],
+  LETTER_KINDS: ['Reply to the sender', 'Letter to block / school officials', 'Other'],
+  MAX_FILES: 6,
+  REMIND_EVERY_DAYS: 3,
+  DIGEST_FN: 'lettersDailyTick_',
+  DIGEST_HOUR: 8                              // overdue reminders, script time zone
+};
+
+// Column numbers (0-based) of the Letter Actions sheet.
+const LC = {};
+LETTERS.HEADERS.forEach(function(h, i) { LC[h] = i; });
+
+/* ------------------------------------------------------------------ */
+/*  Reading and writing items                                         */
+/* ------------------------------------------------------------------ */
+
+function lettersSheet_() {
+  const ss = db_();
+  const sh = ensureSheet_(ss, LETTERS.SHEET, LETTERS.HEADERS);
+  return sh;
+}
+
+function readLetterItems_() {
+  const sh = lettersSheet_();
+  const last = sh.getLastRow();
+  if (last < 2) return [];
+  return sh.getRange(2, 1, last - 1, LETTERS.HEADERS.length).getValues()
+    .map(function(r, i) { return { row: i + 2, r: r }; })
+    .filter(function(x) { return x.r[LC['ID']]; });
+}
+
+function writeLetterItem_(sh, row, r) {
+  const range = sh.getRange(row, 1, 1, LETTERS.HEADERS.length);
+  range.setNumberFormats([r.map(function(v) { return v instanceof Date ? 'yyyy-mm-dd hh:mm:ss' : '@'; })]);
+  range.setValues([r]);
+}
+
+function addHistory_(r, by, what, note) {
+  let list = [];
+  try { list = JSON.parse(String(r[LC['History']] || '[]')); } catch (e) { list = []; }
+  list.push({ t: new Date().toISOString(), by: by, what: what, note: clean_(note, 300) });
+  r[LC['History']] = JSON.stringify(list.slice(-40)).slice(0, 45000);
+}
+
+function isOpenStatus_(s) { return LETTERS.OPEN.indexOf(String(s)) !== -1; }
+function isDoneStatus_(s) { return LETTERS.DONE.indexOf(String(s)) !== -1; }
+
+function startOfToday_() {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return d;
+}
+
+function parseDueDate_(value) {
+  const s = String(value || '').trim();
+  if (!s) throw new Error('Choose a due date.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) throw new Error('Enter the due date as a date.');
+  const d = new Date(s + 'T17:00:00');
+  if (isNaN(d.getTime())) throw new Error('Enter a valid due date.');
+  if (d.getTime() < startOfToday_().getTime()) throw new Error('The due date cannot be in the past.');
+  return d;
+}
+
+function isOverdue_(r) {
+  const due = toDate_(r[LC['Due Date']]);
+  return isOpenStatus_(r[LC['Status']]) && !!due && due.getTime() < startOfToday_().getTime();
+}
+
+/** Who is signed in, and their role ('' for coordinators without one). */
+function letterUser_() {
+  const email = currentUser_();
+  if (!email) throw new Error('Please open the website, press "Log in" and sign in again.');
+  const access = accessFor_(email);
+  return {
+    email: email,
+    role: access.role,
+    isManager: access.role === 'Administrator' || access.role === 'Publisher',
+    isAdmin: access.role === 'Administrator'
+  };
+}
+
+function documentsById_() {
+  const map = {};
+  getAllDocuments_().forEach(function(d) { map[d.id] = d; });
+  return map;
+}
+
+/* ------------------------------------------------------------------ */
+/*  1. Assign a letter (Publishers and Administrators)                 */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Marks a document as needing action by a coordinator (by default the letter's coordinator).
+ * payload: { documentId, coordinator (name from the list, optional), dueDate 'yyyy-mm-dd', note }
+ */
+function assignLetter(payload) {
+  const ctx = requireRole_(['Publisher', 'Administrator']);
+  payload = payload || {};
+  const docs = documentsById_();
+  const doc = docs[String(payload.documentId || '')];
+  if (!doc) throw new Error('That document no longer exists.');
+  const due = parseDueDate_(payload.dueDate);
+
+  let person = null;
+  const chosen = String(payload.coordinator || '').trim() || doc.coordinator;
+  if (chosen) person = findCoordinator_(chosen);
+  if (!person) throw new Error('Choose the coordinator who must act on this letter.');
+  const email = normaliseEmail_(person.email);
+  if (!isValidEmail_(email)) {
+    throw new Error(person.name + ' has no email address in the Interventions list. Add it there first.');
+  }
+
+  const sh = lettersSheet_();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  let r;
+  try {
+    const already = readLetterItems_().find(function(x) {
+      return !x.r[LC['Parent ID']] && String(x.r[LC['Document ID']]) === doc.id &&
+        normaliseEmail_(x.r[LC['Assignee Email']]) === email && !isDoneStatus_(x.r[LC['Status']]);
+    });
+    if (already) throw new Error('This letter is already with ' + person.name + ' for action.');
+    const id = Utilities.getUuid();
+    r = newItemRow_(id, '', id, doc.id, email, person.name, 'Coordinator', '', '', ctx.email, due);
+    addHistory_(r, ctx.email, 'Assigned', payload.note);
+    if (String(payload.note || '').trim()) r[LC['Review Comment']] = clean_(payload.note, 1000);
+    appendTextRow_(sh, r);
+    audit_(ctx.email, 'ASSIGN_LETTER', doc.id, person.name + ' | due ' + formatDay_(due));
+  } finally {
+    lock.releaseLock();
+  }
+
+  const share = shareDocWith_(doc, [email]);
+  const sent = sendLetterMail_(email,
+    'Action needed by ' + formatDay_(due) + ': ' + doc.title,
+    'A letter has been assigned to you for action.\n\n' + letterSummary_(doc, r) +
+    (String(payload.note || '').trim() ? '\nNote from ' + ctx.email + ': ' + clean_(payload.note, 1000) + '\n' : '') +
+    '\nOpen "My letters" to report the action taken and upload the letter(s) you wrote: ' +
+    'your reply to the sender and/or letters to block or school officials.');
+  markNotified_(r[LC['ID']], sent);
+  refreshAccessListQuietly_();
+  return { message: 'Assigned to ' + person.name + ', due ' + formatDay_(due) + '.' +
+    (sent ? ' An email has been sent.' : ' The email could not be sent today; it goes out with tomorrow morning\'s summary.') + share };
+}
+
+function newItemRow_(id, parentId, rootId, docId, email, name, type, block, udise, by, due) {
+  const r = LETTERS.HEADERS.map(function() { return ''; });
+  r[LC['ID']] = id;
+  r[LC['Parent ID']] = parentId;
+  r[LC['Root ID']] = rootId;
+  r[LC['Document ID']] = docId;
+  r[LC['Assignee Email']] = email;
+  r[LC['Assignee Name']] = clean_(name, 200);
+  r[LC['Assignee Type']] = type;
+  r[LC['Block']] = block || '';
+  r[LC['UDISE Code']] = udise || '';
+  r[LC['Assigned By']] = by;
+  r[LC['Assigned At']] = new Date();
+  r[LC['Due Date']] = due;
+  r[LC['Status']] = 'Assigned';
+  r[LC['History']] = '[]';
+  return r;
+}
+
+/* ------------------------------------------------------------------ */
+/*  2. What a person sees                                              */
+/* ------------------------------------------------------------------ */
+
+/**
+ * "My letters": letters assigned to me and letters I assigned. Publishers and Administrators
+ * see every item (for the overdue and pending lists).
+ */
+function getMyLetters() {
+  const me = letterUser_();
+  const docs = documentsById_();
+  const items = readLetterItems_().map(function(x) { return x.r; }).filter(function(r) {
+    return me.isManager || normaliseEmail_(r[LC['Assignee Email']]) === me.email ||
+      normaliseEmail_(r[LC['Assigned By']]) === me.email;
+  });
+  return {
+    email: me.email,
+    isManager: me.isManager,
+    isAdmin: me.isAdmin,
+    kinds: LETTERS.LETTER_KINDS,
+    maxFiles: LETTERS.MAX_FILES,
+    items: items.map(function(r) { return itemForClient_(r, docs, me); }),
+    coordinators: me.isManager ? getCoordinators_().filter(function(c) { return c.email; })
+      .map(function(c) { return { name: c.name, designation: c.designation }; }) : [],
+    trackable: me.isManager ? Object.keys(docs).map(function(k) { return docs[k]; })
+      .filter(function(d) { return !isLetterUpload_(d.id); })
+      .map(function(d) { return { id: d.id, title: d.title, coordinator: d.coordinator, reference: d.referenceNumber, issueDate: d.issueDate }; }) : []
+  };
+}
+
+/** True for documents uploaded as a coordinator's reply/letters (not new letters to track). */
+let LETTER_UPLOADS_ = null;
+function isLetterUpload_(docId) {
+  if (!LETTER_UPLOADS_) {
+    LETTER_UPLOADS_ = {};
+    readLetterItems_().forEach(function(x) {
+      splitIds_(x.r[LC['Reply Document ID']]).forEach(function(id) { LETTER_UPLOADS_[id] = true; });
+    });
+  }
+  return !!LETTER_UPLOADS_[docId];
+}
+
+function splitIds_(value) {
+  return String(value || '').split(/[,\s]+/).filter(Boolean);
+}
+
+function itemForClient_(r, docs, me) {
+  const tz = Session.getScriptTimeZone();
+  const doc = docs[String(r[LC['Document ID']])] || {};
+  const due = toDate_(r[LC['Due Date']]);
+  let history = [];
+  try { history = JSON.parse(String(r[LC['History']] || '[]')); } catch (e) { history = []; }
+  const fmt = function(v) { const d = toDate_(v); return d ? Utilities.formatDate(d, tz, 'dd MMM yyyy') : ''; };
+  const link = function(fileId) {
+    return fileId ? 'https://drive.google.com/file/d/' + encodeURIComponent(fileId) + '/view?authuser=' + encodeURIComponent(me.email) : '';
+  };
+  const assignee = normaliseEmail_(r[LC['Assignee Email']]);
+  const sender = normaliseEmail_(r[LC['Assigned By']]);
+  return {
+    id: String(r[LC['ID']]),
+    docId: String(r[LC['Document ID']]),
+    title: doc.title || '(document removed)',
+    reference: doc.referenceNumber || '',
+    category: doc.category || '',
+    sender: doc.sender || '',
+    docUrl: link(doc.fileId),
+    assigneeEmail: assignee,
+    assigneeName: String(r[LC['Assignee Name']] || ''),
+    assignedBy: sender,
+    assignedAt: fmt(r[LC['Assigned At']]),
+    dueIso: due ? Utilities.formatDate(due, tz, 'yyyy-MM-dd') : '',
+    due: fmt(r[LC['Due Date']]),
+    status: String(r[LC['Status']] || ''),
+    overdue: isOverdue_(r),
+    note: String(r[LC['Action Note']] || ''),
+    actionAt: fmt(r[LC['Action At']]),
+    letters: splitIds_(r[LC['Reply Document ID']]).map(function(id) { return docs[id]; }).filter(Boolean)
+      .map(function(d) { return { title: d.title, to: d.addressedTo, url: link(d.fileId), status: d.status, visibility: d.visibility }; }),
+    reviewComment: String(r[LC['Review Comment']] || ''),
+    reviewedAt: fmt(r[LC['Reviewed At']]),
+    mine: assignee === me.email,
+    canAct: (assignee === me.email || me.isAdmin) && isOpenStatus_(r[LC['Status']]),
+    canReview: (sender === me.email || me.isAdmin) && String(r[LC['Status']]) === LETTERS.WAITING_REVIEW,
+    history: history.slice(-12)
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/*  3. Report the action taken                                         */
+/* ------------------------------------------------------------------ */
+
+/**
+ * payload: { itemId, note, files: [{ data (base64), fileName, mimeType, kind, addressedTo,
+ *            referenceNumber }] }
+ * kind is one of LETTERS.LETTER_KINDS. Each file is saved as a Private draft document linked
+ * to the letter; a Publisher can publish the ones meant for the website.
+ */
+function submitLetterAction(payload) {
+  const me = letterUser_();
+  payload = payload || {};
+  const note = clean_(payload.note, 2000);
+  if (!note) throw new Error('Write briefly what action was taken.');
+  const files = (payload.files || []).filter(function(f) { return f && f.data; });
+  if (files.length > LETTERS.MAX_FILES) throw new Error('Attach at most ' + LETTERS.MAX_FILES + ' files at a time.');
+  if (!files.length && !payload.noFile) {
+    throw new Error('Attach the letter(s) you wrote, or tick "No letter to attach".');
+  }
+  files.forEach(function(f) {
+    if (LETTERS.LETTER_KINDS.indexOf(String(f.kind)) === -1) throw new Error('Choose what each attached letter is.');
+    if (!clean_(f.addressedTo, 300)) throw new Error('Write whom each attached letter is addressed to.');
+  });
+
+  const sh = lettersSheet_();
+  const found = readLetterItems_().find(function(x) { return String(x.r[LC['ID']]) === String(payload.itemId); });
+  if (!found) throw new Error('That letter is no longer in the list. Reload the page.');
+  const r = found.r;
+  const assignee = normaliseEmail_(r[LC['Assignee Email']]);
+  const sender = normaliseEmail_(r[LC['Assigned By']]);
+  if (!(assignee === me.email || me.isAdmin)) throw new Error('Only the coordinator this letter was assigned to can report action on it.');
+  if (!isOpenStatus_(r[LC['Status']])) throw new Error('Action on this letter has already been reported.');
+
+  const doc = documentsById_()[String(r[LC['Document ID']])] || {};
+  const who = String(r[LC['Assignee Name']] || assignee);
+  const ids = [];
+  const fileIds = [];
+  files.forEach(function(f) {
+    const saved = saveLetterFile_(f, {
+      title: f.kind + ': ' + (doc.title || 'letter'),
+      description: note + '\nIn action on: ' + (doc.title || '') + (doc.referenceNumber ? ' (' + doc.referenceNumber + ')' : ''),
+      category: doc.category, intervention: doc.intervention, sender: who,
+      addressedTo: clean_(f.addressedTo, 300), referenceNumber: clean_(f.referenceNumber, 100), actor: me.email
+    });
+    ids.push(saved.id);
+    fileIds.push(saved.fileId);
+  });
+  const share = fileIds.map(function(id) { return shareFileIdWith_(id, [sender]); }).join('');
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const fresh = sh.getRange(found.row, 1, 1, LETTERS.HEADERS.length).getValues()[0];
+    if (!isOpenStatus_(fresh[LC['Status']])) throw new Error('Action on this letter has already been reported.');
+    fresh[LC['Action Note']] = note;
+    // A returned letter keeps the earlier letters and adds the new ones.
+    fresh[LC['Reply Document ID']] = splitIds_(fresh[LC['Reply Document ID']]).concat(ids).join(', ');
+    fresh[LC['Action At']] = new Date();
+    fresh[LC['Status']] = LETTERS.WAITING_REVIEW;
+    addHistory_(fresh, me.email, 'Action taken' + (ids.length ? ' (' + ids.length + ' letter(s))' : ''), note);
+    writeLetterItem_(sh, found.row, fresh);
+    audit_(me.email, 'LETTER_ACTION_TAKEN', String(r[LC['ID']]), clean_(note, 200));
+  } finally {
+    lock.releaseLock();
+  }
+
+  sendLetterMail_(sender, 'Action taken: ' + (doc.title || 'letter'),
+    who + ' has reported action on a letter you assigned.\n\n' + letterSummary_(doc, r) +
+    '\nAction taken: ' + note + '\n' +
+    (files.length ? '\nLetters written:\n' + files.map(function(f) { return '- ' + f.kind + ', to ' + clean_(f.addressedTo, 300); }).join('\n') + '\n' : '') +
+    '\nOpen "My letters" to Close it, or Return it with a comment.');
+  return { message: 'Action reported. ' + sender + ' has been told and will review it.' +
+    (files.length ? ' Your letter(s) are saved as private drafts linked to this letter.' : '') + share };
+}
+
+/* ------------------------------------------------------------------ */
+/*  4. Review: Close or Return                                         */
+/* ------------------------------------------------------------------ */
+
+/** decision: 'close' | 'return'. A comment is needed to return. */
+function reviewLetterAction(itemId, decision, comment) {
+  const me = letterUser_();
+  comment = clean_(comment, 1000);
+  decision = String(decision || '');
+  if (['close', 'return'].indexOf(decision) === -1) throw new Error('Unknown choice.');
+  if (decision === 'return' && !comment) throw new Error('Write what more is needed before returning it.');
+  const sh = lettersSheet_();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  let r;
+  try {
+    const found = readLetterItems_().find(function(x) { return String(x.r[LC['ID']]) === String(itemId); });
+    if (!found) throw new Error('That letter is no longer in the list. Reload the page.');
+    r = found.r;
+    const sender = normaliseEmail_(r[LC['Assigned By']]);
+    if (!(sender === me.email || me.isAdmin)) throw new Error('Only the person who assigned this letter can review it.');
+    if (String(r[LC['Status']]) !== LETTERS.WAITING_REVIEW) throw new Error('There is no reported action to review yet.');
+    r[LC['Status']] = decision === 'close' ? 'Closed' : 'Returned';
+    r[LC['Review Comment']] = comment;
+    r[LC['Reviewed By']] = me.email;
+    r[LC['Reviewed At']] = new Date();
+    addHistory_(r, me.email, r[LC['Status']], comment);
+    writeLetterItem_(sh, found.row, r);
+    audit_(me.email, 'LETTER_' + decision.toUpperCase(), String(itemId), comment);
+  } finally {
+    lock.releaseLock();
+  }
+
+  const doc = documentsById_()[String(r[LC['Document ID']])] || {};
+  const to = normaliseEmail_(r[LC['Assignee Email']]);
+  if (decision === 'return') {
+    sendLetterMail_(to, 'Returned for more action: ' + (doc.title || 'letter'),
+      'Your reported action on this letter was returned by ' + me.email + '.\n\n' + letterSummary_(doc, r) +
+      '\nWhat is needed: ' + comment + '\n\nOpen "My letters" to report again.');
+  } else {
+    sendLetterMail_(to, 'Closed: ' + (doc.title || 'letter'),
+      'The action you reported on this letter has been accepted and closed by ' + me.email + '.\n\n' +
+      letterSummary_(doc, r) + (comment ? '\nComment: ' + comment + '\n' : ''));
+  }
+  return { message: decision === 'close' ? 'Closed.' : 'Returned to ' + (r[LC['Assignee Name']] || to) + '.' };
+}
+
+/* ------------------------------------------------------------------ */
+/*  Files                                                              */
+/* ------------------------------------------------------------------ */
+
+/** Saves a letter the coordinator wrote as a Private draft document in the letter's category. */
+function saveLetterFile_(f, meta) {
+  const bytes = Utilities.base64Decode(String(f.data));
+  if (bytes.length > APP.MAX_FILE_BYTES) throw new Error('File exceeds the 10 MB upload limit.');
+  const fileName = safeFileName_(f.fileName || 'letter');
+  const mime = validateFileType_(fileName, f.mimeType, bytes);
+  const storedName = composeFileName_(meta.title.slice(0, 70), fileName);
+  const categories = getCategories_();
+  const category = categories.find(function(c) { return c === meta.category; }) || miscellaneousCategory_();
+  const file = DriveApp.getFolderById(prop_('ROOT_FOLDER_ID')).createFile(Utilities.newBlob(bytes, mime, storedName));
+  let saved = false;
+  try {
+    applyDocumentAccess_(file, 'Private', 'Draft', [], category);
+    describeDriveFile_(file, { title: meta.title, category: category, referenceNumber: meta.referenceNumber,
+      issueDate: new Date(), sender: meta.sender, addressedTo: meta.addressedTo, intervention: meta.intervention || '' });
+    const id = Utilities.getUuid();
+    const lock = LockService.getScriptLock();
+    lock.waitLock(30000);
+    try {
+      const docSheet = db_().getSheetByName(APP.SHEET);
+      ensureExtraColumns_(docSheet);
+      appendTextRow_(docSheet, [id, clean_(meta.title, 500), category, meta.referenceNumber || '', new Date(),
+        clean_(meta.description, 1500), storedName, mime, file.getId(), 'Private', 'Draft', meta.actor,
+        new Date(), '', '', '', '', '', clean_(meta.addressedTo, 300), clean_(meta.sender, 300),
+        meta.intervention || '', '', '', '', '', '']);
+      saved = true;
+      audit_(meta.actor, 'UPLOAD_LETTER_FILE', id, storedName);
+    } finally {
+      lock.releaseLock();
+    }
+    return { id: id, fileId: file.getId() };
+  } finally {
+    if (!saved) { try { file.setTrashed(true); } catch (e) { /* ignore */ } }
+  }
+}
+
+function shareDocWith_(doc, emails) {
+  if (!doc || !doc.fileId || doc.visibility === 'Public' && doc.status === 'Published') return '';
+  return shareFileIdWith_(doc.fileId, emails);
+}
+
+/** Gives view access in Drive; returns '' or a warning naming who could not be added. */
+function shareFileIdWith_(fileId, emails) {
+  const list = (emails || []).map(normaliseEmail_).filter(Boolean);
+  if (!fileId || !list.length) return '';
+  const failed = [];
+  let file;
+  try { file = DriveApp.getFileById(fileId); } catch (e) { return ' WARNING: the file could not be shared (' + e.message + ').'; }
+  for (let i = 0; i < list.length; i += 100) {
+    const part = list.slice(i, i + 100);
+    try { file.addViewers(part); }
+    catch (e) { part.forEach(function(x) { try { file.addViewer(x); } catch (err) { failed.push(x); } }); }
+  }
+  return failed.length
+    ? ' WARNING: Google Drive could not share the file with ' + shortList_(failed) + ' (Drive needs a Google account).' : '';
+}
+
+/* ------------------------------------------------------------------ */
+/*  Email: instant notices, morning summary and reminders              */
+/* ------------------------------------------------------------------ */
+
+function formatDay_(d) {
+  return d ? Utilities.formatDate(d, Session.getScriptTimeZone(), 'dd MMM yyyy') : '';
+}
+
+function letterSummary_(doc, r) {
+  return 'Letter: ' + (doc.title || '') + '\n' +
+    (doc.referenceNumber ? 'Reference: ' + doc.referenceNumber + '\n' : '') +
+    'Due by: ' + formatDay_(toDate_(r[LC['Due Date']])) + '\n';
+}
+
+function lettersLink_() {
+  let url = '';
+  try { url = signinUrl_(); } catch (e) { url = ''; }
+  return url || LOGIN_URL;
+}
+
+/** Sends one email if the day's quota allows; returns true when sent. Never throws. */
+function sendLetterMail_(to, subject, body) {
+  try {
+    if (!to || MailApp.getRemainingDailyQuota() < 5) return false;
+    MailApp.sendEmail(to, '[DIET Chamba] ' + subject,
+      body + '\n\nSign in to the staff area: ' + lettersLink_() +
+      '\n\nThis is an automatic message from the DIET Chamba website.');
+    return true;
+  } catch (e) {
+    console.warn('Letter email to ' + to + ' not sent: ' + e.message);
+    return false;
+  }
+}
+
+function markNotified_(itemId, sent) {
+  if (!sent) return;
+  const found = readLetterItems_().find(function(x) { return String(x.r[LC['ID']]) === String(itemId); });
+  if (!found) return;
+  lettersSheet_().getRange(found.row, LC['Notified'] + 1).setNumberFormat('yyyy-mm-dd hh:mm:ss').setValue(new Date());
+}
+
+/**
+ * Runs every morning: one email per coordinator listing overdue letters (repeated every few
+ * days while still overdue) and any new letter whose email could not be sent at the time.
+ */
+function lettersDailyTick_() {
+  const sh = lettersSheet_();
+  const items = readLetterItems_();
+  if (!items.length) return;
+  const docs = documentsById_();
+  const now = new Date();
+  const remindBefore = now.getTime() - (LETTERS.REMIND_EVERY_DAYS - 0.5) * 24 * 3600 * 1000;
+  const perPerson = {};
+  items.forEach(function(x) {
+    const r = x.r;
+    if (!isOpenStatus_(r[LC['Status']])) return;
+    const to = normaliseEmail_(r[LC['Assignee Email']]);
+    if (!to) return;
+    const isNew = !r[LC['Notified']];
+    const last = toDate_(r[LC['Last Reminder']]);
+    const remind = isOverdue_(r) && (!last || last.getTime() < remindBefore);
+    if (!isNew && !remind) return;
+    const p = perPerson[to] = perPerson[to] || { fresh: [], late: [], rows: [] };
+    const doc = docs[String(r[LC['Document ID']])] || {};
+    const line = '- ' + (doc.title || 'Letter') + ' (from ' + r[LC['Assigned By']] + '), due ' + formatDay_(toDate_(r[LC['Due Date']]));
+    (isNew ? p.fresh : p.late).push(line);
+    p.rows.push({ row: x.row, isNew: isNew, remind: remind });
+  });
+  Object.keys(perPerson).forEach(function(to) {
+    const p = perPerson[to];
+    const subject = (p.fresh.length ? p.fresh.length + ' new letter(s) for action' : '') +
+      (p.fresh.length && p.late.length ? ', ' : '') + (p.late.length ? p.late.length + ' overdue' : '');
+    const sent = sendLetterMail_(to, subject,
+      (p.fresh.length ? 'New letters for your action:\n' + p.fresh.join('\n') + '\n\n' : '') +
+      (p.late.length ? 'Overdue - please report the action taken:\n' + p.late.join('\n') + '\n\n' : '') +
+      'Open "My letters" in the staff area to view them and report the action taken.');
+    if (!sent) return;   // quota used up: tried again tomorrow
+    p.rows.forEach(function(x) {
+      if (x.isNew) sh.getRange(x.row, LC['Notified'] + 1).setNumberFormat('yyyy-mm-dd hh:mm:ss').setValue(now);
+      if (x.remind) sh.getRange(x.row, LC['Last Reminder'] + 1).setNumberFormat('yyyy-mm-dd hh:mm:ss').setValue(now);
+    });
+  });
+}
+
+/** Owner tools: installs the morning summary and overdue reminders. Safe to run again. */
+function installLetterReminders() {
+  requireRole_(['Administrator']);
+  ScriptApp.getProjectTriggers().forEach(function(t) {
+    if (t.getHandlerFunction() === LETTERS.DIGEST_FN) ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger(LETTERS.DIGEST_FN).timeBased().everyDays(1).atHour(LETTERS.DIGEST_HOUR).create();
+  lettersSheet_();
+  Logger.log('Letter reminders installed: overdue letters are emailed every morning around ' + LETTERS.DIGEST_HOUR + ' AM.');
+}
+
+/** Emails of people with letters still to act on (they may sign in to the Staff area for them). */
+function letterAssignees_() {
+  const out = {};
+  try {
+    readLetterItems_().forEach(function(x) {
+      if (isDoneStatus_(x.r[LC['Status']])) return;
+      const e = normaliseEmail_(x.r[LC['Assignee Email']]);
+      if (e) out[e] = true;
+    });
+  } catch (e) { console.warn('Letter assignees not read: ' + e.message); }
+  return Object.keys(out);
+}
+
+/** Puts another HTML file of this project into a page (used for "My letters"). */
+function include_(name) {
+  return HtmlService.createHtmlOutputFromFile(name).getContent();
+}

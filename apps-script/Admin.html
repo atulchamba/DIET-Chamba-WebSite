@@ -175,6 +175,7 @@
     <div class="tabs" id="tabs">
       <button type="button" data-tab="upload">Upload document</button>
       <button type="button" data-tab="manage">Manage documents</button>
+      <button type="button" data-tab="letters">My letters</button>
       <button type="button" data-tab="staff" data-admin-only>Managers</button>
       <button type="button" data-tab="categories" data-admin-only>Categories</button>
       <button type="button" data-tab="members" data-admin-only>Staff</button>
@@ -306,6 +307,10 @@
         <span class="note" id="pageInfo"></span>
         <button type="button" class="btn gray" id="pageNext">Next ›</button>
       </div>
+    </section>
+
+    <section id="letters" class="panel" hidden>
+      <?!= include_('LettersUi') ?>
     </section>
 
     <section id="staff" class="panel" hidden>
@@ -935,6 +940,9 @@
           actions.push(`<button type="button" class="btn secondary" data-action="edit" data-id="${esc(d.id)}" aria-label="Edit ${esc(d.title)}">Edit</button>`);
         }
         if (p.publish) {
+          actions.push(`<button type="button" class="btn secondary" data-action="track" data-id="${esc(d.id)}" aria-label="Send ${esc(d.title)} to a coordinator for action">Needs action</button>`);
+        }
+        if (p.publish) {
           actions.push(`<select class="visSelect" data-id="${esc(d.id)}" data-status="${esc(d.status)}" aria-label="Visibility of ${esc(d.title)}">
             ${['Public','Restricted','Private'].map(v => `<option${v === d.visibility ? ' selected' : ''}>${v}</option>`).join('')}
           </select>`);
@@ -1152,6 +1160,9 @@
           .updateDocumentStatus(button.dataset.id, button.dataset.value, button.dataset.status);
       } else if (action === 'share') {
         openShare(button.dataset.id);
+      } else if (action === 'track') {
+        activateTab('letters');
+        if (window.trackLetter) window.trackLetter(button.dataset.id);
       } else if (action === 'edit') {
         openEdit(button.dataset.id);
       } else if (action === 'delete-document') {

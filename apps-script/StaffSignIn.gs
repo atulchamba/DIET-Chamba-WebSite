@@ -58,7 +58,9 @@ function staffApi_() {
     getDirectoryData: getDirectoryData, saveDirectoryEntry: saveDirectoryEntry,
     importDirectoryEntries: importDirectoryEntries, deleteDirectoryEntry: deleteDirectoryEntry,
     toggleLike: toggleLike, getMembersPageData: getMembersPageData,
-    runOwnerTask: runOwnerTask
+    runOwnerTask: runOwnerTask,
+    getMyLetters: getMyLetters, assignLetter: assignLetter, submitLetterAction: submitLetterAction,
+    reviewLetterAction: reviewLetterAction
   };
 }
 
@@ -207,7 +209,8 @@ function doPost(e) {
 function staffPageFor_(email, session, page) {
   const access = accessFor_(email);
   if (access.role && page !== 'members') return staffTemplate_('Admin', 'DIET Chamba | Administration', session);
-  if (access.role || access.groups.length) return staffTemplate_('Members', 'DIET Chamba | Staff area', session);
+  // People with a letter to act on (Letters.gs) may open the Staff area for "My letters".
+  if (access.role || access.groups.length || access.letters) return staffTemplate_('Members', 'DIET Chamba | Staff area', session);
   return messagePage_('Access restricted',
     'Your Google account (' + email + ') is not registered for the staff area. If you think it should be, please contact the website administrator.');
 }

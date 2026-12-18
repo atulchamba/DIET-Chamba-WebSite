@@ -27,6 +27,8 @@ const OWNER_TASKS = [
     note: 'Makes Staff, Members and Categories editable only by you and Administrators.' },
   { fn: 'installWarmup', label: 'Install the site warm-up',
     note: 'Keeps the public site fast by refreshing its cache every 5 minutes. Safe to run again.' },
+  { fn: 'installLetterReminders', label: 'Install letter reminders',
+    note: 'Every morning: reminds coordinators of overdue letters (every 3 days while overdue). Safe to run again.' },
   { fn: 'installWebsiteBackup', label: 'Install the nightly backup',
     note: 'Sets up the daily Drive backup. Safe to run again.' },
   { fn: 'blockRestrictedDownloads', label: 'Block downloads of Restricted files',
