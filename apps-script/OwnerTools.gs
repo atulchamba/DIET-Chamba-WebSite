@@ -11,6 +11,8 @@
 const OWNER_TASKS = [
   { fn: 'organiseDriveFolders', label: 'Sort Drive files into category folders',
     note: 'Moves every file into its category folder and refreshes its Drive details. Safe to run again.' },
+  { fn: 'adoptUploadedFilesNow', label: 'Make the website own every uploaded file',
+    note: 'Copies files that staff own into your Drive and points the website at the copies. Also runs by itself every 15 minutes.' },
   { fn: 'refreshAccessListNow', label: 'Refresh who can sign in',
     note: 'Rebuilds the sign-in access list from the Staff, Members and DEO directory sheets.' },
   { fn: 'rebuildMembersIndex', label: 'Rebuild the Staff area list',
@@ -106,4 +108,86 @@ function runOwnerTask(fn) {
     message: error ? '"' + task.label + '" stopped with an error: ' + error : '"' + task.label + '" finished.',
     log: log.slice(-20000)
   };
+}
+
+/* ------------------------------------------------------------------ */
+/*  OWNERSHIP: the website keeps its own copy of every upload          */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Staff upload through their own sign-in, so Google makes them the owner of the Drive file:
+ * they could later edit, replace or delete what the website shows. This gives the website
+ * its own copy, owned by the website owner, and points the document at it. The staff
+ * member's original is unshared and taken out of the website's folders (it stays in
+ * their own Drive). Runs as the website owner only: from the 15-minute scheduler, or from
+ * Owner tools. Call it while holding the script lock. Returns how many files were adopted.
+ */
+function adoptUploadedFiles_(budgetMs) {
+  const me = normaliseEmail_(Session.getEffectiveUser().getEmail());
+  if (!me || me !== websiteOwnerEmail_()) return 0;   // only the owner can own the copies
+
+  const started = Date.now();
+  const sh = db_().getSheetByName(APP.SHEET);
+  if (!sh || sh.getLastRow() < 2) return 0;
+  const data = sh.getDataRange().getValues();
+  const root = DriveApp.getFolderById(prop_('ROOT_FOLDER_ID'));
+  const nowMs = Date.now();
+  let adopted = 0;
+  let restricted = false;
+
+  for (let i = 1; i < data.length; i++) {
+    if (Date.now() - started > budgetMs) break;
+    const r = data[i];
+    if (!r[0] || !r[8]) continue;
+    let original;
+    try {
+      original = DriveApp.getFileById(String(r[8]));
+      const owner = original.getOwner();
+      if (!owner || normaliseEmail_(owner.getEmail()) === me || original.isTrashed()) continue;
+    } catch (e) {
+      continue;   // missing or unreadable: checkMissingFiles() reports these
+    }
+    try {
+      const copy = original.makeCopy(original.getName(), root);
+      const access = windowAccess_(String(r[10]), toDate_(r[14]), toDate_(r[15]), nowMs);
+      applyDocumentAccess_(copy, String(r[9]), access.effectiveStatus, r[25], String(r[2] || ''));
+      describeDriveFileFromRow_(copy, r);
+      const cell = sh.getRange(i + 1, 9);
+      cell.setNumberFormat('@');
+      cell.setValue(copy.getId());
+      // Stop the original being reachable through the website's sharing and folders.
+      try { original.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE); } catch (e) {}
+      try { syncGroupShares_(original, []); } catch (e) {}
+      const parents = original.getParents();
+      while (parents.hasNext()) {
+        const p = parents.next();
+        try { p.removeFile(original); } catch (e) {}
+      }
+      audit_(me, 'ADOPT_FILE', String(r[0]), String(r[1] || '').slice(0, 80) + ' | from ' + normaliseEmail_(original.getOwner().getEmail()) + ' | new file ' + copy.getId());
+      adopted++;
+      if (String(r[9]) === 'Restricted') restricted = true;
+    } catch (e) {
+      console.error('Could not adopt "' + r[1] + '": ' + e.message);
+    }
+  }
+  if (adopted) {
+    if (restricted) trySyncMembersIndex_();
+    clearPublicCache_();
+  }
+  return adopted;
+}
+
+/** Owner tools: give the website its own copy of every staff-owned file now. */
+function adoptUploadedFilesNow() {
+  requireOwner_();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const n = adoptUploadedFiles_(4.5 * 60 * 1000);
+    Logger.log(n ? n + ' file(s) are now owned by the website. Staff originals were unshared and removed from the website folders.'
+      : 'Every document file is already owned by the website.');
+    Logger.log('Run "Show who owns the files" to check; run this again if some remain.');
+  } finally {
+    lock.releaseLock();
+  }
 }
