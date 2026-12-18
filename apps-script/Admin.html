@@ -82,6 +82,8 @@
     .tag.sched{background:#e6f0ff;color:#1d4e89}
     .tag.expired{background:#fde8e8;color:#991b1b}
     p.note.full{grid-column:1/-1;margin:0}
+    #catList{padding-left:0;list-style:none}
+    .catrow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid #e5eaf0}
     .checkline{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:500;color:#475569}
     .checkline input{padding:0}
     .groupchecks{display:flex;flex-wrap:wrap;gap:8px 18px;padding:4px 0}
@@ -391,7 +393,7 @@
           <tbody id="ivRows"></tbody>
         </table>
       </div>
-      <p class="note">When a letter is filed under an intervention, its coordinator is filled in automatically. Changing a coordinator here affects letters filed from now on; letters already filed keep the coordinator they were given. To load the whole list from your spreadsheet, run importInterventions() in the Apps Script editor.</p>
+      <p class="note">When a letter is filed under an intervention, its coordinator is filled in automatically. Changing a coordinator here also updates every letter already filed under that intervention, and its Google Drive details. Rename keeps the letters linked under the new name. To load the whole list from your spreadsheet, run importInterventions() in the Apps Script editor.</p>
     </section>
   </div>
 
@@ -555,7 +557,8 @@
       if (currentCategory && categories.includes(currentCategory)) document.getElementById('category').value = currentCategory;
       document.getElementById('editCategory').innerHTML = options;
       document.getElementById('catList').innerHTML =
-        categories.map(c => `<li>${esc(c)}</li>`).join('');
+        categories.map(c => `<li class="catrow"><span>${esc(c)}</span>${(state.permissions || {}).manageCategories
+          ? `<button type="button" class="btn secondary small" data-action="rename-cat" data-name="${esc(c)}">Rename</button>` : ''}</li>`).join('');
 
       renderInterventions();
       renderManage();
@@ -661,6 +664,7 @@
         document.getElementById('ivRows').innerHTML = list.map(i =>
           `<tr><td>${esc(i.name)}</td><td>${esc(i.coordinator)}</td><td>${esc(i.designation)}</td><td>${esc(i.phone)}</td><td>${esc(i.email)}</td><td><div class="rowactions">
             <button type="button" class="btn gray" data-action="edit-iv" data-name="${esc(i.name)}" data-coord="${esc(i.coordinator)}" data-desig="${esc(i.designation)}" data-phone="${esc(i.phone)}" data-email="${esc(i.email)}">Edit</button>
+            <button type="button" class="btn gray" data-action="rename-iv" data-name="${esc(i.name)}">Rename</button>
             <button type="button" class="btn red" data-action="remove-iv" data-name="${esc(i.name)}">Remove</button>
           </div></td></tr>`
         ).join('') || '<tr><td colspan="6">No interventions yet. Run importInterventions() in the Apps Script editor, or add them above.</td></tr>';
@@ -995,6 +999,18 @@
         document.getElementById('ivPhone').value = button.dataset.phone || '';
         document.getElementById('ivEmail').value = button.dataset.email || '';
         document.getElementById('ivCoord').focus();
+      } else if (action === 'rename-iv' || action === 'rename-cat') {
+        const name = button.dataset.name;
+        const isCat = action === 'rename-cat';
+        const next = prompt('New name for ' + (isCat ? 'category' : 'intervention') + ' "' + name + '".\n' +
+          'Documents filed under it, and their Google Drive ' + (isCat ? 'folders' : 'details') + ', will use the new name.', name);
+        if (next === null || !next.trim() || next.trim() === name) return;
+        button.disabled = true;
+        const run = google.script.run.withSuccessHandler(result => {
+          showOk(result.message);
+          init();
+        }).withFailureHandler(error => { showError(error); button.disabled = false; });
+        if (isCat) run.renameCategory(name, next.trim()); else run.renameIntervention(name, next.trim());
       } else if (action === 'remove-iv') {
         const name = button.dataset.name;
         if (!confirm('Remove "' + name + '" from the list? Letters already filed under it keep their value.')) return;
@@ -1235,6 +1251,7 @@
       }).setBlocks(document.getElementById('blocksText').value);
     });
     document.getElementById('addCategoryBtn').addEventListener('click', addCat);
+    document.getElementById('catList').addEventListener('click', handleTableAction);
     document.getElementById('manageSearch').addEventListener('input', () => { managePage = 1; renderManage(); });
     document.getElementById('reviewOnly').addEventListener('change', () => { managePage = 1; renderManage(); });
     document.getElementById('ivFilter').addEventListener('change', () => { managePage = 1; renderManage(); });

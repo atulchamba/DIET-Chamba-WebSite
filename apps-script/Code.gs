@@ -865,6 +865,55 @@ function addCategory(name) {
   }
 }
 
+/** Administrators: rename a category. Its documents and its Google Drive folders follow. */
+function renameCategory(oldName, newName) {
+  const actor = requireRole_(['Administrator']).email;
+  oldName = String(oldName || '').trim();
+  newName = clean_(newName, 150);
+  if (!oldName || !newName) throw new Error('Enter the new category name.');
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  let linked = [];
+  let folderWarning = '';
+  try {
+    const sh = db_().getSheetByName(APP.CATEGORIES);
+    const names = getCategories_();
+    const index = names.findIndex(n => n.toLowerCase() === oldName.toLowerCase());
+    if (index < 0) throw new Error('Category not found.');
+    if (names.some((n, i) => i !== index && n.toLowerCase() === newName.toLowerCase())) {
+      throw new Error('Category already exists.');
+    }
+    // getCategories_ skips blank cells, so find the row by its value.
+    const col = sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues();
+    const row = col.findIndex(r => String(r[0] || '').trim().toLowerCase() === oldName.toLowerCase());
+    const cell = sh.getRange(row + 2, 1);
+    cell.setNumberFormat('@');
+    cell.setValue(newName);
+    linked = updateLinkedDocuments_(r => String(r[2] || '').trim().toLowerCase() === oldName.toLowerCase(), { 3: newName });
+
+    // Rename the category's folders in the main and the Restricted folder.
+    const props = PropertiesService.getScriptProperties();
+    [props.getProperty('ROOT_FOLDER_ID'), props.getProperty('RESTRICTED_FOLDER_ID')].filter(Boolean).forEach(function(id) {
+      try {
+        const parent = DriveApp.getFolderById(id);
+        const it = parent.getFoldersByName(oldName);
+        while (it.hasNext()) it.next().setName(newName);
+      } catch (e) {
+        folderWarning = ' WARNING: a Google Drive folder could not be renamed (' + e.message + '). Run organiseDriveFolders().';
+      }
+    });
+    audit_(actor, 'RENAME_CATEGORY', '', oldName + ' -> ' + newName);
+    clearPublicCache_();
+  } finally {
+    lock.releaseLock();
+  }
+  const syncWarning = linked.some(r => String(r[9]) === 'Restricted') ? trySyncMembersIndex_() : '';
+  return { message: '"' + oldName + '" is now called "' + newName + '".' +
+    (linked.length ? ' ' + linked.length + ' document' + (linked.length === 1 ? '' : 's') + ' and their Drive folder moved to the new name.' : '') +
+    folderWarning + syncWarning + refreshDriveDescriptions_(linked) };
+}
+
 /* ------------------------------------------------------------------ */
 /*  MEMBERS (privileged viewers of Restricted documents)               */
 /* ------------------------------------------------------------------ */
@@ -985,7 +1034,8 @@ function categoryFolder_(parent, category) {
   if (known) {
     try {
       const f = DriveApp.getFolderById(known);
-      if (!f.isTrashed()) return f;
+      // A renamed category's folder keeps its old key, so check the name still matches.
+      if (!f.isTrashed() && f.getName().trim().toLowerCase() === name.toLowerCase()) return f;
     } catch (e) { /* deleted: find or make it again */ }
   }
   const found = parent.getFoldersByName(name);
@@ -3254,22 +3304,104 @@ function saveIntervention(name, coordinator, designation, phone, email) {
     const index = rows.findIndex(r => String(r[0] || '').trim().toLowerCase() === name.toLowerCase());
 
     let message;
+    let linked = [];
     if (index >= 0) {
       const target = sh.getRange(index + 2, 2, 1, 4);
       target.setNumberFormats([['@', '@', '@', '@']]);
       target.setValues([[coordinator, designation, phone, email]]);
       audit_(actor, 'UPDATE_INTERVENTION', '', name + ' -> ' + coordinator);
-      message = 'Coordinator details updated for "' + String(rows[index][0]).trim() + '". Letters already filed keep the details they were given.';
+      const ivName = String(rows[index][0]).trim();
+      // Letters filed under this intervention now name the new coordinator, so that the
+      // Staff area and Google Drive search show who is responsible today.
+      linked = updateLinkedDocuments_(r => String(r[20] || '').trim().toLowerCase() === ivName.toLowerCase(),
+        { 22: coordinator, 23: designation, 24: phone, 25: email });
+      message = 'Coordinator details updated for "' + ivName + '".' +
+        (linked.length ? ' ' + linked.length + ' letter' + (linked.length === 1 ? '' : 's') + ' filed under it now show' +
+          (linked.length === 1 ? 's' : '') + ' ' + coordinator + '.' : '');
     } else {
       appendTextRow_(sh, [name, coordinator, designation, phone, email]);
       audit_(actor, 'ADD_INTERVENTION', '', name + ' -> ' + coordinator);
       message = 'Intervention added.';
     }
     const lockWarning = existed ? '' : applySheetLocks_();
-    return { message: message + lockWarning };
+    lock.releaseLock();
+    return { message: message + lockWarning + refreshDriveDescriptions_(linked) };
   } finally {
     lock.releaseLock();
   }
+}
+
+/** Administrators: rename an intervention. Letters filed under it, and their Drive files, follow. */
+function renameIntervention(oldName, newName) {
+  const actor = requireRole_(['Administrator']).email;
+  oldName = String(oldName || '').trim();
+  newName = clean_(newName, 150);
+  if (!oldName || !newName) throw new Error('Enter the new name of the intervention.');
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  let linked = [];
+  try {
+    const sh = db_().getSheetByName(APP.INTERVENTIONS);
+    const last = sh ? sh.getLastRow() : 0;
+    const names = last > 1 ? sh.getRange(2, 1, last - 1, 1).getValues().map(r => String(r[0] || '').trim()) : [];
+    const index = names.findIndex(n => n.toLowerCase() === oldName.toLowerCase());
+    if (index < 0) throw new Error('Intervention not found.');
+    if (names.some((n, i) => i !== index && n.toLowerCase() === newName.toLowerCase())) {
+      throw new Error('Another intervention already has the name "' + newName + '".');
+    }
+    const cell = sh.getRange(index + 2, 1);
+    cell.setNumberFormat('@');
+    cell.setValue(newName);
+    linked = updateLinkedDocuments_(r => String(r[20] || '').trim().toLowerCase() === oldName.toLowerCase(), { 21: newName });
+    audit_(actor, 'RENAME_INTERVENTION', '', oldName + ' -> ' + newName);
+    clearPublicCache_();
+  } finally {
+    lock.releaseLock();
+  }
+  return { message: '"' + oldName + '" is now called "' + newName + '".' +
+    (linked.length ? ' ' + linked.length + ' letter' + (linked.length === 1 ? '' : 's') + ' filed under it moved to the new name.' : '') +
+    refreshDriveDescriptions_(linked) };
+}
+
+/**
+ * Changes the given columns (1-based number -> value) of every Documents row that matches,
+ * and returns those rows as they are now. Call it while holding the script lock.
+ */
+function updateLinkedDocuments_(matches, columns) {
+  const sh = db_().getSheetByName(APP.SHEET);
+  if (!sh || sh.getLastRow() < 2) return [];
+  ensureExtraColumns_(sh);
+  const data = sh.getDataRange().getValues();
+  const changed = [];
+  for (let i = 1; i < data.length; i++) {
+    if (!data[i][0] || !matches(data[i])) continue;
+    Object.keys(columns).forEach(function(col) {
+      const c = Number(col);
+      const cell = sh.getRange(i + 1, c);
+      cell.setNumberFormat('@');
+      cell.setValue(columns[col]);
+      data[i][c - 1] = columns[col];
+    });
+    changed.push(data[i]);
+  }
+  return changed;
+}
+
+/**
+ * Rewrites the Drive description of each row's file. Returns '' or a note when it ran out of
+ * time or some files could not be updated (organiseDriveFolders() catches up on those).
+ */
+function refreshDriveDescriptions_(rows) {
+  const started = Date.now();
+  let failed = 0, skipped = 0;
+  rows.forEach(function(r) {
+    if (Date.now() - started > 3 * 60 * 1000) { skipped++; return; }
+    try { describeDriveFileFromRow_(DriveApp.getFileById(String(r[8])), r); } catch (e) { failed++; }
+  });
+  return (failed || skipped)
+    ? ' Note: the Google Drive details of ' + (failed + skipped) + ' file(s) were not updated. An administrator can run organiseDriveFolders() to catch up.'
+    : '';
 }
 
 /** Administrators: remove an intervention from the list. Letters already filed under it keep their value. */
