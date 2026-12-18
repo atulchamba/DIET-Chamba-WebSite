@@ -16,7 +16,7 @@ const STAFF_AREA_URL = 'https://script.google.com/macros/s/AKfycbwB2rDUAMR5ONnpw
 
 function doGet() {
   const token = ScriptApp.getIdentityToken();
-  const t = HtmlService.createTemplateFromFile('SignIn');
+  const t = HtmlService.createTemplateFromFile('Page');
   t.token = token || '';
   t.email = token ? emailFromToken_(token) : '';
   t.staffUrl = STAFF_AREA_URL;
