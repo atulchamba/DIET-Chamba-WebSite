@@ -381,7 +381,12 @@ function saveDocument(payload) {
     const blob = Utilities.newBlob(bytes, mime, storedName);
     const folder = DriveApp.getFolderById(prop_('ROOT_FOLDER_ID'));
     file = folder.createFile(blob);
-    const shareWarning = applyDocumentAccess_(file, visibility, access.effectiveStatus, audience);
+    const shareWarning = applyDocumentAccess_(file, visibility, access.effectiveStatus, audience, category);
+    describeDriveFile_(file, {
+      title: clean_(payload.title, 500), category: category, referenceNumber: clean_(payload.referenceNumber, 100),
+      issueDate: issueDate, sender: sender, addressedTo: addressedTo, intervention: interventionName,
+      coordinator: coordinatorName, designation: coordinatorDesignation
+    });
 
     const id = Utilities.getUuid();
     const lock = LockService.getScriptLock();
@@ -471,7 +476,7 @@ function updateDocumentStatus(id, visibility, status) {
         if (!file && needsFile) {
           throw new Error('The Drive file for this document is missing, so it cannot be published. Delete the record and upload it again.');
         }
-        const shareWarning = file ? applyDocumentAccess_(file, vis, access.effectiveStatus, data[i][25]) : '';
+        const shareWarning = file ? applyDocumentAccess_(file, vis, access.effectiveStatus, data[i][25], String(data[i][2] || '')) : '';
 
         sh.getRange(i + 1, 10, 1, 2).setValues([[vis, stat]]);
         ensureExtraColumns_(sh);
@@ -621,12 +626,14 @@ function updateDocumentMetadata(id, fields) {
           wr.setNumberFormats([[fromD ? DATETIME_FORMAT : '@', untilD ? DATETIME_FORMAT : '@']]);
           wr.setValues([[fromD || '', untilD || '']]);
         }
-        if (hasWindow || audienceChanged) {
-          // The period or the groups changed, so update the Drive file's sharing right now.
+        const categoryChanged = category !== String(data[i][2] || '');
+        if (hasWindow || audienceChanged || categoryChanged) {
+          // The period, the groups or the category changed, so update the Drive file's
+          // sharing and folder right now.
           const access = windowAccess_(String(data[i][10]), fromD || null, untilD || null, Date.now());
           try {
             const file = DriveApp.getFileById(String(data[i][8]));
-            windowWarning = applyDocumentAccess_(file, String(data[i][9]), access.effectiveStatus, newAudience);
+            windowWarning = applyDocumentAccess_(file, String(data[i][9]), access.effectiveStatus, newAudience, category);
             state = access.state;
           } catch (e) {
             state = 'pending';   // the 15-minute scheduler will retry
@@ -660,6 +667,16 @@ function updateDocumentMetadata(id, fields) {
             }
           }
         }
+
+        // Keep the Drive description (searched by Google Drive) in step with the details.
+        try {
+          describeDriveFile_(DriveApp.getFileById(String(data[i][8])), {
+            title: title, category: category, referenceNumber: reference, issueDate: issueDate,
+            sender: hasLetter ? newSender : data[i][19], addressedTo: hasLetter ? newAddressedTo : data[i][18],
+            intervention: hasLetter ? letterName : data[i][20], coordinator: hasLetter ? letterCoordinator : data[i][21],
+            designation: hasLetter ? letterContact[0] : data[i][22]
+          });
+        } catch (e) { /* the Drive file is missing; nothing to describe */ }
 
         // Name what was actually changed, so the person can see their edit took effect.
         const tz = Session.getScriptTimeZone();
@@ -849,6 +866,55 @@ function addCategory(name) {
   }
 }
 
+/** Administrators: rename a category. Its documents and its Google Drive folders follow. */
+function renameCategory(oldName, newName) {
+  const actor = requireRole_(['Administrator']).email;
+  oldName = String(oldName || '').trim();
+  newName = clean_(newName, 150);
+  if (!oldName || !newName) throw new Error('Enter the new category name.');
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  let linked = [];
+  let folderWarning = '';
+  try {
+    const sh = db_().getSheetByName(APP.CATEGORIES);
+    const names = getCategories_();
+    const index = names.findIndex(n => n.toLowerCase() === oldName.toLowerCase());
+    if (index < 0) throw new Error('Category not found.');
+    if (names.some((n, i) => i !== index && n.toLowerCase() === newName.toLowerCase())) {
+      throw new Error('Category already exists.');
+    }
+    // getCategories_ skips blank cells, so find the row by its value.
+    const col = sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues();
+    const row = col.findIndex(r => String(r[0] || '').trim().toLowerCase() === oldName.toLowerCase());
+    const cell = sh.getRange(row + 2, 1);
+    cell.setNumberFormat('@');
+    cell.setValue(newName);
+    linked = updateLinkedDocuments_(r => String(r[2] || '').trim().toLowerCase() === oldName.toLowerCase(), { 3: newName });
+
+    // Rename the category's folders in the main and the Restricted folder.
+    const props = PropertiesService.getScriptProperties();
+    [props.getProperty('ROOT_FOLDER_ID'), props.getProperty('RESTRICTED_FOLDER_ID')].filter(Boolean).forEach(function(id) {
+      try {
+        const parent = DriveApp.getFolderById(id);
+        const it = parent.getFoldersByName(oldName);
+        while (it.hasNext()) it.next().setName(newName);
+      } catch (e) {
+        folderWarning = ' WARNING: a Google Drive folder could not be renamed (' + e.message + '). Run organiseDriveFolders().';
+      }
+    });
+    audit_(actor, 'RENAME_CATEGORY', '', oldName + ' -> ' + newName);
+    clearPublicCache_();
+  } finally {
+    lock.releaseLock();
+  }
+  const syncWarning = linked.some(r => String(r[9]) === 'Restricted') ? trySyncMembersIndex_() : '';
+  return { message: '"' + oldName + '" is now called "' + newName + '".' +
+    (linked.length ? ' ' + linked.length + ' document' + (linked.length === 1 ? '' : 's') + ' and their Drive folder moved to the new name.' : '') +
+    folderWarning + syncWarning + refreshDriveDescriptions_(linked) };
+}
+
 /* ------------------------------------------------------------------ */
 /*  MEMBERS (privileged viewers of Restricted documents)               */
 /* ------------------------------------------------------------------ */
@@ -954,15 +1020,102 @@ function normaliseVisibility_(value, fallback) {
   return APP.VISIBILITIES.includes(v) ? v : fallback;
 }
 
+/* ------------------------------------------------------------------ */
+/*  DRIVE ORGANISATION: category folders and searchable descriptions   */
+/* ------------------------------------------------------------------ */
+
+/** The subfolder named after the category inside parent, created when first needed. */
+function categoryFolder_(parent, category) {
+  const name = String(category || '').trim().slice(0, 150);
+  if (!name) return parent;
+  const props = PropertiesService.getScriptProperties();
+  const key = 'CATDIR_' + Utilities.base64EncodeWebSafe(
+    Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, parent.getId() + '|' + name.toLowerCase()));
+  const known = props.getProperty(key);
+  if (known) {
+    try {
+      const f = DriveApp.getFolderById(known);
+      // A renamed category's folder keeps its old key, so check the name still matches.
+      if (!f.isTrashed() && f.getName().trim().toLowerCase() === name.toLowerCase()) return f;
+    } catch (e) { /* deleted: find or make it again */ }
+  }
+  const found = parent.getFoldersByName(name);
+  const folder = found.hasNext() ? found.next() : parent.createFolder(name);
+  props.setProperty(key, folder.getId());
+  return folder;
+}
+
+/**
+ * Writes the document's details into the Drive file's description, so searching Google Drive
+ * for an intervention, its coordinator, a reference number or a sender finds the file.
+ * Never throws: a failure here must not stop an upload or an edit.
+ */
+function describeDriveFile_(file, d) {
+  try {
+    const tz = Session.getScriptTimeZone();
+    const issued = d.issueDate instanceof Date ? Utilities.formatDate(d.issueDate, tz, 'dd MMM yyyy') : '';
+    const coordinator = [d.coordinator, d.designation].filter(Boolean).join(', ');
+    const lines = [
+      ['Subject', d.title], ['Category', d.category], ['Intervention', d.intervention],
+      ['Coordinator', coordinator], ['Reference number', d.referenceNumber], ['Issued', issued],
+      ['From', d.sender], ['To', d.addressedTo]
+    ].filter(x => String(x[1] || '').trim()).map(x => x[0] + ': ' + String(x[1]).trim());
+    file.setDescription(lines.join('\n').slice(0, 3000));
+  } catch (e) {
+    console.error('Could not set the Drive description: ' + e.message);
+  }
+}
+
+/** describeDriveFile_ for a row of the Documents sheet. */
+function describeDriveFileFromRow_(file, r) {
+  describeDriveFile_(file, {
+    title: r[1], category: r[2], referenceNumber: r[3], issueDate: toDate_(r[4]),
+    addressedTo: r[18], sender: r[19], intervention: r[20], coordinator: r[21], designation: r[22]
+  });
+}
+
+/**
+ * Run ONCE from the editor (Administrator), and again if it says it stopped early:
+ * moves every document's file into its category folder and writes its Drive description.
+ */
+function organiseDriveFolders() {
+  requireRole_(['Administrator']);
+  const started = Date.now();
+  const data = db_().getSheetByName(APP.SHEET).getDataRange().getValues();
+  const nowMs = Date.now();
+  let done = 0, failed = 0;
+  for (let i = 1; i < data.length; i++) {
+    const r = data[i];
+    if (!r[0]) continue;
+    if (Date.now() - started > 4.5 * 60 * 1000) {
+      Logger.log('Stopped early to stay within the time limit after ' + done + ' documents. Run organiseDriveFolders() again.');
+      return;
+    }
+    try {
+      const file = DriveApp.getFileById(String(r[8]));
+      const access = windowAccess_(String(r[10]), toDate_(r[14]), toDate_(r[15]), nowMs);
+      const warning = applyDocumentAccess_(file, String(r[9]), access.effectiveStatus, r[25], String(r[2] || ''));
+      describeDriveFileFromRow_(file, r);
+      if (warning) Logger.log('"' + r[1] + '":' + warning);
+      done++;
+    } catch (e) {
+      failed++;
+      Logger.log('"' + r[1] + '": ' + e.message);
+    }
+  }
+  Logger.log('Organised ' + done + ' documents into category folders' + (failed ? '; ' + failed + ' could not be moved (see above).' : '.'));
+}
+
 /**
  * Public+Published     -> main folder, anyone-with-link view
  * Restricted+Published -> Restricted folder when the Staff group is ticked (Staff see it through
  *                         folder access), otherwise the main folder; and the file is shared
  *                         directly with the users of every other ticked group
  * everything else      -> main folder, no link sharing, no group sharing
+ * With a category, the file goes into that category's subfolder of the chosen folder.
  * Returns '' or a warning about people Google Drive could not share with.
  */
-function applyDocumentAccess_(file, visibility, status, audience) {
+function applyDocumentAccess_(file, visibility, status, audience, category) {
   const published = status === 'Published';
   const groups = parseAudience_(audience);
   const toMembers = published && visibility === 'Restricted' && groups.indexOf('Staff') !== -1;
@@ -975,8 +1128,10 @@ function applyDocumentAccess_(file, visibility, status, audience) {
   // 1. Switch off link sharing first so nothing is exposed during the change.
   file.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE);
 
-  // 2. Make sure the file sits in the right folder.
-  const target = DriveApp.getFolderById(toMembers ? restrictedId : prop_('ROOT_FOLDER_ID'));
+  // 2. Make sure the file sits in the right folder: the category's subfolder of the main or
+  //    Restricted folder (subfolders inherit the parent's sharing, so Staff access still works).
+  const parent = DriveApp.getFolderById(toMembers ? restrictedId : prop_('ROOT_FOLDER_ID'));
+  const target = category ? categoryFolder_(parent, category) : parent;
   let alreadyThere = false;
   const parents = file.getParents();
   while (parents.hasNext()) {
@@ -1173,7 +1328,7 @@ function setupGroups() {
       if (!r[0] || String(r[9]) !== 'Restricted') continue;
       try {
         const access = windowAccess_(String(r[10]), toDate_(r[14]), toDate_(r[15]), nowMs);
-        const warning = applyDocumentAccess_(DriveApp.getFileById(String(r[8])), 'Restricted', access.effectiveStatus, r[25]);
+        const warning = applyDocumentAccess_(DriveApp.getFileById(String(r[8])), 'Restricted', access.effectiveStatus, r[25], String(r[2] || ''));
         if (warning) Logger.log('"' + r[1] + '":' + warning);
       } catch (e) {
         Logger.log('"' + r[1] + '": ' + e.message);
@@ -2273,7 +2428,7 @@ function visibilityTick_() {
       if (String(r[16] || '') === access.state) continue;   // nothing to change (most rows)
       try {
         const file = DriveApp.getFileById(String(r[8]));
-        const shareWarning = applyDocumentAccess_(file, String(r[9]), access.effectiveStatus, r[25]);
+        const shareWarning = applyDocumentAccess_(file, String(r[9]), access.effectiveStatus, r[25], String(r[2] || ''));
         if (shareWarning) failures.push('"' + String(r[1] || '').slice(0, 60) + '":' + shareWarning);
         const cell = sh.getRange(i + 1, 17);
         cell.setNumberFormat('@');
@@ -2913,6 +3068,7 @@ function findMissingFiles_() {
       visibility: String(r[9] || 'Private'),
       status: String(r[10] || 'Draft'),
       audience: String(r[25] || ''),
+      category: String(r[2] || ''),
       backupId: backupBySource[fileId] || ''
     });
   });
@@ -2952,7 +3108,7 @@ function repairMissingFiles() {
         }
         const copy = DriveApp.getFileById(m.backupId)
           .makeCopy(m.fileName, DriveApp.getFolderById(prop_('ROOT_FOLDER_ID')));
-        applyDocumentAccess_(copy, m.visibility, m.status, m.audience);
+        applyDocumentAccess_(copy, m.visibility, m.status, m.audience, m.category);
         const cell = sh.getRange(m.rowNumber, 9);
         cell.setNumberFormat('@');
         cell.setValue(copy.getId());
@@ -3149,22 +3305,104 @@ function saveIntervention(name, coordinator, designation, phone, email) {
     const index = rows.findIndex(r => String(r[0] || '').trim().toLowerCase() === name.toLowerCase());
 
     let message;
+    let linked = [];
     if (index >= 0) {
       const target = sh.getRange(index + 2, 2, 1, 4);
       target.setNumberFormats([['@', '@', '@', '@']]);
       target.setValues([[coordinator, designation, phone, email]]);
       audit_(actor, 'UPDATE_INTERVENTION', '', name + ' -> ' + coordinator);
-      message = 'Coordinator details updated for "' + String(rows[index][0]).trim() + '". Letters already filed keep the details they were given.';
+      const ivName = String(rows[index][0]).trim();
+      // Letters filed under this intervention now name the new coordinator, so that the
+      // Staff area and Google Drive search show who is responsible today.
+      linked = updateLinkedDocuments_(r => String(r[20] || '').trim().toLowerCase() === ivName.toLowerCase(),
+        { 22: coordinator, 23: designation, 24: phone, 25: email });
+      message = 'Coordinator details updated for "' + ivName + '".' +
+        (linked.length ? ' ' + linked.length + ' letter' + (linked.length === 1 ? '' : 's') + ' filed under it now show' +
+          (linked.length === 1 ? 's' : '') + ' ' + coordinator + '.' : '');
     } else {
       appendTextRow_(sh, [name, coordinator, designation, phone, email]);
       audit_(actor, 'ADD_INTERVENTION', '', name + ' -> ' + coordinator);
       message = 'Intervention added.';
     }
     const lockWarning = existed ? '' : applySheetLocks_();
-    return { message: message + lockWarning };
+    lock.releaseLock();
+    return { message: message + lockWarning + refreshDriveDescriptions_(linked) };
   } finally {
     lock.releaseLock();
   }
+}
+
+/** Administrators: rename an intervention. Letters filed under it, and their Drive files, follow. */
+function renameIntervention(oldName, newName) {
+  const actor = requireRole_(['Administrator']).email;
+  oldName = String(oldName || '').trim();
+  newName = clean_(newName, 150);
+  if (!oldName || !newName) throw new Error('Enter the new name of the intervention.');
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  let linked = [];
+  try {
+    const sh = db_().getSheetByName(APP.INTERVENTIONS);
+    const last = sh ? sh.getLastRow() : 0;
+    const names = last > 1 ? sh.getRange(2, 1, last - 1, 1).getValues().map(r => String(r[0] || '').trim()) : [];
+    const index = names.findIndex(n => n.toLowerCase() === oldName.toLowerCase());
+    if (index < 0) throw new Error('Intervention not found.');
+    if (names.some((n, i) => i !== index && n.toLowerCase() === newName.toLowerCase())) {
+      throw new Error('Another intervention already has the name "' + newName + '".');
+    }
+    const cell = sh.getRange(index + 2, 1);
+    cell.setNumberFormat('@');
+    cell.setValue(newName);
+    linked = updateLinkedDocuments_(r => String(r[20] || '').trim().toLowerCase() === oldName.toLowerCase(), { 21: newName });
+    audit_(actor, 'RENAME_INTERVENTION', '', oldName + ' -> ' + newName);
+    clearPublicCache_();
+  } finally {
+    lock.releaseLock();
+  }
+  return { message: '"' + oldName + '" is now called "' + newName + '".' +
+    (linked.length ? ' ' + linked.length + ' letter' + (linked.length === 1 ? '' : 's') + ' filed under it moved to the new name.' : '') +
+    refreshDriveDescriptions_(linked) };
+}
+
+/**
+ * Changes the given columns (1-based number -> value) of every Documents row that matches,
+ * and returns those rows as they are now. Call it while holding the script lock.
+ */
+function updateLinkedDocuments_(matches, columns) {
+  const sh = db_().getSheetByName(APP.SHEET);
+  if (!sh || sh.getLastRow() < 2) return [];
+  ensureExtraColumns_(sh);
+  const data = sh.getDataRange().getValues();
+  const changed = [];
+  for (let i = 1; i < data.length; i++) {
+    if (!data[i][0] || !matches(data[i])) continue;
+    Object.keys(columns).forEach(function(col) {
+      const c = Number(col);
+      const cell = sh.getRange(i + 1, c);
+      cell.setNumberFormat('@');
+      cell.setValue(columns[col]);
+      data[i][c - 1] = columns[col];
+    });
+    changed.push(data[i]);
+  }
+  return changed;
+}
+
+/**
+ * Rewrites the Drive description of each row's file. Returns '' or a note when it ran out of
+ * time or some files could not be updated (organiseDriveFolders() catches up on those).
+ */
+function refreshDriveDescriptions_(rows) {
+  const started = Date.now();
+  let failed = 0, skipped = 0;
+  rows.forEach(function(r) {
+    if (Date.now() - started > 3 * 60 * 1000) { skipped++; return; }
+    try { describeDriveFileFromRow_(DriveApp.getFileById(String(r[8])), r); } catch (e) { failed++; }
+  });
+  return (failed || skipped)
+    ? ' Note: the Google Drive details of ' + (failed + skipped) + ' file(s) were not updated. An administrator can run organiseDriveFolders() to catch up.'
+    : '';
 }
 
 /** Administrators: remove an intervention from the list. Letters already filed under it keep their value. */
