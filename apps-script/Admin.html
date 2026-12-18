@@ -925,8 +925,10 @@
       document.getElementById('docRows').innerHTML = slice.map(d => {
         const actions = [
           `<a class="btn" href="${esc(d.viewUrl)}" target="_blank" rel="noopener noreferrer" aria-label="View ${esc(d.title)} (opens in a new tab)">View</a>`,
+          // Restricted documents must not be passed on: no Share (and so no Download) for them.
+          d.visibility === 'Restricted' ? '' :
           `<button type="button" class="btn secondary" data-action="share" data-id="${esc(d.id)}" aria-label="Share ${esc(d.title)}">Share</button>`
-        ];
+        ].filter(Boolean);
         if (p.editMetadata) {
           actions.push(`<button type="button" class="btn secondary" data-action="edit" data-id="${esc(d.id)}" aria-label="Edit ${esc(d.title)}">Edit</button>`);
         }
@@ -1895,7 +1897,7 @@
     }
     function openShare(id) {
       const d = (state.documents || []).find(x => x.id === id);
-      if (!d) return;
+      if (!d || d.visibility === 'Restricted') return;
       shareState.id = id;
       const text = d.title + '\n' + d.viewUrl;
       document.getElementById('shareTitle').textContent = d.title;

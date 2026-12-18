@@ -29,6 +29,8 @@ const OWNER_TASKS = [
     note: 'Keeps the public site fast by refreshing its cache every 5 minutes. Safe to run again.' },
   { fn: 'installWebsiteBackup', label: 'Install the nightly backup',
     note: 'Sets up the daily Drive backup. Safe to run again.' },
+  { fn: 'blockRestrictedDownloads', label: 'Block downloads of Restricted files',
+    note: 'Turns off Download, Print and Copy in Drive for people who can only view Restricted files. New and edited documents get this automatically. Safe to run again.' },
   { fn: 'resetStaffSignIn', label: 'Reset the staff sign-in',
     note: 'Forgets which sign-in page the website trusts. Staff cannot sign in until you open the sign-in link once yourself.' }
 ];

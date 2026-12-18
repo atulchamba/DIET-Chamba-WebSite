@@ -1134,12 +1134,44 @@ function applyDocumentAccess_(file, visibility, status, audience, category) {
   // 3. Public link only for Public + Published.
   if (toPublic) file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
 
-  // 4. Share with (or stop sharing with) the users of the other ticked groups.
+  // 4. Restricted files: people who can only view them get no Download, Print or Copy in Drive.
+  setViewerDownloads_(file.getId(), visibility !== 'Restricted');
+
+  // 5. Share with (or stop sharing with) the users of the other ticked groups.
   try {
     return syncGroupShares_(file, published && visibility === 'Restricted' ? groups : []);
   } catch (e) {
     return ' WARNING: sharing with the ticked groups could not be updated (' + e.message + ').';
   }
+}
+
+/**
+ * Drive's "Viewers and commenters can see the option to download, print and copy".
+ * Off for Restricted files. Needs the Drive advanced service (appsscript.json). Never throws.
+ */
+function setViewerDownloads_(fileId, allowed) {
+  try {
+    Drive.Files.update({ copyRequiresWriterPermission: !allowed }, fileId);
+    return true;
+  } catch (e) {
+    console.warn('Could not change download setting of ' + fileId + ': ' + e.message);
+    return false;
+  }
+}
+
+/** Owner tools: switches off Download/Print/Copy for viewers of every Restricted file (and back on for others). */
+function blockRestrictedDownloads() {
+  requireOwner_();
+  const docs = getAllDocuments_();
+  let restricted = 0, other = 0, failed = 0;
+  docs.forEach(function(d) {
+    if (!d.fileId) return;
+    const isRestricted = d.visibility === 'Restricted';
+    if (setViewerDownloads_(d.fileId, !isRestricted)) { if (isRestricted) restricted++; else other++; }
+    else failed++;
+  });
+  Logger.log('Download, print and copy switched off for ' + restricted + ' Restricted file(s); left on for ' +
+    other + ' other file(s).' + (failed ? ' ' + failed + ' file(s) could not be changed.' : ''));
 }
 
 /* ------------------------------------------------------------------ */
@@ -2167,8 +2199,6 @@ function getMembersPageData() {
       issueDate: validIso ? Utilities.formatDate(new Date(validIso + 'T12:00:00'), tz, 'dd MMM yyyy') : '',
       description: String(r[5] || ''),
       viewUrl: 'https://drive.google.com/file/d/' + fileId + '/view?authuser=' + auth,
-      downloadUrl: 'https://drive.google.com/uc?export=download&id=' + fileId + '&authuser=' + auth,
-      fileId: String(r[7])
     };
   });
 
