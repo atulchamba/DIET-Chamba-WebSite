@@ -2678,26 +2678,65 @@ function assignSerials_(sh) {
     ensureExtraColumns_(sh);
     const last = sh.getLastRow();
     if (last < 2) return [];
-    const ids = sh.getRange(2, 1, last - 1, 1).getValues();
+    const ids = sh.getRange(2, 1, last - 1, 1).getValues().map(r => String(r[0] || ''));
     const serialRange = sh.getRange(2, SERIAL_COL, last - 1, 1);
-    const serials = serialRange.getValues();
+    const vals = serialRange.getValues().map(r => r[0] === null ? '' : r[0]);
     const props = PropertiesService.getScriptProperties();
+    const isWhole = v => /^\d+$/.test(String(v).trim());
+    const isReplyNo = v => /^\d+(\.\d+)+$/.test(String(v).trim());
     let top = Number(props.getProperty('SERIAL_LAST')) || 0;
-    serials.forEach(function(s) { top = Math.max(top, Number(s[0]) || 0); });
+    vals.forEach(v => { if (isWhole(v)) top = Math.max(top, Number(v)); });
+
+    // Letters written in action on a document (Letter Actions sheet), in the order uploaded.
+    const rowOf = {};
+    ids.forEach((id, i) => { if (id) rowOf[id] = i; });
+    let replies = [];
+    try { replies = replyOrder_(); } catch (e) { console.warn('Reply order not read: ' + e.message); }
+    const rootOf = {};
+    replies.forEach(x => { if (rowOf[x.id] !== undefined && rowOf[x.root] !== undefined && x.id !== x.root) rootOf[x.id] = x.root; });
+
     let changed = false;
-    const next = serials.map(function(s, i) {
-      if (!ids[i][0] || Number(s[0])) return [s[0]];
+    // 1. Every other document: the next whole number (1, 2, 3 ...).
+    ids.forEach((id, i) => {
+      if (!id || rootOf[id] || String(vals[i]).trim()) return;
+      vals[i] = ++top;
       changed = true;
-      return [++top];
+    });
+    // 2. Replies: the original's number, a point, and the next number for that original (4.1, 4.2 ...).
+    //    Written once; a reply that already has such a number keeps it.
+    replies.forEach(x => {
+      const root = rootOf[x.id];
+      if (!root) return;
+      const i = rowOf[x.id];
+      if (isReplyNo(vals[i])) return;
+      const base = String(vals[rowOf[root]]).trim();
+      if (!base) return;
+      let n = 0;
+      vals.forEach(v => {
+        const m = String(v).trim().match(/^(.+)\.(\d+)$/);
+        if (m && m[1] === base) n = Math.max(n, Number(m[2]));
+      });
+      vals[i] = base + '.' + (n + 1);
+      changed = true;
     });
     if (changed) {
-      serialRange.setNumberFormat('0').setValues(next);
+      // Reply numbers are kept as text, so 4.10 stays 4.10 (not 4.1).
+      serialRange.setNumberFormats(vals.map(v => [isWhole(v) || v === '' ? '0' : '@']));
+      serialRange.setValues(vals.map(v => [isWhole(v) ? Number(v) : String(v)]));
       props.setProperty('SERIAL_LAST', String(top));
     }
+    props.setProperty('REPLY_NUMBERS_PENDING', '0');
     return sh.getDataRange().getValues().slice(1);
   } finally {
     lock.releaseLock();
   }
+}
+
+/** The serial number as stored: a whole number, or a reply number such as "4.1" (text). */
+function serialOf_(value) {
+  const v = String(value == null ? '' : value).trim();
+  if (/^\d+(\.\d+)+$/.test(v)) return v;
+  return Number(v) || 0;
 }
 
 function getAllDocuments_() {
@@ -2709,7 +2748,11 @@ function getAllDocuments_() {
 
   let rows = sh.getDataRange().getValues().slice(1);
   // Every document gets a serial number once (column AA); it never changes afterwards.
-  if (rows.some(r => r[0] && !r[SERIAL_COL - 1])) rows = assignSerials_(sh) || rows;
+  // Also when letters written in action are waiting for their reply number (4.1, 4.2 ...).
+  if (rows.some(r => r[0] && !r[SERIAL_COL - 1]) ||
+      PropertiesService.getScriptProperties().getProperty('REPLY_NUMBERS_PENDING') !== '0') {
+    rows = assignSerials_(sh) || rows;
+  }
 
   return rows.filter(r => r[0]).map(r => {
     const issued = toDate_(r[4]);
@@ -2734,7 +2777,7 @@ function getAllDocuments_() {
       uploadedByName: names[normaliseEmail_(r[11])] || '',
       uploadedAt: uploaded ? Utilities.formatDate(uploaded, tz, 'dd MMM yyyy HH:mm') : '',
       uploadedAtIso: uploaded ? Utilities.formatDate(uploaded, tz, 'yyyy-MM-dd') : '',
-      serial: Number(r[SERIAL_COL - 1]) || 0,
+      serial: serialOf_(r[SERIAL_COL - 1]),
       viewUrl: 'https://drive.google.com/file/d/' + encodeURIComponent(fileId) + '/view',
       downloadUrl: 'https://drive.google.com/uc?export=download&id=' + encodeURIComponent(fileId),
       alternateUrl: safeHttpsUrl_(r[13]),
