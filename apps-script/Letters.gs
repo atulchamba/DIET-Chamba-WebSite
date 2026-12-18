@@ -254,7 +254,10 @@ function itemForClient_(r, docs, me) {
     reference: doc.referenceNumber || '',
     category: doc.category || '',
     sender: doc.sender || '',
-    uploadedBy: doc.uploadedBy === 'Drive inbox' ? '' : (doc.uploadedByName || doc.uploadedBy || ''),
+    uploadedBy: doc.uploadedBy === 'Drive inbox' ? 'Drive inbox' : (doc.uploadedByName || ''),
+    uploaderEmail: doc.uploadedBy === 'Drive inbox' ? '' : (doc.uploadedBy || ''),
+    uploadedAt: doc.uploadedAt || '',
+    serial: doc.serial || 0,
     docUrl: link(doc.fileId),
     assigneeEmail: assignee,
     assigneeName: String(r[LC['Assignee Name']] || ''),
@@ -306,6 +309,7 @@ function trailSteps_(r, docs, viewerEmail) {
       letters: ids.map(function(id) { return docs[id]; }).filter(Boolean).map(function(d) {
         return { id: d.id, title: d.title, to: d.addressedTo, status: d.status, visibility: d.visibility,
           by: d.uploadedByName || d.uploadedBy || '',
+          serial: d.serial || 0,
           url: d.fileId ? 'https://drive.google.com/file/d/' + encodeURIComponent(d.fileId) + '/view' +
             (viewerEmail ? '?authuser=' + encodeURIComponent(viewerEmail) : '') : '' };
       })

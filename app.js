@@ -1,5 +1,95 @@
 'use strict';
 
+// ---- Document card kit: serial number, date filter and upload line, the same on every list ----
+var CardKit = (function() {
+  var state = { range: '', from: '', to: '' };
+  var bar = null;
+  var onChange = function() {};
+  function h(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function(c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function day(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function bounds() {
+    var now = new Date(), t = day(now);
+    if (state.range === 'today') return [t, t];
+    if (state.range === 'week') { var m = new Date(now); m.setDate(m.getDate() - ((m.getDay() + 6) % 7)); return [day(m), t]; }
+    if (state.range === 'month') return [t.slice(0, 8) + '01', t];
+    if (state.range === 'year') return [t.slice(0, 5) + '01-01', t];
+    if (state.range === 'custom') return [state.from || '0000-01-01', state.to || '9999-12-31'];
+    return null;
+  }
+  // Date added to the website (the issue date when that is unknown).
+  function passes(d) {
+    var b = bounds();
+    if (!b) return true;
+    var x = d.uploadedAtIso || d.issueDateIso || '';
+    return !!x && x >= b[0] && x <= b[1];
+  }
+  function sync() {
+    if (!bar) return;
+    Array.prototype.forEach.call(bar.querySelectorAll('button[data-range]'), function(b) {
+      b.classList.toggle('on', b.getAttribute('data-range') === state.range);
+    });
+    bar.querySelector('[data-df="from"]').value = state.from;
+    bar.querySelector('[data-df="to"]').value = state.to;
+  }
+  function mount(el, callback) {
+    if (!el) return;
+    bar = el;
+    onChange = callback || onChange;
+    el.className = 'datebar';
+    el.setAttribute('role', 'group');
+    el.setAttribute('aria-label', 'Filter by date added');
+    el.innerHTML = [['', 'All dates'], ['today', 'Today'], ['week', 'This week'], ['month', 'This month'], ['year', 'This year']]
+      .map(function(r) { return '<button type="button" data-range="' + r[0] + '">' + r[1] + '</button>'; }).join('') +
+      '<label>From <input type="date" data-df="from" aria-label="Added from"></label>' +
+      '<label>To <input type="date" data-df="to" aria-label="Added up to"></label>';
+    el.addEventListener('click', function(ev) {
+      var b = ev.target.closest('button[data-range]');
+      if (!b) return;
+      state = { range: b.getAttribute('data-range'), from: '', to: '' };
+      sync(); onChange();
+    });
+    el.addEventListener('change', function(ev) {
+      var k = ev.target.getAttribute('data-df');
+      if (!k) return;
+      state[k] = ev.target.value;
+      state.range = (state.from || state.to) ? 'custom' : '';
+      sync(); onChange();
+    });
+    sync();
+  }
+  function reset() { state = { range: '', from: '', to: '' }; sync(); }
+  // Typing a document number (e.g. 12 or #12) finds that document.
+  function serialQuery(q) {
+    var m = String(q || '').trim().match(/^(?:no\.?\s*|#)?(\d{1,6})$/i);
+    return m ? Number(m[1]) : 0;
+  }
+  function filter(list, q, textMatch) {
+    var n = serialQuery(q);
+    var exact = n ? list.filter(function(d) { return Number(d.serial) === n; }) : [];
+    return (exact.length ? exact : list.filter(textMatch)).filter(passes);
+  }
+  function serialHtml(d) {
+    return d && d.serial ? '<div class="serial" title="Document number ' + h(d.serial) + '" aria-label="Document number ' + h(d.serial) + '">' + h(d.serial) + '</div>' : '';
+  }
+  // "Uploaded by Name (email) · 18 Dec 2026 14:11"
+  function uploaderHtml(name, email, when) {
+    var who;
+    if (name === 'Drive inbox' || email === 'Drive inbox') who = 'from the Drive inbox';
+    else if (name && email && name !== email) who = 'by ' + h(name) + ' (' + h(email) + ')';
+    else if (name || email) who = 'by ' + h(name || email);
+    else who = '';
+    if (!who && !when) return '';
+    return '<p class="uploader">Uploaded' + (who ? ' ' + who : '') + (when ? ' · ' + h(when) : '') + '</p>';
+  }
+  return { mount: mount, reset: reset, passes: passes, filter: filter, active: function() { return !!state.range; },
+           serialHtml: serialHtml, uploaderHtml: uploaderHtml };
+})();
+
 /* ------------------------------------------------------------------ */
 /*  SETTINGS - the only part you normally need to edit                 */
 /* ------------------------------------------------------------------ */
@@ -234,6 +324,7 @@ function clearFilters() {
   $('q').value = '';
   $('year').value = '';
   $('sort').value = 'new';
+  CardKit.reset();
   renderTiles();
   renderDocs();
 }
@@ -252,7 +343,7 @@ function isNew(d) {
 }
 
 function filtersActive() {
-  return !!(activeCat || docFromLink || $('q').value.trim() || $('year').value || $('sort').value !== 'new');
+  return !!(activeCat || docFromLink || $('q').value.trim() || $('year').value || $('sort').value !== 'new' || CardKit.active());
 }
 
 function renderDocs() {
@@ -260,12 +351,11 @@ function renderDocs() {
   const year = $('year').value;
   const sort = $('sort').value;
 
-  let docs = allDocs.filter(function(d) {
+  let docs = CardKit.filter(allDocs.filter(function(d) {
     return (!docFromLink || String(d.id) === docFromLink) &&
       (!activeCat || docGroup(d) === activeCat) &&
-      (!year || String(d.issueDateIso || '').slice(0, 4) === year) &&
-      matches(d, words);
-  });
+      (!year || String(d.issueDateIso || '').slice(0, 4) === year);
+  }), $('q').value, function(d) { return matches(d, words); });
 
   docs.sort(function(a, b) {
     if (sort === 'az') return String(a.title || '').localeCompare(String(b.title || ''));
@@ -300,7 +390,7 @@ function renderDocs() {
     const download = driveLink(d.downloadUrl);
     const alt = httpsLink(d.altUrl);
     const otherGroup = browseMode === 'intervention' ? d.category : d.intervention;
-    return '<article class="doc">' +
+    return '<article class="doc">' + CardKit.serialHtml(d) +
       '<div class="tags">' +
         (isNew(d) ? '<span class="tag new">New</span>' : '') +
         (docGroup(d) ? '<span class="tag">' + esc(docGroup(d)) + '</span>' : '') +
@@ -318,7 +408,7 @@ function renderDocs() {
         '<button type="button" class="btn secondary" data-act="share" data-id="' + esc(d.id) + '" aria-label="Share ' + esc(d.title) + '">Share</button>' +
         (alt ? '<a class="btn ghost" href="' + esc(alt) + '" target="_blank" rel="noopener noreferrer" aria-label="Alternate link for ' + esc(d.title) + '">Alternate link</a>' : '') +
       '</div>' +
-      (d.uploadedBy ? '<p class="uploader">Uploaded by ' + esc(d.uploadedBy) + '</p>' : '') +
+      CardKit.uploaderHtml(d.uploadedBy, d.uploaderEmail, d.uploadedAt) +
       '</article>';
   }).join('');
 }
@@ -425,6 +515,7 @@ document.addEventListener('DOMContentLoaded', function() {
   });
   $('moreTiles').addEventListener('click', function() { showEmptyTiles = !showEmptyTiles; renderTiles(); });
   $('clearBtn').addEventListener('click', clearFilters);
+  CardKit.mount($('dateBar'), function() { docFromLink = ''; renderDocs(); });
 
   let typing;
   $('q').addEventListener('input', function() {
