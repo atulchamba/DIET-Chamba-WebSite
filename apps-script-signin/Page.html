@@ -12,21 +12,35 @@
     .ok{display:inline-block;border:0;cursor:pointer;min-width:96px;padding:12px 20px;border-radius:8px;background:#2463a6;color:#fff;font:600 16px Arial,sans-serif}
     .row{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap}
     a{color:#2463a6}
+    [hidden]{display:none!important}
   </style>
 </head>
 <body>
   <div class="back"><div class="box">
     <h2>DIET Chamba staff sign-in</h2>
     <? if (token) { ?>
-      <p>You are signed in to Google as <b><?= email || 'your Google account' ?></b>.</p>
-      <form method="post" action="<?= staffUrl ?>" target="_top">
+      <p id="wait">Opening the staff area…</p>
+      <p id="ask" hidden>You are signed in to Google as <b><?= email || 'your Google account' ?></b>.</p>
+      <form id="go" method="post" action="<?= staffUrl ?>" target="_top">
         <input type="hidden" name="id_token" value="<?= token ?>">
         <input type="hidden" name="signin_url" value="<?= selfUrl ?>">
-        <div class="row">
+        <div class="row" id="buttons" hidden>
           <button class="ok" type="submit">Continue to the staff area</button>
           <a href="<?= switchUrl ?>">Use another account</a>
         </div>
       </form>
+      <script>
+        // Goes straight on to the staff area. The account can be changed there ("Switch account").
+        // If the browser does not allow that without a click, the button is shown instead.
+        function showButton() {
+          document.getElementById('wait').hidden = true;
+          document.getElementById('ask').hidden = false;
+          document.getElementById('buttons').hidden = false;
+        }
+        try { document.getElementById('go').submit(); } catch (e) { showButton(); }
+        setTimeout(showButton, 4000);
+      </script>
+      <noscript><style>#wait{display:none!important}#ask{display:block!important}#buttons{display:flex!important}</style></noscript>
     <? } else { ?>
       <p>Google could not confirm who you are. Please reload this page, or <a href="<?= switchUrl ?>">choose your Google account</a>.</p>
     <? } ?>
