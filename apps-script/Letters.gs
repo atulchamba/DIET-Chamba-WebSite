@@ -297,9 +297,27 @@ function historyOf_(r) {
   return list.map(function(h, i) { return { h: h, ids: (h.docs || []).concat(i === lastAction ? unlisted : []) }; });
 }
 
+/** Every letter written in action, with its original letter: [{ id, root }] in the order uploaded. */
+function replyOrder_() {
+  const out = [];
+  const seen = {};
+  readLetterItems_().forEach(function(x) {
+    const root = String(x.r[LC['Document ID']]);
+    historyOf_(x.r).forEach(function(step) {
+      step.ids.forEach(function(id) {
+        if (seen[id]) return;
+        seen[id] = true;
+        out.push({ id: String(id), root: root });
+      });
+    });
+  });
+  return out;
+}
+
 /**
  * Reply numbers: the letters written in action on document no. 4 are 4.1, 4.2, 4.3 ... in the
- * order they were uploaded (assignments in sheet order, steps in order). Read once per run.
+ * order they were uploaded. They are saved once in the Documents sheet, column AA "Serial No."
+ * (assignSerials_ in Code.gs); this works one out only for a reply not saved yet.
  */
 let LETTER_NUMBERS_ = null;
 function letterNumbers_(docs) {
@@ -315,7 +333,8 @@ function letterNumbers_(docs) {
         step.ids.forEach(function(id) {
           if (out[id]) return;
           count[original] = (count[original] || 0) + 1;
-          out[id] = root.serial + '.' + count[original];
+          const saved = docs[id] && String(docs[id].serial || '');
+          out[id] = saved.indexOf('.') > 0 ? saved : root.serial + '.' + count[original];
         });
       });
     });
@@ -480,6 +499,11 @@ function submitLetterAction(payload) {
     audit_(me.email, 'LETTER_ACTION_TAKEN', String(r[LC['ID']]), clean_(note, 200));
   } finally {
     lock.releaseLock();
+  }
+  // Save the reply numbers (4.1, 4.2 ...) in the Documents sheet now.
+  if (ids.length) {
+    PropertiesService.getScriptProperties().setProperty('REPLY_NUMBERS_PENDING', '1');
+    try { assignSerials_(db_().getSheetByName(APP.SHEET)); } catch (e) { console.warn('Reply numbers not saved yet: ' + e.message); }
   }
 
   sendLetterMail_(sender, 'Action taken: ' + (doc.title || 'letter'),
