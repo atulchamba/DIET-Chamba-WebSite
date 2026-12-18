@@ -38,8 +38,6 @@
     .empty{overflow-wrap:anywhere}
     .empty{background:white;padding:30px;border:1px dashed #cbd5e1;border-radius:12px;color:var(--muted);text-align:center;grid-column:1/-1;line-height:1.6}
     .empty.error{border-color:#f1b5b5;background:#fff5f5;color:#991b1b}
-    .sharewarn{background:#fff7e6;color:#8a5a00;padding:9px 11px;border-radius:8px;font-size:13px}
-    .btn.wa{background:#1f8f4e;color:#fff}
     dialog{border:0;border-radius:14px;padding:22px;width:min(440px,92vw);box-shadow:0 12px 40px rgba(0,0,0,.3)}
     dialog::backdrop{background:rgba(15,30,50,.5)}
     dialog h2{margin:0 0 10px;font-size:20px}
@@ -194,21 +192,7 @@
     <div class="dialogactions"><a class="btn" id="errorOk" target="_top" rel="noopener">OK</a></div>
   </dialog>
 
-  <dialog id="shareDialog">
-    <h2>Share document</h2>
-    <p id="shareTitle" class="meta"></p>
-    <p class="sharewarn">Only people allowed to see this document can open the link. Anyone else is asked to request access.</p>
-    <div class="actions">
-      <a class="btn wa" id="shWhatsApp" target="_blank" rel="noopener noreferrer">WhatsApp</a>
-      <a class="btn" id="shEmail" target="_blank" rel="noopener noreferrer">Email</a>
-      <button type="button" class="btn secondary" id="shCopy">Copy link</button>
-    </div>
-    <p class="meta" id="shCopyMsg"></p>
-    <input id="shLink" readonly aria-label="Link to the document" style="width:100%;box-sizing:border-box;padding:8px;margin:4px 0 12px">
-    <div class="dialogactions"><button type="button" class="btn secondary" id="shClose">Close</button></div>
-  </dialog>
-
-  <footer>© DIET Chamba · These documents are for authorised staff only. Share them only with people who are allowed to see them.</footer>
+  <footer>© DIET Chamba · These documents are for authorised staff only. Please do not share or download them.</footer>
 
   <script>
     // Every call to the server carries this page's sign-in session (StaffSignIn.gs), so the
@@ -327,46 +311,10 @@
           <p class="desc">${esc(d.description || 'No description provided.')}</p>
           <div class="actions">
             <a class="btn" href="${esc(d.viewUrl)}" target="_blank" rel="noopener noreferrer">View document</a>
-            <a class="btn secondary" href="${esc(d.downloadUrl)}" target="_blank" rel="noopener noreferrer">Download</a>
-            <button type="button" class="btn secondary" data-share="${esc(d.id)}" aria-label="Share ${esc(d.title)}">Share</button>
           </div>
         </article>`).join('') :
         '<div class="empty">No documents to show. Try another keyword or category, or check back later.</div>';
     }
-
-    // ---- Share: the plain Drive link, so each person opens it with their own Google account ----
-    function openShare(id) {
-      const d = allDocs.find(x => String(x.id) === String(id));
-      if (!d) return;
-      const link = 'https://drive.google.com/file/d/' + encodeURIComponent(d.fileId) + '/view';
-      const text = [d.title, d.referenceNumber ? 'Ref. no. ' + d.referenceNumber : '', 'DIET Chamba'].filter(Boolean).join('\n');
-      document.getElementById('shareTitle').textContent = d.title;
-      document.getElementById('shLink').value = link;
-      document.getElementById('shCopyMsg').textContent = '';
-      document.getElementById('shWhatsApp').href = 'https://wa.me/?text=' + encodeURIComponent(text + '\n' + link);
-      document.getElementById('shEmail').href = 'mailto:?subject=' + encodeURIComponent('DIET Chamba: ' + d.title) +
-        '&body=' + encodeURIComponent(text + '\n' + link);
-      document.getElementById('shareDialog').showModal();
-    }
-    document.addEventListener('click', event => {
-      const button = event.target.closest && event.target.closest('[data-share]');
-      if (button) openShare(button.dataset.share);
-    });
-    document.getElementById('shClose').addEventListener('click', () => document.getElementById('shareDialog').close());
-    document.getElementById('shCopy').addEventListener('click', () => {
-      const input = document.getElementById('shLink');
-      const msg = document.getElementById('shCopyMsg');
-      input.select();
-      const fallback = () => {
-        try { document.execCommand('copy'); msg.textContent = 'Link copied.'; }
-        catch (e) { msg.textContent = 'Select the link below and copy it.'; }
-      };
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(input.value).then(() => { msg.textContent = 'Link copied.'; }, fallback);
-      } else {
-        fallback();
-      }
-    });
 
     function esc(value) {
       return String(value == null ? '' : value).replace(/[&<>"']/g, c => ({
