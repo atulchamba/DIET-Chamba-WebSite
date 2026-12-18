@@ -10,7 +10,8 @@
  *
  * Files are copied into the website's documents folder by the account that runs this
  * (the library owner), so those copies are owned by you. The original is moved into a
- * "Processed" subfolder of the inbox.
+ * "Processed" subfolder of the inbox, and deleted from there 30 days after it was imported
+ * (the website keeps its own copy).
  *
  * Setup: edit the two lines below, then run setupInbox() once from the editor.
  */
@@ -31,6 +32,7 @@ const INBOX = {
   FOLDER_PROP: 'INBOX_FOLDER_ID',
   BUSY_PROP: 'INBOX_BUSY_UNTIL',
   PROCESSED_NAME: 'Processed',
+  PROCESSED_KEEP_DAYS: 30,         // originals in "Processed" are deleted this long after import
   TICK_FN: 'inboxTick_',
   TICK_MINUTES: 10,
   MAX_PER_TICK: 5,                 // files handled per run
@@ -274,6 +276,18 @@ function inboxTick_(e) {
       if (result.title) imported.push(result.title);
       if (result.usedAi) Utilities.sleep(INBOX.PAUSE_MS);
     }
+
+    // Once a day, delete originals that were imported more than PROCESSED_KEEP_DAYS ago.
+    const lastClean = Number(props.getProperty('INBOX_LAST_CLEAN') || 0);
+    if (Date.now() - lastClean > 24 * 3600 * 1000 && Date.now() - started < INBOX.TIME_BUDGET_MS) {
+      try {
+        const removed = cleanProcessedFolder_(inbox, known);
+        props.setProperty('INBOX_LAST_CLEAN', String(Date.now()));
+        if (removed) console.log('Inbox: removed ' + removed + ' processed original(s) older than ' + INBOX.PROCESSED_KEEP_DAYS + ' days.');
+      } catch (cleanErr) {
+        console.error('Inbox clean-up failed: ' + cleanErr.message);
+      }
+    }
   } catch (err) {
     console.error('Inbox run failed: ' + err.message);
     problems.push(String(err.message || err).slice(0, 200));
@@ -462,12 +476,43 @@ function readInboxLog_(sh) {
     const id = String(r[1] || '');
     if (!id) return;
     const status = String(r[3] || '');
-    const k = known[id] || (known[id] = { final: false, retries: 0 });
+    const k = known[id] || (known[id] = { final: false, retries: 0, doneAt: 0 });
+    if (status === 'Done') {
+      const t = r[0] instanceof Date ? r[0].getTime() : new Date(r[0]).getTime();
+      if (t && !isNaN(t)) k.doneAt = Math.max(k.doneAt, t);
+    }
     if (status === 'Retry') k.retries++;
     else if (status === 'Skipped' && String(r[5] || '') === 'Not a PDF') k.final = false;   // the old PDF-only rule: try again
     else if (status === 'Done' || status === 'Skipped' || status === 'Failed') k.final = true;
   });
   return known;
+}
+
+/**
+ * Deletes originals in the inbox's "Processed" folder that were imported (status Done) more
+ * than PROCESSED_KEEP_DAYS ago. The website's own copy is not touched. A file owned by
+ * another account cannot be put in the bin from here, so it is only taken out of the folder.
+ * Returns how many files were removed.
+ */
+function cleanProcessedFolder_(inbox, known) {
+  const it = inbox.getFoldersByName(INBOX.PROCESSED_NAME);
+  if (!it.hasNext()) return 0;
+  const processed = it.next();
+  const cutoff = Date.now() - INBOX.PROCESSED_KEEP_DAYS * 24 * 3600 * 1000;
+  const files = processed.getFiles();
+  let removed = 0;
+  while (files.hasNext()) {
+    const file = files.next();
+    const info = known[file.getId()];
+    if (!info || !info.doneAt || info.doneAt > cutoff) continue;   // not imported, or too recent
+    try {
+      file.setTrashed(true);
+      removed++;
+    } catch (e) {
+      try { processed.removeFile(file); removed++; } catch (ignore) { /* leave it */ }
+    }
+  }
+  return removed;
 }
 
 function logInbox_(log, fileId, name, status, docId, details) {
