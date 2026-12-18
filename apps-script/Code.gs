@@ -405,10 +405,16 @@ function saveDocument(payload) {
       lock.releaseLock();
     }
 
+    // Email the document to its coordinator when the person uploading left the box ticked.
+    const mailNote = payload.emailCoordinator ? emailDocumentToCoordinator_(actor, coordinatorName, coordinatorEmail, blob, {
+      id: id, title: clean_(payload.title, 500), category: category, referenceNumber: clean_(payload.referenceNumber, 100),
+      issueDate: issueDate, sender: sender, intervention: interventionName, status: status, visibility: visibility
+    }) : '';
+
     clearPublicCache_();
     const hiddenNote = (status === 'Published' && !access.live)
       ? ' It is outside the visibility period you set, so it is not visible right now.' : '';
-    return { message: 'Document uploaded successfully.' + requestNote + hiddenNote + shareWarning + syncWarning, id: id };
+    return { message: 'Document uploaded successfully.' + mailNote + requestNote + hiddenNote + shareWarning + syncWarning, id: id };
   } catch (err) {
     // Prevent an orphaned Drive file if saving the database row fails.
     if (file && !rowSaved) {

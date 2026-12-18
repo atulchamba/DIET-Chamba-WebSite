@@ -196,3 +196,52 @@ function findCoordinator_(name) {
   if (!target) return null;
   return getCoordinators_().find(p => p.name.toLowerCase() === target) || null;
 }
+
+/* ------------------------------------------------------------------ */
+/*  EMAIL THE UPLOADED DOCUMENT TO ITS COORDINATOR                     */
+/* ------------------------------------------------------------------ */
+
+// Larger files are not attached (Gmail limit and daily attachment quota); the email still goes.
+const COORDINATOR_MAIL_MAX_ATTACHMENT = 10 * 1024 * 1024;
+
+/**
+ * Sends the uploaded document to the coordinator chosen on the upload form, with the file
+ * attached. Returns a sentence for the person uploading. Never throws: the upload already worked.
+ */
+function emailDocumentToCoordinator_(actor, name, email, blob, d) {
+  email = normaliseEmail_(email);
+  if (!name) return ' No email was sent: no coordinator is chosen.';
+  if (!isValidEmail_(email)) return ' No email was sent: ' + name + ' has no email address in the Interventions list.';
+  if (email === normaliseEmail_(actor)) return '';   // they uploaded it themselves
+  try {
+    if (MailApp.getRemainingDailyQuota() < 5) {
+      return ' The email to ' + name + ' was not sent: the daily email limit is used up. Send it tomorrow or by hand.';
+    }
+    const tz = Session.getScriptTimeZone();
+    const issued = d.issueDate instanceof Date ? Utilities.formatDate(d.issueDate, tz, 'dd MMM yyyy') : '';
+    const lines = [
+      'Dear ' + name + ',',
+      '',
+      'A document concerning you has been uploaded to the DIET Chamba website by ' + actor + '.',
+      '',
+      'Subject: ' + d.title,
+      'Category: ' + d.category
+    ];
+    if (d.intervention) lines.push('Intervention: ' + d.intervention);
+    if (d.referenceNumber) lines.push('Reference number: ' + d.referenceNumber);
+    if (issued) lines.push('Issue date: ' + issued);
+    if (d.sender) lines.push('Sender: ' + d.sender);
+    lines.push('On the website: ' + (d.status === 'Published' ? d.visibility : 'Draft, waiting for review'));
+    const attach = blob && blob.getBytes().length <= COORDINATOR_MAIL_MAX_ATTACHMENT;
+    lines.push('', attach ? 'The document is attached.' : 'The file is too large to attach; sign in to the staff area to open it.');
+    lines.push('', 'Staff area: ' + LOGIN_URL, '', 'This is an automatic message from the DIET Chamba website.');
+    const options = { name: 'DIET Chamba WebSite' };
+    if (attach) options.attachments = [blob];
+    MailApp.sendEmail(email, '[DIET Chamba] ' + d.title.slice(0, 150), lines.join('\n'), options);
+    audit_(actor, 'EMAIL_COORDINATOR', d.id, name + ' <' + email + '>');
+    return ' It was emailed to ' + name + ' (' + email + ').';
+  } catch (e) {
+    console.error('Could not email the coordinator: ' + e.message);
+    return ' The email to ' + name + ' could not be sent (' + e.message + ').';
+  }
+}
