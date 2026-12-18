@@ -922,11 +922,24 @@
       return '<div class="note"><span class="tag ' + cls + '">' + label + '</span> ' + esc(parts.join(' ')) + '</div>';
     }
 
+    // "View action history" on a letter that was assigned for action (renderLetterTrail: LettersUi.html).
+    function letterTrailNote(d, p) {
+      const items = ((state.letterTrails && state.letterTrails.trails) || {})[d.id];
+      if (!items || !items.length || typeof renderLetterTrail !== 'function') return '';
+      const steps = items.reduce((n, it) => n + it.steps.length, 0);
+      return '<details class="lt-trail"><summary>View action history (' + steps + ' step' + (steps === 1 ? '' : 's') + ')</summary>' +
+        items.map(it => '<div class="lt-meta" style="margin-top:6px"><strong>' + esc(it.coordinator) + '</strong> · ' + esc(it.status) +
+          (it.overdue ? ' · <span style="color:#b42318">overdue</span>' : '') + ' · due ' + esc(it.due) + '</div>' +
+          renderLetterTrail(it.steps, { publish: !!p.publish })).join('') + '</details>';
+    }
+
     function filteredDocs() {
       const q = document.getElementById('manageSearch').value.trim().toLowerCase();
       const reviewOnly = document.getElementById('reviewOnly').checked;
       const iv = document.getElementById('ivFilter').value;
-      return (state.documents || []).filter(d =>
+      // Letters written in action on an assigned letter show only in that letter's history.
+      const uploads = (state.letterTrails && state.letterTrails.uploads) || {};
+      return (state.documents || []).filter(d => !uploads[d.id] &&
         (!reviewOnly || d.needsReview) &&
         (!iv || d.intervention === iv) &&
         (!q || [d.title, d.category, d.referenceNumber, d.fileName, d.sender, d.addressedTo, d.intervention, d.coordinator]
@@ -971,6 +984,7 @@
           ${d.description ? `<p class="desc">${esc(d.description)}</p>` : ''}
           ${windowNote(d)}${coordinatorNote(d)}
           <div class="actions rowactions">${actions.join('')}</div>
+          ${letterTrailNote(d, p)}
           ${uploaderNote(d)}
         </article>`;
       }).join('') || '<div class="empty">No documents found.</div>';

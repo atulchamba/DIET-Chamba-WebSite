@@ -60,10 +60,12 @@ function writeLetterItem_(sh, row, r) {
   range.setValues([r]);
 }
 
-function addHistory_(r, by, what, note) {
+function addHistory_(r, by, what, note, docIds) {
   let list = [];
   try { list = JSON.parse(String(r[LC['History']] || '[]')); } catch (e) { list = []; }
-  list.push({ t: new Date().toISOString(), by: by, what: what, note: clean_(note, 300) });
+  const step = { t: new Date().toISOString(), by: by, what: what, note: clean_(note, 1000) };
+  if (docIds && docIds.length) step.docs = docIds;   // the letters uploaded in this step
+  list.push(step);
   r[LC['History']] = JSON.stringify(list.slice(-40)).slice(0, 45000);
 }
 
@@ -270,8 +272,73 @@ function itemForClient_(r, docs, me) {
     mine: assignee === me.email,
     canAct: (assignee === me.email || me.isAdmin) && isOpenStatus_(r[LC['Status']]),
     canReview: (sender === me.email || me.isAdmin) && String(r[LC['Status']]) === LETTERS.WAITING_REVIEW,
-    history: history.slice(-12)
+    history: trailSteps_(r, docs, me.email)
   };
+}
+
+/**
+ * The steps of one assigned letter in order: assigned, action taken (with the letters uploaded
+ * in that step), returned, action taken again, closed. Steps saved before the letters were
+ * recorded per step get all of the item's letters on the last "Action taken".
+ */
+function trailSteps_(r, docs, viewerEmail) {
+  const tz = Session.getScriptTimeZone();
+  let list = [];
+  try { list = JSON.parse(String(r[LC['History']] || '[]')); } catch (e) { list = []; }
+  const all = splitIds_(r[LC['Reply Document ID']]);
+  const listed = {};
+  list.forEach(function(h) { (h.docs || []).forEach(function(id) { listed[id] = true; }); });
+  const unlisted = all.filter(function(id) { return !listed[id]; });
+  let lastAction = -1;
+  list.forEach(function(h, i) { if (/^Action taken/.test(h.what)) lastAction = i; });
+  let round = 0;
+  return list.map(function(h, i) {
+    const ids = (h.docs || []).concat(i === lastAction ? unlisted : []);
+    const isAction = /^Action taken/.test(h.what);
+    if (isAction) round++;
+    const when = toDate_(h.t);
+    return {
+      when: when ? Utilities.formatDate(when, tz, 'dd MMM yyyy, HH:mm') : '',
+      by: h.by || '',
+      what: isAction ? (round === 1 ? 'Action taken' : 'Action taken (' + ordinal_(round) + ' time)') : String(h.what || ''),
+      note: h.note || '',
+      letters: ids.map(function(id) { return docs[id]; }).filter(Boolean).map(function(d) {
+        return { id: d.id, title: d.title, to: d.addressedTo, status: d.status, visibility: d.visibility,
+          url: d.fileId ? 'https://drive.google.com/file/d/' + encodeURIComponent(d.fileId) + '/view' +
+            (viewerEmail ? '?authuser=' + encodeURIComponent(viewerEmail) : '') : '' };
+      })
+    };
+  });
+}
+
+function ordinal_(n) {
+  return n + (n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th');
+}
+
+/**
+ * For Manage documents: which documents are letters written in action (shown only inside the
+ * original letter's history), and the history of every letter that was assigned for action.
+ */
+function letterTrailsForAdmin_(docs, viewerEmail) {
+  const uploads = {};
+  const trails = {};
+  try {
+    readLetterItems_().forEach(function(x) {
+      const r = x.r;
+      const original = String(r[LC['Document ID']]);
+      splitIds_(r[LC['Reply Document ID']]).forEach(function(id) { uploads[id] = original; });
+      (trails[original] = trails[original] || []).push({
+        coordinator: String(r[LC['Assignee Name']] || r[LC['Assignee Email']]),
+        status: String(r[LC['Status']] || ''),
+        due: formatDay_(toDate_(r[LC['Due Date']])),
+        overdue: isOverdue_(r),
+        steps: trailSteps_(r, docs, viewerEmail)
+      });
+    });
+  } catch (e) {
+    console.warn('Letter histories not read: ' + e.message);
+  }
+  return { uploads: uploads, trails: trails };
 }
 
 /* ------------------------------------------------------------------ */
@@ -334,7 +401,7 @@ function submitLetterAction(payload) {
     fresh[LC['Reply Document ID']] = splitIds_(fresh[LC['Reply Document ID']]).concat(ids).join(', ');
     fresh[LC['Action At']] = new Date();
     fresh[LC['Status']] = LETTERS.WAITING_REVIEW;
-    addHistory_(fresh, me.email, 'Action taken' + (ids.length ? ' (' + ids.length + ' letter(s))' : ''), note);
+    addHistory_(fresh, me.email, 'Action taken', note, ids);
     writeLetterItem_(sh, found.row, fresh);
     audit_(me.email, 'LETTER_ACTION_TAKEN', String(r[LC['ID']]), clean_(note, 200));
   } finally {
