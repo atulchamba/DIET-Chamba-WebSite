@@ -94,7 +94,17 @@ function doGetInner_(e) {
 
   // One sign-in link for everybody: staff go to administration, members to the Staff area.
   // Opening these pages needs a sign-in first (StaffSignIn.gs).
-  if (page === 'login' || page === 'admin' || page === 'members') return signInPage_();
+  // A reloaded staff page comes back here with its sign-in session (?s=..., put in the address
+  // by the page itself) so Reload opens it again instead of asking to resubmit a form.
+  if (page === 'login' || page === 'admin' || page === 'members') {
+    const session = String((e && e.parameter && e.parameter.s) || '');
+    if (session) {
+      let email = '';
+      try { email = sessionEmail_(session); } catch (err) { email = ''; }
+      if (email) return staffPageFor_(email, session, page);
+    }
+    return signInPage_();
+  }
 
   const home = HtmlService.createTemplateFromFile('Index');
   home.loginUrl = signinUrl_() || LOGIN_URL;   // straight to the staff sign-in page
@@ -2256,11 +2266,7 @@ function getMembersPageData() {
       rows.push(r);
     });
   });
-  if (!myGroups.length && !access.role && access.letters) {
-    // Only here for letters to act on: no documents list, just "My letters".
-    return { email: email, groups: [], categories: [], documents: [], canEditDirectory: false, lettersOnly: true };
-  }
-  if (!myGroups.length && !access.role) {
+  if (!myGroups.length && !access.role && !access.letters) {
     throw new Error('Your Google account (' + email + ') is not registered for the Staff area. Please contact the website administrator.');
   }
 
@@ -2270,8 +2276,10 @@ function getMembersPageData() {
   // The uploader's name (never the email), from the main Documents sheet.
   const uploaderOf = {};
   const detailsOf = {};
+  let allDocuments = [];
   try {
-    getAllDocuments_().forEach(function(d) {
+    allDocuments = getAllDocuments_();
+    allDocuments.forEach(function(d) {
       uploaderOf[d.id] = d.uploadedBy === 'Drive inbox' ? '' : d.uploadedByName;
       detailsOf[d.id] = { sender: d.sender, addressedTo: d.addressedTo, intervention: d.intervention };
     });
@@ -2297,6 +2305,40 @@ function getMembersPageData() {
       intervention: (detailsOf[String(r[0])] || {}).intervention || ''
     };
   });
+
+  // Public + Published documents are for everyone, so every signed-in person sees them here too,
+  // whichever groups they belong to (a document made Public leaves the group lists).
+  try {
+    const nowMs = Date.now();
+    allDocuments
+      .filter(d => d.visibility === 'Public' && d.status === 'Published' && d.fileId && !seen[String(d.id)] &&
+        (!d.fromMs || nowMs >= d.fromMs) && (!d.untilMs || nowMs <= d.untilMs))
+      .forEach(function(d) {
+        seen[String(d.id)] = true;
+        const validIso = normaliseAiDate_(d.issueDateIso);
+        documents.push({
+          id: String(d.id),
+          title: String(d.title || ''),
+          category: String(d.category || ''),
+          referenceNumber: String(d.referenceNumber || ''),
+          issueDateIso: validIso,
+          issueDate: validIso ? Utilities.formatDate(new Date(validIso + 'T12:00:00'), tz, 'dd MMM yyyy') : '',
+          description: String(d.description || ''),
+          viewUrl: 'https://drive.google.com/file/d/' + encodeURIComponent(d.fileId) + '/view?authuser=' + auth,
+          uploadedBy: d.uploadedBy === 'Drive inbox' ? '' : (d.uploadedByName || ''),
+          sender: d.sender || '',
+          addressedTo: d.addressedTo || '',
+          intervention: d.intervention || '',
+          isPublic: true
+        });
+      });
+  } catch (e) { console.warn('Public documents not added to the Staff area: ' + e.message); }
+
+  if (!myGroups.length && !access.role) {
+    // Only here for letters to act on: the public documents, and "My letters".
+    const publicCats = Array.from(new Set(documents.map(d => d.category).filter(Boolean))).sort();
+    return { email: email, groups: [], categories: publicCats, documents: documents, canEditDirectory: false, lettersOnly: true };
+  }
 
   const categories = Array.from(new Set(documents.map(d => d.category).filter(Boolean))).sort();
   const canEditDirectory = !!PropertiesService.getScriptProperties().getProperty('DIRECTORY_ID') &&
