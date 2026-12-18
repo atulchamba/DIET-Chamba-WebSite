@@ -14,7 +14,7 @@ const APP = {
   MAX_FILE_BYTES: 10 * 1024 * 1024,
   AI_DOCX_MAX_BYTES: 3 * 1024 * 1024,   // DOCX is unzipped in memory; keep it small
   ROLES: ['Uploader', 'Publisher', 'Administrator'],
-  PUBLIC_CACHE_KEY: 'PUBLIC_DATA_V4',
+  PUBLIC_CACHE_KEY: 'PUBLIC_DATA_V5',
   PUBLIC_CACHE_SECONDS: 300
 };
 
@@ -23,7 +23,7 @@ const DOC_HEADERS = [
   'File Name','Mime Type','Drive File ID','Visibility','Status',
   'Uploaded By','Uploaded At','Alternate Link','Visible From','Visible Until','Access State','Needs Review',
   'Addressed To','Sender','Intervention','Coordinator',
-  'Coordinator Designation','Coordinator Phone','Coordinator Email','Audience'
+  'Coordinator Designation','Coordinator Phone','Coordinator Email','Audience','Serial No.'
 ];
 
 // First MIME type in each list is the canonical one that gets stored.
@@ -2234,6 +2234,26 @@ function toggleLike(id) {
  * this person sees: only the lists of their own groups. It never touches the main database.
  * The person comes from the page's sign-in session (currentUser_, StaffSignIn.gs).
  */
+/**
+ * Staff area cards: the serial number, and "Uploaded by Name (email) · date". Only signed-in
+ * staff see this page, so the uploader's email is shown here (never on the public site).
+ */
+function addCardDetails_(documents) {
+  const all = {};
+  try { getAllDocuments_().forEach(function(d) { all[d.id] = d; }); }
+  catch (e) { console.warn('Card details not read: ' + e.message); return; }
+  documents.forEach(function(d) {
+    const full = all[d.id];
+    if (!full) return;
+    d.serial = full.serial;
+    d.uploadedAt = full.uploadedAt;
+    d.uploadedAtIso = full.uploadedAtIso;
+    const inbox = full.uploadedBy === 'Drive inbox';
+    d.uploadedBy = inbox ? 'Drive inbox' : (full.uploadedByName || '');
+    d.uploaderEmail = inbox ? '' : full.uploadedBy;
+  });
+}
+
 function getMembersPageData() {
   const email = currentUser_();
   if (!email) {
@@ -2334,6 +2354,7 @@ function getMembersPageData() {
       });
   } catch (e) { console.warn('Public documents not added to the Staff area: ' + e.message); }
 
+  addCardDetails_(documents);
   if (!myGroups.length && !access.role) {
     // Only here for letters to act on: the public documents, and "My letters".
     const publicCats = Array.from(new Set(documents.map(d => d.category).filter(Boolean))).sort();
@@ -2376,7 +2397,11 @@ function getPublicData() {
           viewUrl: d.viewUrl,
           downloadUrl: d.downloadUrl,
           altUrl: d.alternateUrl,
-          uploadedBy: d.uploadedByName,   // the uploader's name only, never their email
+          uploadedBy: d.uploadedBy === 'Drive inbox' ? 'Drive inbox' : d.uploadedByName,
+          uploaderEmail: d.uploadedBy === 'Drive inbox' ? '' : d.uploadedBy,   // shown publicly (user's choice, 18 Dec 2026)
+          uploadedAt: d.uploadedAt,
+          uploadedAtIso: d.uploadedAtIso,
+          serial: d.serial,
           availableUntil: d.visibleUntil,
           fromMs: d.fromMs,
           untilMs: d.untilMs
@@ -2482,7 +2507,7 @@ function safeHttpsUrl_(value) {
 // X Coordinator Phone, Y Coordinator Email.
 const EXTRA_COLUMN_HEADERS = ['Alternate Link', 'Visible From', 'Visible Until', 'Access State', 'Needs Review',
   'Addressed To', 'Sender', 'Intervention', 'Coordinator',
-  'Coordinator Designation', 'Coordinator Phone', 'Coordinator Email', 'Audience'];
+  'Coordinator Designation', 'Coordinator Phone', 'Coordinator Email', 'Audience', 'Serial No.'];
 const DATETIME_FORMAT = 'yyyy-mm-dd hh:mm:ss';
 
 /** Makes sure the Documents sheet has the extra columns (N to R) and their headings. */
@@ -2622,6 +2647,43 @@ function installVisibilitySchedule() {
   Logger.log('Visibility scheduler installed: it runs every 15 minutes.');
 }
 
+const SERIAL_COL = 27;   // column AA of the Documents sheet: the document's serial number
+
+/**
+ * Gives every document without a serial number the next free number, in sheet order (the order
+ * they were uploaded). Numbers are never reused or changed, also after a document is deleted:
+ * the highest number ever given is kept in the SERIAL_LAST script property.
+ * Returns the sheet's rows (without the heading) after the change, or null if it was busy.
+ */
+function assignSerials_(sh) {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return null;
+  try {
+    ensureExtraColumns_(sh);
+    const last = sh.getLastRow();
+    if (last < 2) return [];
+    const ids = sh.getRange(2, 1, last - 1, 1).getValues();
+    const serialRange = sh.getRange(2, SERIAL_COL, last - 1, 1);
+    const serials = serialRange.getValues();
+    const props = PropertiesService.getScriptProperties();
+    let top = Number(props.getProperty('SERIAL_LAST')) || 0;
+    serials.forEach(function(s) { top = Math.max(top, Number(s[0]) || 0); });
+    let changed = false;
+    const next = serials.map(function(s, i) {
+      if (!ids[i][0] || Number(s[0])) return [s[0]];
+      changed = true;
+      return [++top];
+    });
+    if (changed) {
+      serialRange.setNumberFormat('0').setValues(next);
+      props.setProperty('SERIAL_LAST', String(top));
+    }
+    return sh.getDataRange().getValues().slice(1);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 function getAllDocuments_() {
   const sh = db_().getSheetByName(APP.SHEET);
   if (!sh || sh.getLastRow() < 2) return [];
@@ -2629,7 +2691,11 @@ function getAllDocuments_() {
   const nowMs = Date.now();
   const names = peopleNames_();
 
-  return sh.getDataRange().getValues().slice(1).filter(r => r[0]).map(r => {
+  let rows = sh.getDataRange().getValues().slice(1);
+  // Every document gets a serial number once (column AA); it never changes afterwards.
+  if (rows.some(r => r[0] && !r[SERIAL_COL - 1])) rows = assignSerials_(sh) || rows;
+
+  return rows.filter(r => r[0]).map(r => {
     const issued = toDate_(r[4]);
     const uploaded = toDate_(r[12]);
     const fromD = toDate_(r[14]);
@@ -2651,6 +2717,8 @@ function getAllDocuments_() {
       uploadedBy: String(r[11] || ''),
       uploadedByName: names[normaliseEmail_(r[11])] || '',
       uploadedAt: uploaded ? Utilities.formatDate(uploaded, tz, 'dd MMM yyyy HH:mm') : '',
+      uploadedAtIso: uploaded ? Utilities.formatDate(uploaded, tz, 'yyyy-MM-dd') : '',
+      serial: Number(r[SERIAL_COL - 1]) || 0,
       viewUrl: 'https://drive.google.com/file/d/' + encodeURIComponent(fileId) + '/view',
       downloadUrl: 'https://drive.google.com/uc?export=download&id=' + encodeURIComponent(fileId),
       alternateUrl: safeHttpsUrl_(r[13]),

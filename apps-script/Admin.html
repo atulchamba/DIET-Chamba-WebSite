@@ -166,6 +166,13 @@
     .doc .facts div{max-width:100%}
     .doc .facts dd{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
     .doc .shown{display:block;-webkit-line-clamp:unset;overflow:visible;white-space:normal}
+      /* ---- Document number in a red circle at the top of each card, and the date filter ---- */
+    .doc .serial{display:flex;align-items:center;justify-content:center;align-self:center;min-width:46px;height:46px;padding:0 9px;margin:0 auto 8px;border:2px solid #b42318;border-radius:999px;background:#fff5f5;color:#b42318;font-weight:800;font-size:19px;line-height:1;box-sizing:border-box}
+    .datebar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 16px}
+    .datebar button{min-height:40px;padding:7px 13px;border:1px solid #94a3b8;border-radius:999px;background:#fff;color:#174a80;font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+    .datebar button.on{background:#1f5a99;border-color:#1f5a99;color:#fff}
+    .datebar label{display:inline-flex;gap:6px;align-items:center;font-size:14px;font-weight:600;color:#334155}
+    .datebar input[type=date]{min-height:40px;padding:6px 8px;border:1px solid #94a3b8;border-radius:9px;font:inherit;font-size:14px;background:#fff}
   </style>
 </head>
 <body>
@@ -306,11 +313,12 @@
       <h2>Manage documents</h2>
       <p class="note" id="manageNote"></p>
       <div class="managebar">
-        <input id="manageSearch" type="search" placeholder="Search title, category or reference…" aria-label="Search documents">
+        <input id="manageSearch" type="search" placeholder="Search document no., title, category or reference…" aria-label="Search documents">
         <select id="ivFilter" aria-label="Filter by intervention"><option value="">All interventions</option></select>
         <label class="checkline"><input type="checkbox" id="reviewOnly"> Needs review only (<span id="reviewCount">0</span>)</label>
         <span class="note" id="manageCount"></span>
       </div>
+      <div id="dateBar"></div>
       <div class="docs" id="docRows" aria-live="polite"></div>
       <div class="pager">
         <button type="button" class="btn gray" id="pagePrev">‹ Previous</button>
@@ -551,6 +559,96 @@
   </dialog>
 
   <script>
+// ---- Document card kit: serial number, date filter and upload line, the same on every list ----
+var CardKit = (function() {
+  var state = { range: '', from: '', to: '' };
+  var bar = null;
+  var onChange = function() {};
+  function h(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function(c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function day(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function bounds() {
+    var now = new Date(), t = day(now);
+    if (state.range === 'today') return [t, t];
+    if (state.range === 'week') { var m = new Date(now); m.setDate(m.getDate() - ((m.getDay() + 6) % 7)); return [day(m), t]; }
+    if (state.range === 'month') return [t.slice(0, 8) + '01', t];
+    if (state.range === 'year') return [t.slice(0, 5) + '01-01', t];
+    if (state.range === 'custom') return [state.from || '0000-01-01', state.to || '9999-12-31'];
+    return null;
+  }
+  // Date added to the website (the issue date when that is unknown).
+  function passes(d) {
+    var b = bounds();
+    if (!b) return true;
+    var x = d.uploadedAtIso || d.issueDateIso || '';
+    return !!x && x >= b[0] && x <= b[1];
+  }
+  function sync() {
+    if (!bar) return;
+    Array.prototype.forEach.call(bar.querySelectorAll('button[data-range]'), function(b) {
+      b.classList.toggle('on', b.getAttribute('data-range') === state.range);
+    });
+    bar.querySelector('[data-df="from"]').value = state.from;
+    bar.querySelector('[data-df="to"]').value = state.to;
+  }
+  function mount(el, callback) {
+    if (!el) return;
+    bar = el;
+    onChange = callback || onChange;
+    el.className = 'datebar';
+    el.setAttribute('role', 'group');
+    el.setAttribute('aria-label', 'Filter by date added');
+    el.innerHTML = [['', 'All dates'], ['today', 'Today'], ['week', 'This week'], ['month', 'This month'], ['year', 'This year']]
+      .map(function(r) { return '<button type="button" data-range="' + r[0] + '">' + r[1] + '</button>'; }).join('') +
+      '<label>From <input type="date" data-df="from" aria-label="Added from"></label>' +
+      '<label>To <input type="date" data-df="to" aria-label="Added up to"></label>';
+    el.addEventListener('click', function(ev) {
+      var b = ev.target.closest('button[data-range]');
+      if (!b) return;
+      state = { range: b.getAttribute('data-range'), from: '', to: '' };
+      sync(); onChange();
+    });
+    el.addEventListener('change', function(ev) {
+      var k = ev.target.getAttribute('data-df');
+      if (!k) return;
+      state[k] = ev.target.value;
+      state.range = (state.from || state.to) ? 'custom' : '';
+      sync(); onChange();
+    });
+    sync();
+  }
+  function reset() { state = { range: '', from: '', to: '' }; sync(); }
+  // Typing a document number (e.g. 12 or #12) finds that document.
+  function serialQuery(q) {
+    var m = String(q || '').trim().match(/^(?:no\.?\s*|#)?(\d{1,6})$/i);
+    return m ? Number(m[1]) : 0;
+  }
+  function filter(list, q, textMatch) {
+    var n = serialQuery(q);
+    var exact = n ? list.filter(function(d) { return Number(d.serial) === n; }) : [];
+    return (exact.length ? exact : list.filter(textMatch)).filter(passes);
+  }
+  function serialHtml(d) {
+    return d && d.serial ? '<div class="serial" title="Document number ' + h(d.serial) + '" aria-label="Document number ' + h(d.serial) + '">' + h(d.serial) + '</div>' : '';
+  }
+  // "Uploaded by Name (email) · 18 Dec 2026 14:11"
+  function uploaderHtml(name, email, when) {
+    var who;
+    if (name === 'Drive inbox' || email === 'Drive inbox') who = 'from the Drive inbox';
+    else if (name && email && name !== email) who = 'by ' + h(name) + ' (' + h(email) + ')';
+    else if (name || email) who = 'by ' + h(name || email);
+    else who = '';
+    if (!who && !when) return '';
+    return '<p class="uploader">Uploaded' + (who ? ' ' + who : '') + (when ? ' · ' + h(when) : '') + '</p>';
+  }
+  return { mount: mount, reset: reset, passes: passes, filter: filter, active: function() { return !!state.range; },
+           serialHtml: serialHtml, uploaderHtml: uploaderHtml };
+})();
+
     // Every call to the server carries this page's sign-in session (StaffSignIn.gs), so the
     // server knows who is using the page. staffRun() works like google.script.run.
     const STAFF_SESSION = <?!= JSON.stringify(String(session || '')) ?>;
@@ -903,12 +1001,9 @@
         (d.visibility === 'Restricted' ? fact('For', (d.audience || ['Staff']).join(', ')) : '') +
         fact('File', d.fileName);
     }
+    // "Uploaded by Name (email) · 18 Dec 2026 14:11" (CardKit, same on every list)
     function uploaderNote(d) {
-      const who = d.uploadedBy === 'Drive inbox' ? 'Drive inbox'
-        : d.uploadedByName ? d.uploadedByName + (d.uploadedBy ? ' (' + d.uploadedBy + ')' : '')
-        : d.uploadedBy;
-      if (!who && !d.uploadedAt) return '';
-      return `<p class="uploader">Uploaded${who ? ' by ' + esc(who) : ''}${d.uploadedAt ? ' · ' + esc(d.uploadedAt) : ''}</p>`;
+      return CardKit.uploaderHtml(d.uploadedByName, d.uploadedBy, d.uploadedAt);
     }
     function coordinatorNote(d) {
       if (!d.intervention || !d.coordinator) return '';
@@ -963,12 +1058,11 @@
       const iv = document.getElementById('ivFilter').value;
       // Letters written in action on an assigned letter show only in that letter's history.
       const uploads = (state.letterTrails && state.letterTrails.uploads) || {};
-      return (state.documents || []).filter(d => !uploads[d.id] &&
+      return CardKit.filter((state.documents || []).filter(d => !uploads[d.id] &&
         (!reviewOnly || d.needsReview) &&
-        (!iv || d.intervention === iv) &&
-        (!q || [d.title, d.category, d.referenceNumber, d.fileName, d.sender, d.addressedTo, d.intervention, d.coordinator]
-          .join(' ').toLowerCase().includes(q))
-      );
+        (!iv || d.intervention === iv)), q, d =>
+        !q || [d.title, d.category, d.referenceNumber, d.fileName, d.sender, d.addressedTo, d.intervention, d.coordinator,
+          d.uploadedBy, d.uploadedByName].join(' ').toLowerCase().includes(q));
     }
 
     function renderManage() {
@@ -1002,13 +1096,14 @@
           actions.push(`<button type="button" class="btn red" data-action="delete-document" data-id="${esc(d.id)}" aria-label="Delete ${esc(d.title)}">Delete</button>`);
         }
         return `<article class="doc">
+          ${CardKit.serialHtml(d)}
           <div class="tags">${docTags(d)}</div>
           <h3>${esc(d.title)}</h3>
           <dl class="facts">${docFacts(d)}</dl>
           ${d.description ? `<p class="desc">${esc(d.description)}</p>` : ''}
           ${windowNote(d)}${coordinatorNote(d)}
-          <div class="actions rowactions">${actions.join('')}</div>
           ${letterTrailNote(d, p)}
+          <div class="actions rowactions">${actions.join('')}</div>
           ${uploaderNote(d)}
         </article>`;
       }).join('') || '<div class="empty">No documents found.</div>';
@@ -1538,6 +1633,7 @@
     document.getElementById('catList').addEventListener('click', handleTableAction);
     document.getElementById('catRequestRows').addEventListener('click', handleTableAction);
     document.getElementById('manageSearch').addEventListener('input', () => { managePage = 1; renderManage(); });
+    CardKit.mount(document.getElementById('dateBar'), () => { managePage = 1; renderManage(); });
     document.getElementById('reviewOnly').addEventListener('change', () => { managePage = 1; renderManage(); });
     document.getElementById('ivFilter').addEventListener('change', () => { managePage = 1; renderManage(); });
 

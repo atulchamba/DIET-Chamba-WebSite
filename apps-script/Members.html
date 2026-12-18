@@ -115,6 +115,13 @@
     .doc .facts div{max-width:100%}
     .doc .facts dd{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
     .doc .shown{display:block;-webkit-line-clamp:unset;overflow:visible;white-space:normal}
+      /* ---- Document number in a red circle at the top of each card, and the date filter ---- */
+    .doc .serial{display:flex;align-items:center;justify-content:center;align-self:center;min-width:46px;height:46px;padding:0 9px;margin:0 auto 8px;border:2px solid #b42318;border-radius:999px;background:#fff5f5;color:#b42318;font-weight:800;font-size:19px;line-height:1;box-sizing:border-box}
+    .datebar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 16px}
+    .datebar button{min-height:40px;padding:7px 13px;border:1px solid #94a3b8;border-radius:999px;background:#fff;color:#174a80;font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+    .datebar button.on{background:#1f5a99;border-color:#1f5a99;color:#fff}
+    .datebar label{display:inline-flex;gap:6px;align-items:center;font-size:14px;font-weight:600;color:#334155}
+    .datebar input[type=date]{min-height:40px;padding:6px 8px;border:1px solid #94a3b8;border-radius:9px;font:inherit;font-size:14px;background:#fff}
   </style>
 </head>
 <body>
@@ -197,7 +204,7 @@
     </section>
     <section id="docsPanel">
     <div class="tools">
-      <input id="q" type="search" placeholder="Search by title, reference number or keyword..." aria-label="Search documents">
+      <input id="q" type="search" placeholder="Search by document no., title, reference number or keyword..." aria-label="Search documents">
       <select id="category" aria-label="Filter by category"><option value="">All categories</option></select>
       <select id="sort" aria-label="Sort documents">
         <option value="new">Newest first</option>
@@ -205,6 +212,7 @@
         <option value="az">Title A–Z</option>
       </select>
     </div>
+    <div id="dateBar"></div>
     <div class="sectionhead">
       <h2>Restricted documents</h2>
       <span id="count" class="meta"></span>
@@ -221,6 +229,96 @@
   <footer>© DIET Chamba · These documents are for authorised staff only. Please do not share or download them.</footer>
 
   <script>
+// ---- Document card kit: serial number, date filter and upload line, the same on every list ----
+var CardKit = (function() {
+  var state = { range: '', from: '', to: '' };
+  var bar = null;
+  var onChange = function() {};
+  function h(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function(c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function day(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function bounds() {
+    var now = new Date(), t = day(now);
+    if (state.range === 'today') return [t, t];
+    if (state.range === 'week') { var m = new Date(now); m.setDate(m.getDate() - ((m.getDay() + 6) % 7)); return [day(m), t]; }
+    if (state.range === 'month') return [t.slice(0, 8) + '01', t];
+    if (state.range === 'year') return [t.slice(0, 5) + '01-01', t];
+    if (state.range === 'custom') return [state.from || '0000-01-01', state.to || '9999-12-31'];
+    return null;
+  }
+  // Date added to the website (the issue date when that is unknown).
+  function passes(d) {
+    var b = bounds();
+    if (!b) return true;
+    var x = d.uploadedAtIso || d.issueDateIso || '';
+    return !!x && x >= b[0] && x <= b[1];
+  }
+  function sync() {
+    if (!bar) return;
+    Array.prototype.forEach.call(bar.querySelectorAll('button[data-range]'), function(b) {
+      b.classList.toggle('on', b.getAttribute('data-range') === state.range);
+    });
+    bar.querySelector('[data-df="from"]').value = state.from;
+    bar.querySelector('[data-df="to"]').value = state.to;
+  }
+  function mount(el, callback) {
+    if (!el) return;
+    bar = el;
+    onChange = callback || onChange;
+    el.className = 'datebar';
+    el.setAttribute('role', 'group');
+    el.setAttribute('aria-label', 'Filter by date added');
+    el.innerHTML = [['', 'All dates'], ['today', 'Today'], ['week', 'This week'], ['month', 'This month'], ['year', 'This year']]
+      .map(function(r) { return '<button type="button" data-range="' + r[0] + '">' + r[1] + '</button>'; }).join('') +
+      '<label>From <input type="date" data-df="from" aria-label="Added from"></label>' +
+      '<label>To <input type="date" data-df="to" aria-label="Added up to"></label>';
+    el.addEventListener('click', function(ev) {
+      var b = ev.target.closest('button[data-range]');
+      if (!b) return;
+      state = { range: b.getAttribute('data-range'), from: '', to: '' };
+      sync(); onChange();
+    });
+    el.addEventListener('change', function(ev) {
+      var k = ev.target.getAttribute('data-df');
+      if (!k) return;
+      state[k] = ev.target.value;
+      state.range = (state.from || state.to) ? 'custom' : '';
+      sync(); onChange();
+    });
+    sync();
+  }
+  function reset() { state = { range: '', from: '', to: '' }; sync(); }
+  // Typing a document number (e.g. 12 or #12) finds that document.
+  function serialQuery(q) {
+    var m = String(q || '').trim().match(/^(?:no\.?\s*|#)?(\d{1,6})$/i);
+    return m ? Number(m[1]) : 0;
+  }
+  function filter(list, q, textMatch) {
+    var n = serialQuery(q);
+    var exact = n ? list.filter(function(d) { return Number(d.serial) === n; }) : [];
+    return (exact.length ? exact : list.filter(textMatch)).filter(passes);
+  }
+  function serialHtml(d) {
+    return d && d.serial ? '<div class="serial" title="Document number ' + h(d.serial) + '" aria-label="Document number ' + h(d.serial) + '">' + h(d.serial) + '</div>' : '';
+  }
+  // "Uploaded by Name (email) · 18 Dec 2026 14:11"
+  function uploaderHtml(name, email, when) {
+    var who;
+    if (name === 'Drive inbox' || email === 'Drive inbox') who = 'from the Drive inbox';
+    else if (name && email && name !== email) who = 'by ' + h(name) + ' (' + h(email) + ')';
+    else if (name || email) who = 'by ' + h(name || email);
+    else who = '';
+    if (!who && !when) return '';
+    return '<p class="uploader">Uploaded' + (who ? ' ' + who : '') + (when ? ' · ' + h(when) : '') + '</p>';
+  }
+  return { mount: mount, reset: reset, passes: passes, filter: filter, active: function() { return !!state.range; },
+           serialHtml: serialHtml, uploaderHtml: uploaderHtml };
+})();
+
     // Every call to the server carries this page's sign-in session (StaffSignIn.gs), so the
     // server knows who is using the page. staffRun() works like google.script.run.
     const STAFF_SESSION = <?!= JSON.stringify(String(session || '')) ?>;
@@ -337,10 +435,8 @@
       const cat = document.getElementById('category').value;
       const sort = document.getElementById('sort').value;
 
-      const docs = allDocs.filter(d =>
-        (!cat || d.category === cat) &&
-        [d.title, d.category, d.referenceNumber, d.description].join(' ').toLowerCase().includes(q)
-      );
+      const docs = CardKit.filter(allDocs.filter(d => !cat || d.category === cat), q, d =>
+        [d.title, d.category, d.referenceNumber, d.description, d.sender, d.addressedTo, d.uploadedBy].join(' ').toLowerCase().includes(q));
 
       docs.sort((a, b) => {
         if (sort === 'az') return String(a.title || '').localeCompare(String(b.title || ''));
@@ -353,6 +449,7 @@
       const fact = (label, value) => value ? `<div><dt>${label}</dt><dd>${esc(value)}</dd></div>` : '';
       document.getElementById('docs').innerHTML = docs.length ? docs.map(d => `
         <article class="doc">
+          ${CardKit.serialHtml(d)}
           <div class="tags">${d.category ? `<span class="tag">${esc(d.category)}</span>` : ''}${d.intervention ? `<span class="tag soft">${esc(d.intervention)}</span>` : ''}</div>
           <h3>${esc(d.title)}</h3>
           <dl class="facts">${fact('Issued', d.issueDate)}${fact('Ref. no.', d.referenceNumber)}${fact('From', d.sender)}${fact('To', d.addressedTo)}</dl>
@@ -360,7 +457,7 @@
           <div class="actions">
             <a class="btn" href="${esc(d.viewUrl)}" target="_blank" rel="noopener noreferrer" aria-label="View ${esc(d.title)} (opens in a new tab)">View</a>
           </div>
-          ${d.uploadedBy ? `<p class="uploader">Uploaded by ${esc(d.uploadedBy)}</p>` : ''}
+          ${CardKit.uploaderHtml(d.uploadedBy, d.uploaderEmail, d.uploadedAt)}
         </article>`).join('') :
         '<div class="empty">No documents to show. Try another keyword or category, or check back later.</div>';
     }
@@ -372,6 +469,7 @@
     }
 
     document.getElementById('q').addEventListener('input', renderDocs);
+    CardKit.mount(document.getElementById('dateBar'), renderDocs);
     document.getElementById('category').addEventListener('change', renderDocs);
     document.getElementById('sort').addEventListener('change', renderDocs);
 

@@ -19,8 +19,8 @@
   <meta name="apple-mobile-web-app-title" content="DIET Chamba">
   <link rel="preconnect" href="https://script.google.com">
   <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
-  <link rel="stylesheet" href="styles.css?v=9">
-  <script src="app.js?v=9" defer></script>
+  <link rel="stylesheet" href="styles.css?v=10">
+  <script src="app.js?v=10" defer></script>
 </head>
 <body>
   <a class="skip" href="#documents">Skip to documents</a>
@@ -51,7 +51,7 @@
 
     <div class="tools" role="search">
       <div class="searchbox">
-        <input id="q" type="search" placeholder="Search title, reference number or keyword" aria-label="Search documents" autocomplete="off" enterkeyhint="search">
+        <input id="q" type="search" placeholder="Search document no., title, reference or keyword" aria-label="Search documents" autocomplete="off" enterkeyhint="search">
       </div>
       <select id="year" aria-label="Filter by year"><option value="">All years</option></select>
       <select id="sort" aria-label="Sort documents">
@@ -60,6 +60,7 @@
         <option value="az">Title A–Z</option>
       </select>
     </div>
+    <div id="dateBar"></div>
 
     <section id="browse" aria-labelledby="browseTitle">
       <div class="sectionhead">
