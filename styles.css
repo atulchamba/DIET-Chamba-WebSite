@@ -156,5 +156,6 @@ h2[tabindex="-1"]:focus{outline:none}
 .datebar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 16px}
 .datebar button{min-height:40px;padding:7px 13px;border:1px solid #94a3b8;border-radius:999px;background:#fff;color:#174a80;font:inherit;font-size:14px;font-weight:600;cursor:pointer}
 .datebar button.on{background:#1f5a99;border-color:#1f5a99;color:#fff}
+.datebar .dblabel{font-size:14px;font-weight:700;color:#334155}
 .datebar label{display:inline-flex;gap:6px;align-items:center;font-size:14px;font-weight:600;color:#334155}
 .datebar input[type=date]{min-height:40px;padding:6px 8px;border:1px solid #94a3b8;border-radius:9px;font:inherit;font-size:14px;background:#fff}

@@ -21,15 +21,13 @@ var CardKit = (function() {
     if (state.range === 'custom') return [state.from || '0000-01-01', state.to || '9999-12-31'];
     return null;
   }
-  // A document matches when its letter date ("Dated") or the day it was added falls in the period.
+  // The date filter uses the day the document was uploaded ("Uploaded on").
   function passes(d) {
     var b = bounds();
     if (!b) return true;
     if (b[0] > b[1]) b = [b[1], b[0]];   // From and To entered the wrong way round
-    return [d.issueDateIso, d.uploadedAtIso].some(function(x) {
-      x = String(x || '').slice(0, 10);
-      return !!x && x >= b[0] && x <= b[1];
-    });
+    var x = String(d.uploadedAtIso || '').slice(0, 10);
+    return !!x && x >= b[0] && x <= b[1];
   }
   function sync() {
     if (!bar) return;
@@ -45,11 +43,11 @@ var CardKit = (function() {
     onChange = callback || onChange;
     el.className = 'datebar';
     el.setAttribute('role', 'group');
-    el.setAttribute('aria-label', 'Filter by date');
-    el.innerHTML = [['', 'All dates'], ['today', 'Today'], ['week', 'This week'], ['month', 'This month'], ['year', 'This year']]
+    el.setAttribute('aria-label', 'Filter by upload date');
+    el.innerHTML = '<span class="dblabel">Uploaded on</span>' + [['', 'All dates'], ['today', 'Today'], ['week', 'This week'], ['month', 'This month'], ['year', 'This year']]
       .map(function(r) { return '<button type="button" data-range="' + r[0] + '">' + r[1] + '</button>'; }).join('') +
-      '<label>From <input type="date" data-df="from" aria-label="From date"></label>' +
-      '<label>To <input type="date" data-df="to" aria-label="To date"></label>';
+      '<label>From <input type="date" data-df="from" aria-label="Uploaded from"></label>' +
+      '<label>To <input type="date" data-df="to" aria-label="Uploaded up to"></label>';
     el.addEventListener('click', function(ev) {
       var b = ev.target.closest('button[data-range]');
       if (!b) return;
