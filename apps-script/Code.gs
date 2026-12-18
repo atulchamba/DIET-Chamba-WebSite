@@ -2441,6 +2441,8 @@ function visibilityTick_() {
     }
     if (membersChanged) trySyncMembersIndex_();
     if (changed) clearPublicCache_();
+    // Give the website its own copy of files that staff uploaded (they own the originals).
+    try { adoptUploadedFiles_(90 * 1000); } catch (e) { failures.push('Taking ownership of uploads: ' + e.message); }
   } finally {
     lock.releaseLock();
   }
