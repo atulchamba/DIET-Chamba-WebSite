@@ -26,6 +26,7 @@
   .lt-table{width:100%;border-collapse:collapse;font-size:14px;background:#fff}
   .lt-table th,.lt-table td{text-align:left;padding:8px;border-bottom:1px solid #e2e8f0}
   .lt-trail{margin-top:10px}
+  .lt-no{color:#b42318;font-weight:800}
   .lt-trail summary{cursor:pointer;font-weight:600;color:#174a80;padding:6px 0}
   .lt-steps{margin:6px 0 0;padding:0 0 0 4px;list-style:none;border-left:3px solid #cbd5e1}
   .lt-steps li{position:relative;padding:4px 0 10px 16px;font-size:14px;line-height:1.45}
@@ -67,7 +68,7 @@ function renderLetterTrail(steps, opts) {
   opts = opts || {};
   return '<ol class="lt-steps">' + (steps || []).map((st, n) => {
     const cls = /^Returned/.test(st.what) ? 'ret' : /^Closed/.test(st.what) ? 'done' : '';
-    const letters = (st.letters || []).map(l => '<li>' + (l.serial ? '<strong style="color:#b42318">No. ' + esc(l.serial) + '</strong> ' : '') +
+    const letters = (st.letters || []).map(l => '<li>' + (l.no ? '<strong class="lt-no">' + esc(l.no) + '</strong> ' : l.serial ? '<strong class="lt-no">No. ' + esc(l.serial) + '</strong> ' : '') +
       (l.url ? '<a href="' + esc(l.url) + '" target="_blank" rel="noopener">' + esc(l.title) + '</a>' : esc(l.title)) +
       (l.to ? ' · to ' + esc(l.to) : '') + ' <span class="lt-meta">(' + esc(l.visibility) + ', ' + esc(l.status) +
       (l.by ? ', uploaded by ' + esc(l.by) : '') + ')</span>' +

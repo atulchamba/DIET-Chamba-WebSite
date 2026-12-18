@@ -270,7 +270,7 @@ function itemForClient_(r, docs, me) {
     note: String(r[LC['Action Note']] || ''),
     actionAt: fmt(r[LC['Action At']]),
     letters: splitIds_(r[LC['Reply Document ID']]).map(function(id) { return docs[id]; }).filter(Boolean)
-      .map(function(d) { return { title: d.title, to: d.addressedTo, url: link(d.fileId), status: d.status, visibility: d.visibility }; }),
+      .map(function(d) { return { title: d.title, to: d.addressedTo, url: link(d.fileId), status: d.status, visibility: d.visibility, no: letterNumbers_(docs)[d.id] || '' }; }),
     reviewComment: String(r[LC['Review Comment']] || ''),
     reviewedAt: fmt(r[LC['Reviewed At']]),
     mine: assignee === me.email,
@@ -285,8 +285,7 @@ function itemForClient_(r, docs, me) {
  * in that step), returned, action taken again, closed. Steps saved before the letters were
  * recorded per step get all of the item's letters on the last "Action taken".
  */
-function trailSteps_(r, docs, viewerEmail) {
-  const tz = Session.getScriptTimeZone();
+function historyOf_(r) {
   let list = [];
   try { list = JSON.parse(String(r[LC['History']] || '[]')); } catch (e) { list = []; }
   const all = splitIds_(r[LC['Reply Document ID']]);
@@ -295,9 +294,43 @@ function trailSteps_(r, docs, viewerEmail) {
   const unlisted = all.filter(function(id) { return !listed[id]; });
   let lastAction = -1;
   list.forEach(function(h, i) { if (/^Action taken/.test(h.what)) lastAction = i; });
+  return list.map(function(h, i) { return { h: h, ids: (h.docs || []).concat(i === lastAction ? unlisted : []) }; });
+}
+
+/**
+ * Reply numbers: the letters written in action on document no. 4 are 4.1, 4.2, 4.3 ... in the
+ * order they were uploaded (assignments in sheet order, steps in order). Read once per run.
+ */
+let LETTER_NUMBERS_ = null;
+function letterNumbers_(docs) {
+  if (LETTER_NUMBERS_) return LETTER_NUMBERS_;
+  const out = {};
+  const count = {};
+  try {
+    readLetterItems_().forEach(function(x) {
+      const original = String(x.r[LC['Document ID']]);
+      const root = docs[original];
+      if (!root || !root.serial) return;
+      historyOf_(x.r).forEach(function(step) {
+        step.ids.forEach(function(id) {
+          if (out[id]) return;
+          count[original] = (count[original] || 0) + 1;
+          out[id] = root.serial + '.' + count[original];
+        });
+      });
+    });
+  } catch (e) { console.warn('Reply numbers not read: ' + e.message); }
+  LETTER_NUMBERS_ = out;
+  return out;
+}
+
+function trailSteps_(r, docs, viewerEmail) {
+  const tz = Session.getScriptTimeZone();
+  const numbers = letterNumbers_(docs);
   let round = 0;
-  return list.map(function(h, i) {
-    const ids = (h.docs || []).concat(i === lastAction ? unlisted : []);
+  return historyOf_(r).map(function(step) {
+    const h = step.h;
+    const ids = step.ids;
     const isAction = /^Action taken/.test(h.what);
     if (isAction) round++;
     const when = toDate_(h.t);
@@ -310,6 +343,7 @@ function trailSteps_(r, docs, viewerEmail) {
         return { id: d.id, title: d.title, to: d.addressedTo, status: d.status, visibility: d.visibility,
           by: d.uploadedByName || d.uploadedBy || '',
           serial: d.serial || 0,
+          no: numbers[d.id] || '',
           url: d.fileId ? 'https://drive.google.com/file/d/' + encodeURIComponent(d.fileId) + '/view' +
             (viewerEmail ? '?authuser=' + encodeURIComponent(viewerEmail) : '') : '' };
       })
@@ -345,6 +379,40 @@ function letterTrailsForAdmin_(docs, viewerEmail) {
     console.warn('Letter histories not read: ' + e.message);
   }
   return { uploads: uploads, trails: trails };
+}
+
+/**
+ * For the public website and the Staff area: the action history of each listed document, with
+ * only the letters this reader may see (canSee(doc)) and no notes or email addresses.
+ * Returns { trails: { originalId: [steps] }, uploads: { letterId: originalId } }.
+ */
+function readerTrails_(docs, canSee, viewerEmail) {
+  const trails = {};
+  const uploads = {};
+  try {
+    readLetterItems_().forEach(function(x) {
+      const original = String(x.r[LC['Document ID']]);
+      trailSteps_(x.r, docs, viewerEmail).forEach(function(st) {
+        const letters = st.letters.filter(function(l) { return docs[l.id] && canSee(docs[l.id]); })
+          .map(function(l) { uploads[l.id] = original; return { id: l.id, no: l.no, title: l.title, to: l.to, url: l.url }; });
+        if (!letters.length) return;
+        (trails[original] = trails[original] || []).push({ what: st.what, when: st.when, letters: letters });
+      });
+    });
+  } catch (e) { console.warn('Reader histories not read: ' + e.message); }
+  return { trails: trails, uploads: uploads };
+}
+
+/**
+ * Puts each document's history on it (d.trail) and takes the letters written in action out of
+ * the list when their original letter is in it too (they are shown inside its history).
+ */
+function attachReaderTrails_(list, docs, canSee, viewerEmail) {
+  const t = readerTrails_(docs, canSee, viewerEmail);
+  const inList = {};
+  list.forEach(function(d) { inList[d.id] = true; });
+  list.forEach(function(d) { if (t.trails[d.id]) d.trail = t.trails[d.id]; });
+  return list.filter(function(d) { return !(t.uploads[d.id] && inList[t.uploads[d.id]]); });
 }
 
 /* ------------------------------------------------------------------ */
