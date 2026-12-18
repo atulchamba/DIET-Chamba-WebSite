@@ -2178,6 +2178,10 @@ function getMembersPageData() {
       rows.push(r);
     });
   });
+  if (!myGroups.length && !access.role && access.letters) {
+    // Only here for letters to act on: no documents list, just "My letters".
+    return { email: email, groups: [], categories: [], documents: [], canEditDirectory: false, lettersOnly: true };
+  }
   if (!myGroups.length && !access.role) {
     throw new Error('Your Google account (' + email + ') is not registered for the Staff area. Please contact the website administrator.');
   }
@@ -3633,7 +3637,8 @@ function getAccess_(email) {
     ready: ready,
     role: entry && APP.ROLES.indexOf(entry.r) !== -1 ? entry.r : '',
     groups: entry && Array.isArray(entry.g) ? entry.g.filter(g => APP.GROUPS.indexOf(g) !== -1) : [],
-    block: entry && entry.b ? String(entry.b) : ''
+    block: entry && entry.b ? String(entry.b) : '',
+    letters: !!(entry && entry.l)   // has a letter to act on (Letters.gs)
   };
 }
 
@@ -3657,6 +3662,11 @@ function refreshAccessList_() {
     const entry = add(m.email);
     if (entry && entry.g.indexOf(m.group) === -1) entry.g.push(m.group);
     if (entry && m.group === 'DEOs' && m.block) entry.b = m.block;
+  });
+  // Coordinators, block officers and schools with an unfinished letter may sign in for "My letters".
+  letterAssignees_().forEach(function(email) {
+    const entry = add(email);
+    if (entry) entry.l = 1;
   });
 
   const props = PropertiesService.getScriptProperties();
