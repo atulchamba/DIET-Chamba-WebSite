@@ -2,6 +2,8 @@
      Needs the page's staffRun() and esc(). Server side: Letters.gs. -->
 <style>
   .lt-wrap{display:block}
+  .lt-docact{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0 8px}
+  .lt-docact select{min-height:34px;border:1px solid #94a3b8;border-radius:8px;font:inherit;font-size:14px;padding:4px 8px}
   .lt-bar{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
   .lt-chip{padding:9px 14px;border:1px solid #cbd5e1;border-radius:999px;background:#fff;color:#174a80;font-weight:600;font-size:14px;cursor:pointer;min-height:40px}
   .lt-chip.on{background:#1f5a99;color:#fff;border-color:#1f5a99}
@@ -60,7 +62,7 @@
 
 <script>
 // The history of one assigned letter, step by step. Also used by Manage documents (Admin.html),
-// which passes publish: true to show Publish buttons for the letters written.
+// which passes publish: true (visibility list + Publish) and edit: true (Edit) for the letters written.
 function renderLetterTrail(steps, opts) {
   opts = opts || {};
   return '<ol class="lt-steps">' + (steps || []).map((st, n) => {
@@ -69,9 +71,13 @@ function renderLetterTrail(steps, opts) {
       (l.url ? '<a href="' + esc(l.url) + '" target="_blank" rel="noopener">' + esc(l.title) + '</a>' : esc(l.title)) +
       (l.to ? ' · to ' + esc(l.to) : '') + ' <span class="lt-meta">(' + esc(l.visibility) + ', ' + esc(l.status) +
       (l.by ? ', uploaded by ' + esc(l.by) : '') + ')</span>' +
-      (opts.publish ? ' <button type="button" class="btn secondary small" data-action="status" data-id="' + esc(l.id) +
-        '" data-value="' + esc(l.visibility) + '" data-status="' + (l.status === 'Published' ? 'Draft' : 'Published') + '">' +
-        (l.status === 'Published' ? 'Unpublish' : 'Publish') + '</button>' : '') + '</li>').join('');
+      ((opts.publish || opts.edit) && l.id ? '<div class="lt-docact">' +
+        (opts.edit ? '<button type="button" class="btn secondary small" data-action="edit" data-id="' + esc(l.id) + '" aria-label="Edit ' + esc(l.title) + '">Edit</button>' : '') +
+        (opts.publish ? '<select class="visSelect" data-id="' + esc(l.id) + '" data-status="' + esc(l.status) + '" aria-label="Visibility of ' + esc(l.title) + '">' +
+          ['Public', 'Restricted', 'Private'].map(v => '<option' + (v === l.visibility ? ' selected' : '') + '>' + v + '</option>').join('') + '</select>' +
+          '<button type="button" class="btn secondary small" data-action="status" data-id="' + esc(l.id) +
+          '" data-value="' + esc(l.visibility) + '" data-status="' + (l.status === 'Published' ? 'Draft' : 'Published') + '">' +
+          (l.status === 'Published' ? 'Unpublish' : 'Publish') + '</button>' : '') + '</div>' : '') + '</li>').join('');
     return '<li class="' + cls + '"><strong>' + (n + 1) + '. ' + esc(st.what) + '</strong> <span class="lt-meta">' +
       esc(st.when) + (st.by ? ' · ' + esc(st.by) : '') + '</span>' +
       (st.note ? '<div>' + esc(st.note) + '</div>' : '') +
