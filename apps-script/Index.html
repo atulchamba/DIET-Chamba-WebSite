@@ -86,7 +86,7 @@
     .tag.new{background:#fef3c7;color:#92400e}
     .facts{display:flex;flex-wrap:wrap;gap:4px 18px;margin:0 0 6px;font-size:14px}
     .facts div{display:flex;gap:6px;min-width:0}
-    .facts dt{color:#475569}
+    .facts dt{color:#475569;white-space:nowrap;flex:none}
     .facts dd{margin:0;font-weight:600;overflow-wrap:anywhere}
     .doc .desc{font-size:15px;line-height:1.5;color:#334155;margin:4px 0 0;min-height:0;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
     .doc .actions{margin-top:auto;padding-top:14px;display:flex;gap:9px;flex-wrap:wrap}
@@ -101,6 +101,41 @@
     .doc .shown{display:block;-webkit-line-clamp:unset;overflow:visible;white-space:normal}
       /* ---- Document number in a red circle at the top of each card, and the date filter ---- */
     .doc .serial{display:flex;align-items:center;justify-content:center;align-self:center;min-width:46px;height:46px;padding:0 9px;margin:0 auto 8px;border:2px solid #b42318;border-radius:999px;background:#fff5f5;color:#b42318;font-weight:800;font-size:19px;line-height:1;box-sizing:border-box}
+    /* List tools: the same boxes as the public website */
+    .ktools{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0 16px}
+    .ksearch{flex:1;min-width:220px;position:relative}
+    .ksearch::before{content:"";position:absolute;left:14px;top:50%;width:14px;height:14px;margin-top:-9px;border:2px solid #64748b;border-radius:50%;pointer-events:none}
+    .ksearch::after{content:"";position:absolute;left:27px;top:50%;width:7px;height:2px;margin-top:5px;background:#64748b;transform:rotate(45deg);pointer-events:none}
+    .ktools input,.ktools select{box-sizing:border-box;padding:12px;min-height:48px;border:1px solid #94a3b8;border-radius:10px;background:#fff;font:inherit;font-size:16px;color:#1e293b}
+    .ktools .ksearch input{width:100%;padding-left:42px!important}
+    .kbrowse{margin:0 0 18px}
+    .khead{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap;margin-bottom:10px}
+    .khead h3{margin:0;font-size:18px}
+    .kby{display:flex;border:1px solid #94a3b8;border-radius:999px;overflow:hidden;background:#fff}
+    .kseg{min-height:40px;padding:8px 16px;border:0;background:#fff;color:#1f5a99;font:inherit;font-size:15px;font-weight:600;cursor:pointer}
+    .kseg+.kseg{border-left:1px solid #94a3b8}
+    .kseg[aria-pressed="true"]{background:#1f5a99;color:#fff}
+    .ktiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+    .ktile{display:flex;flex-direction:column;align-items:flex-start;gap:2px;background:#fff;border:1px solid #dbe3ec;border-radius:12px;padding:14px 16px;text-align:left;cursor:pointer;font:inherit;color:inherit}
+    .ktile:hover{border-color:#4b83bc;background:#f5f9fe}
+    .ktile.active{border-color:#1f5a99;background:#e8f1fb;box-shadow:inset 0 0 0 1px #1f5a99}
+    .ktile strong{font-size:15px;line-height:1.3;margin-top:4px}
+    .ktile small{color:#64748b;font-size:13px}
+    .ktile.none{opacity:.72}
+    .klink{background:none;border:0;padding:8px 0;color:#1f5a99;font:inherit;font-size:14px;font-weight:600;cursor:pointer;text-decoration:underline}
+    .scope{display:flex;border:1px solid #94a3b8;border-radius:999px;overflow:hidden;background:#fff}
+    .scope button{min-height:40px;padding:8px 18px;border:0;background:#fff;color:#1f5a99;font:inherit;font-size:15px;font-weight:700;cursor:pointer}
+    .scope button+button{border-left:1px solid #94a3b8}
+    .scope button[aria-pressed="true"]{background:#1f5a99;color:#fff}
+    @media(max-width:600px){
+      .ktools{gap:8px}
+      .ksearch{flex:1 1 100%;min-width:0}
+      .ktools select{flex:1 1 0;min-width:0}
+      .ktiles{display:flex;overflow-x:auto;gap:8px;padding-bottom:8px}
+      .ktile{flex:0 0 auto;flex-direction:row;align-items:center;gap:6px;min-height:44px;padding:8px 14px;border-radius:22px;white-space:nowrap}
+      .ktile strong{margin:0;font-size:14px}
+      .ktile small{display:none}
+    }
     .datebar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 16px}
     .datebar button{min-height:40px;padding:7px 13px;border:1px solid #94a3b8;border-radius:999px;background:#fff;color:#174a80;font:inherit;font-size:14px;font-weight:600;cursor:pointer}
     .datebar button.on{background:#1f5a99;border-color:#1f5a99;color:#fff}
@@ -129,22 +164,8 @@
     <? if (loginUrl) { ?><a class="navlogin" href="<?= loginUrl ?>" target="_top">Log in</a><? } ?>
   </nav>
   <main>
-    <div class="tools">
-      <input id="q" type="search" placeholder="Search by document no., title, reference number or keyword..." aria-label="Search documents">
-      <select id="year" aria-label="Filter by year"><option value="">All years</option></select>
-      <select id="sort" aria-label="Sort documents">
-        <option value="new">Newest first</option>
-        <option value="old">Oldest first</option>
-        <option value="az">Title A–Z</option>
-      </select>
-    </div>
-    <div id="dateBar"></div>
-    <div class="sectionhead">
-      <h2 id="catTitle">Browse by Category</h2>
-      <span id="count" class="meta"></span>
-    </div>
-    <div id="categories" class="categories"></div>
-    <div class="sectionhead" id="documents"><h2>Published Documents</h2></div>
+    <div id="categories"><div id="listTools"></div></div>
+    <div class="sectionhead" id="documents"><h2>Published Documents</h2><span id="count" class="meta"></span></div>
     <p id="note" class="note" hidden></p>
     <div id="docs" class="docs"><div class="empty">Loading documents…</div></div>
     <p class="meta" style="margin-top:18px">Trouble opening a file? Google Drive sometimes pauses very popular files for a few hours. Please try again later, or use the Alternate link where one is shown.</p>
@@ -173,12 +194,15 @@ var CardKit = (function() {
     if (state.range === 'custom') return [state.from || '0000-01-01', state.to || '9999-12-31'];
     return null;
   }
-  // Date added to the website (the issue date when that is unknown).
+  // A document matches when its letter date ("Dated") or the day it was added falls in the period.
   function passes(d) {
     var b = bounds();
     if (!b) return true;
-    var x = d.uploadedAtIso || d.issueDateIso || '';
-    return !!x && x >= b[0] && x <= b[1];
+    if (b[0] > b[1]) b = [b[1], b[0]];   // From and To entered the wrong way round
+    return [d.issueDateIso, d.uploadedAtIso].some(function(x) {
+      x = String(x || '').slice(0, 10);
+      return !!x && x >= b[0] && x <= b[1];
+    });
   }
   function sync() {
     if (!bar) return;
@@ -194,11 +218,11 @@ var CardKit = (function() {
     onChange = callback || onChange;
     el.className = 'datebar';
     el.setAttribute('role', 'group');
-    el.setAttribute('aria-label', 'Filter by date added');
+    el.setAttribute('aria-label', 'Filter by date');
     el.innerHTML = [['', 'All dates'], ['today', 'Today'], ['week', 'This week'], ['month', 'This month'], ['year', 'This year']]
       .map(function(r) { return '<button type="button" data-range="' + r[0] + '">' + r[1] + '</button>'; }).join('') +
-      '<label>From <input type="date" data-df="from" aria-label="Added from"></label>' +
-      '<label>To <input type="date" data-df="to" aria-label="Added up to"></label>';
+      '<label>From <input type="date" data-df="from" aria-label="From date"></label>' +
+      '<label>To <input type="date" data-df="to" aria-label="To date"></label>';
     el.addEventListener('click', function(ev) {
       var b = ev.target.closest('button[data-range]');
       if (!b) return;
@@ -241,6 +265,106 @@ var CardKit = (function() {
   return { mount: mount, reset: reset, passes: passes, filter: filter, active: function() { return !!state.range; },
            serialHtml: serialHtml, uploaderHtml: uploaderHtml };
 })();
+// ---- List tools: the same search, year, sort, date and Browse boxes as the public website ----
+var ListTools = (function() {
+  var root = null, onChange = function() {}, mode = 'category', pick = '', showAll = false;
+  var docs = [], cats = [], ivs = [];
+  function h(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function(c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function q(k) { return root.querySelector('[data-k="' + k + '"]'); }
+  function group(d) { return mode === 'intervention' ? d.intervention : d.category; }
+  function when(d) { return Date.parse(d.issueDateIso || d.uploadedAtIso || '') || 0; }
+  function changed() { onChange(); }
+  function mount(el, callback) {
+    if (!el) return;
+    root = el;
+    onChange = callback || onChange;
+    el.innerHTML =
+      '<div class="ktools" role="search">' +
+        '<div class="ksearch"><input data-k="q" type="search" placeholder="Search document no., title, reference or keyword" aria-label="Search documents" autocomplete="off" enterkeyhint="search"></div>' +
+        '<select data-k="year" aria-label="Filter by year"><option value="">All years</option></select>' +
+        '<select data-k="sort" aria-label="Sort documents"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="az">Title A–Z</option></select>' +
+      '</div>' +
+      '<div data-k="dates"></div>' +
+      '<div class="kbrowse">' +
+        '<div class="khead"><h3>Browse</h3><div class="kby" role="group" aria-label="Browse documents by">' +
+          '<button type="button" class="kseg" data-mode="category" aria-pressed="true">Category</button>' +
+          '<button type="button" class="kseg" data-mode="intervention" aria-pressed="false">Intervention</button></div></div>' +
+        '<div class="ktiles" data-k="tiles" role="group" aria-label="Browse"></div>' +
+        '<button type="button" class="klink" data-k="more" hidden></button>' +
+      '</div>';
+    q('q').addEventListener('input', changed);
+    q('year').addEventListener('change', changed);
+    q('sort').addEventListener('change', changed);
+    CardKit.mount(q('dates'), changed);
+    el.addEventListener('click', function(ev) {
+      var seg = ev.target.closest('.kseg');
+      if (seg) {
+        if (seg.getAttribute('data-mode') !== mode) { mode = seg.getAttribute('data-mode'); pick = ''; showAll = false; }
+        tiles(); changed(); return;
+      }
+      var tile = ev.target.closest('.ktile');
+      if (tile) { var c = tile.getAttribute('data-name'); pick = pick === c ? '' : c; tiles(); changed(); return; }
+      if (ev.target.closest('[data-k="more"]')) { showAll = !showAll; tiles(); }
+    });
+  }
+  // The documents in view, with the category and intervention names to offer as tiles.
+  function setData(list, categories, interventions) {
+    docs = list || [];
+    cats = (categories && categories.length ? categories : docs.map(function(d) { return d.category; })).filter(Boolean);
+    ivs = (interventions && interventions.length ? interventions : docs.map(function(d) { return d.intervention; })).filter(Boolean);
+    cats = cats.filter(function(c, i) { return cats.indexOf(c) === i; });
+    ivs = ivs.filter(function(c, i) { return ivs.indexOf(c) === i; });
+    if (!root) return;
+    var y = q('year'), keep = y.value;
+    var years = docs.map(function(d) { return String(d.issueDateIso || '').slice(0, 4); }).filter(function(v) { return /^\d{4}$/.test(v); });
+    years = years.filter(function(v, i) { return years.indexOf(v) === i; }).sort().reverse();
+    y.innerHTML = '<option value="">All years</option>' + years.map(function(v) { return '<option>' + v + '</option>'; }).join('');
+    y.value = years.indexOf(keep) !== -1 ? keep : '';
+    tiles();
+  }
+  function tiles() {
+    if (!root) return;
+    Array.prototype.forEach.call(root.querySelectorAll('.kseg'), function(b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-mode') === mode)); });
+    var names = mode === 'intervention' ? ivs : cats;
+    var counts = {};
+    docs.forEach(function(d) { var g = group(d); if (g) counts[g] = (counts[g] || 0) + 1; });
+    if (pick && names.indexOf(pick) === -1) pick = '';
+    var withDocs = names.filter(function(c) { return counts[c] || c === pick; });
+    var shown = (showAll || !withDocs.length) ? names : withDocs;
+    var icon = mode === 'intervention' ? '🎯' : '📁';
+    q('tiles').innerHTML = shown.length ? shown.map(function(c) {
+      var n = counts[c] || 0;
+      return '<button type="button" class="ktile' + (c === pick ? ' active' : '') + (n ? '' : ' none') + '" aria-pressed="' + (c === pick) + '" data-name="' + h(c) + '">' +
+        '<span aria-hidden="true">' + icon + '</span><strong>' + h(c) + '</strong><small>' + (n ? n + (n === 1 ? ' document' : ' documents') : 'No documents yet') + '</small></button>';
+    }).join('') : '<div class="empty">No ' + (mode === 'intervention' ? 'interventions' : 'categories') + ' yet.</div>';
+    var more = q('more'), empty = names.length - withDocs.length;
+    more.hidden = !(empty && withDocs.length);
+    more.textContent = showAll ? 'Show only those with documents' : 'Show all ' + names.length + ' (' + empty + ' with no documents yet)';
+  }
+  // Search (every word, or a document number), year, Browse pick, dates, then sort.
+  function apply(list, textOf) {
+    if (!root) return list;
+    var text = q('q').value, year = q('year').value, sort = q('sort').value;
+    var words = text.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    var out = CardKit.filter(list.filter(function(d) {
+      return (!year || String(d.issueDateIso || '').slice(0, 4) === year) && (!pick || group(d) === pick);
+    }), text, function(d) {
+      var hay = String(textOf ? textOf(d) : [d.title, d.category, d.intervention, d.referenceNumber, d.description].join(' ')).toLowerCase();
+      return words.every(function(w) { return hay.indexOf(w) !== -1; });
+    });
+    return out.slice().sort(function(a, b) {
+      if (sort === 'az') return String(a.title || '').localeCompare(String(b.title || ''));
+      var diff = sort === 'old' ? when(a) - when(b) : when(b) - when(a);
+      return diff || (sort === 'old' ? 1 : -1) * ((Number(a.serial) || 0) - (Number(b.serial) || 0));
+    });
+  }
+  function active() { return !!(root && (q('q').value.trim() || q('year').value || q('sort').value !== 'new' || pick || CardKit.active())); }
+  function reset() {
+    if (!root) return;
+    q('q').value = ''; q('year').value = ''; q('sort').value = 'new'; pick = ''; CardKit.reset(); tiles();
+  }
+  return { mount: mount, setData: setData, apply: apply, active: active, reset: reset };
+})();
 
     let allDocs = [];
     let shownDocs = [];
@@ -250,23 +374,7 @@ var CardKit = (function() {
       google.script.run
         .withSuccessHandler(data => {
           allDocs = data.documents || [];
-          const cats = data.categories || [];
-          const categoryHost = document.getElementById('categories');
-          categoryHost.innerHTML = cats.map(c =>
-            `<button type="button" class="cat" data-category="${esc(c)}">
-              <span aria-hidden="true">📁</span>
-              <strong>${esc(c)}</strong>
-              <small>Explore documents</small>
-            </button>`
-          ).join('');
-
-          const years = [...new Set(allDocs.map(d =>
-            d.issueDateIso ? d.issueDateIso.slice(0, 4) : ''
-          ).filter(Boolean))].sort().reverse();
-
-          document.getElementById('year').innerHTML =
-            '<option value="">All years</option>' +
-            years.map(y => `<option value="${esc(y)}">${esc(y)}</option>`).join('');
+          ListTools.setData(allDocs, data.categories || [], data.interventions || []);
           renderDocs();
         })
         .withFailureHandler(() => {
@@ -276,19 +384,8 @@ var CardKit = (function() {
         .getPublicData();
     }
 
-    function chooseCat(category) {
-      activeCat = activeCat === category ? '' : category;
-      document.getElementById('catTitle').textContent = activeCat || 'Browse by Category';
-      document.querySelectorAll('.cat').forEach(button => {
-        button.classList.toggle('active', button.dataset.category === activeCat && !!activeCat);
-      });
-      renderDocs();
-    }
-
     function showAll() {
-      activeCat = '';
-      document.getElementById('catTitle').textContent = 'Browse by Category';
-      document.querySelectorAll('.cat').forEach(button => button.classList.remove('active'));
+      ListTools.reset();
       renderDocs();
     }
 
@@ -298,21 +395,7 @@ var CardKit = (function() {
     }
 
     function renderDocs() {
-      const q = document.getElementById('q').value.trim().toLowerCase();
-      const year = document.getElementById('year').value;
-      const sort = document.getElementById('sort').value;
-
-      const docs = CardKit.filter(allDocs.filter(d =>
-        (!activeCat || d.category === activeCat) &&
-        (!year || String(d.issueDateIso || '').slice(0, 4) === year)), q, d =>
-        [d.title, d.category, d.referenceNumber, d.description].join(' ').toLowerCase().includes(q));
-
-      docs.sort((a, b) => {
-        if (sort === 'az') return String(a.title || '').localeCompare(String(b.title || ''));
-        return sort === 'old'
-          ? dateValue(a.issueDateIso) - dateValue(b.issueDateIso)
-          : dateValue(b.issueDateIso) - dateValue(a.issueDateIso);
-      });
+      const docs = ListTools.apply(allDocs, d => [d.title, d.category, d.intervention, d.referenceNumber, d.description, d.issueDate].join(' '));
 
       document.getElementById('count').textContent = docs.length + ' document(s)';
       shownDocs = docs;
@@ -322,7 +405,7 @@ var CardKit = (function() {
           ${CardKit.serialHtml(d)}
           <div class="tags">${d.category ? `<span class="tag">${esc(d.category)}</span>` : ''}${d.intervention ? `<span class="tag soft">${esc(d.intervention)}</span>` : ''}</div>
           <h3>${esc(d.title)}</h3>
-          <dl class="facts">${fact('Issued', d.issueDate)}${fact('Ref. no.', d.referenceNumber)}${fact('Available until', d.availableUntil)}</dl>
+          <dl class="facts">${fact('Dated:', d.issueDate)}${fact('Ref. no.', d.referenceNumber)}${fact('Available until', d.availableUntil)}</dl>
           ${d.description ? `<p class="desc">${esc(d.description)}</p>` : ''}
           <div class="actions">
             <a class="btn" href="${esc(d.viewUrl)}" target="_blank" rel="noopener noreferrer" aria-label="View ${esc(d.title)} (opens in a new tab)">View</a>
@@ -401,15 +484,8 @@ var CardKit = (function() {
       }[c]));
     }
 
-    document.getElementById('categories').addEventListener('click', event => {
-      const button = event.target.closest('button[data-category]');
-      if (button) chooseCat(button.dataset.category);
-    });
     document.getElementById('docs').addEventListener('click', onDocAction);
-    document.getElementById('q').addEventListener('input', renderDocs);
-    CardKit.mount(document.getElementById('dateBar'), renderDocs);
-    document.getElementById('year').addEventListener('change', renderDocs);
-    document.getElementById('sort').addEventListener('change', renderDocs);
+    ListTools.mount(document.getElementById('listTools'), renderDocs);
     document.getElementById('homeLink').addEventListener('click', event => {
       event.preventDefault();
       showAll();

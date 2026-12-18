@@ -21,12 +21,15 @@ var CardKit = (function() {
     if (state.range === 'custom') return [state.from || '0000-01-01', state.to || '9999-12-31'];
     return null;
   }
-  // Date added to the website (the issue date when that is unknown).
+  // A document matches when its letter date ("Dated") or the day it was added falls in the period.
   function passes(d) {
     var b = bounds();
     if (!b) return true;
-    var x = d.uploadedAtIso || d.issueDateIso || '';
-    return !!x && x >= b[0] && x <= b[1];
+    if (b[0] > b[1]) b = [b[1], b[0]];   // From and To entered the wrong way round
+    return [d.issueDateIso, d.uploadedAtIso].some(function(x) {
+      x = String(x || '').slice(0, 10);
+      return !!x && x >= b[0] && x <= b[1];
+    });
   }
   function sync() {
     if (!bar) return;
@@ -42,11 +45,11 @@ var CardKit = (function() {
     onChange = callback || onChange;
     el.className = 'datebar';
     el.setAttribute('role', 'group');
-    el.setAttribute('aria-label', 'Filter by date added');
+    el.setAttribute('aria-label', 'Filter by date');
     el.innerHTML = [['', 'All dates'], ['today', 'Today'], ['week', 'This week'], ['month', 'This month'], ['year', 'This year']]
       .map(function(r) { return '<button type="button" data-range="' + r[0] + '">' + r[1] + '</button>'; }).join('') +
-      '<label>From <input type="date" data-df="from" aria-label="Added from"></label>' +
-      '<label>To <input type="date" data-df="to" aria-label="Added up to"></label>';
+      '<label>From <input type="date" data-df="from" aria-label="From date"></label>' +
+      '<label>To <input type="date" data-df="to" aria-label="To date"></label>';
     el.addEventListener('click', function(ev) {
       var b = ev.target.closest('button[data-range]');
       if (!b) return;
@@ -398,7 +401,7 @@ function renderDocs() {
       '</div>' +
       '<h3>' + esc(d.title) + '</h3>' +
       '<dl class="facts">' +
-        (d.issueDate ? '<div><dt>Issued</dt><dd>' + esc(d.issueDate) + '</dd></div>' : '') +
+        (d.issueDate ? '<div><dt>Dated:</dt><dd>' + esc(d.issueDate) + '</dd></div>' : '') +
         (d.referenceNumber ? '<div><dt>Ref. no.</dt><dd>' + esc(d.referenceNumber) + '</dd></div>' : '') +
       '</dl>' +
       (d.description ? '<p class="desc">' + esc(d.description) + '</p>' : '') +
