@@ -652,8 +652,13 @@ function updateDocumentMetadata(id, fields) {
           : '"' + title + '": nothing was changed.';
 
         audit_(actor, 'UPDATE_DOCUMENT_METADATA', id, title + (changed.length ? ' | ' + changed.join(', ') : ''));
-        const warning = (String(data[i][9]) === 'Restricted' && String(data[i][10]) === 'Published')
-          ? trySyncMembersIndex_() : '';
+        const restricted = String(data[i][9]) === 'Restricted';
+        const published = String(data[i][10]) === 'Published';
+        let warning = restricted && published ? trySyncMembersIndex_() : '';
+        if (restricted && !published) {
+          warning += ' NOTE: it is still a ' + (String(data[i][10]) || 'Draft') +
+            ', so the ticked groups cannot see it yet. Press Publish to show it in the staff area.';
+        }
         clearPublicCache_();
         return { message: summary + renameWarning + windowWarning + warning };
       }
@@ -2119,7 +2124,8 @@ function getMembersPageData() {
       issueDate: validIso ? Utilities.formatDate(new Date(validIso + 'T12:00:00'), tz, 'dd MMM yyyy') : '',
       description: String(r[5] || ''),
       viewUrl: 'https://drive.google.com/file/d/' + fileId + '/view?authuser=' + auth,
-      downloadUrl: 'https://drive.google.com/uc?export=download&id=' + fileId + '&authuser=' + auth
+      downloadUrl: 'https://drive.google.com/uc?export=download&id=' + fileId + '&authuser=' + auth,
+      fileId: String(r[7])
     };
   });
 
