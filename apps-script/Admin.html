@@ -261,6 +261,7 @@
             <select id="coordinator"><option value="">— Not set —</option></select>
             <span id="coordDetails" class="note"></span>
             <span class="note">Filled in from the intervention. You can choose any other coordinator from the list.</span>
+            <label class="checkline" id="emailCoordLine" hidden><input type="checkbox" id="emailCoord" checked> <span id="emailCoordText">Email this document to the coordinator</span></label>
           </div>
           <div class="field full">
             <label for="description">Description</label>
@@ -744,6 +745,15 @@
       const match = Array.from(select.options).find(o => o.value && o.value.toLowerCase() === String(name || '').toLowerCase());
       select.value = match ? match.value : '';
       document.getElementById(detailsId).textContent = personDetails(select.value);
+      if (selectId === 'coordinator') updateEmailCoord();
+    }
+
+    // "Email this document to <coordinator>" shows only when the chosen coordinator has an email.
+    function updateEmailCoord() {
+      const p = (state.people || {})[String(val('coordinator') || '').trim().toLowerCase()];
+      const line = document.getElementById('emailCoordLine');
+      line.hidden = !(p && p.email);
+      if (p && p.email) document.getElementById('emailCoordText').textContent = 'Email this document to ' + p.name + ' (' + p.email + ') when I upload it';
     }
 
     function interventionOptions(selected) {
@@ -1122,6 +1132,7 @@
           visibleFrom:val('visFrom'), visibleUntil:val('visUntil'),
           addressedTo:val('addressedTo'), sender:val('sender'), intervention:val('intervention'),
           coordinator:val('coordinator'),
+          emailCoordinator:!document.getElementById('emailCoordLine').hidden && document.getElementById('emailCoord').checked,
           newFileName:val('fname'),
           fileName:file.name, mimeType:file.type || mimeFromName(file.name),
           data:reader.result.split(',')[1]
@@ -1134,6 +1145,7 @@
             updateAudienceField();
             updateNewCategoryField();
             document.getElementById('coordDetails').textContent = '';
+            updateEmailCoord();
             document.getElementById('fileInfo').textContent = '';
             manuallyEditedFields.clear();
             aiRequestNumber++;
@@ -1511,6 +1523,7 @@
     document.getElementById('category').addEventListener('change', updateNewCategoryField);
     document.getElementById('coordinator').addEventListener('change', () => {
       document.getElementById('coordDetails').textContent = personDetails(val('coordinator'));
+      updateEmailCoord();
     });
     document.getElementById('editCoordinator').addEventListener('change', () => {
       document.getElementById('editCoordDetails').textContent = personDetails(val('editCoordinator'));
