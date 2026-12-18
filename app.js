@@ -317,7 +317,9 @@ function renderDocs() {
         (download ? '<a class="btn secondary" href="' + esc(download) + '" target="_blank" rel="noopener noreferrer" aria-label="Download ' + esc(d.title) + '">Download</a>' : '') +
         '<button type="button" class="btn secondary" data-act="share" data-id="' + esc(d.id) + '" aria-label="Share ' + esc(d.title) + '">Share</button>' +
         (alt ? '<a class="btn ghost" href="' + esc(alt) + '" target="_blank" rel="noopener noreferrer" aria-label="Alternate link for ' + esc(d.title) + '">Alternate link</a>' : '') +
-      '</div></article>';
+      '</div>' +
+      (d.uploadedBy ? '<p class="uploader">Uploaded by ' + esc(d.uploadedBy) + '</p>' : '') +
+      '</article>';
   }).join('');
 }
 

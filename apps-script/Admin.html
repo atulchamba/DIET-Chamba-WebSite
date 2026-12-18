@@ -146,6 +146,7 @@
     .desc{font-size:15px;line-height:1.5;color:#334155;margin:4px 0 0;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
     .doc .note{margin-top:6px}
     .doc .actions{margin-top:auto;padding-top:14px}
+    .doc .uploader{margin:10px 0 0;padding-top:8px;border-top:1px solid #e5eaf0;font-size:13px;color:#475569;overflow-wrap:anywhere}
     .managebar .checkline{white-space:nowrap}
     .managebar .checkline input{flex:0 0 auto;width:18px;height:18px;min-height:0}
     .empty{background:#fff;padding:28px;border:1px dashed #cbd5e1;border-radius:12px;color:#475569;text-align:center;grid-column:1/-1}
@@ -321,6 +322,10 @@
           <input id="staffEmail" type="email" placeholder="name@gmail.com">
         </div>
         <div class="field">
+          <label for="staffName">Name (shown as "Uploaded by")</label>
+          <input id="staffName" maxlength="120" placeholder="e.g. Sh. Ramesh Kumar, Lecturer">
+        </div>
+        <div class="field">
           <label for="staffRole">Role</label>
           <select id="staffRole">
             <option>Uploader</option><option>Publisher</option><option>Administrator</option>
@@ -330,7 +335,7 @@
       <p><button class="btn" id="addStaffBtn" type="button">Authorise manager</button></p>
       <div class="tablewrap">
         <table>
-          <thead><tr><th>Email</th><th>Role</th><th>Action</th></tr></thead>
+          <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Action</th></tr></thead>
           <tbody id="staffRows"></tbody>
         </table>
       </div>
@@ -653,10 +658,11 @@
       const p = state.permissions || {};
       if (p.manageStaff) {
         document.getElementById('staffRows').innerHTML = (state.staff || []).map(s =>
-          `<tr><td>${esc(s.email)}</td><td>${esc(s.role)}</td><td>
-            <button type="button" class="btn red" data-action="remove-staff" data-email="${esc(s.email)}">Remove</button>
+          `<tr><td>${esc(s.name || '—')}</td><td>${esc(s.email)}</td><td>${esc(s.role)}</td><td><div class="rowactions">
+            <button type="button" class="btn gray" data-action="name-staff" data-email="${esc(s.email)}" data-name="${esc(s.name || '')}">Set name</button>
+            <button type="button" class="btn red" data-action="remove-staff" data-email="${esc(s.email)}">Remove</button></div>
           </td></tr>`
-        ).join('') || '<tr><td colspan="3">No staff records found.</td></tr>';
+        ).join('') || '<tr><td colspan="4">No staff records found.</td></tr>';
       }
       if (p.manageMembers) {
         const groups = state.groups || ['Staff'];
@@ -873,6 +879,13 @@
         (d.visibility === 'Restricted' ? fact('For', (d.audience || ['Staff']).join(', ')) : '') +
         fact('File', d.fileName);
     }
+    function uploaderNote(d) {
+      const who = d.uploadedBy === 'Drive inbox' ? 'Drive inbox'
+        : d.uploadedByName ? d.uploadedByName + (d.uploadedBy ? ' (' + d.uploadedBy + ')' : '')
+        : d.uploadedBy;
+      if (!who && !d.uploadedAt) return '';
+      return `<p class="uploader">Uploaded${who ? ' by ' + esc(who) : ''}${d.uploadedAt ? ' · ' + esc(d.uploadedAt) : ''}</p>`;
+    }
     function coordinatorNote(d) {
       if (!d.intervention || !d.coordinator) return '';
       const contact = [d.coordinator, d.coordinatorDesignation, d.coordinatorPhone, d.coordinatorEmail].filter(Boolean).join(' · ');
@@ -958,6 +971,7 @@
           ${d.description ? `<p class="desc">${esc(d.description)}</p>` : ''}
           ${windowNote(d)}${coordinatorNote(d)}
           <div class="actions rowactions">${actions.join('')}</div>
+          ${uploaderNote(d)}
         </article>`;
       }).join('') || '<div class="empty">No documents found.</div>';
 
@@ -1217,6 +1231,13 @@
           init();
         }).withFailureHandler(error => { showError(error); button.disabled = false; });
         if (isCat) run.renameCategory(name, next.trim()); else run.renameIntervention(name, next.trim());
+      } else if (action === 'name-staff') {
+        const next = prompt('Name to show as "Uploaded by" for ' + button.dataset.email + ' (shown on the public website too):', button.dataset.name || '');
+        if (next === null) return;
+        google.script.run.withSuccessHandler(result => {
+          showOk(result.message);
+          init();
+        }).withFailureHandler(showError).setStaffName(button.dataset.email, next.trim());
       } else if (action === 'remove-iv') {
         const name = button.dataset.name;
         if (!confirm('Remove "' + name + '" from the list? Letters already filed under it keep their value.')) return;
@@ -1313,12 +1334,13 @@
       staffRun().withSuccessHandler(result => {
         showOk(result.message);
         document.getElementById('staffEmail').value = '';
+        document.getElementById('staffName').value = '';
         button.disabled = false;
         init();
       }).withFailureHandler(error => {
         showError(error);
         button.disabled = false;
-      }).addAuthorisedStaff(email, val('staffRole'));
+      }).addAuthorisedStaff(email, val('staffRole'), val('staffName').trim());
     }
 
     function addMemberUi() {

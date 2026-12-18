@@ -48,7 +48,7 @@ function staffApi_() {
     getAdminData: getAdminData, saveDocument: saveDocument,
     updateDocumentStatus: updateDocumentStatus, updateDocumentMetadata: updateDocumentMetadata,
     deleteDocument: deleteDocument, suggestDocumentMetadata: suggestDocumentMetadata,
-    addAuthorisedStaff: addAuthorisedStaff, removeAuthorisedStaff: removeAuthorisedStaff,
+    addAuthorisedStaff: addAuthorisedStaff, removeAuthorisedStaff: removeAuthorisedStaff, setStaffName: setStaffName,
     addCategory: addCategory, renameCategory: renameCategory,
     approveCategoryRequest: approveCategoryRequest, declineCategoryRequest: declineCategoryRequest,
     saveIntervention: saveIntervention, renameIntervention: renameIntervention,
