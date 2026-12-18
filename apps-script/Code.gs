@@ -233,6 +233,9 @@ function fixSheetFormats() {
 function getAdminData() {
   const ctx = requireStaff_();
   const role = ctx.role;
+  const allDocs = getAllDocuments_();
+  const docsById = {};
+  allDocs.forEach(function(d) { docsById[d.id] = d; });
 
   return {
     email: ctx.email,
@@ -248,7 +251,8 @@ function getAdminData() {
       deleteDocuments: role === 'Administrator'
     },
     categories: getCategories_(),
-    documents: getAllDocuments_(),
+    documents: allDocs,
+    letterTrails: letterTrailsForAdmin_(docsById, ctx.email),
     staff: role === 'Administrator' ? getStaffList_() : [],
     members: role === 'Administrator' ? getMembersList_() : [],
     groups: APP.GROUPS,
