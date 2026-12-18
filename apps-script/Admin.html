@@ -1180,7 +1180,7 @@ var ListTools = (function() {
       return '<details class="lt-trail"><summary>View action history (' + steps + ' step' + (steps === 1 ? '' : 's') + ')</summary>' +
         items.map(it => '<div class="lt-meta" style="margin-top:6px"><strong>' + esc(it.coordinator) + '</strong> · ' + esc(it.status) +
           (it.overdue ? ' · <span style="color:#b42318">overdue</span>' : '') + ' · due ' + esc(it.due) + '</div>' +
-          renderLetterTrail(it.steps, { publish: !!p.publish })).join('') + '</details>';
+          renderLetterTrail(it.steps, { publish: !!p.publish, edit: !!p.editMetadata })).join('') + '</details>';
     }
 
     // Letters written in action on an assigned letter show only in that letter's history.
