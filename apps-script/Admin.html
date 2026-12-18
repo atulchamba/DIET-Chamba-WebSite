@@ -939,7 +939,7 @@
         if (p.editMetadata) {
           actions.push(`<button type="button" class="btn secondary" data-action="edit" data-id="${esc(d.id)}" aria-label="Edit ${esc(d.title)}">Edit</button>`);
         }
-        if (p.publish && !/^(Reply|Follow-up): /.test(d.title)) {
+        if (p.publish) {
           actions.push(`<button type="button" class="btn secondary" data-action="track" data-id="${esc(d.id)}" aria-label="Send ${esc(d.title)} to a coordinator for action">Needs action</button>`);
         }
         if (p.publish) {
