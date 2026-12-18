@@ -1134,9 +1134,12 @@
       document.getElementById('editFrom').value = d.visibleFromInput || '';
       document.getElementById('editUntil').value = d.visibleUntilInput || '';
       document.getElementById('editAudienceChecks').innerHTML = groupChecks('editAud', d.audience || ['Staff']);
-      document.getElementById('editAudienceNote').textContent = d.visibility === 'Restricted'
-        ? 'Tick at least one group.'
-        : 'This document is ' + d.visibility + ' now. The ticked groups are used if you make it Restricted.';
+      document.getElementById('editAudienceNote').textContent = d.visibility !== 'Restricted'
+        ? 'This document is ' + d.visibility + ' now. The ticked groups are used if you make it Restricted.'
+        : d.status !== 'Published'
+          ? 'Tick at least one group. Not visible yet: this document is a ' + (d.status || 'Draft') +
+            '. Publish it so the ticked groups can see it.'
+          : 'Tick at least one group.';
       document.getElementById('editAddressed').value = d.addressedTo || '';
       document.getElementById('editSender').value = d.sender || '';
       const editIv = document.getElementById('editIntervention');
