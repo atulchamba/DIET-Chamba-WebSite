@@ -14,7 +14,7 @@ const APP = {
   MAX_FILE_BYTES: 10 * 1024 * 1024,
   AI_DOCX_MAX_BYTES: 3 * 1024 * 1024,   // DOCX is unzipped in memory; keep it small
   ROLES: ['Uploader', 'Publisher', 'Administrator'],
-  PUBLIC_CACHE_KEY: 'PUBLIC_DATA_V5',
+  PUBLIC_CACHE_KEY: 'PUBLIC_DATA_V6',
   PUBLIC_CACHE_SECONDS: 300
 };
 
@@ -2304,7 +2304,7 @@ function getMembersPageData() {
       detailsOf[d.id] = { sender: d.sender, addressedTo: d.addressedTo, intervention: d.intervention };
     });
   } catch (e) { console.warn('Uploader names not read: ' + e.message); }
-  const documents = rows.filter(r => r[0] && r[7]).map(r => {
+  let documents = rows.filter(r => r[0] && r[7]).map(r => {
     const iso = r[4] instanceof Date
       ? Utilities.formatDate(r[4], tz, 'yyyy-MM-dd')
       : String(r[4] || '').trim();
@@ -2355,6 +2355,12 @@ function getMembersPageData() {
   } catch (e) { console.warn('Public documents not added to the Staff area: ' + e.message); }
 
   addCardDetails_(documents);
+  // Letters written in action on a listed letter show inside its "View action history".
+  const byId = {};
+  allDocuments.forEach(function(d) { byId[d.id] = d; });
+  const visible = {};
+  documents.forEach(function(d) { visible[d.id] = true; });
+  documents = attachReaderTrails_(documents, byId, function(d) { return !!visible[d.id]; }, email);
   if (!myGroups.length && !access.role) {
     // Only here for letters to act on: the public documents, and "My letters".
     const publicCats = Array.from(new Set(documents.map(d => d.category).filter(Boolean))).sort();
@@ -2380,11 +2386,16 @@ function getMembersPageData() {
 function getPublicData() {
   let base = cacheGetLarge_(APP.PUBLIC_CACHE_KEY);
   if (!base || !Array.isArray(base.interventions)) {
+    const allDocs = getAllDocuments_();
+    const byId = {};
+    allDocs.forEach(d => { byId[d.id] = d; });
+    const isPublic = d => d.visibility === 'Public' && d.status === 'Published';
+    const builtAt = Date.now();
     base = {
       categories: getCategories_(),
       interventions: getInterventions_().map(x => x.name),
-      documents: getAllDocuments_()
-        .filter(d => d.visibility === 'Public' && d.status === 'Published')
+      documents: allDocs
+        .filter(isPublic)
         .map(d => ({
           id: d.id,
           title: d.title,
@@ -2407,6 +2418,11 @@ function getPublicData() {
           untilMs: d.untilMs
         }))
     };
+    // Letters written in action on a public letter: shown (numbered 4.1, 4.2 ...) inside its
+    // "View action history" when they are Public and Published themselves.
+    base.documents = attachReaderTrails_(base.documents, byId, d => isPublic(d) &&
+      (!d.fromMs || builtAt >= d.fromMs) && (!d.untilMs || builtAt <= d.untilMs), '')
+      .map(d => { if (d.trail) d.trail.forEach(st => st.letters.forEach(l => { delete l.id; })); return d; });
     cachePutLarge_(APP.PUBLIC_CACHE_KEY, base, APP.PUBLIC_CACHE_SECONDS);
   }
 
