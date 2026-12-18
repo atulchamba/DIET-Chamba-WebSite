@@ -110,6 +110,7 @@
     html{background:#f4f7fb}
     header{background:linear-gradient(120deg,#132f4a,#22548a);color:#fff;padding:20px max(18px,calc((100% - 1120px)/2))}
     header h1{font-size:22px;line-height:1.25;letter-spacing:.01em}
+    header .hlogo{width:36px;height:36px;border-radius:8px;background:#fff;padding:2px;vertical-align:middle;margin-right:10px}
     input,select,textarea,button{font-family:inherit}
     input:not([type=checkbox]):not([type=radio]):not([type=file]),select,textarea{font-size:16px;min-height:44px;padding:10px 12px;border:1px solid #94a3b8;border-radius:10px;background:#fff;color:#1e293b}
     textarea{min-height:90px}
@@ -213,7 +214,7 @@
 </head>
 <body>
   <header>
-    <h1>DIET Chamba · Administration</h1>
+    <h1><img class="hlogo" src="https://atulchamba.github.io/DIET-Chamba-WebSite/icons/logo-192.png" alt="" width="36" height="36">DIET Chamba · Administration</h1>
     <div id="who">Verifying authorised account…</div>
     <div class="acct">
       <a href="<?= switchUrl ?>" target="_top" title="Choose another Google account for the staff area. You stay signed in to your other Google apps.">Switch account</a>
