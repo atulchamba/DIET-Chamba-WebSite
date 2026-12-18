@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <meta name="color-scheme" content="light">
+  <style>
+    body{margin:0;background:#cfd8e3;font:16px Arial,sans-serif;color:#203040}
+    .back{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:18px;box-sizing:border-box}
+    .box{background:#fff;border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.28);max-width:460px;width:100%;padding:24px;box-sizing:border-box;overflow-wrap:anywhere}
+    h2{margin:0 0 10px;font-size:20px}
+    p{margin:0 0 18px;line-height:1.5}
+    .ok{display:inline-block;border:0;cursor:pointer;min-width:96px;padding:12px 20px;border-radius:8px;background:#2463a6;color:#fff;font:600 16px Arial,sans-serif}
+    .row{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+    a{color:#2463a6}
+  </style>
+</head>
+<body>
+  <div class="back"><div class="box">
+    <h2>DIET Chamba staff sign-in</h2>
+    <? if (token) { ?>
+      <p>You are signed in to Google as <b><?= email || 'your Google account' ?></b>.</p>
+      <form method="post" action="<?= staffUrl ?>" target="_top">
+        <input type="hidden" name="id_token" value="<?= token ?>">
+        <input type="hidden" name="signin_url" value="<?= selfUrl ?>">
+        <div class="row">
+          <button class="ok" type="submit">Continue to the staff area</button>
+          <a href="<?= switchUrl ?>">Use another account</a>
+        </div>
+      </form>
+    <? } else { ?>
+      <p>Google could not confirm who you are. Please reload this page, or <a href="<?= switchUrl ?>">choose your Google account</a>.</p>
+    <? } ?>
+  </div></div>
+</body>
+</html>

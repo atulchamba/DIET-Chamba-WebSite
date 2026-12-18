@@ -106,7 +106,7 @@
     </div>
     <div class="badge" id="who">Verifying your account…</div>
     <div class="acct">
-      <a href="https://accounts.google.com/AccountChooser?continue=https%3A%2F%2Fscript.google.com%2Fmacros%2Fs%2FAKfycbwB2rDUAMR5ONnpwNdgiE5Jr6ok-08Ypo_eV1PlsrAzHpPRcyENtN0wGoZQpcHjLbJk%2Fexec%3Fpage%3Dlogin" target="_top" title="Choose another Google account for the staff area. You stay signed in to your other Google apps.">Switch account</a>
+      <a href="<?= switchUrl ?>" target="_top" title="Choose another Google account for the staff area. You stay signed in to your other Google apps.">Switch account</a>
       <a class="signout" href="https://atulchamba.github.io/DIET-Chamba-WebSite/" target="_top" title="Leave the staff area and go back to the public website">Exit to website</a>
     </div>
   </header>
@@ -195,10 +195,52 @@
   <footer>© DIET Chamba · These documents are for authorised staff only. Please do not share them.</footer>
 
   <script>
+    // Every call to the server carries this page's sign-in session (StaffSignIn.gs), so the
+    // server knows who is using the page. staffRun() works like google.script.run.
+    const STAFF_SESSION = <?!= JSON.stringify(String(session || '')) ?>;
+    const STAFF_URL = <?!= JSON.stringify(String(staffUrl || '')) ?>;
+    function staffRun() {
+      const make = (ok, fail, user) => new Proxy({}, {
+        get: (target, name) => {
+          if (name === 'withSuccessHandler') return f => make(f, fail, user);
+          if (name === 'withFailureHandler') return f => make(ok, f, user);
+          if (name === 'withUserObject') return u => make(ok, fail, u);
+          return (...args) => {
+            let run = google.script.run;
+            if (ok) run = run.withSuccessHandler(ok);
+            if (fail) run = run.withFailureHandler(fail);
+            if (user !== undefined) run = run.withUserObject(user);
+            run.staffCall(STAFF_SESSION, String(name), args);
+          };
+        }
+      });
+      return make(null, null, undefined);
+    }
+    // Opens another staff page (or signs out) with this sign-in, without putting it in the address.
+    function openStaffPage(fields, target) {
+      const form = document.createElement('form');
+      form.method = 'post';
+      form.action = STAFF_URL;
+      form.target = target || '_top';
+      Object.entries(Object.assign({ session: STAFF_SESSION }, fields || {})).forEach(([k, v]) => {
+        const input = document.createElement('input');
+        input.type = 'hidden'; input.name = k; input.value = v;
+        form.appendChild(input);
+      });
+      document.body.appendChild(form);
+      form.submit();
+      form.remove();
+    }
+    document.addEventListener('click', event => {
+      const link = event.target.closest && event.target.closest('a.signout');
+      if (!link || !STAFF_SESSION || !STAFF_URL) return;
+      event.preventDefault();
+      openStaffPage({ signout: '1' });
+    });
     let allDocs = [];
 
     function load() {
-      google.script.run
+      staffRun()
         .withSuccessHandler(data => {
           allDocs = data.documents || [];
           document.getElementById('who').textContent = 'Signed in as ' + data.email +
@@ -304,7 +346,7 @@
     }
 
     function loadDirectory() {
-      google.script.run
+      staffRun()
         .withSuccessHandler(data => {
           const groups = data.groups || [];
           document.getElementById('dGroup').innerHTML = groups.map(g => `<option>${esc(g)}</option>`).join('');
@@ -381,7 +423,7 @@
       event.preventDefault();
       const button = document.getElementById('dSave');
       button.disabled = true;
-      google.script.run
+      staffRun()
         .withSuccessHandler(result => {
           button.disabled = false;
           dirEntries = result.entries || [];
@@ -408,7 +450,7 @@
     function removeEntry(id) {
       const e = dirEntries.find(x => x.id === id);
       if (!e || !confirm('Remove ' + e.name + ' (' + e.email + ')? They will stop getting documents.')) return;
-      google.script.run
+      staffRun()
         .withSuccessHandler(result => {
           dirEntries = result.entries || [];
           if (editingEntry === id) resetDirForm();
@@ -498,7 +540,7 @@
       const button = document.getElementById('dImport');
       button.disabled = true;
       importMessage('Uploading ' + importRows.length + ' rows…', true);
-      google.script.run
+      staffRun()
         .withSuccessHandler(result => {
           dirEntries = result.entries || [];
           renderDirectory();

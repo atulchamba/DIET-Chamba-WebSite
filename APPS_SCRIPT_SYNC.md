@@ -51,11 +51,38 @@ Manage deployments → Edit → New version in the Apps Script editor.
    and of the staff login web app (they start with `AKfy`). In GitHub go to
    Settings → Secrets and variables → Actions → Variables → New repository
    variable. Name: `DEPLOYMENT_IDS`. Value: both IDs (or both /exec links), separated by a comma or a new line.
-   The staff login one (the ID in `LOGIN_URL` in Code.gs) is put live to run as
-   the signed-in user; the others run as the owner, as `appsscript.json` says.
+   Both run as the owner, for anyone, as `appsscript.json` says.
 
-5. **Optional:** add another variable `AUTO_DEPLOY` with value `true` if every
+5. **Staff sign-in project** (see "Staff sign-in" below): variable
+   `SIGNIN_SCRIPT_ID`.
+
+6. **Optional:** add another variable `AUTO_DEPLOY` with value `true` if every
    merge should go live without the manual step.
+
+## Staff sign-in
+
+Staff and members do not run the website's script with their own Google
+account any more, so Google no longer asks them for Drive, Sheets, email and
+the other permissions the website uses. Instead a tiny second Apps Script
+project, in `apps-script-signin/`, runs as the person and asks only for their
+email address. It hands the website a Google-signed token; the website checks
+it with Google and opens the staff area for 6 hours (`apps-script/StaffSignIn.gs`).
+
+Setting it up (once):
+
+1. Signed in as the website owner, open <https://script.google.com/home> →
+   New project. Rename it "DIET Chamba Staff Sign-in".
+2. Project Settings (gear icon) → copy the Script ID.
+3. In GitHub: Settings → Secrets and variables → Actions → Variables →
+   New repository variable. Name: `SIGNIN_SCRIPT_ID`. Value: that Script ID.
+4. Actions → Sync Apps Script → Run workflow → tick "Also put the new code
+   live" → Run. The run's summary shows the **staff sign-in link**.
+5. Open that link once with the owner account, allow it, and press
+   "Continue to the staff area". This tells the website which sign-in page to
+   trust. Until then staff see "Staff sign-in is being set up".
+
+Owner tools → "Reset the staff sign-in" undoes step 5 (for example after
+making a new sign-in project); then repeat step 5.
 
 ## If something goes wrong
 

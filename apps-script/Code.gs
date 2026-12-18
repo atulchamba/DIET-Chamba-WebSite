@@ -51,8 +51,10 @@ const ALLOWED_TYPES = {
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
 // The ONE link for staff and members to sign in. It is the "Admin and Members" web app URL
-// followed by ?page=login. Administrators, Publishers and Uploaders land on the administration
-// page; members land on the Members area. The public site shows a "Log in" link to it.
+// followed by ?page=login. It sends people to the small sign-in project (apps-script-signin/,
+// see StaffSignIn.gs), which brings them back here signed in. Administrators, Publishers and
+// Uploaders land on the administration page; members land on the Staff area. The public site
+// and the sign-in project link to this address.
 const LOGIN_URL = 'https://script.google.com/macros/s/AKfycbwB2rDUAMR5ONnpwNdgiE5Jr6ok-08Ypo_eV1PlsrAzHpPRcyENtN0wGoZQpcHjLbJk/exec?page=login';
 
 // Optional. If you set up the separate, lighter "Members" project, put its web app URL here:
@@ -63,11 +65,9 @@ const MEMBERS_APP_URL = '';
 const PUBLIC_SITE_URL = 'https://atulchamba.github.io/DIET-Chamba-WebSite/';
 
 /**
- * Web app entry point.
- * Deploy two versions from this SAME Apps Script project:
- * 1) Public: execute as owner; access: Anyone (including anonymous).
- * 2) Admin: execute as user accessing; access: Anyone with Google account.
- * Admin access is checked against the Staff sheet using the active user's email.
+ * Web app entry point. Every deployment runs as the website owner, for anyone.
+ * Staff are identified by the separate sign-in project (see StaffSignIn.gs), which
+ * posts to doPost(); the staff pages then carry a sign-in session on every call.
  */
 function doGet(e) {
   try {
@@ -92,18 +92,9 @@ function doGetInner_(e) {
     return publicApiResponse_();
   }
 
-  if (page === 'admin') return adminPage_();
-
-  // One sign-in link for everybody: staff go to administration, members to the Members area.
-  if (page === 'login') return loginPage_();
-
-  if (page === 'members') {
-    // Must be opened from the deployment that executes as the signed-in user.
-    // The data call below refuses to work anywhere else.
-    return HtmlService.createTemplateFromFile('Members').evaluate()
-      .setTitle('DIET Chamba | Staff area')
-      .addMetaTag('viewport', 'width=device-width, initial-scale=1');
-  }
+  // One sign-in link for everybody: staff go to administration, members to the Staff area.
+  // Opening these pages needs a sign-in first (StaffSignIn.gs).
+  if (page === 'login' || page === 'admin' || page === 'members') return signInPage_();
 
   const home = HtmlService.createTemplateFromFile('Index');
   home.loginUrl = LOGIN_URL;
@@ -111,52 +102,6 @@ function doGetInner_(e) {
     .setTitle(APP.NAME)
     .addMetaTag('viewport', 'width=device-width, initial-scale=1')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
-}
-
-/** The administration page, for signed-in staff. */
-function adminPage_() {
-  try {
-    requireStaff_();
-    return HtmlService.createTemplateFromFile('Admin').evaluate()
-      .setTitle('DIET Chamba | Administration')
-      .addMetaTag('viewport', 'width=device-width, initial-scale=1');
-  } catch (err) {
-    const raw = String(err && err.message ? err.message : err);
-    const friendly = friendlyError_(raw);
-    return messagePage_('Access restricted',
-      friendly + (friendly === raw ? ' Please sign in with an authorised Google account or contact the website administrator.' : ''));
-  }
-}
-
-/**
- * Sends each signed-in person to the right place with the same link:
- * staff (Administrator, Publisher, Uploader) -> administration; everyone else -> Members area.
- * It only works in the deployment that executes as the signed-in user.
- */
-function loginPage_() {
-  const email = normaliseEmail_(Session.getActiveUser().getEmail());
-  const effective = normaliseEmail_(Session.getEffectiveUser().getEmail());
-  if (!email || email !== effective) {
-    return messagePage_('Sign in required',
-      'Google could not verify who you are. Please open the login link from the website\'s "Log in" button and sign in with your Google account.');
-  }
-
-  // Google stops the whole page (even inside try/catch) when the signed-in person's account
-  // cannot open the database, so look them up in the access list first.
-  const access = getAccess_(email);
-  let role = '';
-  if (access.ready) role = access.role;
-  else { try { role = getStaffRole_(email); } catch (e) { role = ''; } }
-  if (role) return adminPage_();
-
-  if (MEMBERS_APP_URL) {
-    return messagePage_('Staff area',
-      'Signed in as ' + email + '. Continue to the Staff area to see the restricted documents.',
-      MEMBERS_APP_URL, 'Open the Staff area');
-  }
-  return HtmlService.createTemplateFromFile('Members').evaluate()
-    .setTitle('DIET Chamba | Staff area')
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
 /** Plain-language versions of Google's technical messages. */
@@ -308,7 +253,6 @@ function getAdminData() {
     members: role === 'Administrator' ? getMembersList_() : [],
     groups: APP.GROUPS,
     blocks: getBlocks_(),
-    directoryUrl: LOGIN_URL.replace(/\?.*$/, '') + '?page=members',
     likes: getLikesSummary_(ctx.email),
     interventions: getInterventions_(),
     ownerTools: ownerTools_(ctx)
@@ -1665,9 +1609,8 @@ function setDirectoryEditor_(email, add) {
 
 /** The signed-in person's email, checked the same way as the Staff area. */
 function directoryUser_() {
-  const email = normaliseEmail_(Session.getActiveUser().getEmail());
-  const effective = normaliseEmail_(Session.getEffectiveUser().getEmail());
-  if (!email || email !== effective) {
+  const email = currentUser_();
+  if (!email) {
     throw new Error('Google could not verify who you are. Please open the page from the website\'s "Log in" link.');
   }
   return email;
@@ -1688,9 +1631,10 @@ function openDirectoryForUser_() {
  */
 function directoryContext_() {
   const email = directoryUser_();
-  const access = getAccess_(email);
+  // The script runs as the owner and can open the directory, so the access list decides.
+  const access = accessFor_(email);
   const isManager = !!access.role;
-  if (!isManager && access.ready && access.groups.indexOf('DEOs') === -1) {
+  if (!isManager && access.groups.indexOf('DEOs') === -1) {
     throw new Error('Only DEOs can open the directory. Please contact the website administrator.');
   }
   return { email: email, isManager: isManager, block: isManager ? '' : access.block };
@@ -2117,22 +2061,14 @@ function toggleLike(id) {
 /**
  * Data for the Members page.
  *
- * Access is enforced by Google Drive itself: this reads only the Members Index
- * spreadsheet, and only people who can open that spreadsheet (Members and staff)
- * can read it. It never touches the main database.
- *
- * It MUST run in the deployment that executes as the signed-in user. In an
- * "execute as owner" deployment the script would read the index with the
- * owner's rights and show the list to anyone, so that case is refused below.
+ * The script runs as the website owner, so the access list decides which group lists
+ * this person sees: only the lists of their own groups. It never touches the main database.
+ * The person comes from the page's sign-in session (currentUser_, StaffSignIn.gs).
  */
 function getMembersPageData() {
-  const email = normaliseEmail_(Session.getActiveUser().getEmail());
-  const effective = normaliseEmail_(Session.getEffectiveUser().getEmail());
+  const email = currentUser_();
   if (!email) {
-    throw new Error('Google could not verify your signed-in email. Please sign in with the Google account that was registered with the website.');
-  }
-  if (email !== effective) {
-    throw new Error('This page must be opened from the web app link that runs as the signed-in user (the same link used for administration), not from the public link.');
+    throw new Error('Google could not verify your signed-in email. Please open the website, press "Log in" and sign in with the Google account that was registered with the website.');
   }
 
   const props = PropertiesService.getScriptProperties();
@@ -2142,8 +2078,9 @@ function getMembersPageData() {
   const myGroups = [];
   const seen = {};
   let rows = [];
-  const access = getAccess_(email);
-  const groupsToRead = access.ready ? APP.GROUPS.filter(g => access.groups.indexOf(g) !== -1) : APP.GROUPS;
+  // The script runs as the owner and can open every list, so only this person's groups are read.
+  const access = accessFor_(email);
+  const groupsToRead = APP.GROUPS.filter(g => access.groups.indexOf(g) !== -1);
   groupsToRead.forEach(function(group) {
     const indexId = group === 'Staff' ? props.getProperty('MEMBERS_INDEX_ID') : props.getProperty(groupIndexKey_(group));
     if (!indexId) return;
@@ -2160,7 +2097,7 @@ function getMembersPageData() {
       rows.push(r);
     });
   });
-  if (!myGroups.length && !(access.ready && access.role)) {
+  if (!myGroups.length && !access.role) {
     throw new Error('Your Google account (' + email + ') is not registered for the Staff area. Please contact the website administrator.');
   }
 
@@ -2187,14 +2124,8 @@ function getMembersPageData() {
   });
 
   const categories = Array.from(new Set(documents.map(d => d.category).filter(Boolean))).sort();
-  // Decided from the access list: opening a file this person cannot open would stop the page.
-  let canEditDirectory = false;
-  if (access.ready) {
-    canEditDirectory = !!PropertiesService.getScriptProperties().getProperty('DIRECTORY_ID') &&
-      (access.groups.indexOf('DEOs') !== -1 || !!access.role);
-  } else {
-    try { canEditDirectory = !!directorySheet_(); } catch (e) { canEditDirectory = false; }
-  }
+  const canEditDirectory = !!PropertiesService.getScriptProperties().getProperty('DIRECTORY_ID') &&
+    (access.groups.indexOf('DEOs') !== -1 || !!access.role);
   return { email: email, groups: myGroups, categories: categories, documents: documents,
            canEditDirectory: canEditDirectory };
 }
@@ -2543,19 +2474,13 @@ function getStaffList_() {
 /* ------------------------------------------------------------------ */
 
 /**
- * Identity is taken from Google's active user session.
+ * Identity comes from the staff page's sign-in session (currentUser_, StaffSignIn.gs).
  * Returns { email, role } so callers do not need to read the Staff sheet again.
  */
 function requireStaff_() {
-  const email = normaliseEmail_(Session.getActiveUser().getEmail());
+  const email = currentUser_();
   if (!email) {
-    throw new Error(
-      'Google could not verify your signed-in email. Check the web app deployment settings and sign in with an authorised Google account.'
-    );
-  }
-  const effective = normaliseEmail_(Session.getEffectiveUser().getEmail());
-  if (email !== effective) {
-    throw new Error('Administration must be opened from the staff login link, not the public link.');
+    throw new Error('Please open the website, press "Log in" and sign in with an authorised Google account.');
   }
 
   const role = getStaffRole_(email);
@@ -3554,7 +3479,7 @@ function importInterventions() {
     const target = out.getRange(2, 1, result.length, 5);
     target.setNumberFormat('@');
     target.setValues(result.map(x => [x.name, x.coordinator, x.designation, x.phone, x.email]));
-    audit_(Session.getActiveUser().getEmail() || 'owner', 'IMPORT_INTERVENTIONS', '', result.length + ' interventions');
+    audit_(currentUser_() || 'owner', 'IMPORT_INTERVENTIONS', '', result.length + ' interventions');
     if (!existed) {
       const warning = applySheetLocks_();
       if (warning) Logger.log(warning);

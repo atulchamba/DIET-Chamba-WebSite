@@ -1,0 +1,236 @@
+/**
+ * DIET Chamba WebSite - staff sign-in
+ *
+ * Staff and members no longer run this script with their own Google account. Before, the
+ * staff link ran "as the user accessing", so Google asked every staff member for every
+ * permission this whole script uses (all of their Drive, all of their Sheets, sending email,
+ * running when they are not present...).
+ *
+ * Now:
+ * 1. A tiny separate Apps Script project, "DIET Chamba Staff Sign-in" (repo folder
+ *    apps-script-signin/), runs as the person. It asks only for their email address and
+ *    hands this script a Google-signed ID token that says who they are.
+ * 2. This script, running as the website owner, checks that token with Google, starts a
+ *    6-hour sign-in session and shows the Administration page or the Staff area.
+ * 3. Every call from those pages carries the session (see staffRun() in Admin.html and
+ *    Members.html), and currentUser_() returns the signed-in person for the role checks.
+ *
+ * The first time, the website owner must sign in once through the sign-in project: that
+ * tells this script which sign-in project to trust (SIGNIN_CLIENT_ID) and where it is
+ * (SIGNIN_URL). Owner tools > "Reset the staff sign-in" forgets both.
+ */
+
+const STAFF_SESSION = {
+  PREFIX: 'STAFF_SESSION_',
+  SECONDS: 6 * 60 * 60,           // CacheService keeps a value 6 hours at most
+  CLIENT_PROP: 'SIGNIN_CLIENT_ID',
+  URL_PROP: 'SIGNIN_URL'
+};
+
+/** The person this run is for, set by staffCall() from a checked session. */
+let CURRENT_USER_ = '';
+
+/**
+ * The signed-in person's email, or ''.
+ * From the Admin and Staff area pages: the person of the page's sign-in session.
+ * From the Apps Script editor or a timer: the account Google runs the script as.
+ */
+function currentUser_() {
+  if (CURRENT_USER_) return CURRENT_USER_;
+  const email = normaliseEmail_(Session.getActiveUser().getEmail());
+  const effective = normaliseEmail_(Session.getEffectiveUser().getEmail());
+  return email && email === effective ? email : '';
+}
+
+/** The server functions the staff pages may call through staffCall(). Each checks the role itself. */
+function staffApi_() {
+  return {
+    getAdminData: getAdminData, saveDocument: saveDocument,
+    updateDocumentStatus: updateDocumentStatus, updateDocumentMetadata: updateDocumentMetadata,
+    deleteDocument: deleteDocument, suggestDocumentMetadata: suggestDocumentMetadata,
+    addAuthorisedStaff: addAuthorisedStaff, removeAuthorisedStaff: removeAuthorisedStaff,
+    addCategory: addCategory, renameCategory: renameCategory,
+    saveIntervention: saveIntervention, renameIntervention: renameIntervention,
+    removeIntervention: removeIntervention, importInterventions: importInterventions,
+    addMember: addMember, setMemberGroup: setMemberGroup, removeMember: removeMember,
+    setBlocks: setBlocks, setMemberBlock: setMemberBlock,
+    getDirectoryData: getDirectoryData, saveDirectoryEntry: saveDirectoryEntry,
+    importDirectoryEntries: importDirectoryEntries, deleteDirectoryEntry: deleteDirectoryEntry,
+    toggleLike: toggleLike, getMembersPageData: getMembersPageData,
+    runOwnerTask: runOwnerTask
+  };
+}
+
+/** The one door from the staff pages to the server: checks the session, then runs fn as that person. */
+function staffCall(session, fn, args) {
+  const email = sessionEmail_(session);
+  const api = staffApi_();
+  if (!Object.prototype.hasOwnProperty.call(api, String(fn))) throw new Error('Unknown action.');
+  CURRENT_USER_ = email;
+  try {
+    return api[fn].apply(null, Array.isArray(args) ? args : []);
+  } finally {
+    CURRENT_USER_ = '';
+  }
+}
+
+/* ---------------- sessions ---------------- */
+
+function startSession_(email) {
+  const token = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
+  CacheService.getScriptCache().put(STAFF_SESSION.PREFIX + token, email, STAFF_SESSION.SECONDS);
+  return token;
+}
+
+/** The email of a live session (and keeps it alive 6 more hours), or throws a plain message. */
+function sessionEmail_(session) {
+  const token = String(session || '');
+  const cache = CacheService.getScriptCache();
+  const email = /^[a-f0-9]{64}$/.test(token) ? cache.get(STAFF_SESSION.PREFIX + token) : null;
+  if (!email) {
+    throw new Error('Your sign-in has run out. Please open the website, press "Log in" and sign in again.');
+  }
+  cache.put(STAFF_SESSION.PREFIX + token, email, STAFF_SESSION.SECONDS);
+  return email;
+}
+
+function endSession_(session) {
+  const token = String(session || '');
+  if (/^[a-f0-9]{64}$/.test(token)) CacheService.getScriptCache().remove(STAFF_SESSION.PREFIX + token);
+}
+
+/* ---------------- Google's ID token ---------------- */
+
+/**
+ * Checks the ID token from the sign-in project with Google and returns the verified email.
+ * signinUrl is the sign-in page's own address; only the owner's sign-in may record it.
+ */
+function verifyIdToken_(idToken, signinUrl) {
+  const token = String(idToken || '');
+  if (!/^[\w-]+\.[\w-]+\.[\w-]+$/.test(token)) throw new Error('The sign-in did not come through. Please try again.');
+  const res = UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(token),
+    { muteHttpExceptions: true });
+  if (res.getResponseCode() !== 200) throw new Error('Google did not accept this sign-in. Please sign in again.');
+  const info = JSON.parse(res.getContentText());
+
+  if (['accounts.google.com', 'https://accounts.google.com'].indexOf(info.iss) === -1 ||
+      Number(info.exp) * 1000 < Date.now() ||
+      String(info.email_verified) !== 'true' || !info.aud) {
+    throw new Error('Google did not accept this sign-in. Please sign in again.');
+  }
+  const email = normaliseEmail_(info.email);
+  if (!email) throw new Error('Google did not share your email address. Please sign in again.');
+
+  const props = PropertiesService.getScriptProperties();
+  const trusted = props.getProperty(STAFF_SESSION.CLIENT_PROP);
+  const isOwner = email === websiteOwnerEmail_();
+  const url = String(signinUrl || '');
+  const goodUrl = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url) ? url : '';
+
+  if (!trusted) {
+    // First sign-in ever: only the website owner can decide which sign-in project to trust.
+    if (!isOwner) throw new Error('Staff sign-in is being set up. Please try again later.');
+    const next = {};
+    next[STAFF_SESSION.CLIENT_PROP] = String(info.aud);
+    if (goodUrl) next[STAFF_SESSION.URL_PROP] = goodUrl;
+    props.setProperties(next);
+  } else if (String(info.aud) !== trusted) {
+    throw new Error('This sign-in did not come from the DIET Chamba sign-in page. Please use the website\'s "Log in" button.');
+  } else if (isOwner && goodUrl && goodUrl !== props.getProperty(STAFF_SESSION.URL_PROP)) {
+    props.setProperty(STAFF_SESSION.URL_PROP, goodUrl);   // the owner made a new sign-in link
+  }
+  return email;
+}
+
+/** Owner tools: forget the trusted sign-in project. The owner's next sign-in sets it again. */
+function resetStaffSignIn() {
+  requireOwner_();
+  const props = PropertiesService.getScriptProperties();
+  props.deleteProperty(STAFF_SESSION.CLIENT_PROP);
+  props.deleteProperty(STAFF_SESSION.URL_PROP);
+  Logger.log('Staff sign-in reset. Open the sign-in link once with the owner account to switch it on again.');
+}
+
+/* ---------------- pages ---------------- */
+
+function signinUrl_() {
+  return PropertiesService.getScriptProperties().getProperty(STAFF_SESSION.URL_PROP) || '';
+}
+
+/** Address of this web app (the staff link without ?page=login). */
+function staffAppUrl_() {
+  return LOGIN_URL.replace(/\?.*$/, '');
+}
+
+/** Shown when someone opens the staff link without a sign-in: one button to Google's sign-in. */
+function signInPage_() {
+  const url = signinUrl_();
+  if (!url) {
+    return messagePage_('Staff sign-in is being set up',
+      'The staff area will open again shortly. Please try later or contact the website administrator.');
+  }
+  return messagePage_('Staff sign-in',
+    'Sign in with the Google account that is registered with DIET Chamba. Google will only tell the website your email address.',
+    url, 'Sign in with Google');
+}
+
+/**
+ * The sign-in page (POST with id_token) and the staff pages (POST with session) come here.
+ * Runs as the website owner.
+ */
+function doPost(e) {
+  try {
+    const p = (e && e.parameter) || {};
+    let email, session;
+    if (p.id_token) {
+      email = verifyIdToken_(p.id_token, p.signin_url);
+      session = startSession_(email);
+    } else if (p.session && String(p.signout || '') === '1') {
+      endSession_(p.session);
+      return messagePage_('Signed out', 'You have left the staff area.');
+    } else if (p.session) {
+      session = String(p.session);
+      try { email = sessionEmail_(session); } catch (err) { return signInPage_(); }
+    } else {
+      return signInPage_();
+    }
+    return staffPageFor_(email, session, String(p.page || '').toLowerCase());
+  } catch (err) {
+    const message = String(err && err.message ? err.message : err);
+    console.error('Staff sign-in failed: ' + message);
+    return messagePage_('Could not sign you in', message);
+  }
+}
+
+/** Administration for staff with a role; the Staff area for group members (or when asked for). */
+function staffPageFor_(email, session, page) {
+  const access = accessFor_(email);
+  if (access.role && page !== 'members') return staffTemplate_('Admin', 'DIET Chamba | Administration', session);
+  if (access.role || access.groups.length) return staffTemplate_('Members', 'DIET Chamba | Staff area', session);
+  return messagePage_('Access restricted',
+    'Your Google account (' + email + ') is not registered for the staff area. If you think it should be, please contact the website administrator.');
+}
+
+function staffTemplate_(file, title, session) {
+  const t = HtmlService.createTemplateFromFile(file);
+  t.session = session;
+  t.staffUrl = staffAppUrl_();
+  const url = signinUrl_();
+  t.switchUrl = url ? 'https://accounts.google.com/AccountChooser?continue=' + encodeURIComponent(url) : PUBLIC_SITE_URL;
+  return t.evaluate()
+    .setTitle(title)
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+/**
+ * { ready, role, groups, block } for an email, building the access list first if it was never
+ * built. The script runs as the owner, so this list (not Google Drive) decides what each person sees.
+ */
+function accessFor_(email) {
+  let access = getAccess_(email);
+  if (!access.ready) {
+    refreshAccessList_();
+    access = getAccess_(email);
+  }
+  return access;
+}

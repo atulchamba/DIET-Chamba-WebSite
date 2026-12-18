@@ -9,6 +9,7 @@ on:
     branches: [main]
     paths:
       - 'apps-script/**'
+      - 'apps-script-signin/**'
       - '.clasp.json'
   workflow_dispatch:
     inputs:
@@ -47,12 +48,24 @@ jobs:
       - name: Copy code to Apps Script
         run: clasp push --force
 
+      # The small staff sign-in project (apps-script-signin/). Its Script ID is the
+      # repository variable SIGNIN_SCRIPT_ID. See APPS_SCRIPT_SYNC.md.
+      - name: Copy sign-in code to Apps Script
+        if: vars.SIGNIN_SCRIPT_ID != ''
+        working-directory: apps-script-signin
+        env:
+          SIGNIN_SCRIPT_ID: ${{ vars.SIGNIN_SCRIPT_ID }}
+        run: |
+          printf '{"scriptId":"%s","rootDir":"."}' "$SIGNIN_SCRIPT_ID" > .clasp.json
+          clasp push --force
+
       - name: Put live
         if: >-
           (github.event_name == 'workflow_dispatch' && inputs.deploy) ||
           (github.event_name == 'push' && vars.AUTO_DEPLOY == 'true')
         env:
           DEPLOYMENT_IDS: ${{ vars.DEPLOYMENT_IDS }}
+          SIGNIN_SCRIPT_ID: ${{ vars.SIGNIN_SCRIPT_ID }}
         run: |
           if [ -z "$DEPLOYMENT_IDS" ]; then
             echo "::error::The DEPLOYMENT_IDS variable is missing. See APPS_SCRIPT_SYNC.md."
@@ -68,35 +81,51 @@ jobs:
             exit 1
           fi
 
-          # Each deployment takes its "Execute as" and "Who has access" settings
-          # from appsscript.json. The staff login link (LOGIN_URL in Code.gs)
-          # must run as the signed-in user; every other link keeps the file as is.
-          login_id=$(grep -oE "LOGIN_URL *= *'[^']*" apps-script/Code.gs | grep -oE 'AKfy[A-Za-z0-9_-]+' | head -1)
-          cp apps-script/appsscript.json "$RUNNER_TEMP/appsscript.json"
+          # Staff now sign in through the small sign-in project, so it must exist
+          # before the website's staff link is put live.
+          if [ -z "$SIGNIN_SCRIPT_ID" ]; then
+            echo "::error::The SIGNIN_SCRIPT_ID variable is missing. Set up the staff sign-in project first (APPS_SCRIPT_SYNC.md), or staff could not sign in."
+            exit 1
+          fi
           failed=0
+
+          # 1. The sign-in project: update its link, or make the link the first time.
+          cd apps-script-signin
+          signin_id=$(clasp list-deployments 2>&1 | grep -v '@HEAD' | grep -oE 'AKfy[A-Za-z0-9_-]+' | head -1)
+          if [ -n "$signin_id" ]; then
+            out=$(clasp create-deployment --deploymentId "$signin_id" --description "$desc" 2>&1) || true
+          else
+            out=$(clasp create-deployment --description "$desc" 2>&1) || true
+            signin_id=$(echo "$out" | grep -oE 'AKfy[A-Za-z0-9_-]+' | head -1)
+          fi
+          echo "$out"
+          cd ..
+          if [ -n "$signin_id" ] && echo "$out" | grep -q "Deployed"; then
+            link="https://script.google.com/macros/s/$signin_id/exec"
+            echo "Put live: staff sign-in ($link)"
+            {
+              echo "### Staff sign-in link"
+              echo "$link"
+              echo ""
+              echo "The first time: open it once with the website owner's Google account and press Continue."
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::error::Could not put live the staff sign-in project: $out"
+            exit 1
+          fi
+
+          # 2. The website's own links. All of them now run as the owner, for anyone
+          #    (appsscript.json): the staff link learns who people are from the sign-in project.
           for id in $ids; do
-            if [ "$id" = "$login_id" ]; then
-              jq '.webapp = {"executeAs":"USER_ACCESSING","access":"ANYONE"}' \
-                "$RUNNER_TEMP/appsscript.json" > apps-script/appsscript.json
-              label="staff login"
-            else
-              cp "$RUNNER_TEMP/appsscript.json" apps-script/appsscript.json
-              label="public"
-            fi
-            clasp push --force
             out=$(clasp create-deployment --deploymentId "$id" --description "$desc" 2>&1) || true
             echo "$out"
             if echo "$out" | grep -q "Deployed"; then
-              echo "Put live: $label ($id)"
+              echo "Put live: $id"
             else
-              echo "::error::Could not put live the $label deployment $id: $out"
+              echo "::error::Could not put live the deployment $id: $out"
               failed=1
             fi
           done
-
-          # Leave the Apps Script project matching the repository.
-          cp "$RUNNER_TEMP/appsscript.json" apps-script/appsscript.json
-          clasp push --force
           exit $failed
 
       - name: Remove Google login
