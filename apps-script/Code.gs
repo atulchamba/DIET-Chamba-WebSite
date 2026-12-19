@@ -2314,7 +2314,7 @@ function getMembersPageData() {
     allDocuments = getAllDocuments_();
     allDocuments.forEach(function(d) {
       uploaderOf[d.id] = d.uploadedBy === 'Drive inbox' ? '' : d.uploadedByName;
-      detailsOf[d.id] = { sender: d.sender, addressedTo: d.addressedTo, intervention: d.intervention };
+      detailsOf[d.id] = { sender: d.sender, addressedTo: d.addressedTo, intervention: d.intervention, coordinator: d.coordinator };
     });
   } catch (e) { console.warn('Uploader names not read: ' + e.message); }
   let documents = rows.filter(r => r[0] && r[7]).map(r => {
@@ -2335,7 +2335,8 @@ function getMembersPageData() {
       uploadedBy: uploaderOf[String(r[0])] || '',
       sender: (detailsOf[String(r[0])] || {}).sender || '',
       addressedTo: (detailsOf[String(r[0])] || {}).addressedTo || '',
-      intervention: (detailsOf[String(r[0])] || {}).intervention || ''
+      intervention: (detailsOf[String(r[0])] || {}).intervention || '',
+      coordinator: (detailsOf[String(r[0])] || {}).coordinator || ''
     };
   });
 
@@ -2362,6 +2363,7 @@ function getMembersPageData() {
           sender: d.sender || '',
           addressedTo: d.addressedTo || '',
           intervention: d.intervention || '',
+          coordinator: d.coordinator || '',
           isPublic: true
         });
       });
@@ -2399,7 +2401,7 @@ function getMembersPageData() {
  */
 function getPublicData() {
   let base = cacheGetLarge_(APP.PUBLIC_CACHE_KEY);
-  if (!base || !Array.isArray(base.interventions)) {
+  if (!base || !Array.isArray(base.interventions) || !Array.isArray(base.coordinators)) {
     const allDocs = getAllDocuments_();
     const byId = {};
     allDocs.forEach(d => { byId[d.id] = d; });
@@ -2408,6 +2410,8 @@ function getPublicData() {
     base = {
       categories: getCategories_(),
       interventions: getInterventions_().map(x => x.name),
+      // Coordinator NAMES only (for "Browse by Coordinator"); their phone and email stay private.
+      coordinators: coordinatorNames_(),
       documents: allDocs
         .filter(isPublic)
         .map(d => ({
@@ -2415,6 +2419,7 @@ function getPublicData() {
           title: d.title,
           category: d.category,
           intervention: d.intervention,
+          coordinator: d.coordinator,
           referenceNumber: d.referenceNumber,
           issueDate: d.issueDate,
           issueDateIso: d.issueDateIso,
@@ -2450,6 +2455,7 @@ function getPublicData() {
   return {
     categories: base.categories,
     interventions: base.interventions,
+    coordinators: base.coordinators,
     documents: base.documents
       .filter(d => (!d.fromMs || now >= d.fromMs) && (!d.untilMs || now <= d.untilMs))
       .map(({ fromMs, untilMs, ...visible }) => visible)
@@ -2516,7 +2522,7 @@ function publicApiResponse_() {
   let body;
   try {
     const d = getPublicData();
-    body = { ok: true, categories: d.categories, interventions: d.interventions, documents: d.documents };
+    body = { ok: true, categories: d.categories, interventions: d.interventions, coordinators: d.coordinators, documents: d.documents };
   } catch (err) {
     console.error('Public API error: ' + err.message);
     body = { ok: false, error: 'Temporarily unavailable' };
@@ -3617,6 +3623,16 @@ function getInterventions_() {
       email: t(r[4])
     }))
     .filter(x => x.name);
+}
+
+/** The coordinators' names from the Interventions sheet, each once, A to Z (for Browse by Coordinator). */
+function coordinatorNames_() {
+  const seen = {};
+  getInterventions_().forEach(x => {
+    const n = String(x.coordinator || '').replace(/\s+/g, ' ').trim();
+    if (n && !/diary|despatch|dispatch/i.test(x.name) && !seen[n.toLowerCase()]) seen[n.toLowerCase()] = n;
+  });
+  return Object.keys(seen).map(k => seen[k]).sort((a, b) => a.localeCompare(b));
 }
 
 /** Finds an intervention by name (ignoring capital letters). Returns the entry or null. */

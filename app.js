@@ -158,7 +158,8 @@ const CONFIG = {
 let allDocs = [];
 let allCats = [];
 let allInterventions = [];
-let browseMode = 'category';   // 'category' or 'intervention'
+let allCoordinators = [];
+let browseMode = 'category';   // 'category', 'intervention' or 'coordinator'
 let activeCat = '';            // the chosen category or intervention ('' = all)
 let installPrompt = null;
 
@@ -281,6 +282,12 @@ function applyData(data) {
   allDocs.forEach(function(d) {
     if (d.intervention && allInterventions.indexOf(d.intervention) === -1) allInterventions.push(d.intervention);
   });
+  // Coordinators: the names in the Interventions sheet, plus any named only on a document.
+  allCoordinators = Array.isArray(data.coordinators) ? data.coordinators.slice() : [];
+  allDocs.forEach(function(d) {
+    if (d.coordinator && allCoordinators.indexOf(d.coordinator) === -1) allCoordinators.push(d.coordinator);
+  });
+  allCoordinators.sort(function(a, b) { return a.localeCompare(b); });
 
   const years = Array.from(new Set(allDocs.map(function(d) {
     return d.issueDateIso ? String(d.issueDateIso).slice(0, 4) : '';
@@ -296,13 +303,20 @@ function applyData(data) {
   renderDocs();
 }
 
-function docGroup(d) { return browseMode === 'intervention' ? d.intervention : d.category; }
-function groupWord() { return browseMode === 'intervention' ? 'intervention' : 'category'; }
+const MODES = {
+  category: { field: 'category', word: 'category', many: 'categories', icon: '📁' },
+  intervention: { field: 'intervention', word: 'intervention', many: 'interventions', icon: '🎯' },
+  coordinator: { field: 'coordinator', word: 'coordinator', many: 'coordinators', icon: '👤' }
+};
+function modeInfo() { return MODES[browseMode] || MODES.category; }
+function modeNames() { return browseMode === 'intervention' ? allInterventions : browseMode === 'coordinator' ? allCoordinators : allCats; }
+function docGroup(d) { return d[modeInfo().field]; }
+function groupWord() { return modeInfo().word; }
 function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
 
 function renderTiles() {
-  const names = browseMode === 'intervention' ? allInterventions : allCats;
-  const icon = browseMode === 'intervention' ? '🎯' : '📁';
+  const names = modeNames();
+  const icon = modeInfo().icon;
   const counts = {};
   allDocs.forEach(function(d) { const g = docGroup(d); if (g) counts[g] = (counts[g] || 0) + 1; });
 
@@ -312,7 +326,7 @@ function renderTiles() {
   if (!names.length) {
     more.hidden = true;
     if (!allDocs.length) { $('categories').innerHTML = ''; return; }   // nothing loaded yet
-    $('categories').innerHTML = '<div class="empty">No ' + (browseMode === 'intervention' ? 'interventions' : 'categories') + ' have been listed yet.</div>';
+    $('categories').innerHTML = '<div class="empty">No ' + modeInfo().many + ' have been listed yet.</div>';
     return;
   }
 
@@ -333,7 +347,7 @@ function renderTiles() {
     more.hidden = false;
     more.textContent = showEmptyTiles
       ? 'Show only those with documents'
-      : 'Show all ' + names.length + ' ' + (browseMode === 'intervention' ? 'interventions' : 'categories') + ' (' + emptyCount + ' with no documents yet)';
+      : 'Show all ' + names.length + ' ' + modeInfo().many + ' (' + emptyCount + ' with no documents yet)';
     more.setAttribute('aria-expanded', String(showEmptyTiles));
   } else {
     more.hidden = true;
@@ -341,7 +355,7 @@ function renderTiles() {
 }
 
 function setMode(mode, quiet) {
-  if (mode !== 'category' && mode !== 'intervention') mode = 'category';
+  if (!MODES[mode]) mode = 'category';
   if (mode !== browseMode) activeCat = '';
   browseMode = mode;
   showEmptyTiles = false;
@@ -379,7 +393,7 @@ function clearFilters() {
 // Every word typed must appear somewhere (in any order), ignoring case.
 function matches(d, words) {
   if (!words.length) return true;
-  const hay = [d.title, d.category, d.intervention, d.referenceNumber, d.description, d.issueDate]
+  const hay = [d.title, d.category, d.intervention, d.coordinator, d.referenceNumber, d.description, d.issueDate]
     .join(' ').toLowerCase();
   return words.every(function(w) { return hay.indexOf(w) !== -1; });
 }
@@ -472,7 +486,7 @@ function saveUrlState() {
   if (docFromLink) p.set('doc', docFromLink);
   else {
     if ($('q').value.trim()) p.set('q', $('q').value.trim());
-    if (activeCat) { p.set(browseMode === 'intervention' ? 'intervention' : 'category', activeCat); }
+    if (activeCat) { p.set(modeInfo().field, activeCat); }
     if ($('year').value) p.set('year', $('year').value);
   }
   const qs = p.toString();
@@ -483,7 +497,8 @@ function saveUrlState() {
 function readUrlState() {
   const p = new URLSearchParams(location.search);
   docFromLink = p.get('doc') || '';
-  if (p.get('intervention')) { setMode('intervention', true); activeCat = p.get('intervention'); }
+  if (p.get('coordinator')) { setMode('coordinator', true); activeCat = p.get('coordinator'); }
+  else if (p.get('intervention')) { setMode('intervention', true); activeCat = p.get('intervention'); }
   else if (p.get('category')) { setMode('category', true); activeCat = p.get('category'); }
   if (p.get('q')) $('q').value = p.get('q');
   if (p.get('year')) $('year').dataset.wanted = p.get('year');
