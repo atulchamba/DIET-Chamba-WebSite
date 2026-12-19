@@ -248,6 +248,7 @@ function inboxTick_(e) {
 
   const imported = [];
   const problems = [];
+  const skipped = [];   // files left in the inbox: the owner is told instead of left wondering
   try {
     const log = ensureSheet_(db_(), APP.INBOX_LOG, INBOX.LOG_HEADERS);
     const known = readInboxLog_(log);
@@ -274,6 +275,7 @@ function inboxTick_(e) {
       }
       if (result.worked) worked++;
       if (result.title) imported.push(result.title);
+      if (result.skipped) skipped.push(file.getName() + ': ' + result.skipped);
       if (result.usedAi) Utilities.sleep(INBOX.PAUSE_MS);
     }
 
@@ -295,9 +297,9 @@ function inboxTick_(e) {
     props.deleteProperty(INBOX.BUSY_PROP);
   }
   props.setProperty('INBOX_LAST_NOTE', new Date().toISOString() + ' - imported ' + imported.length +
-    ', problems ' + problems.length + (problems.length ? ' (' + problems[0] + ')' : ''));
+    ', skipped ' + skipped.length + ', problems ' + problems.length + (problems.length ? ' (' + problems[0] + ')' : ''));
 
-  if (imported.length || problems.length) {
+  if (imported.length || problems.length || skipped.length) {
     const lines = [];
     if (imported.length) {
       lines.push('These files were imported from the Drive inbox as Private Drafts:');
@@ -305,13 +307,19 @@ function inboxTick_(e) {
       lines.push('');
       lines.push('Open the admin page, go to Manage documents and tick "Needs review". Then check each one and set its category, visibility, publication status and visibility period.');
     }
+    if (skipped.length) {
+      lines.push('');
+      lines.push('These files were left in the inbox and will not be picked up (see the Inbox Log sheet):');
+      skipped.slice(0, 10).forEach(function(p) { lines.push('- ' + p); });
+    }
     if (problems.length) {
       lines.push('');
       lines.push('Problems:');
       problems.slice(0, 10).forEach(function(p) { lines.push('- ' + p); });
     }
     notifyBackupProblem_(
-      imported.length ? imported.length + ' new document(s) waiting for review' : 'Drive inbox problem',
+      imported.length ? imported.length + ' new document(s) waiting for review' :
+        problems.length ? 'Drive inbox problem' : 'Drive inbox: file(s) not imported',
       lines.join('\n'));
   }
 }
@@ -338,14 +346,14 @@ function processInboxFile_(file, retries, log, inbox) {
       const kind = sourceMime.replace('application/vnd.google-apps.', '');
       if (exportable.indexOf(kind) === -1) {
         logInbox_(log, id, name, 'Skipped', '', 'Google ' + kind + ' files cannot be imported');
-        return { worked: false };
+        return { worked: false, skipped: 'Google ' + kind + ' files cannot be imported' };
       }
       bytes = file.getAs(MimeType.PDF).getBytes();
       workingName = name.replace(/\.pdf$/i, '') + '.pdf';
     } else {
       if (file.getSize() > APP.MAX_FILE_BYTES) {
         logInbox_(log, id, name, 'Skipped', '', 'Larger than the 10 MB limit');
-        return { worked: false };
+        return { worked: false, skipped: 'Larger than the 10 MB limit' };
       }
       bytes = file.getBlob().getBytes();
     }
@@ -354,17 +362,19 @@ function processInboxFile_(file, retries, log, inbox) {
   }
   if (bytes.length > APP.MAX_FILE_BYTES) {
     logInbox_(log, id, name, 'Skipped', '', 'Larger than the 10 MB limit');
-    return { worked: false };
+    return { worked: false, skipped: 'Larger than the 10 MB limit' };
   }
 
   // 2. Only file types the website accepts can be stored (others are listed in the log, never lost silently).
+  // Files shared from a phone (e.g. WhatsApp "Photo from ...") often have no extension, so take it from Drive's type.
+  workingName = withExtensionFromMime_(workingName, sourceMime);
   const safeName = safeFileName_(workingName);
   let mime;
   try {
     mime = validateFileType_(safeName, sourceMime.indexOf('application/vnd.google-apps.') === 0 ? 'application/pdf' : sourceMime, bytes);
   } catch (e) {
     logInbox_(log, id, name, 'Skipped', '', 'Not a supported file type: ' + e.message);
-    return { worked: false };
+    return { worked: false, skipped: 'Not a supported file type: ' + e.message };
   }
 
   // 3. AI / OCR suggestions where the file type allows it (a failure never loses the file).
@@ -468,6 +478,15 @@ function processInboxFile_(file, retries, log, inbox) {
   return { worked: true, usedAi: usedAi, title: subject };
 }
 
+/** Adds the extension that matches the Drive file type when the name has none the website knows. */
+function withExtensionFromMime_(name, mime) {
+  if (Object.prototype.hasOwnProperty.call(ALLOWED_TYPES, getExt_(name))) return name;
+  const m = String(mime || '').toLowerCase().split(';')[0].trim();
+  const ext = Object.keys(ALLOWED_TYPES).find(function(k) { return ALLOWED_TYPES[k][0] === m; }) ||
+    Object.keys(ALLOWED_TYPES).find(function(k) { return ALLOWED_TYPES[k].indexOf(m) !== -1; });
+  return ext ? String(name || 'document').replace(/\.+$/, '') + '.' + ext : name;
+}
+
 function readInboxLog_(sh) {
   const known = {};
   const last = sh.getLastRow();
@@ -483,6 +502,11 @@ function readInboxLog_(sh) {
     }
     if (status === 'Retry') k.retries++;
     else if (status === 'Skipped' && String(r[5] || '') === 'Not a PDF') k.final = false;   // the old PDF-only rule: try again
+    else if (status === 'Skipped' && /^Not a supported file type: This file format is not supported/.test(String(r[5] || ''))) {
+      // Before files with no extension were understood, these were skipped: try each once more.
+      k.typeSkips = (k.typeSkips || 0) + 1;
+      if (k.typeSkips > 1) k.final = true;
+    }
     else if (status === 'Done' || status === 'Skipped' || status === 'Failed') k.final = true;
   });
   return known;
