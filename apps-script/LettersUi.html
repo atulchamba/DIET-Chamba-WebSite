@@ -312,13 +312,23 @@ document.addEventListener('DOMContentLoaded', function() {
         <label>Language<select id="aiLang"><option>English</option><option value="Hindi">हिन्दी (Hindi)</option></select></label>
         <label class="lt-full" id="aiToSender">To *<input id="aiTo" maxlength="500" value="${e(i.sender)}"></label>
         <div class="lt-full" id="aiToField" hidden>
-          <label>Send to *<select id="aiWho">${(data.aiRecipients || []).map(k => `<option>${e(k)}</option>`).join('')}</select></label>
+          <div class="lt-meta" style="margin:0 0 4px">Send to * (tick all that apply)</div>
+          <div style="display:flex;flex-wrap:wrap;gap:4px 14px">${(data.aiRecipients || []).map((k, n) =>
+            `<label style="flex-direction:row;font-weight:400;align-items:center;gap:6px"><input type="checkbox" class="aiWho" value="${e(k)}"${n === 0 ? ' checked' : ''}> ${e(k)}</label>`).join('')}</div>
           <div class="lt-meta" style="margin:8px 0 4px">Blocks</div>
           <label style="flex-direction:row;font-weight:600;align-items:center;gap:6px"><input type="checkbox" id="aiAllBlocks" checked> All blocks</label>
           <div id="aiBlocks" style="display:flex;flex-wrap:wrap;gap:4px 14px" hidden>${blocks.map(b =>
             `<label style="flex-direction:row;font-weight:400;align-items:center;gap:6px"><input type="checkbox" class="aiBlock" value="${e(b)}"> ${e(b)}</label>`).join('')}</div>
           <label style="margin-top:8px">Also to (optional)<input id="aiAlso" maxlength="300" placeholder="e.g. GHS Sarol; Principal, GSSS Tissa"></label>
         </div>
+        <div class="lt-full">
+          <div class="lt-meta" style="margin:0 0 4px">Copy for information to (optional)</div>
+          <div style="display:flex;flex-wrap:wrap;gap:4px 14px">${(data.aiCopyTo || []).map(k =>
+            `<label style="flex-direction:row;font-weight:400;align-items:center;gap:6px"><input type="checkbox" class="aiCopy" value="${e(k)}"> ${e(k)}</label>`).join('')}
+            ${i.sender ? `<label style="flex-direction:row;font-weight:400;align-items:center;gap:6px"><input type="checkbox" class="aiCopy" value="${e(i.sender)}"> ${e(i.sender)} (sender)</label>` : ''}</div>
+          <label style="margin-top:6px">Other offices for a copy (one per line)<textarea id="aiCopyOther" rows="2" maxlength="600" placeholder="e.g. The Joint Director (Samagra Shiksha), Shimla"></textarea></label>
+        </div>
+        <label class="lt-full" style="flex-direction:row;font-weight:400;align-items:center;gap:6px" id="aiEncloseField"><input type="checkbox" id="aiEnclose"> Send a copy of the original letter with it (the letter will say "Encl.: As above")</label>
         <label id="aiByField" hidden>Information needed by<input id="aiBy" type="date" min="${today()}"></label>
         <label class="lt-full">What should the letter say? (simple words, Hindi or English) *
           <textarea id="aiPoints" maxlength="3000" rows="5" placeholder="e.g. All BEEOs to send the number of SC/ST students school-wise by 24 Dec. Reply to Deputy Commissioner that the review report has been sent to all blocks."></textarea></label>
@@ -334,6 +344,7 @@ document.addEventListener('DOMContentLoaded', function() {
             <label class="lt-full">Subject<input id="aiSubject" maxlength="500"></label>
             <label class="lt-full">Letter<textarea id="aiBody" rows="12" maxlength="12000"></textarea></label>
             <label class="lt-full">Signature<textarea id="aiSign" rows="3" maxlength="500"></textarea></label>
+            <label class="lt-full">Copy forwarded for information to (one office per line; printed below the signature)<textarea id="aiDCopy" rows="3" maxlength="1500"></textarea></label>
           </div>
           <div class="lt-acts"><button type="button" class="btn" id="aiAddBtn">Add this letter (PDF)</button>
             <button type="button" class="btn secondary" id="aiAgain">Draft again</button></div>
@@ -347,14 +358,18 @@ document.addEventListener('DOMContentLoaded', function() {
       $('aiToSender').hidden = !toSender;
       $('aiToField').hidden = toSender;
       $('aiByField').hidden = k !== kinds[2];
+      $('aiEnclose').checked = !toSender;   // directions / requests usually go with the original letter
     };
+    const copyTo = () => Array.from(document.querySelectorAll('.aiCopy:checked')).map(x => x.value)
+      .concat($('aiCopyOther').value.split('\n').map(x => x.trim()).filter(Boolean)).join('\n');
     const recipients = () => {
       if ($('aiKind').value === kinds[0]) return $('aiTo').value.trim();
       const picked = Array.from(document.querySelectorAll('.aiBlock:checked')).map(x => x.value);
-      const who = $('aiWho').value;
-      const where = $('aiAllBlocks').checked || !picked.length ? 'All ' + who + ', District Chamba'
-        : who + '\n' + picked.map(b => b + ' block').join(', ') + ', District Chamba';
-      return where + ($('aiAlso').value.trim() ? '\n' + $('aiAlso').value.trim() : '');
+      const who = Array.from(document.querySelectorAll('.aiWho:checked')).map(x => x.value);
+      const blocks = $('aiAllBlocks').checked || !picked.length ? 'all blocks' : picked.map(b => b + ' block').join(', ');
+      const lines = who.map(w => (blocks === 'all blocks' ? 'All ' + w : w + ' (' + blocks + ')') + ', District Chamba');
+      if ($('aiAlso').value.trim()) lines.push($('aiAlso').value.trim());
+      return lines.join('\n');
     };
     $('aiKind').addEventListener('change', field);
     $('aiAllBlocks').addEventListener('change', () => { $('aiBlocks').hidden = $('aiAllBlocks').checked; });
@@ -369,10 +384,11 @@ document.addEventListener('DOMContentLoaded', function() {
         $('aiDraftBtn').disabled = false; aiMsg('', true);
         $('aiDraft').hidden = false;
         $('aiDTo').value = d.to; $('aiSubject').value = d.subject; $('aiBody').value = d.body; $('aiSign').value = d.signature;
+        $('aiDCopy').value = d.copyTo || copyTo();
         $('aiDraft').scrollIntoView({ behavior: 'smooth', block: 'start' });
       }).withFailureHandler(err => { $('aiDraftBtn').disabled = false; aiMsg(errText(err), false); })
         .draftLetterWithAi({ itemId: i.id, kind: $('aiKind').value, points: $('aiPoints').value, to: to,
-          language: $('aiLang').value, replyBy: $('aiBy').value });
+          language: $('aiLang').value, replyBy: $('aiBy').value, copyTo: copyTo(), enclose: $('aiEnclose').checked });
     };
     $('aiDraftBtn').addEventListener('click', draft);
     $('aiAgain').addEventListener('click', draft);
@@ -384,14 +400,14 @@ document.addEventListener('DOMContentLoaded', function() {
         aiFiles.push(file);
         const n = aiFiles.filter(Boolean).length;
         $('ltRows').insertAdjacentHTML('beforeend', `<div class="lt-box lt-airow" style="border:1px solid #bbf7d0;background:#f0fdf4;margin:0">
-          <strong>Letter written with AI ${n}:</strong> ${e(file.kind)} · to ${e(file.addressedTo)}<div class="lt-meta">${e(file.fileName)}</div>
+          <strong>Letter written with AI ${n}:</strong> ${e(file.kind)} · to ${e(file.addressedTo)}<div class="lt-meta">${e(file.fileName)} · press “Write a letter with AI” again for another letter (e.g. a reply and a request for data)</div>
           <button type="button" class="btn secondary small" data-airemove="${aiFiles.length - 1}">Remove</button></div>`);
         if (!$('ltActNote').value.trim()) $('ltActNote').value = file.kind + ': ' + $('aiSubject').value;
         p.hidden = true; p.innerHTML = '';
         msg('');
       }).withFailureHandler(err => { $('aiAddBtn').disabled = false; aiMsg(errText(err), false); })
         .makeLetterPdf({ itemId: i.id, kind: $('aiKind').value, to: $('aiDTo').value, subject: $('aiSubject').value,
-          body: $('aiBody').value, signature: $('aiSign').value, referenceNumber: $('aiRef').value, dated: $('aiDated').value });
+          body: $('aiBody').value, signature: $('aiSign').value, copyTo: $('aiDCopy').value, referenceNumber: $('aiRef').value, dated: $('aiDated').value });
     });
     $('ltRows').onclick = ev => {
       const b = ev.target.closest('[data-airemove]');
