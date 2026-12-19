@@ -26,7 +26,7 @@
  * Google's account chooser there works with several signed-in accounts, which the sign-in
  * project (a page that runs as the person on script.google.com) often does not.
  */
-const WEBSITE_CLIENT_ID = '';
+const WEBSITE_CLIENT_ID = '814788508853-om5m6u8ckok5ncdmj2b9mar91u418qlm.apps.googleusercontent.com';
 
 const STAFF_SESSION = {
   PREFIX: 'STAFF_SESSION_',

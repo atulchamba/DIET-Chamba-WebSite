@@ -9,7 +9,7 @@
 const SIGNIN = {
   // OAuth client ID ("Web application", authorised JavaScript origin https://atulchamba.github.io).
   // Must match WEBSITE_CLIENT_ID in apps-script/StaffSignIn.gs. Empty = use the older sign-in page.
-  CLIENT_ID: '',
+  CLIENT_ID: '814788508853-om5m6u8ckok5ncdmj2b9mar91u418qlm.apps.googleusercontent.com',
   // The website's Apps Script web app (runs as the website owner; doPost checks the token).
   APP_URL: 'https://script.google.com/macros/s/AKfycbwB2rDUAMR5ONnpwNdgiE5Jr6ok-08Ypo_eV1PlsrAzHpPRcyENtN0wGoZQpcHjLbJk/exec',
   // The older sign-in page (a small Apps Script project that runs as the person).
