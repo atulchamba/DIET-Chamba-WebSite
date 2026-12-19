@@ -1103,11 +1103,15 @@ var ListTools = (function() {
         `<a class="btn secondary" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.label)}</a>`).join('');
       document.getElementById('ownerTasks').innerHTML = (t.tasks || []).map(k =>
         `<div class="taskrow"><div><strong>${esc(k.label)}</strong><div class="note">${esc(k.note)}</div></div>
-          <button type="button" class="btn small" data-action="owner-task" data-fn="${esc(k.fn)}" data-label="${esc(k.label)}">Run</button></div>`).join('');
+          <button type="button" class="btn small${k.confirm ? ' red' : ''}" data-action="owner-task" data-fn="${esc(k.fn)}" data-label="${esc(k.label)}" data-confirm="${esc(k.confirm || '')}">Run</button></div>`).join('');
     }
 
     function runOwnerTaskUi(button) {
-      if (!confirm('Run "' + button.dataset.label + '" now?')) return;
+      let word = '';
+      if (button.dataset.confirm) {
+        word = prompt('"' + button.dataset.label + '" cannot be undone.\n\nType ' + button.dataset.confirm + ' to go ahead:') || '';
+        if (word.trim() !== button.dataset.confirm) { if (word) showError({ message: 'Nothing was changed: the words did not match.' }); return; }
+      } else if (!confirm('Run "' + button.dataset.label + '" now?')) return;
       const buttons = document.querySelectorAll('#ownerTasks button');
       buttons.forEach(b => b.disabled = true);
       const out = document.getElementById('ownerLog');
@@ -1122,7 +1126,7 @@ var ListTools = (function() {
         out.textContent = '';
         out.hidden = true;
         showError(error);
-      }).runOwnerTask(button.dataset.fn);
+      }).runOwnerTask(button.dataset.fn, word);
     }
 
     function renderInterventions() {

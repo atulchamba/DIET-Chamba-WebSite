@@ -40,7 +40,12 @@ const OWNER_TASKS = [
   { fn: 'blockRestrictedDownloads', label: 'Block downloads of Restricted files',
     note: 'Turns off Download, Print and Copy in Drive for people who can only view Restricted files. New and edited documents get this automatically. Safe to run again.' },
   { fn: 'resetStaffSignIn', label: 'Reset the staff sign-in',
-    note: 'Forgets which sign-in page the website trusts. Staff cannot sign in until you open the sign-in link once yourself.' }
+    note: 'Forgets which sign-in page the website trusts. Staff cannot sign in until you open the sign-in link once yourself.' },
+  { fn: 'startAfresh', label: 'Start afresh: delete ALL documents and letter actions', confirm: 'DELETE ALL',
+    note: 'Deletes every document (its Drive file goes to the Bin for 30 days), all letter actions, replies and enclosures, ' +
+      'the Diary and Despatch registers, likes and category requests, and starts the document numbers again from 1. ' +
+      'Keeps Interventions, Staff, the DEO directory, categories, "Letter Copy To" and the audit log. ' +
+      'A copy of the database spreadsheet is saved first. Cannot be undone.' }
 ];
 
 /** The owner of the Documents folder, remembered for 6 hours. '' when it cannot be read. */
@@ -97,15 +102,21 @@ function ownerToolsFor_() {
     { label: 'GitHub: put changes live (Actions)', url: 'https://github.com/atulchamba/DIET-Chamba-WebSite/actions' }
   ].filter(l => l.url);
   const tasks = OWNER_TASKS.filter(t => typeof GLOBAL_[t.fn] === 'function')
-    .map(t => ({ fn: t.fn, label: t.label, note: t.note }));
+    .map(t => ({ fn: t.fn, label: t.label, note: t.note, confirm: t.confirm || '' }));
   return { links: links, tasks: tasks };
 }
 
-/** Runs one of OWNER_TASKS for the owner and returns what it logged. */
-function runOwnerTask(fn) {
+/**
+ * Runs one of OWNER_TASKS for the owner and returns what it logged. A task with a confirm
+ * word runs only when that word is typed exactly (confirmWord).
+ */
+function runOwnerTask(fn, confirmWord) {
   const ctx = requireOwner_();
   const task = OWNER_TASKS.find(t => t.fn === fn);
   if (!task || typeof GLOBAL_[task.fn] !== 'function') throw new Error('Unknown task.');
+  if (task.confirm && String(confirmWord || '').trim() !== task.confirm) {
+    throw new Error('Nothing was changed: type ' + task.confirm + ' exactly to run "' + task.label + '".');
+  }
   Logger.clear();
   let error = '';
   try {
@@ -202,4 +213,62 @@ function adoptUploadedFilesNow() {
   } finally {
     lock.releaseLock();
   }
+}
+
+/* ------------------------------------------------------------------ */
+/*  START AFRESH (user, 19 Dec 2026: delete all test documents)        */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Owner tools only (runOwnerTask asks for the word DELETE ALL). Saves a copy of the database
+ * spreadsheet, then deletes every document and its Drive file (to the Bin), every letter action,
+ * the Diary and Despatch registers, likes and category requests, and resets the document
+ * numbers. People, interventions, the directory, categories, "Letter Copy To", the inbox log
+ * and the audit log are kept.
+ */
+function startAfresh() {
+  const ctx = requireOwner_();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const ss = db_();
+    const tz = Session.getScriptTimeZone();
+    const copy = DriveApp.getFileById(ss.getId())
+      .makeCopy(ss.getName() + ' - before start afresh ' + Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd HH:mm'));
+    Logger.log('Copy of the database saved: ' + copy.getUrl());
+
+    const docs = ss.getSheetByName(APP.SHEET);
+    let files = 0, failed = 0, rows = 0;
+    if (docs && docs.getLastRow() >= 2) {
+      const data = docs.getRange(2, 1, docs.getLastRow() - 1, Math.max(9, docs.getLastColumn())).getValues();
+      data.forEach(r => {
+        if (!r[0]) return;
+        rows++;
+        if (r[8]) { if (trashDriveFile_(String(r[8]))) failed++; else files++; }
+      });
+      docs.getRange(2, 1, docs.getLastRow() - 1, docs.getLastColumn()).clearContent();
+    }
+    Logger.log('Documents deleted: ' + rows + ' (' + files + ' Drive files moved to the Bin' + (failed ? ', ' + failed + ' could not be moved' : '') + ').');
+
+    [LETTERS.SHEET, DIARY.SHEET, DESPATCH.SHEET, APP.LIKES, CATEGORY_REQUESTS_SHEET].forEach(name => {
+      const sh = ss.getSheetByName(name);
+      if (!sh || sh.getLastRow() < 2) return;
+      const n = sh.getLastRow() - 1;
+      sh.getRange(2, 1, n, Math.max(1, sh.getLastColumn())).clearContent();
+      Logger.log('Cleared "' + name + '": ' + n + ' row(s).');
+    });
+
+    const props = PropertiesService.getScriptProperties();
+    props.deleteProperty('SERIAL_LAST');
+    props.setProperty('REPLY_NUMBERS_PENDING', '0');
+    Object.keys(props.getProperties()).filter(k => /^(DIARY_LAST_|DESPATCH_LAST_)/.test(k)).forEach(k => props.deleteProperty(k));
+    Logger.log('Document numbers start again from 1.');
+    audit_(ctx.email, 'START_AFRESH', '', rows + ' documents, ' + files + ' files | copy ' + copy.getId());
+  } finally {
+    lock.releaseLock();
+  }
+  clearPublicCache_();
+  const warning = trySyncMembersIndex_();
+  if (warning) Logger.log(warning.trim());
+  Logger.log('Done. The public site is empty within a few minutes (reload it to clear your browser\'s copy).');
 }
