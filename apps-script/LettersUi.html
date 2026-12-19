@@ -14,6 +14,12 @@
   .lt-pill.Assigned{background:#fef3c7;color:#92400e}.lt-pill.Returned{background:#fde2e1;color:#991b1b}
   .lt-pill.Action{background:#dbeafe;color:#1e40af}.lt-pill.Closed{background:#dcfce7;color:#166534}
   .lt-pill.No{background:#e5e7eb;color:#374151}.lt-pill.late{background:#b42318;color:#fff}
+  .lt-pill.Not{background:#fde2e1;color:#991b1b}.lt-pill.chk{background:#fff7ed;color:#9a3412;border:1px solid #fdba74}
+  .lt-pill.prio{background:#fff;color:#b42318;border:1.5px solid #b42318;text-transform:uppercase;letter-spacing:.02em}
+  .lt-desp{margin-top:8px;border:1px solid #fde68a;background:#fffbeb;border-radius:8px;padding:8px 10px;font-size:13px;line-height:1.5}
+  .lt-desp.ok{border-color:#bbf7d0;background:#f0fdf4}
+  .lt-desp ul{margin:4px 0 0 18px;padding:0}.lt-desp li{margin:4px 0}
+  .lt-orders{color:#7c2d12}
   .lt-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
   .lt-acts .btn{min-height:38px;padding:8px 12px;font-size:14px}
   .lt-box{background:#f8fafc;border-radius:8px;padding:9px 11px;margin-top:8px;font-size:13px;line-height:1.5}
@@ -59,8 +65,14 @@
         <label class="lt-full">Letter *<input id="ltDocSearch" list="ltDocList" placeholder="Type to find the letter by subject or reference" required></label>
         <datalist id="ltDocList"></datalist>
         <label>Coordinator *<select id="ltCoord" required></select></label>
+        <label>Diary No. <span class="lt-meta">(from the office diary)</span><input id="ltDiaryNo" maxlength="60" placeholder="e.g. 1234"></label>
+        <label>Received on<input id="ltRecvOn" type="date"></label>
+        <label>Received by<select id="ltRecvMode"></select></label>
+        <label style="flex-direction:row;font-weight:400;align-items:center;gap:6px;align-self:end"><input type="checkbox" id="ltIsDo"> D.O. letter (separate diary)</label>
+        <label>Priority<select id="ltPriority"></select></label>
         <label>Due date *<input id="ltDue" type="date" required></label>
-        <label class="lt-full">Note for the coordinator<textarea id="ltNote" maxlength="1000" placeholder="Optional"></textarea></label>
+        <p class="lt-full lt-meta" style="margin:0" id="ltPrioHint"></p>
+        <label class="lt-full">Orders / note for the coordinator<textarea id="ltNote" maxlength="1000" placeholder="Optional. Verbal orders can be written here in one line, e.g. “Principal: send the data to SPD by 24 Dec.”"></textarea></label>
         <div class="lt-full"><button class="btn" type="submit" id="ltAssignBtn">Send for action</button></div>
       </form>
     </details>
@@ -93,6 +105,8 @@ function renderLetterTrail(steps, opts) {
     return '<li class="' + cls + '"><strong>' + (n + 1) + '. ' + esc(st.what) + '</strong> <span class="lt-meta">' +
       esc(st.when) + (st.by ? ' · ' + esc(st.by) : '') + '</span>' +
       (st.note ? '<div>' + esc(st.note) + '</div>' : '') +
+      (st.orders ? '<div class="lt-orders"><strong>Verbal orders:</strong> ' + esc(st.orders) + '</div>' : '') +
+      (st.delay ? '<div class="lt-orders"><strong>Reason for the delay:</strong> ' + esc(st.delay) + '</div>' : '') +
       (letters ? '<div class="lt-meta">Letters written:</div><ul>' + letters + '</ul>' : '') +
       ((st.linked || []).length ? '<div class="lt-meta">Documents attached: ' + st.linked.map(l => '<strong class="lt-no">' + esc(l.no) + '</strong> ' +
         (l.url ? '<a href="' + esc(l.url) + '" target="_blank" rel="noopener">' + esc(l.title) + '</a>' : esc(l.title))).join(', ') + '</div>' : '') + '</li>';
@@ -107,6 +121,20 @@ document.addEventListener('DOMContentLoaded', function() {
   const $ = id => document.getElementById(id);
   const e = v => esc(v);
   const today = () => new Date().toISOString().slice(0, 10);
+  const PRIORITIES = ['Most Immediate', 'Immediate', 'Urgent', 'Time-bound', 'Ordinary'];
+  const rank = i => { const n = PRIORITIES.indexOf(i.priority); return n < 0 ? PRIORITIES.length : n; };
+  // Suggested time for action (HP Office Manual 11.4 and 11.6: draft in 2 days, 1 if urgent;
+  // issue the same day if immediate, the next day if urgent, within 72 hours if ordinary).
+  const PRIO_DAYS = { 'Most Immediate': 0, 'Immediate': 1, 'Urgent': 2, 'Ordinary': 5 };
+  const PRIO_HINT = {
+    'Most Immediate': 'Most Immediate: act and issue today.',
+    'Immediate': 'Immediate: draft today; once approved before 3 PM it is issued the same day.',
+    'Urgent': 'Urgent: draft within a day; issued by the end of the next day after approval.',
+    'Time-bound': 'Time-bound: choose the date by which it must be done.',
+    'Ordinary': 'Ordinary: about 2 days to draft and 3 days to issue after approval (Office Manual).'
+  };
+  const addDays = n => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+  const prioOptions = sel => (data.priorities || PRIORITIES).map(x => `<option${x === (sel || 'Ordinary') ? ' selected' : ''}>${e(x)}</option>`).join('');
 
   function msg(text, ok) {
     const el = $('ltMsg');
@@ -128,9 +156,10 @@ document.addEventListener('DOMContentLoaded', function() {
     const open = i => i.status === 'Assigned' || i.status === 'Returned';
     return {
       todo: items.filter(i => i.mine && open(i)),
-      review: items.filter(i => i.canReview),
+      review: items.filter(i => i.canReview || i.canRemark),
       assigned: items.filter(i => i.assignedBy === data.email && !i.mine),
       done: items.filter(i => i.mine && !open(i)),
+      issue: items.filter(i => (i.mine || data.isManager) && (i.despatch || []).some(d => !d.issued)),
       all: items,
       overdue: items.filter(i => i.overdue)
     };
@@ -139,33 +168,48 @@ document.addEventListener('DOMContentLoaded', function() {
   function render() {
     const L = lists();
     const tabs = [['todo', 'To do'], ['review', 'To review'], ['assigned', 'Assigned by me'], ['done', 'Done']];
+    if (L.issue.length) tabs.push(['issue', 'To issue']);
     if (data.isManager) tabs.push(['all', 'All letters'], ['overdue', 'Overdue'], ['people', 'Pending by coordinator']);
+    // The diary and despatch coordinator (and Publishers / Administrators) keep the two registers.
+    if (data.isManager || data.isClerk) {
+      const noDy = (data.diary || []).filter(d => !d.no).length;
+      const toIssue = (data.register || []).filter(d => !d.issued).length;
+      tabs.push(['diary', 'Diary register' + (noDy ? ' (' + noDy + ' without no.)' : '')], ['register', 'Despatch register' + (toIssue ? ' (' + toIssue + ' to issue)' : '')]);
+    }
     $('ltBar').innerHTML = tabs.map(([k, label]) =>
-      `<button type="button" class="lt-chip${view === k ? ' on' : ''}" data-ltview="${k}">${label}${k === 'people' ? '' : ' (' + L[k].length + ')'}</button>`).join('');
+      `<button type="button" class="lt-chip${view === k ? ' on' : ''}" data-ltview="${k}">${label}${k === 'people' || k === 'register' || k === 'diary' ? '' : ' (' + L[k].length + ')'}</button>`).join('');
     $('ltCount').textContent = L.todo.length ? L.todo.length + ' waiting for your action' : '';
-    const pending = L.todo.length + L.review.length;
+    const clerkJobs = data.isClerk ? (data.diary || []).filter(d => !d.no).length + (data.register || []).filter(d => !d.issued).length : 0;
+    const pending = L.todo.length + L.review.length + L.issue.filter(i => i.mine).length + clerkJobs;
     document.querySelectorAll('[data-tab="letters"]:not([data-newletter]), [data-tab="lettersPanel"]:not([data-newletter])').forEach(b => {
       b.textContent = 'My letters' + (pending ? ' (' + pending + ')' : '');
-      b.title = pending ? L.todo.length + ' to act on, ' + L.review.length + ' to review' : '';
+      b.title = pending ? L.todo.length + ' to act on, ' + L.review.length + ' to review, ' + L.issue.filter(i => i.mine).length + ' to issue' : '';
     });
     $('ltTrack').hidden = !data.isManager;
     if (data.isManager) fillAssignForm();
     if (view === 'people') { renderPeople(); return; }
-    const list = (L[view] || []).slice().sort((a, b) => (b.overdue - a.overdue) || String(a.dueIso).localeCompare(String(b.dueIso)));
+    if (view === 'register') { renderRegister(); return; }
+    if (view === 'diary') { renderDiary(); return; }
+    const list = (L[view] || []).slice().sort((a, b) => (b.overdue - a.overdue) || (rank(a) - rank(b)) || String(a.dueIso).localeCompare(String(b.dueIso)));
     $('ltList').innerHTML = list.length ? list.map(card).join('')
       : '<div class="lt-empty">' + ({ todo: 'Nothing waiting for your action.', review: 'Nothing waiting for your review.',
-        assigned: 'You have not assigned any letters.', done: 'Nothing here yet.' }[view] || 'Nothing here.') + '</div>';
+        assigned: 'You have not assigned any letters.', done: 'Nothing here yet.', issue: 'Nothing waiting to be issued.' }[view] || 'Nothing here.') + '</div>';
   }
 
   function statusPill(i) {
     const cls = String(i.status).split(' ')[0];
-    return `<span class="lt-pill ${e(cls)}">${e(i.status)}</span>` + (i.overdue ? '<span class="lt-pill late">Overdue</span>' : '');
+    return (i.priority && i.priority !== 'Ordinary' ? `<span class="lt-pill prio">${e(i.priority)}</span>` : '') +
+      `<span class="lt-pill ${e(cls)}">${e(i.status)}</span>` + (i.overdue ? '<span class="lt-pill late">Overdue</span>' : '') +
+      (i.receiptIssue ? String(i.receiptIssue).split(/;\s*/).filter(Boolean).map(x => `<span class="lt-pill chk">⚠ ${e(x)}</span>`).join('') : '');
   }
 
   function card(i) {
     const acts = [];
     if (i.docUrl) acts.push(`<a class="btn secondary" href="${e(i.docUrl)}" target="_blank" rel="noopener">View letter</a>`);
     if (i.canAct && i.mine) acts.push(`<button type="button" class="btn" data-lt="act" data-id="${e(i.id)}">${i.isNew ? 'Send the corrected letter' : 'Report action taken'}</button>`);
+    if (i.canAct && i.mine && !i.isNew) acts.push(`<button type="button" class="btn secondary" data-lt="problem" data-id="${e(i.id)}">⚠ Problem on receipt</button>`);
+    if ((data.isManager || data.isClerk) && i.diary && !i.diary.no) acts.push(`<button type="button" class="btn secondary" data-lt="diaryno" data-id="${e(i.id)}">Add diary no.</button>`);
+    if (i.canRemark) acts.push(`<button type="button" class="btn" data-lt="remark" data-id="${e(i.id)}">Mark to a coordinator</button>`);
     if (i.canReview) {
       acts.push(`<button type="button" class="btn" data-lt="close" data-id="${e(i.id)}">Close</button>`);
       acts.push(`<button type="button" class="btn secondary" data-lt="return" data-id="${e(i.id)}">Return with comment</button>`);
@@ -180,15 +224,136 @@ document.addEventListener('DOMContentLoaded', function() {
       <h3>${e(i.title)}</h3>
       <dl class="facts">${i.isNew
         ? fact('Ref. no.', i.reference) + fact('Written by', i.assigneeName || i.assigneeEmail) + fact('Review by', i.assignedBy) + fact('On', i.assignedAt)
-        : fact('Ref. no.', i.reference) + fact('From', i.sender) + fact('Assigned to', i.assigneeName || i.assigneeEmail) + fact('By', i.assignedBy) + fact('On', i.assignedAt) + fact('Due', i.due)}</dl>
+        : fact('Diary No.', i.diary ? (i.diary.no || 'not given') + ' · ' + i.diary.receivedOn + (i.diary.mode ? ' (' + i.diary.mode + ')' : '') : '') +
+          fact('Ref. no.', i.reference) + fact('From', i.sender) + fact('Assigned to', i.assigneeName || i.assigneeEmail) + fact('By', i.assignedBy) + fact('On', i.assignedAt) + fact('Due', i.due)}</dl>
       ${(i.enclosures || []).length ? `<details class="lt-trail"><summary>Enclosures (${i.enclosures.length})</summary><ul class="lt-encl">${i.enclosures.map(x =>
         `<li><strong class="lt-no">${e(x.no)}</strong> <a href="${e(x.url)}" target="_blank" rel="noopener">${e(x.title)}</a> <span class="lt-meta">(${e(x.visibility)})</span></li>`).join('')}</ul></details>` : ''}
       ${i.status === 'Returned' && i.reviewComment ? `<div class="lt-box"><strong>Returned:</strong> ${e(i.reviewComment)}</div>` : ''}
+      ${despatchHtml(i)}
       ${latest && i.status !== 'Returned' && steps.length > 1 ? `<div class="lt-meta">Latest: ${e(latest.what)}, ${e(latest.when)}</div>` : ''}
       ${steps.length ? `<details class="lt-trail"${i.canReview ? " open" : ""}><summary>View action history (${steps.length} step${steps.length === 1 ? '' : 's'}${lettersCount ? ', ' + lettersCount + ' letter' + (lettersCount === 1 ? '' : 's') : ''})</summary>${renderLetterTrail(steps)}</details>` : ''}
       <div class="actions lt-acts">${acts.join('')}</div>
       ${typeof CardKit !== 'undefined' ? CardKit.uploaderHtml(i.uploadedBy, i.uploaderEmail, i.uploadedAt) : ''}
     </article>`;
+  }
+
+  // Approved letters: despatch number, issue by, and "Record issue" until it is issued.
+  function despatchHtml(i) {
+    const list = i.despatch || [];
+    if (!list.length) return '';
+    const canIssue = i.mine || data.isManager || data.isClerk;
+    const open = list.filter(d => !d.issued).length;
+    return `<div class="lt-desp${open ? '' : ' ok'}"><strong>${open ? '📮 To issue' : '✅ Issued'}</strong><ul>${list.map(d => `<li>
+      ${d.no ? `<strong class="lt-no">Despatch No. ${e(d.no)}</strong> ` : ''}<span class="lt-meta">(${e(d.office)})</span> · ${d.url ? `<a href="${e(d.url)}" target="_blank" rel="noopener">${e(d.title)}</a>` : e(d.title)}
+      ${d.issued ? `<div class="lt-meta">Issued ${e(d.issued)} · ${e(d.mode)}${d.reference ? ' · No. ' + e(d.reference) : ''}${d.signed ? ' · signed copy on file' : ''}${d.late ? ' · <span style="color:#b42318">late</span>' : ''}</div>`
+        : `<div class="lt-meta${d.late ? '" style="color:#b42318;font-weight:700' : ''}">Issue by ${e(d.issueBy)}${d.late ? ' (late)' : ''}. Get it signed, take its despatch number from the office register and issue it.</div>
+          ${canIssue ? `<button type="button" class="btn small" data-lt="issue" data-id="${e(i.id)}" data-doc="${e(d.docId)}">📮 Record issue</button>` : ''}`}
+    </li>`).join('')}</ul></div>`;
+  }
+
+  // Publishers and Administrators: the despatch register (newest first).
+  function renderRegister() {
+    const reg = data.register || [];
+    $('ltList').innerHTML = reg.length ? `<div style="overflow-x:auto;grid-column:1/-1"><table class="lt-table"><thead><tr><th>Despatch No.</th><th>Letter</th><th>To</th><th>Priority</th><th>Approved</th><th>Issue</th></tr></thead><tbody>` +
+      reg.map(d => `<tr><td>${d.no ? `<strong class="lt-no">${e(d.no)}</strong>` : '<span class="lt-meta">not issued</span>'}<div class="lt-meta">${e(d.office)}</div></td>
+        <td>${d.url ? `<a href="${e(d.url)}" target="_blank" rel="noopener">${e(d.title)}</a>` : e(d.title)}${d.reference ? `<div class="lt-meta">No. ${e(d.reference)}</div>` : ''}</td>
+        <td>${e(d.to)}</td><td>${e(d.priority)}</td><td>${e(d.allotted)}<div class="lt-meta">${e(d.approvedBy)}</div></td>
+        <td${d.late && !d.issued ? ' style="color:#b42318;font-weight:700"' : ''}>${d.issued ? e(d.issued) + '<div class="lt-meta">' + e(d.mode) + (d.signed ? ', signed copy' : '') + '</div>'
+          : 'Not yet (by ' + e(d.issueBy) + ')<div><button type="button" class="btn small" data-lt="issue-reg" data-doc="' + e(d.docId) + '">📮 Record issue</button></div>'}</td></tr>`).join('') +
+      '</tbody></table></div>' : '<div class="lt-empty">No letters approved yet. An approved (Closed) letter appears here; its despatch number is typed when its issue is recorded.</div>';
+  }
+
+  // Diary register for Publishers and Administrators (newest first).
+  function renderDiary() {
+    const list = data.diary || [];
+    $('ltList').innerHTML = list.length ? `<div style="overflow-x:auto;grid-column:1/-1"><table class="lt-table"><thead><tr><th>Diary No.</th><th>Received</th><th>Letter</th><th>From</th><th>Marked to</th></tr></thead><tbody>` +
+      list.map(d => `<tr><td>${d.no ? `<strong class="lt-no">${e(d.no)}</strong>` : `<button type="button" class="btn small" data-lt="diaryno-reg" data-doc="${e(d.docId)}">Add diary no.</button>`}<div class="lt-meta">${e(d.register)}</div></td>
+        <td>${e(d.receivedOn)}<div class="lt-meta">${e(d.mode)}</div></td>
+        <td>${d.serial ? '<strong class="lt-no">#' + e(d.serial) + '</strong> ' : ''}${e(d.subject)}${d.letterNo ? `<div class="lt-meta">No. ${e(d.letterNo)}${d.dated ? ' dated ' + e(d.dated) : ''}</div>` : ''}</td>
+        <td>${e(d.from)}</td><td>${e(d.markedTo)}</td></tr>`).join('') +
+      '</tbody></table></div>' : '<div class="lt-empty">The diary is empty. A letter is entered, with the diary number you type, when you send it to a coordinator for action.</div>';
+  }
+
+  // Receipt checks (Office Manual 11.2.2): wrong seat, enclosure missing, unsigned, illegible.
+  function problemDialog(i) {
+    const probs = data.receiptProblems || ['Not my subject', 'Enclosure missing', 'Not signed', 'Not legible'];
+    openDialog(`<h2>⚠ Problem on receipt</h2><p class="lt-meta">${e(i.title)}</p>
+      <form id="ltProbForm" class="lt-form">
+        <div class="lt-full">${probs.map((p, n) => `<label style="flex-direction:row;font-weight:400;align-items:center;gap:6px"><input type="radio" name="ltProb" value="${e(p)}"${n ? '' : ' checked'}> ${e(p)}${n ? '' : ' <span class="lt-meta">(it goes back to ' + e(i.assignedBy) + ' to mark to someone else)</span>'}</label>`).join('')}</div>
+        <label class="lt-full">Note<textarea id="ltProbNote" maxlength="500" placeholder="e.g. This is about scholarships: Sh. X's subject. / Annexure B is not attached."></textarea></label>
+        <p class="lt-full lt-meta" style="margin:0">For a missing enclosure, a missing signature or an illegible page, the letter stays with you and ${e(i.assignedBy)} is told, so the sender can be asked for it.</p>
+        <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltProbBtn">Report</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div>
+      </form><p id="ltDlgMsg" class="lt-msg"></p>`);
+    $('ltProbForm').addEventListener('submit', ev => {
+      ev.preventDefault();
+      const prob = (document.querySelector('input[name=ltProb]:checked') || {}).value;
+      $('ltProbBtn').disabled = true;
+      staffRun().withSuccessHandler(res => { closeDialog(); msg(res.message, true); load(); })
+        .withFailureHandler(err => { $('ltProbBtn').disabled = false; dlgMsg(errText(err), false); })
+        .reportReceiptProblem(i.id, prob, $('ltProbNote').value);
+    });
+  }
+
+  // i: a letter item, or an entry of the diary register ({ docId, subject, receivedOn }).
+  function diaryNoDialog(i) {
+    const dy = i.diary || i;
+    openDialog(`<h2>Add diary no.</h2><p class="lt-meta">${e(i.title || i.subject)} · received ${e(dy.receivedOn)}${dy.from ? ' · from ' + e(dy.from) : ''}</p>
+      <form id="ltDyForm" class="lt-form"><label class="lt-full">Diary No. (from the office diary) *<input id="ltDyNo" required maxlength="60"></label>
+      <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltDyBtn">Save</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div></form>
+      <p id="ltDlgMsg" class="lt-msg"></p>`);
+    $('ltDyForm').addEventListener('submit', ev => {
+      ev.preventDefault();
+      $('ltDyBtn').disabled = true;
+      staffRun().withSuccessHandler(res => { closeDialog(); msg(res.message, true); load(); })
+        .withFailureHandler(err => { $('ltDyBtn').disabled = false; dlgMsg(errText(err), false); })
+        .setDiaryNumber(i.docId, $('ltDyNo').value);
+    });
+  }
+
+  function remarkDialog(i) {
+    const last = (i.history || []).filter(h => /^Receipt check/.test(h.what)).pop();
+    openDialog(`<h2>Mark to a coordinator</h2><p class="lt-meta">${e(i.title)}</p>
+      ${last ? `<p class="lt-box"><strong>${e(i.assigneeName || i.assigneeEmail)}:</strong> not my subject. ${e(last.note)}</p>` : ''}
+      <form id="ltRemForm" class="lt-form">
+        <label class="lt-full">Coordinator *<select id="ltRemCoord" required><option value="">Choose…</option>${(data.coordinators || []).map(c =>
+          `<option value="${e(c.name)}">${e(c.name)}${c.designation ? ' (' + e(c.designation) + ')' : ''}</option>`).join('')}</select></label>
+        <label class="lt-full">Note (optional)<textarea id="ltRemNote" maxlength="1000"></textarea></label>
+        <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltRemBtn">Mark</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div>
+      </form><p id="ltDlgMsg" class="lt-msg"></p>`);
+    $('ltRemForm').addEventListener('submit', ev => {
+      ev.preventDefault();
+      $('ltRemBtn').disabled = true;
+      staffRun().withSuccessHandler(res => { closeDialog(); msg(res.message, true); load(); })
+        .withFailureHandler(err => { $('ltRemBtn').disabled = false; dlgMsg(errText(err), false); })
+        .remarkLetter(i.id, $('ltRemCoord').value, $('ltRemNote').value);
+    });
+  }
+
+  function issueDialog(i, docId) {
+    const d = ((i && i.despatch) || []).concat(data.register || []).find(x => x.docId === docId);
+    if (!d) return;
+    openDialog(`<h2>📮 Record issue</h2>
+      <p class="lt-meta">${e(d.title)} · to ${e(d.to)} <span class="lt-meta">(${e(d.office)})</span></p>
+      <form id="ltIssueForm" class="lt-form">
+        <label>Despatch No. * <span class="lt-meta">(from the office despatch register)</span><input id="ltIssueNo" required maxlength="60"></label>
+        <label class="lt-full">Letter number, as written on the signed letter *<input id="ltIssueRef" required maxlength="100" value="${e(d.reference.replace(/_{3,}/, ''))}"></label>
+        <label>Issued on *<input id="ltIssueDay" type="date" required max="${today()}" value="${today()}"></label>
+        <label>Sent by *<select id="ltIssueMode">${(data.despatchModes || ['Email', 'By hand', 'Post']).map(m => `<option>${e(m)}</option>`).join('')}</select></label>
+        <label class="lt-full">Signed copy (scan or photo of the signed letter; recommended)<input id="ltIssueFile" type="file" accept="${FILE_ACCEPT}"></label>
+        <p class="lt-full lt-meta" style="margin:0">The signed copy replaces the unsigned draft as the letter on the website (same visibility); the draft is kept privately.</p>
+        <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltIssueBtn">Record issue</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div>
+      </form><p id="ltDlgMsg" class="lt-msg"></p>`);
+    $('ltIssueForm').addEventListener('submit', async ev => {
+      ev.preventDefault();
+      let file = null;
+      const f = $('ltIssueFile').files[0];
+      try { if (f) file = await readFile(f); } catch (err) { dlgMsg(errText(err), false); return; }
+      $('ltIssueBtn').disabled = true; dlgMsg('Saving…', true);
+      staffRun().withSuccessHandler(res => { closeDialog(); msg(res.message, true); load(); })
+        .withFailureHandler(err => { $('ltIssueBtn').disabled = false; dlgMsg(errText(err), false); })
+        .recordLetterIssue({ documentId: docId, despatchNo: $('ltIssueNo').value, issuedOn: $('ltIssueDay').value, mode: $('ltIssueMode').value,
+          referenceNumber: $('ltIssueRef').value, file: file });
+    });
   }
 
   function renderPeople() {
@@ -209,8 +374,24 @@ document.addEventListener('DOMContentLoaded', function() {
     if (!$('ltCoord').options.length) {
       $('ltCoord').innerHTML = '<option value="">The letter\'s own coordinator</option>' +
         (data.coordinators || []).map(c => `<option value="${e(c.name)}">${e(c.name)}${c.designation ? ' (' + e(c.designation) + ')' : ''}</option>`).join('');
-      $('ltDue').value = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
       $('ltDue').min = today();
+      $('ltPriority').innerHTML = prioOptions('Ordinary');
+      $('ltRecvMode').innerHTML = (data.diaryModes || ['Email', 'Post', 'By hand']).map(m => `<option>${e(m)}</option>`).join('');
+      $('ltRecvOn').max = today(); $('ltRecvOn').value = today();
+      // Choosing the letter fills in when it came: its upload date, and "Drive inbox" for inbox letters.
+      $('ltDocSearch').addEventListener('change', () => {
+        const d = docsByLabel[$('ltDocSearch').value];
+        if (!d) return;
+        if (d.uploadedIso) $('ltRecvOn').value = d.uploadedIso;
+        if (d.fromInbox) $('ltRecvMode').value = 'Drive inbox';
+      });
+      const setDue = () => {
+        const pr = $('ltPriority').value;
+        if (pr in PRIO_DAYS) $('ltDue').value = addDays(PRIO_DAYS[pr]);
+        $('ltPrioHint').textContent = PRIO_HINT[pr] || '';
+      };
+      $('ltPriority').addEventListener('change', setDue);
+      setDue();
     }
     docsByLabel = {};
     $('ltDocList').innerHTML = (data.trackable || []).map(d => {
@@ -239,10 +420,13 @@ document.addEventListener('DOMContentLoaded', function() {
     msg('Sending…', true);
     staffRun().withSuccessHandler(res => {
       $('ltAssignBtn').disabled = false;
-      $('ltDocSearch').value = ''; $('ltNote').value = '';
+      $('ltDocSearch').value = ''; $('ltNote').value = ''; $('ltPriority').value = 'Ordinary'; $('ltPriority').dispatchEvent(new Event('change'));
+      $('ltIsDo').checked = false; $('ltRecvOn').value = today(); $('ltDiaryNo').value = '';
       msg(res.message, true); view = 'all'; load();
     }).withFailureHandler(err => { $('ltAssignBtn').disabled = false; msg(errText(err), false); })
-      .assignLetter({ documentId: d.id, coordinator: $('ltCoord').value, dueDate: $('ltDue').value, note: $('ltNote').value });
+      .assignLetter({ documentId: d.id, coordinator: $('ltCoord').value, dueDate: $('ltDue').value, note: $('ltNote').value,
+        priority: $('ltPriority').value, receivedOn: $('ltRecvOn').value, receivedMode: $('ltRecvMode').value, isDo: $('ltIsDo').checked,
+        diaryNo: $('ltDiaryNo').value });
   });
 
   /* ---------- dialogs ---------- */
@@ -321,6 +505,8 @@ document.addEventListener('DOMContentLoaded', function() {
       ${i.status === 'Returned' && i.reviewComment ? `<p class="lt-box"><strong>Returned:</strong> ${e(i.reviewComment)}</p>` : ''}
       <form id="ltActForm" class="lt-form">
         <label class="lt-full">What was done *<textarea id="ltActNote" required maxlength="2000" placeholder="e.g. Reply sent to SPD; all BEEOs asked to send the information by 24 Dec"></textarea></label>
+        <label class="lt-full">Verbal orders followed (optional, one line)<input id="ltOrders" maxlength="500" placeholder="e.g. Principal (discussed 19 Dec): ask all BEEOs for the data by 24 Dec"></label>
+        ${i.overdue ? `<label class="lt-full" style="color:#b42318">Reason for the delay * <span class="lt-meta">(the letter was due ${e(i.due)})</span><input id="ltDelay" required maxlength="500"></label>` : ''}
         <div class="lt-full" id="ltRows" style="display:grid;gap:10px">${letterRow(1, i)}</div>
         <div class="lt-full lt-acts" style="margin:0">
           <button type="button" class="btn secondary" id="ltAddRow">📎 Upload another letter file</button>
@@ -373,7 +559,7 @@ document.addEventListener('DOMContentLoaded', function() {
       staffRun().withSuccessHandler(res => { closeDialog(); msg(res.message, true); load(); })
         .withFailureHandler(err => { $('ltActBtn').disabled = false; dlgMsg(errText(err), false); })
         .submitLetterAction({ itemId: i.id, note: $('ltActNote').value, files: files, noFile: $('ltNoFile').checked,
-          linkedIds: linked.map(d => d.id) });
+          linkedIds: linked.map(d => d.id), orders: $('ltOrders').value, delayReason: $('ltDelay') ? $('ltDelay').value : '' });
     });
   }
 
@@ -433,7 +619,7 @@ The Principal, GSSS Tissa"></textarea></label>
           </dialog>
           <label style="margin-top:6px">Other offices for a copy (one per line)<textarea id="aiCopyOther" rows="2" maxlength="600" placeholder="e.g. The Joint Director (Samagra Shiksha), Shimla"></textarea></label>
         </div>
-        <label class="lt-full" style="flex-direction:row;font-weight:400;align-items:center;gap:6px" id="aiEncloseField"${fresh ? ' hidden' : ''}><input type="checkbox" id="aiEnclose"> Send a copy of the original letter with it (the letter will say "Encl.: As above")</label>
+        <label class="lt-full" style="flex-direction:row;font-weight:400;align-items:center;gap:6px" id="aiEncloseField"${fresh ? ' hidden' : ''}><input type="checkbox" id="aiEnclose"> Send a copy of the original letter with it (listed under “Encl.” below the signature)</label>
         <label id="aiByField" hidden>Information needed by<input id="aiBy" type="date" min="${today()}"></label>
         <label class="lt-full">What should the letter say? (simple words, Hindi or English) *
           <textarea id="aiPoints" maxlength="3000" rows="5" placeholder="e.g. All BEEOs to send the number of SC/ST students school-wise by 24 Dec. Reply to Deputy Commissioner that the review report has been sent to all blocks."></textarea></label>
@@ -445,12 +631,17 @@ The Principal, GSSS Tissa"></textarea></label>
           <div class="lt-form">
             <label>Letter no. <span class="lt-meta" id="aiPrefix"></span><input id="aiRef" maxlength="100" placeholder="rest of the number, e.g. 2026-27/123"></label>
             <label>Dated<input id="aiDated" type="date" value="${today()}"></label>
+            <label>Priority mark (top right)<select id="aiPrio">${prioOptions(i.priority)}</select></label>
             <label class="lt-full">To<textarea id="aiDTo" rows="3" maxlength="1500"></textarea></label>
             <label class="lt-full">Subject<input id="aiSubject" maxlength="500"></label>
+            <label class="lt-full">Ref. (below the subject; optional)<input id="aiRefLine" maxlength="400" placeholder="e.g. Your letter No. EDN-H(5)2/2026 dated 12-12-2026."></label>
             <label class="lt-full">Letter<textarea id="aiBody" rows="12" maxlength="12000"></textarea></label>
             <label class="lt-full">Signature<textarea id="aiSign" rows="3" maxlength="500"></textarea></label>
+            <label>Signing officer's name (printed in brackets above the designation)<input id="aiSignName" maxlength="100"></label>
+            <label>Phone (printed below the designation)<input id="aiSignPhone" maxlength="60" inputmode="tel"></label>
             <label class="lt-full">Enclosures (one per line; printed as “Encl.:” below the signature)<textarea id="aiEncl" rows="2" maxlength="1500"></textarea></label>
             <label class="lt-full">Copy forwarded for information to (one office per line; printed below the signature)<textarea id="aiDCopy" rows="3" maxlength="1500"></textarea></label>
+            <label class="lt-full">Earlier letters on this subject (optional, one per line; printed as “In this context also read the earlier communications”)<textarea id="aiEarlier" rows="2" maxlength="1500" placeholder="Ref. No. EDN-CHM-DIET-123/2026 dated 01-10-2026"></textarea></label>
           </div>
           <div class="lt-acts"><button type="button" class="btn secondary" id="aiViewBtn">👁 View PDF</button>
             <button type="button" class="btn" id="aiAddBtn">${e(opts.addLabel || 'Add this letter (PDF)')}</button>
@@ -520,9 +711,19 @@ The Principal, GSSS Tissa"></textarea></label>
       return lines.join('\n');
     };
     const senderOf = () => (data.aiSenders || []).find(x => x.name === $('aiSender').value);
+    // The signing officer's name and phone are remembered on this device, for each letterhead.
+    const signerKey = () => 'ltSigner:' + $('aiSender').value;
+    const fillSigner = () => {
+      let v = {};
+      try { v = JSON.parse(localStorage.getItem(signerKey()) || '{}'); } catch (err) { v = {}; }
+      $('aiSignName').value = v.name || ''; $('aiSignPhone').value = v.phone || '';
+    };
+    const saveSigner = () => {
+      try { localStorage.setItem(signerKey(), JSON.stringify({ name: $('aiSignName').value.trim(), phone: $('aiSignPhone').value.trim() })); } catch (err) {}
+    };
     $('aiSender').addEventListener('change', () => {
       const snd = senderOf();
-      if (snd && !$('aiDraft').hidden) { $('aiSign').value = snd.signature; $('aiPrefix').textContent = '(' + snd.prefix + '…)'; }
+      if (snd && !$('aiDraft').hidden) { $('aiSign').value = snd.signature; $('aiPrefix').textContent = '(' + snd.prefix + '…)'; fillSigner(); }
     });
     $('aiKind').addEventListener('change', field);
     $('aiAllBlocks').addEventListener('change', () => { $('aiBlocks').hidden = $('aiAllBlocks').checked; });
@@ -542,6 +743,12 @@ The Principal, GSSS Tissa"></textarea></label>
         const snd = senderOf();
         $('aiSign').value = d.signature || (snd ? snd.signature : '');
         $('aiPrefix').textContent = snd ? '(' + snd.prefix + '…)' : '';
+        fillSigner();
+        // The original letter's number and date go on the "Ref." line (Office Manual 11.4 (x)).
+        if (!fresh && i.reference && !$('aiRefLine').value) {
+          $('aiRefLine').value = (typedTo() ? 'Your letter No. ' : 'Letter No. ') + i.reference + (i.dated ? ' dated ' + i.dated : '') +
+            (typedTo() || !i.sender ? '' : ' of the ' + i.sender.replace(/^the\s+/i, '')) + '.';
+        }
         $('aiDraft').scrollIntoView({ behavior: 'smooth', block: 'start' });
       }).withFailureHandler(err => { $('aiDraftBtn').disabled = false; aiMsg(errText(err), false); })
         .draftLetterWithAi({ itemId: i.id, kind: $('aiKind').value, points: $('aiPoints').value, to: to,
@@ -554,7 +761,9 @@ The Principal, GSSS Tissa"></textarea></label>
     // A PDF already made for exactly these words is reused by "Add this letter".
     const pdfPayload = () => ({ itemId: i.id, kind: $('aiKind').value, to: $('aiDTo').value, subject: $('aiSubject').value,
       body: $('aiBody').value, signature: $('aiSign').value, copyTo: $('aiDCopy').value, enclosures: $('aiEncl').value,
-      sender: $('aiSender').value, language: $('aiLang').value, referenceNumber: $('aiRef').value, dated: $('aiDated').value });
+      sender: $('aiSender').value, language: $('aiLang').value, referenceNumber: $('aiRef').value, dated: $('aiDated').value,
+      priority: $('aiPrio').value, refLine: $('aiRefLine').value, earlier: $('aiEarlier').value,
+      signerName: (saveSigner(), $('aiSignName').value), signerPhone: $('aiSignPhone').value });
     let made = null;   // { key, file }
     const pdfUrl = file => {
       const bin = atob(file.data);
@@ -611,6 +820,8 @@ The Principal, GSSS Tissa"></textarea></label>
     const w = decision === 'close' ? ['Close this letter', 'Close', 'Comment (optional)'] : ['Return for more action', 'Return', 'What more is needed *'];
     openDialog(`<h2>${w[0]}</h2><p class="lt-meta">${e(i.title)} · ${e(i.assigneeName)}</p>
       <form id="ltRevForm" class="lt-form"><label class="lt-full">${w[2]}<textarea id="ltRevNote" maxlength="1000"${decision === 'return' ? ' required' : ''}></textarea></label>
+      <label class="lt-full">Verbal orders (optional, one line)<input id="ltRevOrders" maxlength="500" placeholder="e.g. Principal: issue by email today"></label>
+      ${decision === 'close' ? '<p class="lt-full lt-meta" style="margin:0">Closing approves the letter(s): they then wait under “To issue” until their issue (with the despatch number) is recorded.</p>' : ''}
       <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltRevBtn">${w[1]}</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div></form>
       <p id="ltDlgMsg" class="lt-msg"></p>`);
     $('ltRevForm').addEventListener('submit', ev => {
@@ -618,7 +829,7 @@ The Principal, GSSS Tissa"></textarea></label>
       $('ltRevBtn').disabled = true;
       staffRun().withSuccessHandler(res => { closeDialog(); msg(res.message, true); load(); })
         .withFailureHandler(err => { $('ltRevBtn').disabled = false; dlgMsg(errText(err), false); })
-        .reviewLetterAction(i.id, decision, $('ltRevNote').value);
+        .reviewLetterAction(i.id, decision, $('ltRevNote').value, $('ltRevOrders').value);
     });
   }
 
@@ -631,6 +842,7 @@ The Principal, GSSS Tissa"></textarea></label>
       <div class="lt-form">
         <label>Send for review to *<select id="nlReviewer"><option value="">Choose…</option>${reviewers.map(r =>
           `<option value="${e(r.email)}">${e(r.name)}${r.role ? ' (' + e(r.role) + ')' : ''}</option>`).join('')}</select></label>
+        <label>Priority<select id="nlPriority">${prioOptions('Ordinary')}</select></label>
         <label>Category<select id="nlCategory">${cats.map(c => `<option${/^miscellaneous$/i.test(c) ? ' selected' : ''}>${e(c)}</option>`).join('')}</select></label>
         ${linkerHtml()}
         <label class="lt-full">Enclosure files (optional: annexures, lists, sheets)<input id="nlEncl" type="file" multiple accept="${FILE_ACCEPT}"></label>
@@ -677,13 +889,13 @@ The Principal, GSSS Tissa"></textarea></label>
           };
           next();
         }).withFailureHandler(err => { busy = false; if (btn) btn.disabled = false; dlgMsg(errText(err), false); })
-          .createNewLetter(Object.assign({ reviewer: $('nlReviewer').value, category: $('nlCategory').value,
+          .createNewLetter(Object.assign({ reviewer: $('nlReviewer').value, category: $('nlCategory').value, priority: $('nlPriority').value,
             note: $('nlNote').value, linkedIds: linked.map(d => d.id) }, meta, { file: file }));
       }).catch(err => dlgMsg(errText(err), false));
     };
     if ($('nlAi')) $('nlAi').addEventListener('click', () => {
       $('nlUpload').hidden = true;
-      aiPanel({ id: '', sender: '', title: '', reference: '' }, [], { fresh: true, linked: linker.docs,
+      aiPanel({ id: '', sender: '', title: '', reference: '', priority: $('nlPriority').value }, [], { fresh: true, linked: linker.docs,
         addLabel: 'Save and send for review',
         onAdd: (file, m) => send({ data: file.data, fileName: file.fileName, mimeType: file.mimeType },
           { kind: file.kind, subject: m.subject, addressedTo: file.addressedTo, referenceNumber: file.referenceNumber }, $('aiAddBtn')) });
@@ -711,11 +923,17 @@ The Principal, GSSS Tissa"></textarea></label>
     const b = ev.target.closest('[data-lt]');
     if (!b) return;
     if (b.dataset.lt === 'cancel') { closeDialog(); return; }
+    if (b.dataset.lt === 'issue-reg') { msg(''); issueDialog(null, b.dataset.doc); return; }
+    if (b.dataset.lt === 'diaryno-reg') { const d = (data.diary || []).find(x => x.docId === b.dataset.doc); if (d) { msg(''); diaryNoDialog(d); } return; }
     const i = byId(b.dataset.id);
     if (!i) return;
     msg('');
     if (b.dataset.lt === 'act') actDialog(i);
     else if (b.dataset.lt === 'close' || b.dataset.lt === 'return') reviewDialog(i, b.dataset.lt);
+    else if (b.dataset.lt === 'issue') issueDialog(i, b.dataset.doc);
+    else if (b.dataset.lt === 'problem') problemDialog(i);
+    else if (b.dataset.lt === 'remark') remarkDialog(i);
+    else if (b.dataset.lt === 'diaryno') diaryNoDialog(i);
   });
 
   load();

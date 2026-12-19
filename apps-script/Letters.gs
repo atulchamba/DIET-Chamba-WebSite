@@ -20,7 +20,11 @@ const LETTERS = {
   HEADERS: ['ID', 'Parent ID', 'Root ID', 'Document ID', 'Assignee Email', 'Assignee Name',
     'Assignee Type', 'Block', 'UDISE Code', 'Assigned By', 'Assigned At', 'Due Date', 'Status',
     'Action Note', 'Reply Document ID', 'Action At', 'Review Comment', 'Reviewed By', 'Reviewed At',
-    'Notified', 'Last Reminder', 'History'],
+    'Notified', 'Last Reminder', 'History', 'Priority', 'Receipt Issue'],
+  // Priority marks (HP Office Manual 2011, 11.4 (xv) and 11.6): they decide the suggested due date
+  // and how soon an approved letter must be issued (Despatch.gs). Most urgent first.
+  PRIORITIES: ['Most Immediate', 'Immediate', 'Urgent', 'Time-bound', 'Ordinary'],
+  DEFAULT_PRIORITY: 'Ordinary',
   OPEN: ['Assigned', 'Returned'],            // waiting for the coordinator
   WAITING_REVIEW: 'Action taken',            // waiting for whoever assigned it
   DONE: ['Closed'],
@@ -75,10 +79,25 @@ LETTERS.HEADERS.forEach(function(h, i) { LC[h] = i; });
 /*  Reading and writing items                                         */
 /* ------------------------------------------------------------------ */
 
+let LETTER_HEADERS_OK_ = false;
 function lettersSheet_() {
   const ss = db_();
   const sh = ensureSheet_(ss, LETTERS.SHEET, LETTERS.HEADERS);
+  // A sheet made before a column was added gets the new header names once.
+  if (!LETTER_HEADERS_OK_) {
+    const n = LETTERS.HEADERS.length;
+    if (String(sh.getRange(1, n).getValue()) !== LETTERS.HEADERS[n - 1]) {
+      sh.getRange(1, 1, 1, n).setValues([LETTERS.HEADERS]);
+    }
+    LETTER_HEADERS_OK_ = true;
+  }
   return sh;
+}
+
+/** A priority from the list, or the default (Ordinary). */
+function letterPriority_(value) {
+  const v = String(value || '').trim();
+  return LETTERS.PRIORITIES.indexOf(v) !== -1 ? v : LETTERS.DEFAULT_PRIORITY;
 }
 
 /**
@@ -163,10 +182,13 @@ function writeLetterItem_(sh, row, r) {
   range.setValues([r]);
 }
 
-function addHistory_(r, by, what, note, docIds, linkedIds) {
+function addHistory_(r, by, what, note, docIds, linkedIds, extra) {
   let list = [];
   try { list = JSON.parse(String(r[LC['History']] || '[]')); } catch (e) { list = []; }
   const step = { t: new Date().toISOString(), by: by, what: what, note: clean_(note, 1000) };
+  // Verbal orders written down in one line, and the reason a late step was late (Office Manual 11.3.5 (c)).
+  if (extra && clean_(extra.orders, 500)) step.orders = clean_(extra.orders, 500);
+  if (extra && clean_(extra.delay, 500)) step.delay = clean_(extra.delay, 500);
   if (docIds && docIds.length) step.docs = docIds;   // the letters uploaded in this step
   if (linkedIds && linkedIds.length) step.linked = linkedIds;   // documents already on the website, attached by number
   list.push(step);
@@ -222,7 +244,11 @@ function documentsById_() {
 
 /**
  * Marks a document as needing action by a coordinator (by default the letter's coordinator).
- * payload: { documentId, coordinator (name from the list, optional), dueDate 'yyyy-mm-dd', note }
+ * payload: { documentId, coordinator (name from the list, optional), dueDate 'yyyy-mm-dd', note,
+ *            priority (one of LETTERS.PRIORITIES; default Ordinary),
+ *            diaryNo (typed from the office diary, optional), receivedOn 'yyyy-mm-dd',
+ *            receivedMode (DIARY.MODES), isDo (a D.O. letter) }
+ * The letter is entered in the diary register once (Diary.gs).
  */
 function assignLetter(payload) {
   const ctx = requireRole_(['Publisher', 'Administrator']);
@@ -245,6 +271,7 @@ function assignLetter(payload) {
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   let r;
+  let diaryNo = '';
   try {
     const already = readLetterItems_().find(function(x) {
       return !x.r[LC['Parent ID']] && String(x.r[LC['Document ID']]) === doc.id &&
@@ -253,24 +280,36 @@ function assignLetter(payload) {
     if (already) throw new Error('This letter is already with ' + person.name + ' for action.');
     const id = Utilities.getUuid();
     r = newItemRow_(id, '', id, doc.id, email, person.name, 'Coordinator', '', '', ctx.email, due);
-    addHistory_(r, ctx.email, 'Assigned', payload.note);
+    r[LC['Priority']] = letterPriority_(payload.priority);
+    addHistory_(r, ctx.email, 'Assigned' + (r[LC['Priority']] !== LETTERS.DEFAULT_PRIORITY ? ' (' + r[LC['Priority']] + ')' : ''), payload.note);
     if (String(payload.note || '').trim()) r[LC['Review Comment']] = clean_(payload.note, 1000);
+    DIARY_BY_DOC_ = null;
+    checkDiaryNumberFree_(typedNumber_(payload.diaryNo), doc.id);   // before anything is saved
     appendTextRow_(sh, r);
-    audit_(ctx.email, 'ASSIGN_LETTER', doc.id, person.name + ' | due ' + formatDay_(due));
+    diaryNo = diariseLetter_(doc, { diaryNo: payload.diaryNo, receivedOn: payload.receivedOn, mode: payload.receivedMode, isDo: !!payload.isDo,
+      priority: r[LC['Priority']], itemId: id, markedTo: person.name, by: ctx.email });
+    audit_(ctx.email, 'ASSIGN_LETTER', doc.id, person.name + ' | due ' + formatDay_(due) + ' | diary ' + diaryNo);
   } finally {
     lock.releaseLock();
   }
 
   const share = shareDocWith_(doc, [email]);
+  const pr = String(r[LC['Priority']]);
   const sent = sendLetterMail_(email,
-    'Action needed by ' + formatDay_(due) + ': ' + doc.title,
+    (pr !== LETTERS.DEFAULT_PRIORITY ? pr.toUpperCase() + ' - ' : '') + 'Action needed by ' + formatDay_(due) + ': ' + doc.title,
     'A letter has been assigned to you for action.\n\n' + letterSummary_(doc, r) +
     (String(payload.note || '').trim() ? '\nNote from ' + ctx.email + ': ' + clean_(payload.note, 1000) + '\n' : '') +
     '\nOpen "My letters" to report the action taken and upload the letter(s) you wrote: ' +
     'your reply to the sender and/or letters to block or school officials.');
   markNotified_(r[LC['ID']], sent);
   refreshAccessListQuietly_();
-  return { message: 'Assigned to ' + person.name + ', due ' + formatDay_(due) + '.' +
+  const clerks = diaryClerks_().filter(function(e) { return e !== ctx.email; });
+  if (!diaryNo && clerks.length) {
+    sendLetterMail_(clerks.join(','), 'Diary number needed: ' + doc.title,
+      'This letter was sent to ' + person.name + ' for action without its diary number.\n\n' + letterSummary_(doc, r) +
+      '\nOpen "My letters" > Diary register and press "Add diary no." to type the number from the office diary.');
+  }
+  return { message: (diaryNo ? 'Diary No. ' + diaryNo + '. ' : '') + 'Assigned to ' + person.name + ', due ' + formatDay_(due) + '.' +
     (sent ? ' An email has been sent.' : ' The email could not be sent today; it goes out with tomorrow morning\'s summary.') + share };
 }
 
@@ -290,6 +329,7 @@ function newItemRow_(id, parentId, rootId, docId, email, name, type, block, udis
   r[LC['Due Date']] = due;
   r[LC['Status']] = 'Assigned';
   r[LC['History']] = '[]';
+  r[LC['Priority']] = LETTERS.DEFAULT_PRIORITY;
   return r;
 }
 
@@ -304,6 +344,8 @@ function newItemRow_(id, parentId, rootId, docId, email, name, type, block, udis
 function getMyLetters() {
   const me = letterUser_();
   const docs = documentsById_();
+  DESPATCH_BY_DOC_ = null;
+  DIARY_BY_DOC_ = null;
   const items = readLetterItems_().map(function(x) { return x.r; }).filter(function(r) {
     return me.isManager || normaliseEmail_(r[LC['Assignee Email']]) === me.email ||
       normaliseEmail_(r[LC['Assigned By']]) === me.email;
@@ -317,6 +359,13 @@ function getMyLetters() {
     aiCopyTo: copyToOffices_(),           // one list for "Send to" and "Copy to" (sheet "Letter Copy To")
     aiSenders: LETTERS.SENDERS.map(function(x) { return { name: x.name, prefix: x.prefix, signature: x.signature }; }),
     newKinds: LETTERS.NEW_KINDS,
+    priorities: LETTERS.PRIORITIES,
+    diaryModes: DIARY.MODES,
+    receiptProblems: DIARY.PROBLEMS,
+    isClerk: isDiaryClerk_(me.email),
+    diary: me.isManager || isDiaryClerk_(me.email) ? diaryRegisterForClient_() : [],
+    despatchModes: DESPATCH.MODES,
+    register: me.isManager || isDiaryClerk_(me.email) ? despatchRegisterForClient_(docs, me) : [],
     reviewers: letterReviewers_(),
     categories: getCategories_(),
     blocks: getBlocks_(),
@@ -327,7 +376,8 @@ function getMyLetters() {
       .map(function(c) { return { name: c.name, designation: c.designation }; }) : [],
     trackable: me.isManager ? Object.keys(docs).map(function(k) { return docs[k]; })
       .filter(function(d) { return !isLetterUpload_(d.id) && !d.enclosureOf; })
-      .map(function(d) { return { id: d.id, title: d.title, coordinator: d.coordinator, reference: d.referenceNumber, issueDate: d.issueDate }; }) : []
+      .map(function(d) { return { id: d.id, title: d.title, coordinator: d.coordinator, reference: d.referenceNumber, issueDate: d.issueDate,
+        uploadedIso: d.uploadedAtIso || '', fromInbox: d.uploadedBy === 'Drive inbox' }; }) : []
   };
 }
 
@@ -364,8 +414,12 @@ function itemForClient_(r, docs, me) {
     docId: String(r[LC['Document ID']]),
     title: doc.title || '(document removed)',
     reference: doc.referenceNumber || '',
+    dated: doc.issueDateIso ? doc.issueDateIso.split('-').reverse().join('-') : '',
     category: doc.category || '',
     sender: doc.sender || '',
+    priority: letterPriority_(r[LC['Priority']]),
+    diary: String(r[LC['Assignee Type']]) === LETTERS.NEW_LETTER_TYPE ? null : diaryForDoc_(r[LC['Document ID']]),
+    receiptIssue: String(r[LC['Receipt Issue']] || ''),
     uploadedBy: doc.uploadedBy === 'Drive inbox' ? 'Drive inbox' : (doc.uploadedByName || ''),
     uploaderEmail: doc.uploadedBy === 'Drive inbox' ? '' : (doc.uploadedBy || ''),
     uploadedAt: doc.uploadedAt || '',
@@ -383,6 +437,8 @@ function itemForClient_(r, docs, me) {
     actionAt: fmt(r[LC['Action At']]),
     letters: splitIds_(r[LC['Reply Document ID']]).map(function(id) { return docs[id]; }).filter(Boolean)
       .map(function(d) { return { title: d.title, to: d.addressedTo, url: link(d.fileId), status: d.status, visibility: d.visibility, no: letterNumbers_(docs)[d.id] || '' }; }),
+    // Approved letters with their despatch numbers: still to issue, or issued (Despatch.gs).
+    despatch: despatchForItem_(r, docs, me),
     reviewComment: String(r[LC['Review Comment']] || ''),
     reviewedAt: fmt(r[LC['Reviewed At']]),
     isNew: String(r[LC['Assignee Type']]) === LETTERS.NEW_LETTER_TYPE,
@@ -390,6 +446,7 @@ function itemForClient_(r, docs, me) {
     mine: assignee === me.email,
     canAct: (assignee === me.email || me.isAdmin) && isOpenStatus_(r[LC['Status']]),
     canReview: (sender === me.email || me.isAdmin) && String(r[LC['Status']]) === LETTERS.WAITING_REVIEW,
+    canRemark: (sender === me.email || me.isAdmin) && String(r[LC['Status']]) === DIARY.NOT_MINE,
     history: trailSteps_(r, docs, me.email)
   };
 }
@@ -472,6 +529,8 @@ function trailSteps_(r, docs, viewerEmail) {
       by: h.by || '',
       what: isAction ? (round === 1 ? 'Action taken' : 'Action taken (' + ordinal_(round) + ' time)') : String(h.what || ''),
       note: h.note || '',
+      orders: h.orders || '',
+      delay: h.delay || '',
       linked: (h.linked || []).map(function(id) { return docs[id]; }).filter(Boolean).map(function(d) {
         return { id: d.id, no: String(d.serial || ''), title: d.title,
           url: d.fileId ? 'https://drive.google.com/file/d/' + encodeURIComponent(d.fileId) + '/view' +
@@ -589,6 +648,10 @@ function submitLetterAction(payload) {
   const sender = normaliseEmail_(r[LC['Assigned By']]);
   if (!(assignee === me.email || me.isAdmin)) throw new Error('Only the coordinator this letter was assigned to can report action on it.');
   if (!isOpenStatus_(r[LC['Status']])) throw new Error('Action on this letter has already been reported.');
+  // Office Manual 11.3.5 (c): a late case says why it was late.
+  const delay = clean_(payload.delayReason, 500);
+  if (isOverdue_(r) && !delay) throw new Error('This letter is past its due date. Write the reason for the delay.');
+  const orders = clean_(payload.orders, 500);
 
   const doc = documentsById_()[String(r[LC['Document ID']])] || {};
   const who = String(r[LC['Assignee Name']] || assignee);
@@ -616,7 +679,8 @@ function submitLetterAction(payload) {
     fresh[LC['Reply Document ID']] = splitIds_(fresh[LC['Reply Document ID']]).concat(ids).join(', ');
     fresh[LC['Action At']] = new Date();
     fresh[LC['Status']] = LETTERS.WAITING_REVIEW;
-    addHistory_(fresh, me.email, 'Action taken', note, ids, linkedIds);
+    fresh[LC['Receipt Issue']] = '';   // problems found on receipt end with the action
+    addHistory_(fresh, me.email, 'Action taken', note, ids, linkedIds, { orders: orders, delay: delay });
     writeLetterItem_(sh, found.row, fresh);
     audit_(me.email, 'LETTER_ACTION_TAKEN', String(r[LC['ID']]), clean_(note, 200));
   } finally {
@@ -631,6 +695,8 @@ function submitLetterAction(payload) {
   sendLetterMail_(sender, 'Action taken: ' + (doc.title || 'letter'),
     who + ' has reported action on a letter you assigned.\n\n' + letterSummary_(doc, r) +
     '\nAction taken: ' + note + '\n' +
+    (orders ? 'Verbal orders: ' + orders + '\n' : '') +
+    (delay ? 'Reason for the delay: ' + delay + '\n' : '') +
     (files.length ? '\nLetters written:\n' + files.map(function(f) { return '- ' + f.kind + ', to ' + clean_(f.addressedTo, 300); }).join('\n') + '\n' : '') +
     (linkedIds.length ? '\nDocuments attached: ' + linkedList_(linkedIds) + '\n' : '') +
     '\nOpen "My letters" to Close it, or Return it with a comment.');
@@ -642,10 +708,14 @@ function submitLetterAction(payload) {
 /*  4. Review: Close or Return                                         */
 /* ------------------------------------------------------------------ */
 
-/** decision: 'close' | 'return'. A comment is needed to return. */
-function reviewLetterAction(itemId, decision, comment) {
+/**
+ * decision: 'close' | 'return'. A comment is needed to return. orders: verbal orders, in one line (optional).
+ * Closing approves the letters written in the last step: each gets a despatch number (Despatch.gs).
+ */
+function reviewLetterAction(itemId, decision, comment, orders) {
   const me = letterUser_();
   comment = clean_(comment, 1000);
+  orders = clean_(orders, 500);
   decision = String(decision || '');
   if (['close', 'return'].indexOf(decision) === -1) throw new Error('Unknown choice.');
   if (decision === 'return' && !comment) throw new Error('Write what more is needed before returning it.');
@@ -664,11 +734,24 @@ function reviewLetterAction(itemId, decision, comment) {
     r[LC['Review Comment']] = comment;
     r[LC['Reviewed By']] = me.email;
     r[LC['Reviewed At']] = new Date();
-    addHistory_(r, me.email, r[LC['Status']], comment);
+    addHistory_(r, me.email, r[LC['Status']], comment, null, null, { orders: orders });
     writeLetterItem_(sh, found.row, r);
     audit_(me.email, 'LETTER_' + decision.toUpperCase(), String(itemId), comment);
   } finally {
     lock.releaseLock();
+  }
+  // Approved: every letter written goes in the despatch register, ready to issue (Office Manual 11.6).
+  let allotted = [];
+  if (decision === 'close') {
+    try { allotted = allotDespatchNumbers_(r, me.email); }
+    catch (e) { console.error('Despatch numbers not allotted: ' + e.message); }
+  }
+  const nos = allotted.map(function(a) { return a.title + ', issue by ' + a.issueBy; });
+  const clerks = diaryClerks_();
+  if (nos.length && clerks.length) {
+    sendLetterMail_(clerks.join(','), 'Ready to issue: ' + (documentsById_()[String(r[LC['Document ID']])] || {}).title,
+      'Approved by ' + me.email + ' and ready to issue:\n- ' + nos.join('\n- ') + '\n\nWritten by ' + String(r[LC['Assignee Name']] || r[LC['Assignee Email']]) +
+      '.\nOnce it is signed and issued, open "My letters" > Despatch register and press "Record issue" (despatch number, date, mode, signed copy).');
   }
 
   const doc = documentsById_()[String(r[LC['Document ID']])] || {};
@@ -676,7 +759,9 @@ function reviewLetterAction(itemId, decision, comment) {
   if (String(r[LC['Assignee Type']]) === LETTERS.NEW_LETTER_TYPE) {
     sendLetterMail_(to, (decision === 'close' ? 'Approved: ' : 'Returned for changes: ') + (doc.title || 'letter'),
       'Your new letter "' + (doc.title || '') + '" was ' + (decision === 'close' ? 'approved (closed)' : 'returned for changes') +
-      ' by ' + me.email + '.' + (comment ? '\n\nComment: ' + comment : '') +
+      ' by ' + me.email + '.' + (comment ? '\n\nComment: ' + comment : '') + (orders ? '\nVerbal orders: ' + orders : '') +
+      (nos.length ? '\n\nReady to issue:\n- ' + nos.join('\n- ') + '\n\nGet it signed, take its despatch number from the office ' +
+        'despatch register, issue it and press "Record issue" in "My letters" (type the despatch number and upload the signed copy there).' : '') +
       (decision === 'return' ? '\n\nOpen "My letters" and press "Send the corrected letter".' : ''));
   } else if (decision === 'return') {
     sendLetterMail_(to, 'Returned for more action: ' + (doc.title || 'letter'),
@@ -685,9 +770,12 @@ function reviewLetterAction(itemId, decision, comment) {
   } else {
     sendLetterMail_(to, 'Closed: ' + (doc.title || 'letter'),
       'The action you reported on this letter has been accepted and closed by ' + me.email + '.\n\n' +
-      letterSummary_(doc, r) + (comment ? '\nComment: ' + comment + '\n' : ''));
+      letterSummary_(doc, r) + (comment ? '\nComment: ' + comment + '\n' : '') + (orders ? 'Verbal orders: ' + orders + '\n' : '') +
+      (nos.length ? '\nLetters you wrote, ready to issue:\n- ' + nos.join('\n- ') + '\n\nGet each one signed, take its despatch number from the office ' +
+        'despatch register, issue it and press "Record issue" in "My letters" (type the despatch number and upload the signed copy there).\n' : ''));
   }
-  return { message: decision === 'close' ? 'Closed.' : 'Returned to ' + (r[LC['Assignee Name']] || to) + '.' };
+  return { message: (decision === 'close' ? 'Closed.' : 'Returned to ' + (r[LC['Assignee Name']] || to) + '.') +
+    (nos.length ? ' Ready to issue: ' + nos.join('; ') + '.' : '') };
 }
 
 /* ------------------------------------------------------------------ */
@@ -763,7 +851,10 @@ function formatDay_(d) {
 }
 
 function letterSummary_(doc, r) {
+  let diary = null;
+  try { diary = doc.id ? diaryForDoc_(doc.id) : null; } catch (e) { diary = null; }
   return 'Letter: ' + (doc.title || '') + '\n' +
+    (diary ? 'Diary No.: ' + (diary.no || '(not given)') + ' (received ' + diary.receivedOn + ')\n' : '') +
     (doc.referenceNumber ? 'Reference: ' + doc.referenceNumber + '\n' : '') +
     'Due by: ' + formatDay_(toDate_(r[LC['Due Date']])) + '\n';
 }
@@ -926,7 +1017,11 @@ function draftLetterWithAi(payload) {
     'Write it in ' + (hindi ? 'formal Hindi (Devanagari), as used in Himachal Pradesh government offices' : 'formal Indian government English') + '.',
     'Use the coordinator\'s points below as the content. Do not add facts, figures, dates or names that are not in the points' + (fresh ? '.' : ' or the original letter.'),
     fresh ? 'This is a new letter, not a reply: there is no original letter.' : 'Refer to the original letter by its reference number and date where known.',
-    'Use correct grammar, spelling and punctuation, and the usual wording of official letters.',
+    'Use correct grammar, spelling and punctuation, and the usual wording of official letters (HP Office Manual 2011, 11.4): clear, concise, courteous, simple sentences, no colloquial words.',
+    'If there are more than two paragraphs after the salutation, number them (1., 2., 3.).',
+    'Write any sum of money in figures and then in words in brackets, e.g. Rs. 5,000/- (Rupees five thousand only).',
+    'If a reply or information is wanted, say by which date only when a date is given in the points' + (replyBy ? ' or here' : '') + '; never invent a date.',
+    fresh ? '' : 'Do not write a separate "Reference" line: it is printed below the subject.',
     enclosures || enclose ? 'Documents are enclosed with this letter' + (enclosures ? ' (' + enclosures.replace(/\n/g, '; ') + ')' : ' (a copy of the original letter)') +
       ': mention them in the body where it fits, but do not write an "Encl." line (the list of enclosures is printed below the signature).' : '',
     copyTo ? 'Copies of this letter go for information to the offices listed under "Copy to"; do not list them in the body (they are printed below the signature).' : '',
@@ -1006,8 +1101,13 @@ function makeLetterPdf(payload) {
   const dated = /^\d{4}-\d{2}-\d{2}$/.test(String(payload.dated || '')) ? new Date(payload.dated + 'T12:00:00') : new Date();
   const day = Utilities.formatDate(dated, tz, 'dd-MM-yyyy');
   const name = (kind + ' ' + subject).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
-  const o = { to: to, subject: subject, body: body, signature: signature || sender.signature, copies: copies, enclosures: enclosures,
-    number: sender.prefix + (ref || '__________'), day: day, hindi: hindi, sender: sender };
+  const priority = letterPriority_(payload.priority);
+  const earlier = clean_(payload.earlier, 1500).split(/\r?\n/).map(function(x) { return x.trim(); }).filter(Boolean);
+  const o = { to: to, subject: subject, body: body, copies: copies, enclosures: enclosures,
+    signature: signerBlock_(signature || sender.signature, clean_(payload.signerName, 100), clean_(payload.signerPhone, 60)),
+    number: sender.prefix + (ref || '__________'), day: day, hindi: hindi, sender: sender,
+    priority: priority === LETTERS.DEFAULT_PRIORITY ? '' : priority,
+    refLine: clean_(payload.refLine, 400), earlier: earlier };
   const pdf = fitLetterPdf_(o, 'Draft - ' + name);
   return {
     data: Utilities.base64Encode(pdf.getBytes()),
@@ -1017,6 +1117,22 @@ function makeLetterPdf(payload) {
     addressedTo: to.split(/\r?\n/).filter(Boolean).join('; ').slice(0, 300),
     referenceNumber: o.number
   };
+}
+
+/**
+ * The signature block with the signing officer's name (in brackets, above the designation) and
+ * phone number (last line), as the Office Manual asks (11.4 (xviii)). Both are optional.
+ */
+function signerBlock_(signature, name, phone) {
+  const lines = String(signature || '').split(/\r?\n/);
+  if (name && !lines.some(function(l) { return l.indexOf(name) !== -1; })) {
+    // After "Yours faithfully," and the blank lines left for the signature.
+    let at = 0;
+    while (at < lines.length && (/^\s*(yours|भवदीय)/i.test(lines[at]) || !lines[at].trim())) at++;
+    lines.splice(at, 0, '(' + name.replace(/^\(|\)$/g, '') + ')');
+  }
+  if (phone) lines.push((/[a-z]/i.test(phone) ? '' : 'Phone: ') + phone);
+  return lines.join('\n');
 }
 
 /**
@@ -1121,7 +1237,8 @@ function letterDocxParts_(o, fit, logo) {
   const run = function(text, opts) {
     opts = opts || {};
     const rpr = (opts.arial ? '<w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/>' : '') +
-      (opts.b ? '<w:b/><w:bCs/>' : '') + (opts.color ? '<w:color w:val="' + opts.color + '"/>' : '');
+      (opts.b ? '<w:b/><w:bCs/>' : '') + (opts.color ? '<w:color w:val="' + opts.color + '"/>' : '') +
+      (opts.u ? '<w:u w:val="single"/>' : '');
     return String(text).split('\t').map(function(t, n) {
       return (n ? '<w:r><w:tab/></w:r>' : '') + (t ? '<w:r>' + (rpr ? '<w:rPr>' + rpr + '</w:rPr>' : '') +
         '<w:t xml:space="preserve">' + x(t) + '</w:t></w:r>' : '');
@@ -1182,6 +1299,8 @@ function letterDocxParts_(o, fit, logo) {
     out.push(para(run('DIET Chamba at Saru, District Chamba (H.P.)'), { jc: 'center' }));
   }
   out.push(numberLine('No.', 40));
+  // Priority mark at the top right, underlined (Office Manual 11.4 (xv)).
+  if (o.priority) out.push(para(run(o.priority.toUpperCase(), { b: 1, u: 1, arial: 1 }), { before: gap + 60, jc: 'right', keepNext: true }));
   out.push(para(run(o.hindi ? 'सेवा में,' : 'To,'), { before: gap + 80 }));
   // The address, indented 1 inch: each line ends with a comma, the last one with a full stop.
   const toLines = linesOf(o.to).map(function(l) { return l.trim(); }).filter(Boolean);
@@ -1191,6 +1310,11 @@ function letterDocxParts_(o, fit, logo) {
   });
   out.push(para(run((o.hindi ? 'विषय:' : 'Subject:') + '\t' + o.subject, { b: 1, arial: 1 }),
     { before: gap + 120, left: 1440, hanging: 1440, tabs: '<w:tab w:val="left" w:pos="1440"/>', keepNext: true }));
+  // "Ref.: Your letter No. ... dated ..." below the subject (11.4 (x)).
+  if (o.refLine) {
+    out.push(para(run((o.hindi ? 'संदर्भ:' : 'Ref.:') + '\t' + endWith_(o.refLine, o.hindi ? '।' : '.')),
+      { before: gap + 40, left: 1440, hanging: 1440, tabs: '<w:tab w:val="left" w:pos="1440"/>', keepNext: true }));
+  }
   const paras = o.body.split(/\r?\n\s*\r?\n/).map(function(p) { return p.trim(); }).filter(Boolean);
   paras.forEach(function(p, n) {
     const salutation = n === 0 && p.length < 40 && !/[.।]$/.test(p);
@@ -1208,7 +1332,8 @@ function letterDocxParts_(o, fit, logo) {
   // "Encl.:" at the left margin below the signature: one enclosure on the same line, more as a list.
   const encl = o.enclosures || [];
   if (encl.length) {
-    const label = o.hindi ? 'संलग्न:' : 'Encl.:';
+    // "Encl.-3:" gives the number of enclosures (Office Manual 11.4 (xiii)).
+    const label = (o.hindi ? 'संलग्न-' : 'Encl.-') + encl.length + ':';
     if (encl.length === 1) {
       out.push(para(run(label + '\t' + endWith_(encl[0], o.hindi ? '।' : '.')), { before: gap + 120, left: 1080, hanging: 1080,
         tabs: '<w:tab w:val="left" w:pos="1080"/>', keepLines: true }));
@@ -1219,6 +1344,17 @@ function letterDocxParts_(o, fit, logo) {
           tabs: '<w:tab w:val="left" w:pos="1080"/>', keepNext: n < encl.length - 1, keepLines: true }));
       });
     }
+  }
+  // Policy letters: "In this context also read the earlier communications as under" (11.4 (xi)).
+  const earlier = o.earlier || [];
+  if (earlier.length) {
+    const roman = ['i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x'];
+    out.push(para(run(o.hindi ? 'इस संदर्भ में पूर्व पत्र भी देखें:' : 'In this context also read the earlier communications as under:'),
+      { before: gap + 120, keepNext: true }));
+    earlier.forEach(function(c, n) {
+      out.push(para(run('(' + (roman[n] || n + 1) + ')\t' + endWith_(c, o.hindi ? '।' : '.')), { before: 0, left: 1080, hanging: 540,
+        tabs: '<w:tab w:val="left" w:pos="1080"/>', keepNext: n < earlier.length - 1, keepLines: true }));
+    });
   }
   if (o.copies.length) {
     // A paragraph with the date at a right tab (not a table), so it stays on the page with the copy list.
@@ -1455,7 +1591,7 @@ function letterReviewers_() {
  * draft document with its own serial number, and goes to the chosen Publisher or Administrator
  * for review (Close = approved, Return = needs changes), like a reply does.
  * payload: { file: { data, fileName, mimeType }, kind, subject, addressedTo, referenceNumber,
- *            reviewer (email), note, linkedIds, category }
+ *            reviewer (email), note, linkedIds, category, priority }
  * Enclosure files are added afterwards with addEnclosure({ parentId: docId, ... }).
  */
 function createNewLetter(payload) {
@@ -1488,6 +1624,7 @@ function createNewLetter(payload) {
   r[LC['Status']] = LETTERS.WAITING_REVIEW;
   r[LC['Action At']] = new Date();
   r[LC['Action Note']] = note || 'New letter written';
+  r[LC['Priority']] = letterPriority_(payload.priority);
   addHistory_(r, me.email, 'New letter written, sent for review', note, [], linkedIds);
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
