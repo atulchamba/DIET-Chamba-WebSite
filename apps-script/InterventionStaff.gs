@@ -6,7 +6,7 @@
  *  - an email that appears in the Interventions sheet (on any row) joins the Staff group;
  *  - when that email no longer appears on any row (the coordinator was removed or changed),
  *    it leaves the Staff group, and the new email joins.
- * It only ever removes people it manages itself (Members column D "Source" = "Interventions").
+ * It only ever removes people it manages itself (Staff sheet column F "Source" = "Interventions").
  * People an Administrator put in another group, DEO-directory entries and managers
  * (Uploaders, Publishers, Administrators) are never changed.
  *
@@ -46,16 +46,10 @@ function planInterventionStaff_() {
   const managers = {};
   getStaffList_().forEach(function(x) { managers[normaliseEmail_(x.email)] = true; });
 
-  const msh = db_().getSheetByName(APP.MEMBERS);
-  const mlast = msh ? msh.getLastRow() : 0;
-  const mrows = mlast < 2 ? [] : msh.getRange(2, 1, mlast - 1, 4).getValues();
+  // People in a group now (the Staff sheet, People.gs; the Members sheet before the merge).
+  const all = memberMap_();
   const current = {};   // email -> { group, source, row }
-  mrows.forEach(function(r, k) {
-    const email = normaliseEmail_(r[0]);
-    if (!email) return;
-    const g = String(r[2] || '').trim();
-    current[email] = { group: APP.GROUPS.indexOf(g) !== -1 ? g : 'Staff', source: String(r[3] || '').trim(), row: k + 2 };
-  });
+  Object.keys(all).forEach(function(email) { if (all[email].group) current[email] = all[email]; });
 
   const plan = { add: [], adopt: [], remove: [], skipped: [] };
   Object.keys(wanted).forEach(function(email) {
@@ -87,9 +81,8 @@ function planInterventionStaff_() {
  */
 function syncInterventionStaff_(budget) {
   if (!interventionStaffSyncOn_()) return '';
-  const msh = db_().getSheetByName(APP.MEMBERS);
-  if (!msh) return '';
-  ensureMemberGroupColumn_(msh);
+  const msh = peopleSheet_();   // the caller holds the script lock
+  const names = interventionEmails_();
   const plan = planInterventionStaff_();
   if (!plan.add.length && !plan.adopt.length && !plan.remove.length) return '';
 
@@ -101,7 +94,7 @@ function syncInterventionStaff_(budget) {
 
   // People already in Staff whose email is in the sheet: the sheet manages them from now on.
   plan.adopt.forEach(function(a) {
-    const cell = msh.getRange(a.row, 4);
+    const cell = msh.getRange(a.row, PC.source);
     cell.setNumberFormat('@');
     cell.setValue(INTERVENTIONS_SOURCE);
   });
@@ -112,7 +105,7 @@ function syncInterventionStaff_(budget) {
     budget--;
     try {
       folder.addViewer(email);
-      appendTextRow_(msh, [email, new Date(), 'Staff', INTERVENTIONS_SOURCE, '']);
+      putMemberRow_(msh, email, 'Staff', INTERVENTIONS_SOURCE, '', names[email] || '');
       log.push(email + ' added to Staff');
     } catch (e) {
       failed.push(email + ': ' + String(e.message).slice(0, 100));
@@ -124,7 +117,7 @@ function syncInterventionStaff_(budget) {
     if (budget <= 0) { waiting++; return; }
     budget--;
     try { folder.removeViewer(r.email); } catch (e) { /* the folder may not be shared with them any more */ }
-    msh.deleteRow(r.row);
+    dropMemberRow_(msh, r.row);
     log.push(r.email + ' removed from Staff');
   });
 

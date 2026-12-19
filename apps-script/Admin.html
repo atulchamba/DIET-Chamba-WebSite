@@ -230,9 +230,8 @@
       <button type="button" data-tab="manage">Manage documents</button>
       <button type="button" data-tab="letters">My letters</button>
       <button type="button" data-tab="letters" data-newletter>✍ New letter</button>
-      <button type="button" data-tab="staff" data-admin-only>Managers</button>
       <button type="button" data-tab="categories" data-admin-only>Categories</button>
-      <button type="button" data-tab="members" data-admin-only>Staff</button>
+      <button type="button" data-tab="members" data-admin-only>👥 People</button>
       <button type="button" data-tab="interventions" data-admin-only>Interventions</button>
       <button type="button" data-tab="ownertools" hidden>Owner tools</button>
     </div>
@@ -372,34 +371,6 @@
       <?!= include_('LettersUi') ?>
     </section>
 
-    <section id="staff" class="panel" hidden>
-      <h2>Managers (can upload and manage documents)</h2>
-      <div class="grid">
-        <div class="field">
-          <label for="staffEmail">Google account email</label>
-          <input id="staffEmail" type="email" placeholder="name@gmail.com">
-        </div>
-        <div class="field">
-          <label for="staffName">Name (shown as "Uploaded by")</label>
-          <input id="staffName" maxlength="120" placeholder="e.g. Sh. Ramesh Kumar, Lecturer">
-        </div>
-        <div class="field">
-          <label for="staffRole">Role</label>
-          <select id="staffRole">
-            <option>Uploader</option><option>Publisher</option><option>Administrator</option>
-          </select>
-        </div>
-      </div>
-      <p><button class="btn" id="addStaffBtn" type="button">Authorise manager</button></p>
-      <div class="tablewrap">
-        <table>
-          <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Action</th></tr></thead>
-          <tbody id="staffRows"></tbody>
-        </table>
-      </div>
-      <p class="note">Managers (Uploaders, Publishers and Administrators) are granted editor access to the website's Drive folder and database, as agreed. This direct access also means they can edit those resources outside this interface.</p>
-    </section>
-
     <section id="categories" class="panel" hidden>
       <h2>Manage categories</h2>
       <div class="field">
@@ -417,14 +388,31 @@
     </section>
 
     <section id="members" class="panel" hidden>
-      <h2>Staff and user groups</h2>
+      <h2>People who can sign in</h2>
+      <p class="note">Everyone here is one row of the <strong>Staff</strong> sheet. Coordinators are added and removed automatically from the Email column of the Interventions sheet (within 15 minutes), and DEOs add BEEOs, BPOs and schools through the DEO directory. Add anyone else below.</p>
+
+      <h3>Check an email</h3>
       <div class="grid">
         <div class="field">
-          <label for="memberEmail">Google account email</label>
+          <label for="checkEmail">Google account email</label>
+          <input id="checkEmail" type="email" placeholder="name@gmail.com">
+        </div>
+      </div>
+      <p><button class="btn secondary" id="checkBtn" type="button">Check what they can do</button></p>
+      <div id="checkOut" class="note" hidden></div>
+
+      <h3>➕ Add a person</h3>
+      <div class="grid">
+        <div class="field">
+          <label for="memberEmail">Google account email *</label>
           <input id="memberEmail" type="email" placeholder="name@gmail.com">
         </div>
         <div class="field">
-          <label for="memberGroup">Group</label>
+          <label for="personName">Name (shown as "Uploaded by")</label>
+          <input id="personName" maxlength="120" placeholder="e.g. Sh. Ramesh Kumar, Lecturer">
+        </div>
+        <div class="field">
+          <label for="memberGroup">Access *</label>
           <select id="memberGroup"></select>
         </div>
         <div class="field" id="memberBlockField" hidden>
@@ -432,15 +420,19 @@
           <select id="memberBlock"></select>
         </div>
       </div>
-      <p><button class="btn" id="addMemberBtn" type="button">Add user</button>
+      <p id="accessHelp" class="note"></p>
+      <p><button class="btn" id="addMemberBtn" type="button">Add person</button>
          <button class="btn secondary" id="openDirectory" type="button" onclick="openStaffPage({ page: 'members' }, '_blank')">Open the DEO directory</button></p>
+
+      <h3>Everyone (<span id="peopleCount">0</span>)</h3>
+      <div class="field" style="max-width:420px"><input id="peopleFilter" type="search" placeholder="Search name, email, group…" aria-label="Search people"></div>
       <div class="tablewrap">
         <table>
-          <thead><tr><th>Email</th><th>Group</th><th>Block</th><th>Action</th></tr></thead>
+          <thead><tr><th>Name</th><th>Email</th><th>Access</th><th>Block</th><th>Action</th></tr></thead>
           <tbody id="memberRows"></tbody>
         </table>
       </div>
-      <p class="note">Groups: Staff, DEOs, BPOs, BEEOs, GSSS, GHS, GMS and GPS. Users in the <strong>Staff</strong> group can open Restricted documents and nothing else; they cannot upload, edit or open this administration area. Users in the other groups can open the Restricted documents ticked for their group, and nothing else. When you upload or edit a Restricted document, tick the groups that may open it. Managers can always see Restricted documents.</p>
+      <p class="note"><strong>Staff</strong> group: opens the Restricted documents ticked for Staff, and their letters; cannot upload. <strong>DEOs, BPOs, BEEOs, GSSS, GHS, GMS, GPS</strong>: open the Restricted documents ticked for their group. <strong>Uploader</strong>: also uploads (saved as Private Drafts). <strong>Publisher</strong>: also publishes and edits documents. <strong>Administrator</strong>: everything, including this page. Managers (Uploader, Publisher, Administrator) get editor access to the website's Drive folder and database.</p>
       <h3>Education blocks</h3>
       <p class="note">One block per line. Each DEO enters BEEOs, BPOs and schools only for the block set for them above.</p>
       <textarea id="blocksText" rows="8" style="width:100%;max-width:420px" aria-label="Education blocks, one per line"></textarea>
@@ -908,13 +900,11 @@ var ListTools = (function() {
     function configureInterface() {
       const p = state.permissions || {};
       document.querySelector('[data-tab="upload"]').hidden = !p.upload;
-      document.querySelector('[data-tab="staff"]').hidden = !p.manageStaff;
       document.querySelector('[data-tab="categories"]').hidden = !p.manageCategories;
       document.querySelector('[data-tab="members"]').hidden = !p.manageMembers;
       document.querySelector('[data-tab="interventions"]').hidden = !p.manageInterventions;
       document.querySelector('[data-tab="ownertools"]').hidden = !state.ownerTools;
       renderOwnerTools();
-      document.getElementById('staff').hidden = !p.manageStaff || activeTab !== 'staff';
       document.getElementById('categories').hidden = !p.manageCategories || activeTab !== 'categories';
       document.getElementById('members').hidden = !p.manageMembers || activeTab !== 'members';
       document.querySelectorAll('[data-publish-only]').forEach(el => el.hidden = !p.publish);
@@ -952,20 +942,14 @@ var ListTools = (function() {
       if (!upChecks.children.length) upChecks.innerHTML = groupChecks('aud', ['Staff']);
 
       const p = state.permissions || {};
-      if (p.manageStaff) {
-        document.getElementById('staffRows').innerHTML = (state.staff || []).map(s =>
-          `<tr><td>${esc(s.name || '—')}</td><td>${esc(s.email)}</td><td>${esc(s.role)}</td><td><div class="rowactions">
-            <button type="button" class="btn gray" data-action="name-staff" data-email="${esc(s.email)}" data-name="${esc(s.name || '')}">Set name</button>
-            <button type="button" class="btn red" data-action="remove-staff" data-email="${esc(s.email)}">Remove</button></div>
-          </td></tr>`
-        ).join('') || '<tr><td colspan="4">No staff records found.</td></tr>';
-      }
       if (p.manageMembers) {
         const groups = state.groups || ['Staff'];
         const pick = document.getElementById('memberGroup');
         const keepGroup = pick.value;
-        pick.innerHTML = groups.map(g => `<option>${esc(g)}</option>`).join('');
-        if (groups.includes(keepGroup)) pick.value = keepGroup;
+        pick.innerHTML = `<optgroup label="Staff area (sees documents)">${groups.map(g => `<option>${esc(g)}</option>`).join('')}</optgroup>
+          <optgroup label="Managers (upload and manage documents)"><option>Uploader</option><option>Publisher</option><option>Administrator</option></optgroup>`;
+        if (keepGroup) pick.value = keepGroup;
+        updateAccessHelp();
         const blocks = state.blocks || [];
         const blockPick = document.getElementById('memberBlock');
         const keepBlock = blockPick.value;
@@ -976,21 +960,54 @@ var ListTools = (function() {
           document.getElementById('blocksText').value = blocks.join('\n');
         }
 
-        document.getElementById('memberRows').innerHTML = (state.members || []).map(m =>
-          `<tr><td>${esc(m.email)}${m.source === 'Directory' ? ' <span class="tag">DEO directory</span>' : ''}${m.source === 'Interventions' ? ' <span class="tag">Interventions list</span>' : ''}</td>
-            <td><select class="grpSelect" data-email="${esc(m.email)}" aria-label="Group">
-              ${groups.map(g => `<option${g === m.group ? ' selected' : ''}>${esc(g)}</option>`).join('')}
-            </select></td>
-            <td>${m.group === 'DEOs'
-              ? `<select class="blockSelect" data-email="${esc(m.email)}" aria-label="Block">
-                  <option value="">No block</option>
-                  ${blocks.concat(m.block && !blocks.includes(m.block) ? [m.block] : [])
-                    .map(b => `<option${b === m.block ? ' selected' : ''}>${esc(b)}</option>`).join('')}
-                </select>`
-              : esc(m.block || '')}</td>
-            <td><button type="button" class="btn red" data-action="remove-member" data-email="${esc(m.email)}">Remove</button></td></tr>`
-        ).join('') || '<tr><td colspan="4">No users yet.</td></tr>';
+        renderPeople();
       }
+    }
+
+    // "People": one row per person of the Staff sheet (managers and groups together).
+    const ACCESS_HELP = {
+      Staff: 'Opens the Restricted documents ticked for Staff, and their letters. Cannot upload.',
+      DEOs: 'Block-level: opens the Restricted documents ticked for DEOs and enters BEEOs, BPOs and schools of their block in the DEO directory.',
+      Uploader: 'Uploads documents (saved as Private Drafts) and sees every document.',
+      Publisher: 'Uploads, publishes and edits documents.',
+      Administrator: 'Everything, including this page.'
+    };
+    function updateAccessHelp() {
+      const v = val('memberGroup');
+      document.getElementById('memberBlockField').hidden = v !== 'DEOs';
+      document.getElementById('accessHelp').textContent = ACCESS_HELP[v] || ('Opens the Restricted documents ticked for ' + v + '.');
+    }
+    function sourceTag(p) {
+      if (p.source === 'Interventions') return ' <span class="tag" title="Kept in step with the Interventions sheet">Coordinator · automatic</span>';
+      if (p.source === 'Directory') return ' <span class="tag" title="Entered by a DEO">DEO directory</span>';
+      return '';
+    }
+    function renderPeople() {
+      const groups = state.groups || ['Staff'];
+      const blocks = state.blocks || [];
+      const q = (document.getElementById('peopleFilter').value || '').trim().toLowerCase();
+      const all = state.signIns || [];
+      const people = all.filter(p => !q || [p.name, p.email, p.role, p.group, p.block, p.source === 'Interventions' ? 'coordinator' : p.source]
+        .join(' ').toLowerCase().includes(q));
+      document.getElementById('peopleCount').textContent = all.length;
+      document.getElementById('memberRows').innerHTML = people.map(m =>
+        `<tr><td>${esc(m.name || '—')}</td>
+          <td>${esc(m.email)}${sourceTag(m)}</td>
+          <td>${m.role ? `<strong>${esc(m.role)}</strong>${m.group ? '<br>' : ''}` : ''}${m.group
+            ? `<select class="grpSelect" data-email="${esc(m.email)}" aria-label="Group">
+                ${groups.map(g => `<option${g === m.group ? ' selected' : ''}>${esc(g)}</option>`).join('')}
+              </select>` : ''}</td>
+          <td>${m.group === 'DEOs'
+            ? `<select class="blockSelect" data-email="${esc(m.email)}" aria-label="Block">
+                <option value="">No block</option>
+                ${blocks.concat(m.block && !blocks.includes(m.block) ? [m.block] : [])
+                  .map(b => `<option${b === m.block ? ' selected' : ''}>${esc(b)}</option>`).join('')}
+              </select>`
+            : esc(m.block || '')}</td>
+          <td><div class="rowactions">
+            <button type="button" class="btn gray" data-action="name-staff" data-email="${esc(m.email)}" data-name="${esc(m.name || '')}">Set name</button>
+            <button type="button" class="btn red" data-action="remove-person" data-email="${esc(m.email)}" data-coord="${m.source === 'Interventions' ? 1 : ''}" data-role="${esc(m.role || '')}">Remove</button></div></td></tr>`
+      ).join('') || `<tr><td colspan="5">${q ? 'Nobody matches.' : 'Nobody yet.'}</td></tr>`;
     }
 
     // The category list's last choice: file under Miscellaneous and ask the administrator for a new one.
@@ -1628,6 +1645,23 @@ var ListTools = (function() {
           showOk(result.message);
           init();
         }).withFailureHandler(showError).removeStaffOnlyCoordinator(button.dataset.coord, button.dataset.email);
+      } else if (action === 'remove-person') {
+        const email = button.dataset.email;
+        if (button.dataset.coord && button.dataset.role) {
+          if (!confirm(email + ' stops being ' + button.dataset.role + '. As a coordinator in the Interventions sheet they stay in the Staff group. Continue?')) return;
+          staffRun().withSuccessHandler(result => { showOk(result.message); init(); })
+            .withFailureHandler(showError).removeAuthorisedStaff(email);
+          return;
+        }
+        if (button.dataset.coord) {
+          alert(email + ' is a coordinator: the Interventions sheet decides who is in Staff. Remove or change their email in the Interventions tab (or the sheet), and they leave within 15 minutes.');
+          return;
+        }
+        if (!confirm('Remove all website access for ' + email + '?')) return;
+        staffRun().withSuccessHandler(result => {
+          showOk(result.message);
+          init();
+        }).withFailureHandler(showError).removePerson(email);
       } else if (action === 'remove-member') {
         const email = button.dataset.email;
         if (!confirm('Remove ' + email + ' from their group?')) return;
@@ -1706,26 +1740,6 @@ var ListTools = (function() {
         });
     }
 
-    function addStaff() {
-      const email = val('staffEmail').trim();
-      if (!email) {
-        showError({message:'Enter the manager’s Google account email.'});
-        return;
-      }
-      const button = document.getElementById('addStaffBtn');
-      button.disabled = true;
-      staffRun().withSuccessHandler(result => {
-        showOk(result.message);
-        document.getElementById('staffEmail').value = '';
-        document.getElementById('staffName').value = '';
-        button.disabled = false;
-        init();
-      }).withFailureHandler(error => {
-        showError(error);
-        button.disabled = false;
-      }).addAuthorisedStaff(email, val('staffRole'), val('staffName').trim());
-    }
-
     function addMemberUi() {
       const email = val('memberEmail').trim();
       if (!email) { showError({message:'Enter the user’s Google account email.'}); return; }
@@ -1734,12 +1748,13 @@ var ListTools = (function() {
       staffRun().withSuccessHandler(result => {
         showOk(result.message);
         document.getElementById('memberEmail').value = '';
+        document.getElementById('personName').value = '';
         button.disabled = false;
         init();
       }).withFailureHandler(error => {
         showError(error);
         button.disabled = false;
-      }).addMember(email, val('memberGroup'), val('memberGroup') === 'DEOs' ? val('memberBlock') : '');
+      }).addPerson(email, val('memberGroup'), val('personName').trim(), val('memberGroup') === 'DEOs' ? val('memberBlock') : '');
     }
 
     function addCat() {
@@ -1826,7 +1841,6 @@ var ListTools = (function() {
         init();   // reset the dropdown to the saved value
       }).updateDocumentStatus(sel.dataset.id, sel.value, sel.dataset.status);
     });
-    document.getElementById('staffRows').addEventListener('click', handleTableAction);
     document.getElementById('memberRows').addEventListener('click', handleTableAction);
     document.getElementById('memberRows').addEventListener('change', event => {
       const blockSel = event.target.closest('select.blockSelect');
@@ -1850,11 +1864,18 @@ var ListTools = (function() {
         init();   // put the box back to the saved group
       }).setMemberGroup(sel.dataset.email, sel.value);
     });
-    document.getElementById('addStaffBtn').addEventListener('click', addStaff);
-    document.getElementById('addMemberBtn').addEventListener('click', addMemberUi);
-    document.getElementById('memberGroup').addEventListener('change', () => {
-      document.getElementById('memberBlockField').hidden = val('memberGroup') !== 'DEOs';
+    document.getElementById('peopleFilter').addEventListener('input', renderPeople);
+    document.getElementById('checkBtn').addEventListener('click', () => {
+      const email = val('checkEmail').trim();
+      const out = document.getElementById('checkOut');
+      if (!email) { showError({ message: 'Type the email to check.' }); return; }
+      out.hidden = false; out.textContent = 'Checking…';
+      staffRun().withSuccessHandler(r => {
+        out.innerHTML = `<strong>${r.canSignIn ? '✅ Can sign in' : '⛔ Cannot sign in'}</strong> (${esc(r.email)})<br>` + r.lines.map(esc).join('<br>');
+      }).withFailureHandler(e => { out.hidden = true; showError(e); }).checkAccess(email);
     });
+    document.getElementById('addMemberBtn').addEventListener('click', addMemberUi);
+    document.getElementById('memberGroup').addEventListener('change', updateAccessHelp);
     document.getElementById('saveBlocksBtn').addEventListener('click', () => {
       const button = document.getElementById('saveBlocksBtn');
       button.disabled = true;
