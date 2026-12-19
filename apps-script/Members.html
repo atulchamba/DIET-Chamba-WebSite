@@ -130,6 +130,7 @@
     .kby{display:flex;border:1px solid #94a3b8;border-radius:999px;overflow:hidden;background:#fff}
     .kseg{min-height:40px;padding:8px 16px;border:0;background:#fff;color:#1f5a99;font:inherit;font-size:15px;font-weight:600;cursor:pointer}
     .kseg+.kseg{border-left:1px solid #94a3b8}
+    @media (max-width:480px){.kby{flex:1 1 100%}.kby .kseg{flex:1 1 33%;padding:8px 6px;font-size:14px}}
     .kseg[aria-pressed="true"]{background:#1f5a99;color:#fff}
     .ktiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
     .ktile{display:flex;flex-direction:column;align-items:flex-start;gap:2px;background:#fff;border:1px solid #dbe3ec;border-radius:12px;padding:14px 16px;text-align:left;cursor:pointer;font:inherit;color:inherit}
@@ -398,10 +399,11 @@ var CardKit = (function() {
 // ---- List tools: the same search, year, sort, date and Browse boxes as the public website ----
 var ListTools = (function() {
   var root = null, onChange = function() {}, mode = 'category', pick = '', showAll = false;
-  var docs = [], cats = [], ivs = [];
+  var docs = [], cats = [], ivs = [], cos = [];
   function h(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function(c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function q(k) { return root.querySelector('[data-k="' + k + '"]'); }
-  function group(d) { return mode === 'intervention' ? d.intervention : d.category; }
+  var MODES = { category: ['category', 'categories', '📁'], intervention: ['intervention', 'interventions', '🎯'], coordinator: ['coordinator', 'coordinators', '👤'] };
+  function group(d) { return d[(MODES[mode] || MODES.category)[0]]; }
   function when(d) { return Date.parse(d.issueDateIso || d.uploadedAtIso || '') || 0; }
   function changed() { onChange(); }
   function mount(el, callback) {
@@ -418,7 +420,8 @@ var ListTools = (function() {
       '<div class="kbrowse">' +
         '<div class="khead"><h3>Browse</h3><div class="kby" role="group" aria-label="Browse documents by">' +
           '<button type="button" class="kseg" data-mode="category" aria-pressed="true">Category</button>' +
-          '<button type="button" class="kseg" data-mode="intervention" aria-pressed="false">Intervention</button></div></div>' +
+          '<button type="button" class="kseg" data-mode="intervention" aria-pressed="false">Intervention</button>' +
+          '<button type="button" class="kseg" data-mode="coordinator" aria-pressed="false">Coordinator</button></div></div>' +
         '<div class="ktiles" data-k="tiles" role="group" aria-label="Browse"></div>' +
         '<button type="button" class="klink" data-k="more" hidden></button>' +
       '</div>';
@@ -437,13 +440,15 @@ var ListTools = (function() {
       if (ev.target.closest('[data-k="more"]')) { showAll = !showAll; tiles(); }
     });
   }
-  // The documents in view, with the category and intervention names to offer as tiles.
-  function setData(list, categories, interventions) {
+  // The documents in view, with the category, intervention and coordinator names to offer as tiles.
+  function setData(list, categories, interventions, coordinators) {
     docs = list || [];
     cats = (categories && categories.length ? categories : docs.map(function(d) { return d.category; })).filter(Boolean);
     ivs = (interventions && interventions.length ? interventions : docs.map(function(d) { return d.intervention; })).filter(Boolean);
     cats = cats.filter(function(c, i) { return cats.indexOf(c) === i; });
     ivs = ivs.filter(function(c, i) { return ivs.indexOf(c) === i; });
+    cos = (coordinators || []).concat(docs.map(function(d) { return d.coordinator; })).filter(Boolean);
+    cos = cos.filter(function(c, i) { return cos.indexOf(c) === i; }).sort(function(a, b) { return a.localeCompare(b); });
     if (!root) return;
     var y = q('year'), keep = y.value;
     var years = docs.map(function(d) { return String(d.issueDateIso || '').slice(0, 4); }).filter(function(v) { return /^\d{4}$/.test(v); });
@@ -455,18 +460,18 @@ var ListTools = (function() {
   function tiles() {
     if (!root) return;
     Array.prototype.forEach.call(root.querySelectorAll('.kseg'), function(b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-mode') === mode)); });
-    var names = mode === 'intervention' ? ivs : cats;
+    var names = mode === 'intervention' ? ivs : mode === 'coordinator' ? cos : cats;
     var counts = {};
     docs.forEach(function(d) { var g = group(d); if (g) counts[g] = (counts[g] || 0) + 1; });
     if (pick && names.indexOf(pick) === -1) pick = '';
     var withDocs = names.filter(function(c) { return counts[c] || c === pick; });
     var shown = (showAll || !withDocs.length) ? names : withDocs;
-    var icon = mode === 'intervention' ? '🎯' : '📁';
+    var icon = (MODES[mode] || MODES.category)[2];
     q('tiles').innerHTML = shown.length ? shown.map(function(c) {
       var n = counts[c] || 0;
       return '<button type="button" class="ktile' + (c === pick ? ' active' : '') + (n ? '' : ' none') + '" aria-pressed="' + (c === pick) + '" data-name="' + h(c) + '">' +
         '<span aria-hidden="true">' + icon + '</span><strong>' + h(c) + '</strong><small>' + (n ? n + (n === 1 ? ' document' : ' documents') : 'No documents yet') + '</small></button>';
-    }).join('') : '<div class="empty">No ' + (mode === 'intervention' ? 'interventions' : 'categories') + ' yet.</div>';
+    }).join('') : '<div class="empty">No ' + (MODES[mode] || MODES.category)[1] + ' yet.</div>';
     var more = q('more'), empty = names.length - withDocs.length;
     more.hidden = !(empty && withDocs.length);
     more.textContent = showAll ? 'Show only those with documents' : 'Show all ' + names.length + ' (' + empty + ' with no documents yet)';
@@ -479,7 +484,7 @@ var ListTools = (function() {
     var out = CardKit.filter(list.filter(function(d) {
       return (!year || String(d.issueDateIso || '').slice(0, 4) === year) && (!pick || group(d) === pick);
     }), text, function(d) {
-      var hay = String(textOf ? textOf(d) : [d.title, d.category, d.intervention, d.referenceNumber, d.description].join(' ')).toLowerCase();
+      var hay = String(textOf ? textOf(d) : [d.title, d.category, d.intervention, d.coordinator, d.referenceNumber, d.description].join(' ')).toLowerCase();
       return words.every(function(w) { return hay.indexOf(w) !== -1; });
     });
     return out.slice().sort(function(a, b) {
@@ -614,7 +619,7 @@ var ListTools = (function() {
 
     function renderDocs() {
       const docs = ListTools.apply(scopedDocs(), d =>
-        [d.title, d.category, d.intervention, d.referenceNumber, d.description, d.sender, d.addressedTo, d.uploadedBy, d.uploaderEmail, d.issueDate].join(' '));
+        [d.title, d.category, d.intervention, d.coordinator, d.referenceNumber, d.description, d.sender, d.addressedTo, d.uploadedBy, d.uploaderEmail, d.issueDate].join(' '));
 
       document.getElementById('count').textContent = docs.length + ' document(s)';
       const fact = (label, value) => value ? `<div><dt>${label}</dt><dd>${esc(value)}</dd></div>` : '';

@@ -160,7 +160,7 @@ h2[tabindex="-1"]:focus{outline:none}
   .categories{margin:0 -12px;padding:2px 12px 8px}
   .doc{padding:13px}
   .browseby{flex:1 1 100%}
-  .seg{flex:1 1 50%;padding:8px 10px}
+  .seg{flex:1 1 33%;padding:8px 6px;font-size:14px}
 }
 
 @media print{
