@@ -72,7 +72,7 @@ function staffApi_() {
     reviewLetterAction: reviewLetterAction,
     draftLetterWithAi: draftLetterWithAi, makeLetterPdf: makeLetterPdf,
     addEnclosure: addEnclosure, lookupDocumentsBySerial: lookupDocumentsBySerial, createNewLetter: createNewLetter,
-    recordLetterIssue: recordLetterIssue,
+    recordLetterIssue: recordLetterIssue, reportReceiptProblem: reportReceiptProblem, remarkLetter: remarkLetter,
     addPerson: addPerson, removePerson: removePerson, checkAccess: checkAccess
   };
 }

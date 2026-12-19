@@ -20,7 +20,7 @@ const LETTERS = {
   HEADERS: ['ID', 'Parent ID', 'Root ID', 'Document ID', 'Assignee Email', 'Assignee Name',
     'Assignee Type', 'Block', 'UDISE Code', 'Assigned By', 'Assigned At', 'Due Date', 'Status',
     'Action Note', 'Reply Document ID', 'Action At', 'Review Comment', 'Reviewed By', 'Reviewed At',
-    'Notified', 'Last Reminder', 'History', 'Priority'],
+    'Notified', 'Last Reminder', 'History', 'Priority', 'Receipt Issue'],
   // Priority marks (HP Office Manual 2011, 11.4 (xv) and 11.6): they decide the suggested due date
   // and how soon an approved letter must be issued (Despatch.gs). Most urgent first.
   PRIORITIES: ['Most Immediate', 'Immediate', 'Urgent', 'Time-bound', 'Ordinary'],
@@ -245,7 +245,9 @@ function documentsById_() {
 /**
  * Marks a document as needing action by a coordinator (by default the letter's coordinator).
  * payload: { documentId, coordinator (name from the list, optional), dueDate 'yyyy-mm-dd', note,
- *            priority (one of LETTERS.PRIORITIES; default Ordinary) }
+ *            priority (one of LETTERS.PRIORITIES; default Ordinary),
+ *            receivedOn 'yyyy-mm-dd', receivedMode (DIARY.MODES), isDo (a D.O. letter) }
+ * The letter is entered in the diary register once (Diary.gs).
  */
 function assignLetter(payload) {
   const ctx = requireRole_(['Publisher', 'Administrator']);
@@ -268,6 +270,7 @@ function assignLetter(payload) {
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   let r;
+  let diaryNo = '';
   try {
     const already = readLetterItems_().find(function(x) {
       return !x.r[LC['Parent ID']] && String(x.r[LC['Document ID']]) === doc.id &&
@@ -280,7 +283,9 @@ function assignLetter(payload) {
     addHistory_(r, ctx.email, 'Assigned' + (r[LC['Priority']] !== LETTERS.DEFAULT_PRIORITY ? ' (' + r[LC['Priority']] + ')' : ''), payload.note);
     if (String(payload.note || '').trim()) r[LC['Review Comment']] = clean_(payload.note, 1000);
     appendTextRow_(sh, r);
-    audit_(ctx.email, 'ASSIGN_LETTER', doc.id, person.name + ' | due ' + formatDay_(due));
+    diaryNo = diariseLetter_(doc, { receivedOn: payload.receivedOn, mode: payload.receivedMode, isDo: !!payload.isDo,
+      priority: r[LC['Priority']], itemId: id, markedTo: person.name, by: ctx.email });
+    audit_(ctx.email, 'ASSIGN_LETTER', doc.id, person.name + ' | due ' + formatDay_(due) + ' | diary ' + diaryNo);
   } finally {
     lock.releaseLock();
   }
@@ -295,7 +300,7 @@ function assignLetter(payload) {
     'your reply to the sender and/or letters to block or school officials.');
   markNotified_(r[LC['ID']], sent);
   refreshAccessListQuietly_();
-  return { message: 'Assigned to ' + person.name + ', due ' + formatDay_(due) + '.' +
+  return { message: 'Diary No. ' + diaryNo + '. Assigned to ' + person.name + ', due ' + formatDay_(due) + '.' +
     (sent ? ' An email has been sent.' : ' The email could not be sent today; it goes out with tomorrow morning\'s summary.') + share };
 }
 
@@ -331,6 +336,7 @@ function getMyLetters() {
   const me = letterUser_();
   const docs = documentsById_();
   DESPATCH_BY_DOC_ = null;
+  DIARY_BY_DOC_ = null;
   const items = readLetterItems_().map(function(x) { return x.r; }).filter(function(r) {
     return me.isManager || normaliseEmail_(r[LC['Assignee Email']]) === me.email ||
       normaliseEmail_(r[LC['Assigned By']]) === me.email;
@@ -345,6 +351,9 @@ function getMyLetters() {
     aiSenders: LETTERS.SENDERS.map(function(x) { return { name: x.name, prefix: x.prefix, signature: x.signature }; }),
     newKinds: LETTERS.NEW_KINDS,
     priorities: LETTERS.PRIORITIES,
+    diaryModes: DIARY.MODES,
+    receiptProblems: DIARY.PROBLEMS,
+    diary: me.isManager ? diaryRegisterForClient_() : [],
     despatchModes: DESPATCH.MODES,
     register: me.isManager ? despatchRegisterForClient_(docs, me) : [],
     reviewers: letterReviewers_(),
@@ -357,7 +366,8 @@ function getMyLetters() {
       .map(function(c) { return { name: c.name, designation: c.designation }; }) : [],
     trackable: me.isManager ? Object.keys(docs).map(function(k) { return docs[k]; })
       .filter(function(d) { return !isLetterUpload_(d.id) && !d.enclosureOf; })
-      .map(function(d) { return { id: d.id, title: d.title, coordinator: d.coordinator, reference: d.referenceNumber, issueDate: d.issueDate }; }) : []
+      .map(function(d) { return { id: d.id, title: d.title, coordinator: d.coordinator, reference: d.referenceNumber, issueDate: d.issueDate,
+        uploadedIso: d.uploadedAtIso || '', fromInbox: d.uploadedBy === 'Drive inbox' }; }) : []
   };
 }
 
@@ -398,6 +408,8 @@ function itemForClient_(r, docs, me) {
     category: doc.category || '',
     sender: doc.sender || '',
     priority: letterPriority_(r[LC['Priority']]),
+    diary: String(r[LC['Assignee Type']]) === LETTERS.NEW_LETTER_TYPE ? null : diaryForDoc_(r[LC['Document ID']]),
+    receiptIssue: String(r[LC['Receipt Issue']] || ''),
     uploadedBy: doc.uploadedBy === 'Drive inbox' ? 'Drive inbox' : (doc.uploadedByName || ''),
     uploaderEmail: doc.uploadedBy === 'Drive inbox' ? '' : (doc.uploadedBy || ''),
     uploadedAt: doc.uploadedAt || '',
@@ -424,6 +436,7 @@ function itemForClient_(r, docs, me) {
     mine: assignee === me.email,
     canAct: (assignee === me.email || me.isAdmin) && isOpenStatus_(r[LC['Status']]),
     canReview: (sender === me.email || me.isAdmin) && String(r[LC['Status']]) === LETTERS.WAITING_REVIEW,
+    canRemark: (sender === me.email || me.isAdmin) && String(r[LC['Status']]) === DIARY.NOT_MINE,
     history: trailSteps_(r, docs, me.email)
   };
 }
@@ -656,6 +669,7 @@ function submitLetterAction(payload) {
     fresh[LC['Reply Document ID']] = splitIds_(fresh[LC['Reply Document ID']]).concat(ids).join(', ');
     fresh[LC['Action At']] = new Date();
     fresh[LC['Status']] = LETTERS.WAITING_REVIEW;
+    fresh[LC['Receipt Issue']] = '';   // problems found on receipt end with the action
     addHistory_(fresh, me.email, 'Action taken', note, ids, linkedIds, { orders: orders, delay: delay });
     writeLetterItem_(sh, found.row, fresh);
     audit_(me.email, 'LETTER_ACTION_TAKEN', String(r[LC['ID']]), clean_(note, 200));
@@ -821,7 +835,10 @@ function formatDay_(d) {
 }
 
 function letterSummary_(doc, r) {
+  let diary = null;
+  try { diary = doc.id ? diaryForDoc_(doc.id) : null; } catch (e) { diary = null; }
   return 'Letter: ' + (doc.title || '') + '\n' +
+    (diary ? 'Diary No.: ' + diary.no + ' (received ' + diary.receivedOn + ')\n' : '') +
     (doc.referenceNumber ? 'Reference: ' + doc.referenceNumber + '\n' : '') +
     'Due by: ' + formatDay_(toDate_(r[LC['Due Date']])) + '\n';
 }
