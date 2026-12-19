@@ -266,6 +266,7 @@ function getAdminData() {
     enclosures: enclosuresByParent_(docsById, function() { return true; }, ctx.email),
     staff: role === 'Administrator' ? getStaffList_() : [],
     members: role === 'Administrator' ? getMembersList_() : [],
+    signIns: role === 'Administrator' ? getPeople_() : [],   // everyone who can sign in (People.gs)
     groups: APP.GROUPS,
     blocks: getBlocks_(),
     likes: getLikesSummary_(ctx.email),
@@ -785,11 +786,9 @@ function addAuthorisedStaffImpl_(email, role, name) {
   lock.waitLock(30000);
   try {
     const ss = db_();
-    const staff = ss.getSheetByName(APP.STAFF);
-    const values = staff.getDataRange().getValues();
-    if (values.slice(1).some(r => normaliseEmail_(r[0]) === email)) {
-      throw new Error('This manager is already authorised.');
-    }
+    const staff = peopleSheet_();   // one row per person (People.gs)
+    if (getStaffRole_(email)) throw new Error('This manager is already authorised.');
+    const existing = memberMap_()[email];   // already in a group: becomes a manager on the same row
 
     const folder = DriveApp.getFolderById(prop_('ROOT_FOLDER_ID'));
     const databaseFile = DriveApp.getFileById(ss.getId());
@@ -799,8 +798,12 @@ function addAuthorisedStaffImpl_(email, role, name) {
     folder.addEditor(email);
     try {
       databaseFile.addEditor(email);
-      ensureStaffNameHeader_(staff);
-      appendTextRow_(staff, [email, role, new Date(), name]);
+      if (existing) {
+        staff.getRange(existing.row, PC.role).setNumberFormat('@').setValue(role);
+        if (name) staff.getRange(existing.row, PC.name).setNumberFormat('@').setValue(name);
+      } else {
+        appendTextRow_(staff, [email, role, new Date(), name]);
+      }
     } catch (err) {
       try { folder.removeEditor(email); } catch (ignored) {}
       try { databaseFile.removeEditor(email); } catch (ignored) {}
@@ -822,7 +825,7 @@ function ensureStaffNameHeader_(sh) {
   if (!String(head.getValue() || '').trim()) head.setValue('Name');
 }
 
-/** Administrators: set the name shown for a manager (as "Uploaded by" on their documents). */
+/** Administrators: set a person's name (shown as "Uploaded by" on their documents). */
 function setStaffName(email, name) {
   const actor = requireRole_(['Administrator']).email;
   email = normaliseEmail_(email);
@@ -830,10 +833,10 @@ function setStaffName(email, name) {
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
-    const sh = db_().getSheetByName(APP.STAFF);
+    const sh = peopleSheet_();
     const rows = sh.getRange(2, 1, Math.max(1, sh.getLastRow() - 1), 1).getValues();
     const index = rows.findIndex(r => normaliseEmail_(r[0]) === email);
-    if (index < 0) throw new Error('Manager not found.');
+    if (index < 0) throw new Error('Person not found.');
     ensureStaffNameHeader_(sh);
     const cell = sh.getRange(index + 2, 4);
     cell.setNumberFormat('@');
@@ -888,9 +891,9 @@ function removeAuthorisedStaffImpl_(email) {
   lock.waitLock(30000);
   try {
     const ss = db_();
-    const sh = ss.getSheetByName(APP.STAFF);
+    const sh = peopleSheet_();
     const data = sh.getDataRange().getValues();
-    const rowIndex = data.findIndex((r, i) => i > 0 && normaliseEmail_(r[0]) === email);
+    const rowIndex = data.findIndex((r, i) => i > 0 && normaliseEmail_(r[0]) === email && APP.ROLES.indexOf(String(r[1] || '').trim()) !== -1);
     if (rowIndex < 1) throw new Error('Manager not found.');
 
     const targetRole = String(data[rowIndex][1] || '');
@@ -899,7 +902,9 @@ function removeAuthorisedStaffImpl_(email) {
       if (adminCount <= 1) throw new Error('You cannot remove the last Administrator.');
     }
 
-    sh.deleteRow(rowIndex + 1);
+    // Also in a group (e.g. a coordinator): keep the row, without the role.
+    if (APP.GROUPS.indexOf(String(data[rowIndex][PC.group - 1] || '').trim()) !== -1) sh.getRange(rowIndex + 1, PC.role).setValue('');
+    else sh.deleteRow(rowIndex + 1);
 
     const warnings = [];
     try { DriveApp.getFolderById(prop_('ROOT_FOLDER_ID')).removeEditor(email); } catch (e) { warnings.push('documents folder'); }
@@ -1000,7 +1005,7 @@ function setupMembers() {
   lock.waitLock(30000);
   try {
     const props = PropertiesService.getScriptProperties();
-    ensureSheet_(db_(), APP.MEMBERS, ['Email', 'Added At', 'Group']);
+    peopleSheet_();   // people are in the Staff sheet (People.gs)
 
     let restricted;
     const folderId = props.getProperty('RESTRICTED_FOLDER_ID');
@@ -1371,9 +1376,8 @@ function setupGroups() {
   lock.waitLock(30000);
   try {
     const props = PropertiesService.getScriptProperties();
-    const sh = db_().getSheetByName(APP.MEMBERS);
-    if (!sh || !props.getProperty('RESTRICTED_FOLDER_ID')) throw new Error('Run setupMembers() first.');
-    ensureMemberGroupColumn_(sh);
+    if (!props.getProperty('RESTRICTED_FOLDER_ID')) throw new Error('Run setupMembers() first.');
+    peopleSheet_();
     ensureExtraColumns_(db_().getSheetByName(APP.SHEET));
 
     let folder;
@@ -1449,6 +1453,12 @@ function setupGroups() {
 }
 
 function getMembersList_() {
+  if (staffMerged_()) {
+    const map = memberMap_();
+    return Object.keys(map).filter(e => map[e].group).map(e => ({
+      email: e, group: map[e].group, source: map[e].source, block: map[e].block, name: map[e].name
+    }));
+  }
   const sh = db_().getSheetByName(APP.MEMBERS);
   if (!sh || sh.getLastRow() < 2) return [];
   const cols = Math.min(5, sh.getMaxColumns());
@@ -1485,15 +1495,16 @@ function ensureMemberGroupColumn_(sh) {
  * Staff-group users can open Restricted documents (Google Drive enforces it). The other groups
  * are recorded but are not given access to documents yet.
  */
-function addMember(email, group, block) {
-  const result = addMemberImpl_(email, group, block);
+function addMember(email, group, block, name) {
+  const result = addMemberImpl_(email, group, block, name);
   refreshAccessListQuietly_();
   return result;
 }
 
-function addMemberImpl_(email, group, block) {
+function addMemberImpl_(email, group, block, name) {
   const actor = requireRole_(['Administrator']).email;
   email = normaliseEmail_(email);
+  name = clean_(name, 120);
   group = normaliseGroup_(group);
   block = group === 'DEOs' ? normaliseBlock_(block, true) : '';
   if (!isValidEmail_(email)) throw new Error('Enter a valid Google account email.');
@@ -1501,8 +1512,8 @@ function addMemberImpl_(email, group, block) {
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
-    const sh = db_().getSheetByName(APP.MEMBERS);
-    if (!sh) throw new Error('The Staff area is not set up yet. Run setupMembers() once.');
+    if (!PropertiesService.getScriptProperties().getProperty('RESTRICTED_FOLDER_ID')) throw new Error('The Staff area is not set up yet. Run setupMembers() once.');
+    const sh = peopleSheet_();
     if (getStaffRole_(email)) throw new Error('This person is a manager and can already view restricted documents.');
     if (getMembersList_().some(m => normaliseEmail_(m.email) === email)) {
       throw new Error('This person is already in a group. Use the Group box in the list to move them.');
@@ -1515,8 +1526,7 @@ function addMemberImpl_(email, group, block) {
       : groupIndexFile_(group);
     access.addViewer(email);
     try {
-      ensureMemberGroupColumn_(sh);
-      appendTextRow_(sh, [email, new Date(), group, '', block]);
+      putMemberRow_(sh, email, group, '', block, name);
     } catch (err) {
       try { access.removeViewer(email); } catch (ignored) {}
       throw err;
@@ -1547,12 +1557,10 @@ function setMemberGroupImpl_(email, group) {
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
-    const sh = db_().getSheetByName(APP.MEMBERS);
-    if (!sh) throw new Error('The Staff area is not set up yet.');
-    const data = sh.getDataRange().getValues();
-    const rowIndex = data.findIndex((r, i) => i > 0 && normaliseEmail_(r[0]) === email);
-    if (rowIndex < 1) throw new Error('User not found.');
-    const old = APP.GROUPS.indexOf(String(data[rowIndex][2] || '').trim()) !== -1 ? String(data[rowIndex][2]).trim() : 'Staff';
+    const sh = peopleSheet_();
+    const m = memberMap_()[email];
+    if (!m || !m.group) throw new Error('User not found.');
+    const old = m.group;
     if (old === group) return { message: 'No change: ' + email + ' is already in ' + group + '.' };
 
     // Give the new access first, so a failure leaves them where they were.
@@ -1561,14 +1569,8 @@ function setMemberGroupImpl_(email, group) {
       : groupIndexFile_(group);
     newAccess.addViewer(email);
 
-    ensureMemberGroupColumn_(sh);
-    const cell = sh.getRange(rowIndex + 1, 3);
-    cell.setNumberFormat('@');
-    cell.setValue(group);
-    // Moved out of Staff by hand: the Interventions sheet no longer manages this person.
-    if (String(data[rowIndex][3] || '').trim() === INTERVENTIONS_SOURCE) {
-      sh.getRange(rowIndex + 1, 4).setValue('');
-    }
+    // Moved by hand: the Interventions sheet no longer manages this person.
+    setMemberCells_(sh, m.row, group, m.source === INTERVENTIONS_SOURCE ? '' : m.source, m.block);
 
     let warning = '';
     try {
@@ -1604,18 +1606,16 @@ function removeMemberImpl_(email) {
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
-    const sh = db_().getSheetByName(APP.MEMBERS);
-    if (!sh) throw new Error('The Staff area is not set up yet.');
-    const data = sh.getDataRange().getValues();
-    const rowIndex = data.findIndex((r, i) => i > 0 && normaliseEmail_(r[0]) === email);
-    if (rowIndex < 1) throw new Error('User not found.');
-    const group = APP.GROUPS.indexOf(String(data[rowIndex][2] || '').trim()) !== -1 ? String(data[rowIndex][2]).trim() : 'Staff';
+    const sh = peopleSheet_();
+    const m = memberMap_()[email];
+    if (!m || !m.group) throw new Error('User not found.');
+    const group = m.group;
     if (group === 'Staff' && interventionStaffSyncOn_() && interventionEmails_()[email]) {
       throw new Error(email + ' is a coordinator in the Interventions list, which decides who is in Staff. ' +
         'Remove or change their email in the Interventions tab instead.');
     }
 
-    sh.deleteRow(rowIndex + 1);
+    dropMemberRow_(sh, m.row);
     let warning = '';
     try {
       const access = group === 'Staff'
@@ -1748,13 +1748,10 @@ function setMemberBlockImpl_(email, block) {
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
-    const sh = db_().getSheetByName(APP.MEMBERS);
-    if (!sh) throw new Error('The Staff area is not set up yet.');
-    ensureMemberGroupColumn_(sh);
-    const data = sh.getDataRange().getValues();
-    const rowIndex = data.findIndex((r, i) => i > 0 && normaliseEmail_(r[0]) === email);
-    if (rowIndex < 1) throw new Error('User not found.');
-    const cell = sh.getRange(rowIndex + 1, 5);
+    const sh = peopleSheet_();
+    const m = memberMap_()[email];
+    if (!m || !m.group) throw new Error('User not found.');
+    const cell = sh.getRange(m.row, PC.block);
     cell.setNumberFormat('@');
     cell.setValue(block);
     audit_(actor, 'SET_MEMBER_BLOCK', email, block);
@@ -2076,9 +2073,7 @@ function syncDirectory_() {
   const props = PropertiesService.getScriptProperties();
   if (!props.getProperty('DIRECTORY_ID')) return;
   const dsh = directorySheet_();
-  const msh = db_().getSheetByName(APP.MEMBERS);
-  if (!msh) return;
-  ensureMemberGroupColumn_(msh);
+  const msh = peopleSheet_();   // the caller holds the script lock
 
   const last = dsh.getLastRow();
   const rows = last < 2 ? [] : dsh.getRange(2, 1, last - 1, DIRECTORY_HEADERS.length).getValues();
@@ -2112,15 +2107,9 @@ function syncDirectory_() {
   });
 
   // Who is in the groups now.
-  const mlast = msh.getLastRow();
-  const mrows = mlast < 2 ? [] : msh.getRange(2, 1, mlast - 1, 4).getValues();
+  const all = memberMap_();
   const current = {};   // email -> { group, source, row }
-  mrows.forEach(function(r, k) {
-    const email = normaliseEmail_(r[0]);
-    if (!email) return;
-    const g = String(r[2] || '').trim();
-    current[email] = { group: APP.GROUPS.indexOf(g) !== -1 ? g : 'Staff', source: String(r[3] || '').trim(), row: k + 2 };
-  });
+  Object.keys(all).forEach(function(email) { if (all[email].group) current[email] = all[email]; });
 
   let budget = 25;
   const log = [];
@@ -2141,11 +2130,11 @@ function syncDirectory_() {
       groupIndexFile_(w.group).addViewer(email);
       let warning;
       if (!m) {
-        appendTextRow_(msh, [email, new Date(), w.group, DIRECTORY_SOURCE]);
+        appendTextRow_(msh, [email, '', new Date(), String(rows[w.i][2] || '').trim(), w.group, DIRECTORY_SOURCE, '']);
         warning = syncMemberDocShares_(email, null, w.group);
         log.push(email + ' -> ' + w.group);
       } else {
-        const cell = msh.getRange(m.row, 3);
+        const cell = msh.getRange(m.row, PC.group);
         cell.setNumberFormat('@');
         cell.setValue(w.group);
         try { groupIndexFile_(m.group).removeViewer(email); } catch (e) { /* reported below if it matters */ }
@@ -2168,7 +2157,7 @@ function syncDirectory_() {
     deleteRows.push(m.row);
     log.push(email + ' removed from ' + m.group);
   });
-  deleteRows.sort((a, b) => b - a).forEach(r => msh.deleteRow(r));
+  deleteRows.sort((a, b) => b - a).forEach(r => dropMemberRow_(msh, r));
 
   // Show each entry's result in the directory.
   if (rows.length) {
@@ -2608,6 +2597,8 @@ function visibilityTick_() {
   let changed = false;
   let membersChanged = false;
   try {
+    // Members into the Staff sheet, once (People.gs).
+    try { if (!staffMerged_()) peopleSheet_(); } catch (e) { failures.push('Staff sheet merge: ' + e.message); }
     // DEO directory entries become group access (and stop it when removed).
     try { syncDirectory_(); } catch (e) { failures.push('DEO directory: ' + e.message); }
     // Coordinators in the Interventions sheet are Staff (InterventionStaff.gs; off until turned on).
@@ -2855,9 +2846,10 @@ function getCategories_() {
 function getStaffList_() {
   const sh = db_().getSheetByName(APP.STAFF);
   if (!sh || sh.getLastRow() < 2) return [];
+  // Managers only: the Staff sheet also lists people who are only in a group (People.gs).
   return sh.getDataRange().getValues().slice(1)
-    .filter(r => r[0])
-    .map(r => ({ email: String(r[0]), role: String(r[1] || 'Uploader'), name: String(r[3] || '').trim() }));
+    .filter(r => r[0] && APP.ROLES.indexOf(String(r[1] || '').trim()) !== -1)
+    .map(r => ({ email: String(r[0]), role: String(r[1]).trim(), name: String(r[3] || '').trim() }));
 }
 
 /* ------------------------------------------------------------------ */
