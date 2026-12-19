@@ -36,16 +36,17 @@ const LETTERS = {
   NEW_KINDS: ['Letter to an office', 'Letter to block / school officials', 'Request for information / data'],
   NEW_LETTER_TYPE: 'New letter',             // Assignee Type of a fresh letter sent for review
   MAX_LINKED: 50,                            // documents attached by number (#4, #8-#11) at a time
-  // Block / school officials: added once to the sheet "Letter Copy To" with "By block" = Yes, so
+  // Block / school officials: added once to the sheet "Addressees" with "By block" = Yes, so
   // the letter asks which blocks (user, 19 Dec 2026: one list for "Send to" and "Copy to").
   AI_RECIPIENTS: ['Block Elementary Education Officers (BEEOs)', 'Block Project Officers (BPOs), Samagra Shiksha',
     'Deputy Education Officers (DEOs)', 'Principals, Government Senior Secondary Schools (GSSS)',
     'Headmasters, Government High Schools (GHS)', 'Head Teachers, Government Middle Schools (GMS)',
     'Head Teachers, Government Primary Schools (GPS)', 'Heads of all schools'],
-  // The one list of offices for "Send to" and "Copy for information to": the sheet "Letter Copy To"
+  // The one list of offices for "Send to" and "Copy for information to": the sheet "Addressees"
   // (made on first use). The sheet decides the wording, the order (seniority), which offices get
   // "for necessary action please" at first, and which are block-level; administrators edit it there.
-  COPY_TO_SHEET: 'Letter Copy To',
+  COPY_TO_SHEET: 'Addressees',
+  COPY_TO_OLD_SHEET: 'Letter Copy To',   // its earlier name: renamed to Addressees on first use
   COPY_TO_HEADERS: ['Order', 'Office', 'For necessary action (Yes/No)', 'By block (Yes/No)'],
   AI_COPY_TO: ['The Director of School Education, Himachal Pradesh, Shimla',
     'The State Project Director, Samagra Shiksha, Himachal Pradesh, Shimla',
@@ -101,7 +102,7 @@ function letterPriority_(value) {
 }
 
 /**
- * The offices offered under "Send to" and "Copy for information to", from the sheet "Letter Copy To":
+ * The offices offered under "Send to" and "Copy for information to", from the sheet "Addressees":
  * [{ name, action, block }] sorted by Order (most senior first). action = "for necessary action
  * please" is ticked at first; block = a block-level group (the letter asks which blocks).
  * The sheet is made with LETTERS.AI_COPY_TO + AI_RECIPIENTS the first time; a sheet from before the
@@ -112,6 +113,10 @@ function copyToOffices_() {
   try {
     const ss = db_();
     let sh = ss.getSheetByName(LETTERS.COPY_TO_SHEET);
+    if (!sh) {
+      const old = ss.getSheetByName(LETTERS.COPY_TO_OLD_SHEET);
+      if (old) { old.setName(LETTERS.COPY_TO_SHEET); sh = old; }
+    }
     if (!sh) {
       sh = ensureSheet_(ss, LETTERS.COPY_TO_SHEET, LETTERS.COPY_TO_HEADERS);
       const rows = LETTERS.AI_COPY_TO.map(function(o) { return [o, 'No', 'No']; })
@@ -356,7 +361,7 @@ function getMyLetters() {
     isAdmin: me.isAdmin,
     kinds: LETTERS.LETTER_KINDS,
     aiKinds: LETTERS.AI_KINDS,
-    aiCopyTo: copyToOffices_(),           // one list for "Send to" and "Copy to" (sheet "Letter Copy To")
+    aiCopyTo: copyToOffices_(),           // one list for "Send to" and "Copy to" (sheet "Addressees")
     aiSenders: LETTERS.SENDERS.map(function(x) { return { name: x.name, prefix: x.prefix, signature: x.signature }; }),
     newKinds: LETTERS.NEW_KINDS,
     priorities: LETTERS.PRIORITIES,
