@@ -28,6 +28,7 @@
   .lt-trail{margin-top:10px}
   .lt-no{color:#b42318;font-weight:800}
   .lt-trail summary{cursor:pointer;font-weight:600;color:#174a80;padding:6px 0}
+  .lt-encl{margin:4px 0 0 18px;padding:0}.lt-encl li{margin:3px 0;line-height:1.45}
   .lt-steps{margin:6px 0 0;padding:0 0 0 4px;list-style:none;border-left:3px solid #cbd5e1}
   .lt-steps li{position:relative;padding:4px 0 10px 16px;font-size:14px;line-height:1.45}
   .lt-steps li::before{content:"";position:absolute;left:-8px;top:9px;width:11px;height:11px;border-radius:50%;background:#1f5a99;border:2px solid #fff}
@@ -82,7 +83,9 @@ function renderLetterTrail(steps, opts) {
     return '<li class="' + cls + '"><strong>' + (n + 1) + '. ' + esc(st.what) + '</strong> <span class="lt-meta">' +
       esc(st.when) + (st.by ? ' · ' + esc(st.by) : '') + '</span>' +
       (st.note ? '<div>' + esc(st.note) + '</div>' : '') +
-      (letters ? '<div class="lt-meta">Letters written:</div><ul>' + letters + '</ul>' : '') + '</li>';
+      (letters ? '<div class="lt-meta">Letters written:</div><ul>' + letters + '</ul>' : '') +
+      ((st.linked || []).length ? '<div class="lt-meta">Documents attached: ' + st.linked.map(l => '<strong class="lt-no">' + esc(l.no) + '</strong> ' +
+        (l.url ? '<a href="' + esc(l.url) + '" target="_blank" rel="noopener">' + esc(l.title) + '</a>' : esc(l.title))).join(', ') + '</div>' : '') + '</li>';
   }).join('') + '</ol>';
 }
 
@@ -147,7 +150,7 @@ document.addEventListener('DOMContentLoaded', function() {
   function card(i) {
     const acts = [];
     if (i.docUrl) acts.push(`<a class="btn secondary" href="${e(i.docUrl)}" target="_blank" rel="noopener">View letter</a>`);
-    if (i.canAct && i.mine) acts.push(`<button type="button" class="btn" data-lt="act" data-id="${e(i.id)}">Report action taken</button>`);
+    if (i.canAct && i.mine) acts.push(`<button type="button" class="btn" data-lt="act" data-id="${e(i.id)}">${i.isNew ? 'Send the corrected letter' : 'Report action taken'}</button>`);
     if (i.canReview) {
       acts.push(`<button type="button" class="btn" data-lt="close" data-id="${e(i.id)}">Close</button>`);
       acts.push(`<button type="button" class="btn secondary" data-lt="return" data-id="${e(i.id)}">Return with comment</button>`);
@@ -158,9 +161,13 @@ document.addEventListener('DOMContentLoaded', function() {
     const fact = (label, value) => value ? `<div><dt>${label}</dt><dd>${e(value)}</dd></div>` : '';
     return `<article class="doc lt-card${i.overdue ? ' lt-late' : ''}">
       ${typeof CardKit !== 'undefined' ? CardKit.serialHtml(i) : ''}
-      <div class="tags">${statusPill(i)}${i.category ? `<span class="tag">${e(i.category)}</span>` : ''}</div>
+      <div class="tags">${statusPill(i)}${i.isNew ? '<span class="tag">New letter</span>' : ''}${i.category ? `<span class="tag">${e(i.category)}</span>` : ''}</div>
       <h3>${e(i.title)}</h3>
-      <dl class="facts">${fact('Ref. no.', i.reference)}${fact('From', i.sender)}${fact('Assigned to', i.assigneeName || i.assigneeEmail)}${fact('By', i.assignedBy)}${fact('On', i.assignedAt)}${fact('Due', i.due)}</dl>
+      <dl class="facts">${i.isNew
+        ? fact('Ref. no.', i.reference) + fact('Written by', i.assigneeName || i.assigneeEmail) + fact('Review by', i.assignedBy) + fact('On', i.assignedAt)
+        : fact('Ref. no.', i.reference) + fact('From', i.sender) + fact('Assigned to', i.assigneeName || i.assigneeEmail) + fact('By', i.assignedBy) + fact('On', i.assignedAt) + fact('Due', i.due)}</dl>
+      ${(i.enclosures || []).length ? `<details class="lt-trail"><summary>Enclosures (${i.enclosures.length})</summary><ul class="lt-encl">${i.enclosures.map(x =>
+        `<li><strong class="lt-no">${e(x.no)}</strong> <a href="${e(x.url)}" target="_blank" rel="noopener">${e(x.title)}</a> <span class="lt-meta">(${e(x.visibility)})</span></li>`).join('')}</ul></details>` : ''}
       ${i.status === 'Returned' && i.reviewComment ? `<div class="lt-box"><strong>Returned:</strong> ${e(i.reviewComment)}</div>` : ''}
       ${latest && i.status !== 'Returned' && steps.length > 1 ? `<div class="lt-meta">Latest: ${e(latest.what)}, ${e(latest.when)}</div>` : ''}
       ${steps.length ? `<details class="lt-trail"${i.canReview ? " open" : ""}><summary>View action history (${steps.length} step${steps.length === 1 ? '' : 's'}${lettersCount ? ', ' + lettersCount + ' letter' + (lettersCount === 1 ? '' : 's') : ''})</summary>${renderLetterTrail(steps)}</details>` : ''}
@@ -243,6 +250,43 @@ document.addEventListener('DOMContentLoaded', function() {
 
   const FILE_ACCEPT = '.pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.odt,.ods,.zip';
 
+  /* "Attach documents already on the website": #4, #7, #8-#11 -> checked list of documents. */
+  function linkerHtml() {
+    return `<div class="lt-full"><label>Attach documents already on the website (optional)
+        <input id="ltLinkText" maxlength="300" placeholder="Their numbers, e.g. #4, #7, #8-#11 (for 8, 9, 10 and 11)"></label>
+      <div class="lt-acts" style="margin-top:4px"><button type="button" class="btn secondary small" id="ltLinkCheck">Check the numbers</button></div>
+      <div id="ltLinkList" class="lt-meta"></div></div>`;
+  }
+  // Returns { get(): Promise of the checked documents (rejects with a message when a number is wrong) }.
+  function bindLinker(onChange) {
+    let checkedText = '';
+    let docs = [];
+    const show = res => {
+      const bad = [];
+      if (res.missing.length) bad.push('No document has the number ' + res.missing.join(', ') + '.');
+      if (res.hidden.length) bad.push('You cannot open ' + res.hidden.join(', ') + ', so ' + (res.hidden.length === 1 ? 'it' : 'they') + ' cannot be attached.');
+      $('ltLinkList').innerHTML = (res.found.length ? '<ul class="lt-encl">' + res.found.map(d =>
+        `<li><strong class="lt-no">${e(d.no)}</strong> ${d.url ? `<a href="${e(d.url)}" target="_blank" rel="noopener">${e(d.title)}</a>` : e(d.title)}${d.reference ? ' · ' + e(d.reference) : ''}${d.dated ? ' · ' + e(d.dated) : ''}</li>`).join('') + '</ul>' : '') +
+        (bad.length ? `<div class="lt-msg bad" style="margin:4px 0">${e(bad.join(' '))}</div>` : '');
+      return bad;
+    };
+    const check = () => new Promise((resolve, reject) => {
+      const text = $('ltLinkText').value.trim();
+      if (!text) { docs = []; checkedText = ''; $('ltLinkList').innerHTML = ''; if (onChange) onChange(docs); resolve(docs); return; }
+      if (text === checkedText) { resolve(docs); return; }
+      $('ltLinkList').textContent = 'Checking…';
+      staffRun().withSuccessHandler(res => {
+        const bad = show(res);
+        docs = res.found; checkedText = text;
+        if (onChange) onChange(docs);
+        if (bad.length) { checkedText = ''; reject(new Error(bad.join(' ') + ' Correct the numbers, or remove them.')); } else resolve(docs);
+      }).withFailureHandler(err => { $('ltLinkList').innerHTML = `<div class="lt-msg bad">${e(errText(err))}</div>`; reject(err); })
+        .lookupDocumentsBySerial(text);
+    });
+    $('ltLinkCheck').addEventListener('click', () => check().catch(() => {}));
+    return { get: check, docs: () => docs };
+  }
+
   function letterRow(n, i) {
     const kinds = data.kinds || [];
     return `<fieldset class="lt-box lt-filerow" style="border:1px solid #e2e8f0;margin:0">
@@ -256,7 +300,7 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 
   function actDialog(i) {
-    openDialog(`<h2>Report action taken</h2>
+    openDialog(`<h2>${i.isNew ? "Send the corrected letter" : "Report action taken"}</h2>
       <p class="lt-meta">${e(i.title)}${i.due ? ' · due ' + e(i.due) : ''}</p>
       ${i.status === 'Returned' && i.reviewComment ? `<p class="lt-box"><strong>Returned:</strong> ${e(i.reviewComment)}</p>` : ''}
       <form id="ltActForm" class="lt-form">
@@ -268,6 +312,7 @@ document.addEventListener('DOMContentLoaded', function() {
           <label style="flex-direction:row;font-weight:400;align-items:center"><input type="checkbox" id="ltNoFile"> No letter to attach</label>
         </div>
         <div class="lt-full" id="ltAiPanel" hidden></div>
+        ${linkerHtml()}
         <p class="lt-full lt-meta">Each letter is saved on the website as a private draft linked to this letter. A Publisher can publish it if it should be on the website.</p>
         <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltActBtn">Send for review</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div>
       </form><p id="ltDlgMsg" class="lt-msg"></p>`);
@@ -286,7 +331,8 @@ document.addEventListener('DOMContentLoaded', function() {
       document.querySelectorAll('.lt-filerow legend').forEach((l, n) => { l.firstChild.textContent = 'Letter file ' + (n + 1) + ' '; });
     });
     const aiFiles = [];
-    if ($('ltAiOpen')) $('ltAiOpen').addEventListener('click', () => aiPanel(i, aiFiles));
+    const linker = bindLinker();
+    if ($('ltAiOpen')) $('ltAiOpen').addEventListener('click', () => aiPanel(i, aiFiles, { linked: linker.docs }));
     $('ltActForm').addEventListener('submit', async ev => {
       ev.preventDefault();
       const files = aiFiles.filter(Boolean);
@@ -299,24 +345,32 @@ document.addEventListener('DOMContentLoaded', function() {
             addressedTo: row.querySelector('.ltTo').value, referenceNumber: row.querySelector('.ltRef').value }));
         }
       } catch (err) { dlgMsg(errText(err), false); return; }
+      let linked = [];
+      try { linked = await linker.get(); } catch (err) { dlgMsg(errText(err), false); return; }
       if ($('aiDraft') && !$('ltAiPanel').hidden && !$('aiDraft').hidden) {
         dlgMsg('Your AI letter is not added yet: press “Add this letter (PDF)” under it, or “Close” to drop it.', false); return;
       }
-      if (!files.length && !$('ltNoFile').checked) {
+      if (!files.length && !linked.length && !$('ltNoFile').checked) {
         dlgMsg('No letter is attached. Choose a file in a “Letter file” row, write one with AI, or tick “No letter to attach”. Rows you do not need can be removed with ✕ Remove.', false); return;
       }
       $('ltActBtn').disabled = true; dlgMsg('Saving' + (files.length ? ' ' + files.length + ' letter(s)' : '') + '…', true);
       staffRun().withSuccessHandler(res => { closeDialog(); msg(res.message, true); load(); })
         .withFailureHandler(err => { $('ltActBtn').disabled = false; dlgMsg(errText(err), false); })
-        .submitLetterAction({ itemId: i.id, note: $('ltActNote').value, files: files, noFile: $('ltNoFile').checked });
+        .submitLetterAction({ itemId: i.id, note: $('ltActNote').value, files: files, noFile: $('ltNoFile').checked,
+          linkedIds: linked.map(d => d.id) });
     });
   }
 
   /* ---------- Write a letter with AI: simple words in, formal letter (PDF) out ---------- */
-  function aiPanel(i, aiFiles) {
+  // opts: { fresh: true for a new letter (no original letter), linked(): documents attached by
+  //         number (listed as enclosures), onAdd(file): instead of adding the PDF to the report,
+  //         addLabel: that button's text }.
+  function aiPanel(i, aiFiles, opts) {
+    opts = opts || {};
+    const fresh = !!opts.fresh;
     const p = $('ltAiPanel');
     p.hidden = false;
-    const kinds = data.aiKinds || [];
+    const kinds = fresh ? (data.newKinds || []) : (data.aiKinds || []);
     const blocks = data.blocks || [];
     p.innerHTML = `<fieldset class="lt-box" style="border:1px solid #bfd3ea;margin:0;background:#f5f9fe">
       <legend><strong>Write a letter with AI</strong></legend>
@@ -324,7 +378,7 @@ document.addEventListener('DOMContentLoaded', function() {
         <label>What kind of letter *<select id="aiKind">${kinds.map(k => `<option>${e(k)}</option>`).join('')}</select></label>
         <label>Letter from (letterhead and signature)<select id="aiSender">${(data.aiSenders || []).map(x => `<option>${e(x.name)}</option>`).join('')}</select></label>
         <label>Language<select id="aiLang"><option>English</option><option value="Hindi">हिन्दी (Hindi)</option></select></label>
-        <label class="lt-full" id="aiToSender">To *<input id="aiTo" maxlength="500" value="${e(i.sender)}"></label>
+        <label class="lt-full" id="aiToSender">To *<textarea id="aiTo" rows="2" maxlength="1500" placeholder="${fresh ? 'e.g. The State Project Director, Samagra Shiksha, Himachal Pradesh, Shimla' : ''}">${e(i.sender || '')}</textarea></label>
         <div class="lt-full" id="aiToField" hidden>
           <div class="lt-meta" style="margin:0 0 4px">Send to * (tick all that apply)</div>
           <div style="display:flex;flex-wrap:wrap;gap:4px 14px">${(data.aiRecipients || []).map((k, n) =>
@@ -348,7 +402,7 @@ The Principal, GSSS Tissa"></textarea></label>
           <p class="lt-meta" style="margin:4px 0 0">Tick the office, and “for necessary action please” where that office must act (it is printed as “for n/a please” when the full words do not fit on one line). Copies are listed in order of seniority; administrators change the offices, their order and which box is ticked at first in the sheet “Letter Copy To”.</p>
           <label style="margin-top:6px">Other offices for a copy (one per line)<textarea id="aiCopyOther" rows="2" maxlength="600" placeholder="e.g. The Joint Director (Samagra Shiksha), Shimla"></textarea></label>
         </div>
-        <label class="lt-full" style="flex-direction:row;font-weight:400;align-items:center;gap:6px" id="aiEncloseField"><input type="checkbox" id="aiEnclose"> Send a copy of the original letter with it (the letter will say "Encl.: As above")</label>
+        <label class="lt-full" style="flex-direction:row;font-weight:400;align-items:center;gap:6px" id="aiEncloseField"${fresh ? ' hidden' : ''}><input type="checkbox" id="aiEnclose"> Send a copy of the original letter with it (the letter will say "Encl.: As above")</label>
         <label id="aiByField" hidden>Information needed by<input id="aiBy" type="date" min="${today()}"></label>
         <label class="lt-full">What should the letter say? (simple words, Hindi or English) *
           <textarea id="aiPoints" maxlength="3000" rows="5" placeholder="e.g. All BEEOs to send the number of SC/ST students school-wise by 24 Dec. Reply to Deputy Commissioner that the review report has been sent to all blocks."></textarea></label>
@@ -364,29 +418,35 @@ The Principal, GSSS Tissa"></textarea></label>
             <label class="lt-full">Subject<input id="aiSubject" maxlength="500"></label>
             <label class="lt-full">Letter<textarea id="aiBody" rows="12" maxlength="12000"></textarea></label>
             <label class="lt-full">Signature<textarea id="aiSign" rows="3" maxlength="500"></textarea></label>
+            <label class="lt-full">Enclosures (one per line; printed as “Encl.:” below the signature)<textarea id="aiEncl" rows="2" maxlength="1500"></textarea></label>
             <label class="lt-full">Copy forwarded for information to (one office per line; printed below the signature)<textarea id="aiDCopy" rows="3" maxlength="1500"></textarea></label>
           </div>
           <div class="lt-acts"><button type="button" class="btn secondary" id="aiViewBtn">👁 View PDF</button>
-            <button type="button" class="btn" id="aiAddBtn">Add this letter (PDF)</button>
+            <button type="button" class="btn" id="aiAddBtn">${e(opts.addLabel || 'Add this letter (PDF)')}</button>
             <button type="button" class="btn secondary" id="aiAgain">Draft again</button></div>
           <p id="aiPdfLink" class="lt-meta" hidden></p>
         </div>
         <p id="aiMsg" class="lt-msg lt-full"></p>
       </div></fieldset>`;
     const aiMsg = (t, ok) => { $('aiMsg').textContent = t; $('aiMsg').className = 'lt-msg lt-full ' + (ok ? 'ok' : 'bad'); };
+    // A reply (or a new letter to an office) has a typed address; letters to blocks / schools have tick boxes.
+    const typedTo = () => fresh ? $('aiKind').value === 'Letter to an office' : $('aiKind').value === kinds[0];
     const field = () => {
       const k = $('aiKind').value;
-      const toSender = k === kinds[0];
+      const toSender = typedTo();
       $('aiToSender').hidden = !toSender;
       $('aiToField').hidden = toSender;
-      $('aiByField').hidden = k !== kinds[2];
-      $('aiEnclose').checked = !toSender;   // directions / requests usually go with the original letter
+      $('aiByField').hidden = k !== 'Request for information / data';
+      $('aiEnclose').checked = !fresh && !toSender;   // directions / requests usually go with the original letter
     };
+    // "Encl.:" lines: the original letter (when ticked) and the documents attached by number.
+    const enclosureLines = () => (($('aiEnclose').checked && !fresh) ? ['Copy of the letter ' + (i.reference ? 'No. ' + i.reference : '“' + i.title + '”')] : [])
+      .concat((opts.linked ? opts.linked() : []).map(d => d.title + (d.reference ? ' (No. ' + d.reference + ')' : '')));
     const copyTo = () => Array.from(document.querySelectorAll('.aiCopy:checked'))
       .map(x => x.value + (x.closest('div').querySelector('.aiCopyAct').checked ? ' for necessary action please' : ''))
       .concat($('aiCopyOther').value.split('\n').map(x => x.trim()).filter(Boolean)).join('\n');
     const recipients = () => {
-      if ($('aiKind').value === kinds[0]) return $('aiTo').value.trim();
+      if (typedTo()) return $('aiTo').value.trim();
       const picked = Array.from(document.querySelectorAll('.aiBlock:checked')).map(x => x.value);
       const who = Array.from(document.querySelectorAll('.aiWho:checked')).map(x => x.value);
       const blocks = $('aiAllBlocks').checked || !picked.length ? 'all blocks' : picked.map(b => b + ' block').join(', ');
@@ -413,20 +473,22 @@ The Principal, GSSS Tissa"></textarea></label>
         $('aiDraft').hidden = false;
         $('aiDTo').value = d.to; $('aiSubject').value = d.subject; $('aiBody').value = d.body; $('aiSign').value = d.signature;
         $('aiDCopy').value = d.copyTo || copyTo();
+        $('aiEncl').value = enclosureLines().join('\n');
         const snd = senderOf();
         $('aiSign').value = d.signature || (snd ? snd.signature : '');
         $('aiPrefix').textContent = snd ? '(' + snd.prefix + '…)' : '';
         $('aiDraft').scrollIntoView({ behavior: 'smooth', block: 'start' });
       }).withFailureHandler(err => { $('aiDraftBtn').disabled = false; aiMsg(errText(err), false); })
         .draftLetterWithAi({ itemId: i.id, kind: $('aiKind').value, points: $('aiPoints').value, to: to,
-          language: $('aiLang').value, replyBy: $('aiBy').value, copyTo: copyTo(), enclose: $('aiEnclose').checked });
+          language: $('aiLang').value, replyBy: $('aiBy').value, copyTo: copyTo(), enclose: $('aiEnclose').checked && !fresh,
+          enclosures: enclosureLines().join('\n') });
     };
     $('aiDraftBtn').addEventListener('click', draft);
     $('aiAgain').addEventListener('click', draft);
     // The PDF is made on the server; "View PDF" shows it before it is added to the report.
     // A PDF already made for exactly these words is reused by "Add this letter".
     const pdfPayload = () => ({ itemId: i.id, kind: $('aiKind').value, to: $('aiDTo').value, subject: $('aiSubject').value,
-      body: $('aiBody').value, signature: $('aiSign').value, copyTo: $('aiDCopy').value,
+      body: $('aiBody').value, signature: $('aiSign').value, copyTo: $('aiDCopy').value, enclosures: $('aiEncl').value,
       sender: $('aiSender').value, language: $('aiLang').value, referenceNumber: $('aiRef').value, dated: $('aiDated').value });
     let made = null;   // { key, file }
     const pdfUrl = file => {
@@ -456,6 +518,7 @@ The Principal, GSSS Tissa"></textarea></label>
       $('aiPdfLink').innerHTML = '📄 ' + viewLinks(file) + ' — if it needs a change, correct the text above and press “View PDF” again.';
     }));
     $('aiAddBtn').addEventListener('click', () => {
+      if (opts.onAdd) { makePdf($('aiAddBtn'), file => opts.onAdd(file, { subject: $('aiSubject').value, ref: $('aiRef').value })); return; }
       const chosen = Array.from(document.querySelectorAll('.lt-filerow .ltFile')).filter(x => x.files.length).length;
       if (aiFiles.filter(Boolean).length + chosen >= (data.maxFiles || 6)) { aiMsg('At most ' + (data.maxFiles || 6) + ' letters at a time.', false); return; }
       makePdf($('aiAddBtn'), file => {
@@ -470,7 +533,7 @@ The Principal, GSSS Tissa"></textarea></label>
         msg('');
       });
     });
-    $('ltRows').onclick = ev => {
+    if ($('ltRows')) $('ltRows').onclick = ev => {
       const b = ev.target.closest('[data-airemove]');
       if (!b) return;
       aiFiles[Number(b.dataset.airemove)] = null;
@@ -494,7 +557,90 @@ The Principal, GSSS Tissa"></textarea></label>
     });
   }
 
+  /* ---------- New letter: written fresh, not in action on a letter ---------- */
+  function newLetterDialog() {
+    const reviewers = data.reviewers || [];
+    const cats = data.categories || [];
+    openDialog(`<h2>✍ New letter</h2>
+      <p class="lt-meta">Write a new letter (not a reply to a letter on the website). It gets its own document number and goes to the person you choose for review: they Close it (approved) or Return it with a comment.</p>
+      <div class="lt-form">
+        <label>Send for review to *<select id="nlReviewer"><option value="">Choose…</option>${reviewers.map(r =>
+          `<option value="${e(r.email)}">${e(r.name)}${r.role ? ' (' + e(r.role) + ')' : ''}</option>`).join('')}</select></label>
+        <label>Category<select id="nlCategory">${cats.map(c => `<option${/^miscellaneous$/i.test(c) ? ' selected' : ''}>${e(c)}</option>`).join('')}</select></label>
+        ${linkerHtml()}
+        <label class="lt-full">Enclosure files (optional: annexures, lists, sheets)<input id="nlEncl" type="file" multiple accept="${FILE_ACCEPT}"></label>
+        <label class="lt-full">Note for the reviewer (optional)<textarea id="nlNote" rows="2" maxlength="2000"></textarea></label>
+        <div class="lt-full lt-acts" style="margin:0">
+          ${data.canUseAi ? '<button type="button" class="btn" id="nlAi">✍️ Write it with AI</button>' : ''}
+          <button type="button" class="btn secondary" id="nlUploadOpen">📎 Upload a letter I wrote</button>
+          <button type="button" class="btn secondary" data-lt="cancel">Cancel</button>
+        </div>
+        <fieldset class="lt-full lt-box" id="nlUpload" hidden style="border:1px solid #e2e8f0;margin:0">
+          <legend class="lt-meta">The letter's file</legend>
+          <div class="lt-form">
+            <label>What is it *<select id="nlKind">${(data.newKinds || []).concat(['Other']).map(k => `<option>${e(k)}</option>`).join('')}</select></label>
+            <label>Subject *<input id="nlSubject" maxlength="400"></label>
+            <label>Addressed to *<input id="nlTo" maxlength="300"></label>
+            <label>Reference number<input id="nlRef" maxlength="100"></label>
+            <label class="lt-full">File *<input id="nlFile" type="file" accept="${FILE_ACCEPT}"></label>
+            <div class="lt-full lt-acts" style="margin:0"><button type="button" class="btn" id="nlSend">Send for review</button></div>
+          </div>
+        </fieldset>
+        <div class="lt-full" id="ltAiPanel" hidden></div>
+      </div>
+      <p id="ltDlgMsg" class="lt-msg"></p>`);
+    const linker = bindLinker();
+    let busy = false;
+    // Saves the letter, then its enclosure files one by one.
+    const send = (file, meta, btn) => {
+      if (busy) return;
+      if (!$('nlReviewer').value) { dlgMsg('Choose who should review the letter.', false); $('nlReviewer').focus(); return; }
+      linker.get().then(linked => {
+        busy = true; if (btn) btn.disabled = true;
+        dlgMsg('Saving the letter…', true);
+        staffRun().withSuccessHandler(res => {
+          const files = Array.from($('nlEncl').files || []);
+          const notes = [res.message];
+          const next = () => {
+            const f = files.shift();
+            if (!f) { closeDialog(); msg(notes.join(' '), true); view = 'done'; load(); return; }
+            dlgMsg('Adding enclosure ' + f.name + '…', true);
+            readFile(f).then(r => staffRun().withSuccessHandler(x => { notes.push(x.message); next(); })
+              .withFailureHandler(err => { notes.push(f.name + ': ' + errText(err)); next(); })
+              .addEnclosure({ parentId: res.docId, data: r.data, fileName: r.fileName, mimeType: r.mimeType, title: f.name.replace(/\.[^.]+$/, '') }))
+              .catch(err => { notes.push(errText(err)); next(); });
+          };
+          next();
+        }).withFailureHandler(err => { busy = false; if (btn) btn.disabled = false; dlgMsg(errText(err), false); })
+          .createNewLetter(Object.assign({ reviewer: $('nlReviewer').value, category: $('nlCategory').value,
+            note: $('nlNote').value, linkedIds: linked.map(d => d.id) }, meta, { file: file }));
+      }).catch(err => dlgMsg(errText(err), false));
+    };
+    if ($('nlAi')) $('nlAi').addEventListener('click', () => {
+      $('nlUpload').hidden = true;
+      aiPanel({ id: '', sender: '', title: '', reference: '' }, [], { fresh: true, linked: linker.docs,
+        addLabel: 'Save and send for review',
+        onAdd: (file, m) => send({ data: file.data, fileName: file.fileName, mimeType: file.mimeType },
+          { kind: file.kind, subject: m.subject, addressedTo: file.addressedTo, referenceNumber: file.referenceNumber }, $('aiAddBtn')) });
+    });
+    $('nlUploadOpen').addEventListener('click', () => { $('nlUpload').hidden = false; $('ltAiPanel').hidden = true; });
+    $('nlSend').addEventListener('click', async () => {
+      const f = $('nlFile').files[0];
+      if (!f) { dlgMsg('Choose the letter\'s file.', false); return; }
+      if (!$('nlSubject').value.trim() || !$('nlTo').value.trim()) { dlgMsg('Write the subject and whom the letter is addressed to.', false); return; }
+      let r;
+      try { r = await readFile(f); } catch (err) { dlgMsg(errText(err), false); return; }
+      send(r, { kind: $('nlKind').value, subject: $('nlSubject').value, addressedTo: $('nlTo').value, referenceNumber: $('nlRef').value }, $('nlSend'));
+    });
+  }
+  // The "✍ New letter" item in the page's top menu.
+  window.openNewLetter = function() {
+    if (data) newLetterDialog(); else load(newLetterDialog);
+  };
+
   document.addEventListener('click', ev => {
+    const nl = ev.target.closest('[data-newletter]');
+    if (nl) { setTimeout(window.openNewLetter, 0); return; }
     const chip = ev.target.closest('[data-ltview]');
     if (chip) { view = chip.dataset.ltview; render(); return; }
     const b = ev.target.closest('[data-lt]');
