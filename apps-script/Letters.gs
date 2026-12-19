@@ -895,74 +895,226 @@ function makeLetterPdf(payload) {
   const tz = Session.getScriptTimeZone();
   const dated = /^\d{4}-\d{2}-\d{2}$/.test(String(payload.dated || '')) ? new Date(payload.dated + 'T12:00:00') : new Date();
   const day = Utilities.formatDate(dated, tz, 'dd-MM-yyyy');
-  const h = function(v) { return String(v || '').replace(/[&<>"]/g, function(c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
-  const lines = function(v) { return h(v).split(/\r?\n/).join('<br>'); };
-  const number = sender.prefix + (ref || '__________');
-  const cell = 'border:none;padding:0;vertical-align:top;';
-  const table = function(cells) {
-    return '<table style="border-collapse:collapse;border:none;width:100%"><tr>' + cells.join('') + '</tr></table>';
-  };
-  const numberLine = function(label) {
-    return table([
-      '<td style="' + cell + 'font-family:Arial;font-weight:bold;color:' + sender.color + '">' + label + ' ' + h(number) + '</td>',
-      '<td style="' + cell + 'font-family:Arial;font-weight:bold;color:' + sender.color + ';text-align:right">Date: ' + day + '</td>'
-    ]);
-  };
-  const signText = signature || sender.signature;
-  const sign = '<p style="margin:24pt 0 0 234pt;font-family:\'Times New Roman\'">' + lines(signText) + '</p>';
-  // Below the copy list: the signature again, without "Yours faithfully".
-  const endSign = '<p style="margin:36pt 0 0 234pt;font-family:\'Times New Roman\'">' +
-    lines(signText.replace(/^\s*(yours faithfully|yours sincerely|भवदीय)[,.]?\s*/i, '')) + '</p>';
-  // Layout as in the user's sample: "To," then the address indented, "Subject:" with a hanging
-  // indent in bold, "Sir/Madam," in bold, paragraphs justified with the first line indented.
-  const paras = body.split(/\r?\n\s*\r?\n/).map(function(p) { return p.trim(); }).filter(Boolean);
-  const html = '<html><head><meta charset="utf-8"></head><body style="font-family:\'Times New Roman\',serif;font-size:12pt;line-height:1.3">' +
-    letterheadImg_(sender) +
-    numberLine('No.') +
-    '<p style="margin:14pt 0 0">' + (hindi ? 'सेवा में,' : 'To,') + '</p>' +
-    '<p style="margin:2pt 0 0 72pt">' + lines(to) + '</p>' +
-    '<p></p>' +
-    table([
-      '<td style="' + cell + 'width:66pt;font-family:Arial;font-weight:bold">' + (hindi ? 'विषय:' : 'Subject:') + '</td>',
-      '<td style="' + cell + 'font-family:Arial;font-weight:bold">' + h(subject) + '</td>'
-    ]) +
-    paras.map(function(p, n) {
-      const salutation = n === 0 && p.length < 40 && !/[.।]$/.test(p);
-      return salutation
-        ? '<p style="margin:12pt 0 0"><b>' + lines(p) + '</b></p>'
-        : '<p style="margin:10pt 0 0;text-indent:72pt;text-align:justify">' + lines(p) + '</p>';
-    }).join('') +
-    sign +
-    // Endorsement: copy for information to higher offices, signed again.
-    (copies.length
-      ? '<p></p>' + numberLine('Endst. No.') +
-        '<p style="margin:8pt 0 0">Copy forwarded for information to:</p>' +
-        copies.map(function(c, n) { return '<p style="margin:2pt 0 0 36pt">' + (n + 1) + '. ' + h(c) + '</p>'; }).join('') +
-        endSign
-      : '') +
-    '</body></html>';
-
   const name = (kind + ' ' + subject).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
-  const temp = Drive.Files.create({ name: 'Draft - ' + name, mimeType: 'application/vnd.google-apps.document' },
-    Utilities.newBlob(html, 'text/html', 'letter.html'));
-  let pdf;
-  try {
-    pdf = DriveApp.getFileById(temp.id).getAs('application/pdf');
-  } finally {
-    try { DriveApp.getFileById(temp.id).setTrashed(true); } catch (e) { console.warn('Temporary letter not binned: ' + e.message); }
-  }
+  const o = { to: to, subject: subject, body: body, signature: signature || sender.signature, copies: copies,
+    number: sender.prefix + (ref || '__________'), day: day, hindi: hindi, sender: sender };
+  const pdf = fitLetterPdf_(o, 'Draft - ' + name);
   return {
     data: Utilities.base64Encode(pdf.getBytes()),
     fileName: name + '.pdf',
     mimeType: 'application/pdf',
     kind: kind,
     addressedTo: to.split(/\r?\n/).filter(Boolean).join('; ').slice(0, 300),
-    referenceNumber: number
+    referenceNumber: o.number
   };
 }
 
-/** The sender's letterhead as an <img> (read from GitHub once and kept for six hours). */
-function letterheadImg_(sender) {
+/**
+ * Spacing steps for fitting a letter into fewer pages, loosest first: line spacing 1.15,
+ * then single spacing, then less and less space before paragraphs (points).
+ */
+const LETTER_FIT = [
+  { line: 1.15, gap: 10 },
+  { line: 1.0, gap: 10 },
+  { line: 1.0, gap: 6 },
+  { line: 1.0, gap: 3 },
+  { line: 1.0, gap: 0 }
+];
+
+/**
+ * Makes the PDF at normal spacing. If the tightest spacing needs fewer pages (for example
+ * only the signature spilled onto a new page), it uses the loosest spacing that still needs
+ * that few pages. The last paragraph and the signature are also kept together, so a page
+ * never holds only the signature.
+ */
+function fitLetterPdf_(o, name) {
+  const last = LETTER_FIT.length - 1;
+  const loose = letterDocPdf_(letterDocx_(o, LETTER_FIT[0]), name);
+  if (loose.pages <= 1) return loose.blob;
+  const tight = letterDocPdf_(letterDocx_(o, LETTER_FIT[last]), name);
+  if (tight.pages >= loose.pages) return loose.blob;
+  for (let n = 1; n < last; n++) {
+    const tryIt = letterDocPdf_(letterDocx_(o, LETTER_FIT[n]), name);
+    if (tryIt.pages <= tight.pages) return tryIt.blob;
+  }
+  return tight.blob;
+}
+
+/** Word file -> temporary Google Doc (it shows Hindi correctly) -> PDF; the Doc is binned. */
+function letterDocPdf_(docx, name) {
+  const temp = Drive.Files.create({ name: name, mimeType: 'application/vnd.google-apps.document' }, docx);
+  let pdf;
+  try {
+    pdf = DriveApp.getFileById(temp.id).getAs('application/pdf');
+  } finally {
+    try { DriveApp.getFileById(temp.id).setTrashed(true); } catch (e) { console.warn('Temporary letter not binned: ' + e.message); }
+  }
+  return { blob: pdf, pages: pdfPages_(pdf.getBytes()) };
+}
+
+/** Number of pages in a PDF (counts its "/Type /Page" objects). */
+function pdfPages_(bytes) {
+  let text = '';
+  for (let i = 0; i < bytes.length; i += 8192) {
+    text += String.fromCharCode.apply(null, bytes.slice(i, i + 8192).map(function(b) { return b & 255; }));
+  }
+  const m = text.match(/\/Type\s*\/Page(?![a-zA-Z])/g);
+  return m ? m.length : 1;
+}
+
+/** A long reference number may break onto the next line after "/" (a space is added there). */
+function breakRef_(text) {
+  return String(text || '').replace(/\/(?=\S)/g, '/ ');
+}
+
+/** The letter as a Word (.docx) file: A4, narrow margins, spacing as in fit. */
+function letterDocx_(o, fit) {
+  const parts = letterDocxParts_(o, fit, letterheadData_(o.sender));
+  return Utilities.zip(parts.map(function(x) {
+    return x.base64
+      ? Utilities.newBlob(Utilities.base64Decode(x.base64), 'image/png', x.name)
+      : Utilities.newBlob(x.text, 'application/xml', x.name);
+  }), 'letter.docx').setContentType('application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+}
+
+/**
+ * The files inside the .docx, in the user's sample layout: letterhead, No./Date line,
+ * "To," with the address indented, bold "Subject:" with a hanging indent, bold "Sir/Madam,",
+ * justified paragraphs with the first line indented, signature on the right, then the
+ * endorsement ("Copy forwarded for information to") signed again.
+ * Page: A4, 0.4 inch margin at the top, 0.5 inch elsewhere. fit: { line, gap (points) }.
+ * logo: the letterhead PNG in base64, or '' (then the office name is printed as text).
+ */
+function letterDocxParts_(o, fit, logo) {
+  const sender = o.sender;
+  const TW = 20;                                   // twips per point
+  const pageW = 11906, pageH = 16838, top = 576, side = 720, bottom = 720;
+  const textW = pageW - 2 * side;                  // 10466 twips = 7.27 inches
+  const line = Math.round(240 * fit.line);
+  const gap = fit.gap * TW;
+  const color = String(sender.color || '#000000').replace('#', '');
+  const x = function(v) { return String(v == null ? '' : v).replace(/[&<>"]/g, function(c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  // A run of text; opts: { b: bold, arial: Arial font, color }.
+  const run = function(text, opts) {
+    opts = opts || {};
+    const rpr = (opts.arial ? '<w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/>' : '') +
+      (opts.b ? '<w:b/><w:bCs/>' : '') + (opts.color ? '<w:color w:val="' + opts.color + '"/>' : '');
+    return String(text).split('\t').map(function(t, n) {
+      return (n ? '<w:r><w:tab/></w:r>' : '') + (t ? '<w:r>' + (rpr ? '<w:rPr>' + rpr + '</w:rPr>' : '') +
+        '<w:t xml:space="preserve">' + x(t) + '</w:t></w:r>' : '');
+    }).join('');
+  };
+  // A paragraph; p: { before (twips), left, first (first-line indent), hanging, jc, keepNext, keepLines, line, tabs }.
+  const para = function(runs, p) {
+    p = p || {};
+    const ppr = (p.keepNext ? '<w:keepNext/>' : '') + (p.keepLines ? '<w:keepLines/>' : '') +
+      (p.tabs ? '<w:tabs>' + p.tabs + '</w:tabs>' : '') +
+      '<w:spacing w:before="' + (p.before || 0) + '" w:after="0" w:line="' + (p.line || line) + '" w:lineRule="auto"/>' +
+      '<w:ind w:left="' + (p.left || 0) + '"' + (p.first ? ' w:firstLine="' + p.first + '"' : '') +
+      (p.hanging ? ' w:hanging="' + p.hanging + '"' : '') + '/>' +
+      (p.jc ? '<w:jc w:val="' + p.jc + '"/>' : '');
+    return '<w:p><w:pPr>' + ppr + '</w:pPr>' + runs + '</w:p>';
+  };
+  // Number line: "No. ..." on the left, "Date: ..." on the right (a table, so a long number wraps).
+  const numberLine = function(label, before) {
+    const dateW = 2600;
+    const cell = function(w, inner) {
+      return '<w:tc><w:tcPr><w:tcW w:w="' + w + '" w:type="dxa"/></w:tcPr>' + inner + '</w:tc>';
+    };
+    const pp = { line: 240 };
+    return '<w:tbl><w:tblPr><w:tblW w:w="' + textW + '" w:type="dxa"/><w:tblLayout w:type="fixed"/>' +
+      '<w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar>' +
+      '<w:tblBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/><w:right w:val="nil"/><w:insideH w:val="nil"/><w:insideV w:val="nil"/></w:tblBorders>' +
+      '</w:tblPr><w:tblGrid><w:gridCol w:w="' + (textW - dateW) + '"/><w:gridCol w:w="' + dateW + '"/></w:tblGrid>' +
+      '<w:tr><w:trPr><w:cantSplit/></w:trPr>' +
+      cell(textW - dateW, para(run(label + ' ' + breakRef_(o.number), { b: 1, arial: 1, color: color }), Object.assign({ before: before }, pp))) +
+      cell(dateW, para(run('Date:\u00A0' + o.day, { b: 1, arial: 1, color: color }), Object.assign({ before: before, jc: 'right' }, pp))) +
+      '</w:tr></w:tbl>';
+  };
+  const linesOf = function(v) { return String(v || '').split(/\r?\n/); };
+  // The signature block on the right, kept on one page and with the paragraph above it.
+  const signature = function(text, before) {
+    const ls = linesOf(text);
+    return ls.map(function(l, n) {
+      return para(run(l), { before: n ? 0 : before, left: 4680, keepNext: n < ls.length - 1, keepLines: true, line: 240 });
+    }).join('');
+  };
+  const out = [];
+  if (logo) {
+    const cx = textW * 635;                        // EMU (1 twip = 635 EMU)
+    const cy = Math.round(cx * sender.ratio);
+    out.push('<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:drawing>' +
+      '<wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="' + cx + '" cy="' + cy + '"/><wp:docPr id="1" name="Letterhead"/>' +
+      '<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">' +
+      '<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="1" name="letterhead.png"/><pic:cNvPicPr/></pic:nvPicPr>' +
+      '<pic:blipFill><a:blip r:embed="rIdLogo"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>' +
+      '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + cx + '" cy="' + cy + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>' +
+      '</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>');
+  } else {
+    out.push(para(run('O/o the ' + sender.name, { b: 1 }), { jc: 'center' }));
+    out.push(para(run('DIET Chamba at Saru, District Chamba (H.P.)'), { jc: 'center' }));
+  }
+  out.push(numberLine('No.', 40));
+  out.push(para(run(o.hindi ? 'सेवा में,' : 'To,'), { before: gap + 80 }));
+  linesOf(o.to).forEach(function(l) { out.push(para(run(l), { before: 0, left: 1440 })); });
+  out.push(para(run((o.hindi ? 'विषय:' : 'Subject:') + '\t' + o.subject, { b: 1, arial: 1 }),
+    { before: gap + 120, left: 1320, hanging: 1320, tabs: '<w:tab w:val="left" w:pos="1320"/>', keepNext: true }));
+  const paras = o.body.split(/\r?\n\s*\r?\n/).map(function(p) { return p.trim(); }).filter(Boolean);
+  paras.forEach(function(p, n) {
+    const salutation = n === 0 && p.length < 40 && !/[.।]$/.test(p);
+    const lastOne = n === paras.length - 1;
+    if (salutation) {
+      out.push(para(run(p, { b: 1 }), { before: gap + 120, keepNext: true }));
+    } else {
+      linesOf(p).forEach(function(l, k, all) {
+        out.push(para(run(l), { before: k ? 0 : gap, first: k ? 0 : 1440, jc: 'both',
+          keepNext: lastOne && k === all.length - 1 }));
+      });
+    }
+  });
+  out.push(signature(o.signature, gap + 240));
+  if (o.copies.length) {
+    // A paragraph with the date at a right tab (not a table), so it stays on the page with the copy list.
+    out.push(para(run('Endst. No. ' + breakRef_(o.number) + '\t' + 'Date:\u00A0' + o.day, { b: 1, arial: 1, color: color }),
+      { before: gap + 280, line: 240, keepNext: true, keepLines: true, tabs: '<w:tab w:val="right" w:pos="' + textW + '"/>' }));
+    out.push(para(run('Copy forwarded for information to:'), { before: gap + 40, keepNext: true }));
+    o.copies.forEach(function(c, n) {
+      out.push(para(run((n + 1) + '.\t' + c), { before: 40, left: 1080, hanging: 360, tabs: '<w:tab w:val="left" w:pos="1080"/>', keepNext: true, keepLines: true }));
+    });
+    out.push(signature(o.signature.replace(/^\s*(yours faithfully|yours sincerely|भवदीय)[,.]?\s*/i, ''), gap + 480));
+  }
+  const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" ' +
+    'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ' +
+    'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"';
+  const document = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ' + W + '><w:body>' + out.join('') +
+    '<w:sectPr><w:pgSz w:w="' + pageW + '" w:h="' + pageH + '"/><w:pgMar w:top="' + top + '" w:right="' + side +
+    '" w:bottom="' + bottom + '" w:left="' + side + '" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr></w:body></w:document>';
+  const styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
+    '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/>' +
+    '<w:sz w:val="24"/><w:szCs w:val="24"/><w:lang w:val="en-IN" w:bidi="hi-IN"/></w:rPr></w:rPrDefault>' +
+    '<w:pPrDefault><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr></w:pPrDefault></w:docDefaults>' +
+    '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style></w:styles>';
+  const parts = [
+    { name: '[Content_Types].xml', text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' +
+      '<Default Extension="png" ContentType="image/png"/>' +
+      '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
+      '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>' },
+    { name: '_rels/.rels', text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>' },
+    { name: 'word/_rels/document.xml.rels', text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+      (logo ? '<Relationship Id="rIdLogo" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/letterhead.png"/>' : '') +
+      '</Relationships>' },
+    { name: 'word/document.xml', text: document },
+    { name: 'word/styles.xml', text: styles }
+  ];
+  if (logo) parts.push({ name: 'word/media/letterhead.png', base64: logo });
+  return parts;
+}
+
+/** The sender's letterhead PNG in base64 (read from GitHub once and kept for six hours), or ''. */
+function letterheadData_(sender) {
   const key = 'LETTERHEAD_' + sender.letterhead;
   let data = '';
   try { data = cacheGetLarge_(key) || ''; } catch (e) { data = ''; }
@@ -975,11 +1127,5 @@ function letterheadImg_(sender) {
       }
     } catch (e) { console.warn('Letterhead not read: ' + e.message); }
   }
-  if (!data) {
-    // Without the picture, the office name as text.
-    return '<p style="text-align:center;margin:0"><b>O/o the ' + sender.name + '</b><br>DIET Chamba at Saru, District Chamba (H.P.)</p>';
-  }
-  const width = 624;   // 6.5 inches: the full width between the page margins
-  return '<p style="margin:0"><img src="data:image/png;base64,' + data + '" width="' + width + '" height="' +
-    Math.round(width * sender.ratio) + '"></p>';
+  return data;
 }
