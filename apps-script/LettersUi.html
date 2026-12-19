@@ -65,6 +65,7 @@
         <label class="lt-full">Letter *<input id="ltDocSearch" list="ltDocList" placeholder="Type to find the letter by subject or reference" required></label>
         <datalist id="ltDocList"></datalist>
         <label>Coordinator *<select id="ltCoord" required></select></label>
+        <label>Diary No. <span class="lt-meta">(from the office diary)</span><input id="ltDiaryNo" maxlength="60" placeholder="e.g. 1234"></label>
         <label>Received on<input id="ltRecvOn" type="date"></label>
         <label>Received by<select id="ltRecvMode"></select></label>
         <label style="flex-direction:row;font-weight:400;align-items:center;gap:6px;align-self:end"><input type="checkbox" id="ltIsDo"> D.O. letter (separate diary)</label>
@@ -168,11 +169,18 @@ document.addEventListener('DOMContentLoaded', function() {
     const L = lists();
     const tabs = [['todo', 'To do'], ['review', 'To review'], ['assigned', 'Assigned by me'], ['done', 'Done']];
     if (L.issue.length) tabs.push(['issue', 'To issue']);
-    if (data.isManager) tabs.push(['all', 'All letters'], ['overdue', 'Overdue'], ['people', 'Pending by coordinator'], ['diary', 'Diary register'], ['register', 'Despatch register']);
+    if (data.isManager) tabs.push(['all', 'All letters'], ['overdue', 'Overdue'], ['people', 'Pending by coordinator']);
+    // The diary and despatch coordinator (and Publishers / Administrators) keep the two registers.
+    if (data.isManager || data.isClerk) {
+      const noDy = (data.diary || []).filter(d => !d.no).length;
+      const toIssue = (data.register || []).filter(d => !d.issued).length;
+      tabs.push(['diary', 'Diary register' + (noDy ? ' (' + noDy + ' without no.)' : '')], ['register', 'Despatch register' + (toIssue ? ' (' + toIssue + ' to issue)' : '')]);
+    }
     $('ltBar').innerHTML = tabs.map(([k, label]) =>
       `<button type="button" class="lt-chip${view === k ? ' on' : ''}" data-ltview="${k}">${label}${k === 'people' || k === 'register' || k === 'diary' ? '' : ' (' + L[k].length + ')'}</button>`).join('');
     $('ltCount').textContent = L.todo.length ? L.todo.length + ' waiting for your action' : '';
-    const pending = L.todo.length + L.review.length + L.issue.filter(i => i.mine).length;
+    const clerkJobs = data.isClerk ? (data.diary || []).filter(d => !d.no).length + (data.register || []).filter(d => !d.issued).length : 0;
+    const pending = L.todo.length + L.review.length + L.issue.filter(i => i.mine).length + clerkJobs;
     document.querySelectorAll('[data-tab="letters"]:not([data-newletter]), [data-tab="lettersPanel"]:not([data-newletter])').forEach(b => {
       b.textContent = 'My letters' + (pending ? ' (' + pending + ')' : '');
       b.title = pending ? L.todo.length + ' to act on, ' + L.review.length + ' to review, ' + L.issue.filter(i => i.mine).length + ' to issue' : '';
@@ -200,6 +208,7 @@ document.addEventListener('DOMContentLoaded', function() {
     if (i.docUrl) acts.push(`<a class="btn secondary" href="${e(i.docUrl)}" target="_blank" rel="noopener">View letter</a>`);
     if (i.canAct && i.mine) acts.push(`<button type="button" class="btn" data-lt="act" data-id="${e(i.id)}">${i.isNew ? 'Send the corrected letter' : 'Report action taken'}</button>`);
     if (i.canAct && i.mine && !i.isNew) acts.push(`<button type="button" class="btn secondary" data-lt="problem" data-id="${e(i.id)}">⚠ Problem on receipt</button>`);
+    if ((data.isManager || data.isClerk) && i.diary && !i.diary.no) acts.push(`<button type="button" class="btn secondary" data-lt="diaryno" data-id="${e(i.id)}">Add diary no.</button>`);
     if (i.canRemark) acts.push(`<button type="button" class="btn" data-lt="remark" data-id="${e(i.id)}">Mark to a coordinator</button>`);
     if (i.canReview) {
       acts.push(`<button type="button" class="btn" data-lt="close" data-id="${e(i.id)}">Close</button>`);
@@ -215,7 +224,7 @@ document.addEventListener('DOMContentLoaded', function() {
       <h3>${e(i.title)}</h3>
       <dl class="facts">${i.isNew
         ? fact('Ref. no.', i.reference) + fact('Written by', i.assigneeName || i.assigneeEmail) + fact('Review by', i.assignedBy) + fact('On', i.assignedAt)
-        : fact('Diary No.', i.diary ? i.diary.no + ' · ' + i.diary.receivedOn + (i.diary.mode ? ' (' + i.diary.mode + ')' : '') : '') +
+        : fact('Diary No.', i.diary ? (i.diary.no || 'not given') + ' · ' + i.diary.receivedOn + (i.diary.mode ? ' (' + i.diary.mode + ')' : '') : '') +
           fact('Ref. no.', i.reference) + fact('From', i.sender) + fact('Assigned to', i.assigneeName || i.assigneeEmail) + fact('By', i.assignedBy) + fact('On', i.assignedAt) + fact('Due', i.due)}</dl>
       ${(i.enclosures || []).length ? `<details class="lt-trail"><summary>Enclosures (${i.enclosures.length})</summary><ul class="lt-encl">${i.enclosures.map(x =>
         `<li><strong class="lt-no">${e(x.no)}</strong> <a href="${e(x.url)}" target="_blank" rel="noopener">${e(x.title)}</a> <span class="lt-meta">(${e(x.visibility)})</span></li>`).join('')}</ul></details>` : ''}
@@ -232,12 +241,12 @@ document.addEventListener('DOMContentLoaded', function() {
   function despatchHtml(i) {
     const list = i.despatch || [];
     if (!list.length) return '';
-    const canIssue = i.mine || data.isManager;
+    const canIssue = i.mine || data.isManager || data.isClerk;
     const open = list.filter(d => !d.issued).length;
     return `<div class="lt-desp${open ? '' : ' ok'}"><strong>${open ? '📮 To issue' : '✅ Issued'}</strong><ul>${list.map(d => `<li>
-      <strong class="lt-no">Despatch No. ${e(d.no)}</strong> <span class="lt-meta">(${e(d.office)})</span> · ${d.url ? `<a href="${e(d.url)}" target="_blank" rel="noopener">${e(d.title)}</a>` : e(d.title)}
+      ${d.no ? `<strong class="lt-no">Despatch No. ${e(d.no)}</strong> ` : ''}<span class="lt-meta">(${e(d.office)})</span> · ${d.url ? `<a href="${e(d.url)}" target="_blank" rel="noopener">${e(d.title)}</a>` : e(d.title)}
       ${d.issued ? `<div class="lt-meta">Issued ${e(d.issued)} · ${e(d.mode)}${d.reference ? ' · No. ' + e(d.reference) : ''}${d.signed ? ' · signed copy on file' : ''}${d.late ? ' · <span style="color:#b42318">late</span>' : ''}</div>`
-        : `<div class="lt-meta${d.late ? '" style="color:#b42318;font-weight:700' : ''}">Issue by ${e(d.issueBy)}${d.late ? ' (late)' : ''}. Write this number on the letter, get it signed and issue it.</div>
+        : `<div class="lt-meta${d.late ? '" style="color:#b42318;font-weight:700' : ''}">Issue by ${e(d.issueBy)}${d.late ? ' (late)' : ''}. Get it signed, take its despatch number from the office register and issue it.</div>
           ${canIssue ? `<button type="button" class="btn small" data-lt="issue" data-id="${e(i.id)}" data-doc="${e(d.docId)}">📮 Record issue</button>` : ''}`}
     </li>`).join('')}</ul></div>`;
   }
@@ -246,22 +255,23 @@ document.addEventListener('DOMContentLoaded', function() {
   function renderRegister() {
     const reg = data.register || [];
     $('ltList').innerHTML = reg.length ? `<div style="overflow-x:auto;grid-column:1/-1"><table class="lt-table"><thead><tr><th>Despatch No.</th><th>Letter</th><th>To</th><th>Priority</th><th>Approved</th><th>Issue</th></tr></thead><tbody>` +
-      reg.map(d => `<tr><td><strong class="lt-no">${e(d.no)}</strong><div class="lt-meta">${e(d.office)}</div></td>
+      reg.map(d => `<tr><td>${d.no ? `<strong class="lt-no">${e(d.no)}</strong>` : '<span class="lt-meta">not issued</span>'}<div class="lt-meta">${e(d.office)}</div></td>
         <td>${d.url ? `<a href="${e(d.url)}" target="_blank" rel="noopener">${e(d.title)}</a>` : e(d.title)}${d.reference ? `<div class="lt-meta">No. ${e(d.reference)}</div>` : ''}</td>
         <td>${e(d.to)}</td><td>${e(d.priority)}</td><td>${e(d.allotted)}<div class="lt-meta">${e(d.approvedBy)}</div></td>
-        <td${d.late && !d.issued ? ' style="color:#b42318;font-weight:700"' : ''}>${d.issued ? e(d.issued) + '<div class="lt-meta">' + e(d.mode) + (d.signed ? ', signed copy' : '') + '</div>' : 'Not yet (by ' + e(d.issueBy) + ')'}</td></tr>`).join('') +
-      '</tbody></table></div>' : '<div class="lt-empty">No letters approved yet. A letter gets its despatch number when it is approved (Closed).</div>';
+        <td${d.late && !d.issued ? ' style="color:#b42318;font-weight:700"' : ''}>${d.issued ? e(d.issued) + '<div class="lt-meta">' + e(d.mode) + (d.signed ? ', signed copy' : '') + '</div>'
+          : 'Not yet (by ' + e(d.issueBy) + ')<div><button type="button" class="btn small" data-lt="issue-reg" data-doc="' + e(d.docId) + '">📮 Record issue</button></div>'}</td></tr>`).join('') +
+      '</tbody></table></div>' : '<div class="lt-empty">No letters approved yet. An approved (Closed) letter appears here; its despatch number is typed when its issue is recorded.</div>';
   }
 
   // Diary register for Publishers and Administrators (newest first).
   function renderDiary() {
     const list = data.diary || [];
     $('ltList').innerHTML = list.length ? `<div style="overflow-x:auto;grid-column:1/-1"><table class="lt-table"><thead><tr><th>Diary No.</th><th>Received</th><th>Letter</th><th>From</th><th>Marked to</th></tr></thead><tbody>` +
-      list.map(d => `<tr><td><strong class="lt-no">${e(d.no)}</strong><div class="lt-meta">${e(d.register)}</div></td>
+      list.map(d => `<tr><td>${d.no ? `<strong class="lt-no">${e(d.no)}</strong>` : `<button type="button" class="btn small" data-lt="diaryno-reg" data-doc="${e(d.docId)}">Add diary no.</button>`}<div class="lt-meta">${e(d.register)}</div></td>
         <td>${e(d.receivedOn)}<div class="lt-meta">${e(d.mode)}</div></td>
         <td>${d.serial ? '<strong class="lt-no">#' + e(d.serial) + '</strong> ' : ''}${e(d.subject)}${d.letterNo ? `<div class="lt-meta">No. ${e(d.letterNo)}${d.dated ? ' dated ' + e(d.dated) : ''}</div>` : ''}</td>
         <td>${e(d.from)}</td><td>${e(d.markedTo)}</td></tr>`).join('') +
-      '</tbody></table></div>' : '<div class="lt-empty">The diary is empty. A letter is entered (with its diary number) when you send it to a coordinator for action.</div>';
+      '</tbody></table></div>' : '<div class="lt-empty">The diary is empty. A letter is entered, with the diary number you type, when you send it to a coordinator for action.</div>';
   }
 
   // Receipt checks (Office Manual 11.2.2): wrong seat, enclosure missing, unsigned, illegible.
@@ -281,6 +291,22 @@ document.addEventListener('DOMContentLoaded', function() {
       staffRun().withSuccessHandler(res => { closeDialog(); msg(res.message, true); load(); })
         .withFailureHandler(err => { $('ltProbBtn').disabled = false; dlgMsg(errText(err), false); })
         .reportReceiptProblem(i.id, prob, $('ltProbNote').value);
+    });
+  }
+
+  // i: a letter item, or an entry of the diary register ({ docId, subject, receivedOn }).
+  function diaryNoDialog(i) {
+    const dy = i.diary || i;
+    openDialog(`<h2>Add diary no.</h2><p class="lt-meta">${e(i.title || i.subject)} · received ${e(dy.receivedOn)}${dy.from ? ' · from ' + e(dy.from) : ''}</p>
+      <form id="ltDyForm" class="lt-form"><label class="lt-full">Diary No. (from the office diary) *<input id="ltDyNo" required maxlength="60"></label>
+      <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltDyBtn">Save</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div></form>
+      <p id="ltDlgMsg" class="lt-msg"></p>`);
+    $('ltDyForm').addEventListener('submit', ev => {
+      ev.preventDefault();
+      $('ltDyBtn').disabled = true;
+      staffRun().withSuccessHandler(res => { closeDialog(); msg(res.message, true); load(); })
+        .withFailureHandler(err => { $('ltDyBtn').disabled = false; dlgMsg(errText(err), false); })
+        .setDiaryNumber(i.docId, $('ltDyNo').value);
     });
   }
 
@@ -304,16 +330,17 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 
   function issueDialog(i, docId) {
-    const d = (i.despatch || []).find(x => x.docId === docId);
+    const d = ((i && i.despatch) || []).concat(data.register || []).find(x => x.docId === docId);
     if (!d) return;
     openDialog(`<h2>📮 Record issue</h2>
-      <p class="lt-meta"><strong class="lt-no">Despatch No. ${e(d.no)}</strong> (${e(d.office)}) · ${e(d.title)} · to ${e(d.to)}</p>
+      <p class="lt-meta">${e(d.title)} · to ${e(d.to)} <span class="lt-meta">(${e(d.office)})</span></p>
       <form id="ltIssueForm" class="lt-form">
+        <label>Despatch No. * <span class="lt-meta">(from the office despatch register)</span><input id="ltIssueNo" required maxlength="60"></label>
         <label class="lt-full">Letter number, as written on the signed letter *<input id="ltIssueRef" required maxlength="100" value="${e(d.reference.replace(/_{3,}/, ''))}"></label>
         <label>Issued on *<input id="ltIssueDay" type="date" required max="${today()}" value="${today()}"></label>
         <label>Sent by *<select id="ltIssueMode">${(data.despatchModes || ['Email', 'By hand', 'Post']).map(m => `<option>${e(m)}</option>`).join('')}</select></label>
         <label class="lt-full">Signed copy (scan or photo of the signed letter; recommended)<input id="ltIssueFile" type="file" accept="${FILE_ACCEPT}"></label>
-        <p class="lt-full lt-meta" style="margin:0">The signed copy replaces the unsigned draft as the letter on the website (same visibility); the draft is kept privately. Office Manual 11.6: no letter is issued without a despatch number.</p>
+        <p class="lt-full lt-meta" style="margin:0">The signed copy replaces the unsigned draft as the letter on the website (same visibility); the draft is kept privately.</p>
         <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltIssueBtn">Record issue</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div>
       </form><p id="ltDlgMsg" class="lt-msg"></p>`);
     $('ltIssueForm').addEventListener('submit', async ev => {
@@ -324,7 +351,7 @@ document.addEventListener('DOMContentLoaded', function() {
       $('ltIssueBtn').disabled = true; dlgMsg('Saving…', true);
       staffRun().withSuccessHandler(res => { closeDialog(); msg(res.message, true); load(); })
         .withFailureHandler(err => { $('ltIssueBtn').disabled = false; dlgMsg(errText(err), false); })
-        .recordLetterIssue({ documentId: docId, issuedOn: $('ltIssueDay').value, mode: $('ltIssueMode').value,
+        .recordLetterIssue({ documentId: docId, despatchNo: $('ltIssueNo').value, issuedOn: $('ltIssueDay').value, mode: $('ltIssueMode').value,
           referenceNumber: $('ltIssueRef').value, file: file });
     });
   }
@@ -394,11 +421,12 @@ document.addEventListener('DOMContentLoaded', function() {
     staffRun().withSuccessHandler(res => {
       $('ltAssignBtn').disabled = false;
       $('ltDocSearch').value = ''; $('ltNote').value = ''; $('ltPriority').value = 'Ordinary'; $('ltPriority').dispatchEvent(new Event('change'));
-      $('ltIsDo').checked = false; $('ltRecvOn').value = today();
+      $('ltIsDo').checked = false; $('ltRecvOn').value = today(); $('ltDiaryNo').value = '';
       msg(res.message, true); view = 'all'; load();
     }).withFailureHandler(err => { $('ltAssignBtn').disabled = false; msg(errText(err), false); })
       .assignLetter({ documentId: d.id, coordinator: $('ltCoord').value, dueDate: $('ltDue').value, note: $('ltNote').value,
-        priority: $('ltPriority').value, receivedOn: $('ltRecvOn').value, receivedMode: $('ltRecvMode').value, isDo: $('ltIsDo').checked });
+        priority: $('ltPriority').value, receivedOn: $('ltRecvOn').value, receivedMode: $('ltRecvMode').value, isDo: $('ltIsDo').checked,
+        diaryNo: $('ltDiaryNo').value });
   });
 
   /* ---------- dialogs ---------- */
@@ -793,7 +821,7 @@ The Principal, GSSS Tissa"></textarea></label>
     openDialog(`<h2>${w[0]}</h2><p class="lt-meta">${e(i.title)} · ${e(i.assigneeName)}</p>
       <form id="ltRevForm" class="lt-form"><label class="lt-full">${w[2]}<textarea id="ltRevNote" maxlength="1000"${decision === 'return' ? ' required' : ''}></textarea></label>
       <label class="lt-full">Verbal orders (optional, one line)<input id="ltRevOrders" maxlength="500" placeholder="e.g. Principal: issue by email today"></label>
-      ${decision === 'close' ? '<p class="lt-full lt-meta" style="margin:0">Closing approves the letter(s): each gets its despatch number for issue.</p>' : ''}
+      ${decision === 'close' ? '<p class="lt-full lt-meta" style="margin:0">Closing approves the letter(s): they then wait under “To issue” until their issue (with the despatch number) is recorded.</p>' : ''}
       <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltRevBtn">${w[1]}</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div></form>
       <p id="ltDlgMsg" class="lt-msg"></p>`);
     $('ltRevForm').addEventListener('submit', ev => {
@@ -895,6 +923,8 @@ The Principal, GSSS Tissa"></textarea></label>
     const b = ev.target.closest('[data-lt]');
     if (!b) return;
     if (b.dataset.lt === 'cancel') { closeDialog(); return; }
+    if (b.dataset.lt === 'issue-reg') { msg(''); issueDialog(null, b.dataset.doc); return; }
+    if (b.dataset.lt === 'diaryno-reg') { const d = (data.diary || []).find(x => x.docId === b.dataset.doc); if (d) { msg(''); diaryNoDialog(d); } return; }
     const i = byId(b.dataset.id);
     if (!i) return;
     msg('');
@@ -903,6 +933,7 @@ The Principal, GSSS Tissa"></textarea></label>
     else if (b.dataset.lt === 'issue') issueDialog(i, b.dataset.doc);
     else if (b.dataset.lt === 'problem') problemDialog(i);
     else if (b.dataset.lt === 'remark') remarkDialog(i);
+    else if (b.dataset.lt === 'diaryno') diaryNoDialog(i);
   });
 
   load();

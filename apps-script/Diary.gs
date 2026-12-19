@@ -2,10 +2,11 @@
  * DIET Chamba WebSite - diary register and receipt checks (HP Office Manual 2011, 11.2)
  *
  * Diary: when a received letter is sent to a coordinator for action ("Track a letter"), it is
- * entered once in the sheet "Diary Register" with the next diary number of the year, the date
- * and mode of receipt, and the letter's own number, date and sender. Time-bound letters and
- * D.O. letters go in a separate series (11.2.1: "a separate diary register ... for important
- * and time bound communications and D.O. letters"): general "12/2026", separate "T-3/2026".
+ * entered once in the sheet "Diary Register" with its diary number, the date and mode of
+ * receipt, and the letter's own number, date and sender. The office still keeps its diary by
+ * hand, so the number is TYPED as given in the office diary (user, 19 Dec 2026); the website
+ * never numbers letters itself. Time-bound and D.O. letters are marked as the separate register
+ * (11.2.1: "a separate diary register ... for important and time bound communications and D.O. letters").
  *
  * Receipt checks (11.2.2 (1)): the coordinator (who does the dealing assistant's work) can report
  *   - "Not my subject": the letter goes back to whoever marked it, to mark it to someone else;
@@ -21,11 +22,28 @@ const DIARY = {
   MODES: ['Email', 'Post', 'By hand', 'Drive inbox', 'Fax', 'Other'],
   PROBLEMS: ['Not my subject', 'Enclosure missing', 'Not signed', 'Not legible'],
   NOT_MINE: 'Not my subject',       // item status while it waits to be marked to someone else
+  // The office's diary and despatch coordinator (user, 19 Dec 2026: "a separate coordinator for
+  // Diary and Dispatch"): whoever is the coordinator of an intervention whose name has one of
+  // these words in the Interventions sheet, e.g. "Diary and Despatch". They type the diary and
+  // despatch numbers and record the issue of approved letters.
+  CLERK_MATCH: /diary|despatch|dispatch/i,
   MAX_LIST: 300
 };
 
 const YC = {};
 DIARY.HEADERS.forEach(function(h, i) { YC[h] = i; });
+
+/** Emails of the diary / despatch coordinator(s), from the Interventions sheet. */
+function diaryClerks_() {
+  const seen = {};
+  return getInterventions_().filter(function(x) { return DIARY.CLERK_MATCH.test(x.name); })
+    .map(function(x) { return normaliseEmail_(x.email); })
+    .filter(function(e) { if (!isValidEmail_(e) || seen[e]) return false; seen[e] = true; return true; });
+}
+
+function isDiaryClerk_(email) {
+  return diaryClerks_().indexOf(normaliseEmail_(email)) !== -1;
+}
 
 function diarySheet_() {
   return ensureSheet_(db_(), DIARY.SHEET, DIARY.HEADERS);
@@ -46,25 +64,46 @@ function diaryByDoc_() {
   return DIARY_BY_DOC_;
 }
 
+/** A diary or despatch number as typed: trimmed, at most 60 characters. */
+function typedNumber_(value) {
+  return clean_(value, 60).replace(/^(no\.?|dy\.?\s*no\.?|diary\s*no\.?)\s*/i, '').trim();
+}
+
+/** Throws when another letter in the same register already has this number. */
+function checkDiaryNumberFree_(no, docId) {
+  if (!no) return;
+  const by = diaryByDoc_();
+  const clash = Object.keys(by).find(function(k) {
+    return k !== String(docId) && String(by[k].r[YC['Diary No.']]).toLowerCase() === no.toLowerCase();
+  });
+  if (clash) throw new Error('Diary No. ' + no + ' is already given to "' + by[clash].r[YC['Subject']] + '". Check the number in the office diary.');
+}
+
 /**
  * Enters a received letter in the diary once (call while holding the script lock).
- * info: { receivedOn 'yyyy-mm-dd', mode, isDo (D.O. letter), priority, itemId, markedTo, by }.
- * Returns the diary number ("12/2026" or "T-3/2026"); an existing entry's number if there is one.
+ * info: { diaryNo (typed from the office diary, may be blank), receivedOn 'yyyy-mm-dd', mode,
+ *         isDo (D.O. letter), priority, itemId, markedTo, by }.
+ * A letter already in the diary keeps its entry; a number typed later fills a blank one.
+ * Returns the diary number ('' if none was typed).
  */
 function diariseLetter_(doc, info) {
   DIARY_BY_DOC_ = null;
+  const typed = typedNumber_(info.diaryNo);
+  checkDiaryNumberFree_(typed, doc.id);
   const have = diaryByDoc_()[doc.id];
-  if (have) return String(have.r[YC['Diary No.']]);
+  if (have) {
+    if (typed && !String(have.r[YC['Diary No.']])) {
+      diarySheet_().getRange(have.row, YC['Diary No.'] + 1).setNumberFormat('@').setValue(typed);
+      return typed;
+    }
+    return String(have.r[YC['Diary No.']]);
+  }
   const tz = Session.getScriptTimeZone();
   const day = /^\d{4}-\d{2}-\d{2}$/.test(String(info.receivedOn || '')) ? new Date(info.receivedOn + 'T12:00:00') : new Date();
   if (day.getTime() > Date.now() + 86400000) throw new Error('The date of receipt cannot be in the future.');
   const year = Utilities.formatDate(day, tz, 'yyyy');
   const separate = !!info.isDo || letterPriority_(info.priority) === 'Time-bound';
-  const key = 'DIARY_LAST_' + (separate ? 'T' : 'G') + '_' + year;
-  const props = PropertiesService.getScriptProperties();
-  const n = (Number(props.getProperty(key)) || 0) + 1;
-  props.setProperty(key, String(n));
-  const no = (separate ? 'T-' : '') + n + '/' + year;
+  const no = typed;
   const row = DIARY.HEADERS.map(function() { return ''; });
   row[YC['Diary No.']] = no;
   row[YC['Register']] = separate ? DIARY.REGISTERS.SEPARATE : DIARY.REGISTERS.GENERAL;
@@ -212,4 +251,29 @@ function remarkLetter(itemId, coordinator, note) {
   markNotified_(r[LC['ID']], sent);
   refreshAccessListQuietly_();
   return { message: 'Marked to ' + person.name + '.' + share };
+}
+
+/**
+ * The diary and despatch coordinator, Publishers and Administrators: type (or correct) the diary number of a letter already in
+ * the diary, e.g. one sent for action before its number was known.
+ */
+function setDiaryNumber(docId, diaryNo) {
+  const me = letterUser_();
+  if (!me.isManager && !isDiaryClerk_(me.email)) throw new Error('Only the diary and despatch coordinator, or a Publisher, can enter diary numbers.');
+  const no = typedNumber_(diaryNo);
+  if (!no) throw new Error('Type the diary number from the office diary.');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    DIARY_BY_DOC_ = null;
+    const have = diaryByDoc_()[String(docId)];
+    if (!have) throw new Error('This letter is not in the diary yet: it is entered when it is sent for action.');
+    checkDiaryNumberFree_(no, docId);
+    diarySheet_().getRange(have.row, YC['Diary No.'] + 1).setNumberFormat('@').setValue(no);
+    DIARY_BY_DOC_ = null;
+    audit_(me.email, 'DIARY_NUMBER', String(docId), no);
+  } finally {
+    lock.releaseLock();
+  }
+  return { message: 'Diary No. ' + no + ' saved.' };
 }

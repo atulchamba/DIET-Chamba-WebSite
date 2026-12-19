@@ -246,7 +246,8 @@ function documentsById_() {
  * Marks a document as needing action by a coordinator (by default the letter's coordinator).
  * payload: { documentId, coordinator (name from the list, optional), dueDate 'yyyy-mm-dd', note,
  *            priority (one of LETTERS.PRIORITIES; default Ordinary),
- *            receivedOn 'yyyy-mm-dd', receivedMode (DIARY.MODES), isDo (a D.O. letter) }
+ *            diaryNo (typed from the office diary, optional), receivedOn 'yyyy-mm-dd',
+ *            receivedMode (DIARY.MODES), isDo (a D.O. letter) }
  * The letter is entered in the diary register once (Diary.gs).
  */
 function assignLetter(payload) {
@@ -282,8 +283,10 @@ function assignLetter(payload) {
     r[LC['Priority']] = letterPriority_(payload.priority);
     addHistory_(r, ctx.email, 'Assigned' + (r[LC['Priority']] !== LETTERS.DEFAULT_PRIORITY ? ' (' + r[LC['Priority']] + ')' : ''), payload.note);
     if (String(payload.note || '').trim()) r[LC['Review Comment']] = clean_(payload.note, 1000);
+    DIARY_BY_DOC_ = null;
+    checkDiaryNumberFree_(typedNumber_(payload.diaryNo), doc.id);   // before anything is saved
     appendTextRow_(sh, r);
-    diaryNo = diariseLetter_(doc, { receivedOn: payload.receivedOn, mode: payload.receivedMode, isDo: !!payload.isDo,
+    diaryNo = diariseLetter_(doc, { diaryNo: payload.diaryNo, receivedOn: payload.receivedOn, mode: payload.receivedMode, isDo: !!payload.isDo,
       priority: r[LC['Priority']], itemId: id, markedTo: person.name, by: ctx.email });
     audit_(ctx.email, 'ASSIGN_LETTER', doc.id, person.name + ' | due ' + formatDay_(due) + ' | diary ' + diaryNo);
   } finally {
@@ -300,7 +303,13 @@ function assignLetter(payload) {
     'your reply to the sender and/or letters to block or school officials.');
   markNotified_(r[LC['ID']], sent);
   refreshAccessListQuietly_();
-  return { message: 'Diary No. ' + diaryNo + '. Assigned to ' + person.name + ', due ' + formatDay_(due) + '.' +
+  const clerks = diaryClerks_().filter(function(e) { return e !== ctx.email; });
+  if (!diaryNo && clerks.length) {
+    sendLetterMail_(clerks.join(','), 'Diary number needed: ' + doc.title,
+      'This letter was sent to ' + person.name + ' for action without its diary number.\n\n' + letterSummary_(doc, r) +
+      '\nOpen "My letters" > Diary register and press "Add diary no." to type the number from the office diary.');
+  }
+  return { message: (diaryNo ? 'Diary No. ' + diaryNo + '. ' : '') + 'Assigned to ' + person.name + ', due ' + formatDay_(due) + '.' +
     (sent ? ' An email has been sent.' : ' The email could not be sent today; it goes out with tomorrow morning\'s summary.') + share };
 }
 
@@ -353,9 +362,10 @@ function getMyLetters() {
     priorities: LETTERS.PRIORITIES,
     diaryModes: DIARY.MODES,
     receiptProblems: DIARY.PROBLEMS,
-    diary: me.isManager ? diaryRegisterForClient_() : [],
+    isClerk: isDiaryClerk_(me.email),
+    diary: me.isManager || isDiaryClerk_(me.email) ? diaryRegisterForClient_() : [],
     despatchModes: DESPATCH.MODES,
-    register: me.isManager ? despatchRegisterForClient_(docs, me) : [],
+    register: me.isManager || isDiaryClerk_(me.email) ? despatchRegisterForClient_(docs, me) : [],
     reviewers: letterReviewers_(),
     categories: getCategories_(),
     blocks: getBlocks_(),
@@ -730,13 +740,19 @@ function reviewLetterAction(itemId, decision, comment, orders) {
   } finally {
     lock.releaseLock();
   }
-  // Approved: every letter written gets its despatch number now (Office Manual 11.6).
+  // Approved: every letter written goes in the despatch register, ready to issue (Office Manual 11.6).
   let allotted = [];
   if (decision === 'close') {
     try { allotted = allotDespatchNumbers_(r, me.email); }
     catch (e) { console.error('Despatch numbers not allotted: ' + e.message); }
   }
-  const nos = allotted.map(function(a) { return 'No. ' + a.no + ' (' + a.title + '), issue by ' + a.issueBy; });
+  const nos = allotted.map(function(a) { return a.title + ', issue by ' + a.issueBy; });
+  const clerks = diaryClerks_();
+  if (nos.length && clerks.length) {
+    sendLetterMail_(clerks.join(','), 'Ready to issue: ' + (documentsById_()[String(r[LC['Document ID']])] || {}).title,
+      'Approved by ' + me.email + ' and ready to issue:\n- ' + nos.join('\n- ') + '\n\nWritten by ' + String(r[LC['Assignee Name']] || r[LC['Assignee Email']]) +
+      '.\nOnce it is signed and issued, open "My letters" > Despatch register and press "Record issue" (despatch number, date, mode, signed copy).');
+  }
 
   const doc = documentsById_()[String(r[LC['Document ID']])] || {};
   const to = normaliseEmail_(r[LC['Assignee Email']]);
@@ -744,8 +760,8 @@ function reviewLetterAction(itemId, decision, comment, orders) {
     sendLetterMail_(to, (decision === 'close' ? 'Approved: ' : 'Returned for changes: ') + (doc.title || 'letter'),
       'Your new letter "' + (doc.title || '') + '" was ' + (decision === 'close' ? 'approved (closed)' : 'returned for changes') +
       ' by ' + me.email + '.' + (comment ? '\n\nComment: ' + comment : '') + (orders ? '\nVerbal orders: ' + orders : '') +
-      (nos.length ? '\n\nDespatch number:\n- ' + nos.join('\n- ') + '\n\nWrite the number on the letter, get it signed, issue it and ' +
-        'press "Record issue" in "My letters" (upload the signed copy there).' : '') +
+      (nos.length ? '\n\nReady to issue:\n- ' + nos.join('\n- ') + '\n\nGet it signed, take its despatch number from the office ' +
+        'despatch register, issue it and press "Record issue" in "My letters" (type the despatch number and upload the signed copy there).' : '') +
       (decision === 'return' ? '\n\nOpen "My letters" and press "Send the corrected letter".' : ''));
   } else if (decision === 'return') {
     sendLetterMail_(to, 'Returned for more action: ' + (doc.title || 'letter'),
@@ -755,11 +771,11 @@ function reviewLetterAction(itemId, decision, comment, orders) {
     sendLetterMail_(to, 'Closed: ' + (doc.title || 'letter'),
       'The action you reported on this letter has been accepted and closed by ' + me.email + '.\n\n' +
       letterSummary_(doc, r) + (comment ? '\nComment: ' + comment + '\n' : '') + (orders ? 'Verbal orders: ' + orders + '\n' : '') +
-      (nos.length ? '\nDespatch numbers of the letters you wrote:\n- ' + nos.join('\n- ') + '\n\nWrite the number on each letter, get it signed, ' +
-        'issue it and press "Record issue" in "My letters" (upload the signed copy there).\n' : ''));
+      (nos.length ? '\nLetters you wrote, ready to issue:\n- ' + nos.join('\n- ') + '\n\nGet each one signed, take its despatch number from the office ' +
+        'despatch register, issue it and press "Record issue" in "My letters" (type the despatch number and upload the signed copy there).\n' : ''));
   }
   return { message: (decision === 'close' ? 'Closed.' : 'Returned to ' + (r[LC['Assignee Name']] || to) + '.') +
-    (nos.length ? ' Despatch ' + (nos.length === 1 ? 'number' : 'numbers') + ' allotted: ' + nos.join('; ') + '.' : '') };
+    (nos.length ? ' Ready to issue: ' + nos.join('; ') + '.' : '') };
 }
 
 /* ------------------------------------------------------------------ */
@@ -838,7 +854,7 @@ function letterSummary_(doc, r) {
   let diary = null;
   try { diary = doc.id ? diaryForDoc_(doc.id) : null; } catch (e) { diary = null; }
   return 'Letter: ' + (doc.title || '') + '\n' +
-    (diary ? 'Diary No.: ' + diary.no + ' (received ' + diary.receivedOn + ')\n' : '') +
+    (diary ? 'Diary No.: ' + (diary.no || '(not given)') + ' (received ' + diary.receivedOn + ')\n' : '') +
     (doc.referenceNumber ? 'Reference: ' + doc.referenceNumber + '\n' : '') +
     'Due by: ' + formatDay_(toDate_(r[LC['Due Date']])) + '\n';
 }

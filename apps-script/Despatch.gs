@@ -2,14 +2,16 @@
  * DIET Chamba WebSite - despatch register (HP Office Manual 2011, 11.5 and 11.6)
  *
  * "No communication should be issued unless it has been allotted a Despatch number and entered
- * in the Despatch Register." Here:
- *   1. When a reviewer Closes (approves) a letter, every letter written in its last step gets the
- *      next despatch number of its office for the year (one series for DIET, one for Samagra
- *      Shiksha, from the letter number's prefix), and an "issue by" date from its priority.
- *   2. The writer (or a Publisher / Administrator) writes the number on the letter, has it signed,
- *      issues it, and presses "Record issue": date, mode (email, by hand, post ...), the final
- *      letter number and, if there is one, the signed scanned copy. The signed copy becomes the
- *      document's file on the website (same visibility); the unsigned draft is kept, private.
+ * in the Despatch Register." The office still keeps its despatch register by hand, so the website
+ * never numbers letters itself (user, 19 Dec 2026): the number is TYPED as given there. Here:
+ *   1. When a reviewer Closes (approves) a letter, every letter written in its last step is
+ *      entered here as ready to issue, with an "issue by" date from its priority. The office
+ *      (DIET or Samagra Shiksha) comes from the letter number's prefix.
+ *   2. The writer (or a Publisher / Administrator) has it signed, takes its despatch number from
+ *      the office register, issues it, and presses "Record issue": despatch number, date, mode
+ *      (email, by hand, post ...), the final letter number and, if there is one, the signed
+ *      scanned copy. The signed copy becomes the document's file on the website (same
+ *      visibility); the unsigned draft is kept, private.
  * The register is the sheet "Despatch Register" (made on first use).
  */
 
@@ -81,8 +83,8 @@ function approvedLetterIds_(r) {
 }
 
 /**
- * Gives each approved letter of item r its despatch number (once). Returns
- * [{ no, title, issueBy }] for the letters numbered now.
+ * Enters each approved letter of item r in the register, ready to issue (once, without a
+ * number). Returns [{ title, issueBy }] for the letters entered now.
  */
 function allotDespatchNumbers_(r, approver) {
   const ids = approvedLetterIds_(r);
@@ -91,7 +93,6 @@ function allotDespatchNumbers_(r, approver) {
   const tz = Session.getScriptTimeZone();
   const now = new Date();
   const year = Utilities.formatDate(now, tz, 'yyyy');
-  const props = PropertiesService.getScriptProperties();
   const sh = despatchSheet_();
   const out = [];
   const lock = LockService.getScriptLock();
@@ -103,12 +104,9 @@ function allotDespatchNumbers_(r, approver) {
       const d = docs[id];
       if (!d || have[id]) return;
       const office = despatchOffice_(d.referenceNumber);
-      const key = 'DESPATCH_LAST_' + office + '_' + year;
-      const n = (Number(props.getProperty(key)) || 0) + 1;
-      props.setProperty(key, String(n));
       const issueBy = issueByDate_(r[LC['Priority']], now);
       const row = DESPATCH.HEADERS.map(function() { return ''; });
-      row[DC['Despatch No.']] = n + '/' + year;
+      row[DC['Despatch No.']] = '';   // typed at "Record issue", from the office despatch register
       row[DC['Office']] = office;
       row[DC['Year']] = year;
       row[DC['Allotted At']] = now;
@@ -123,8 +121,8 @@ function allotDespatchNumbers_(r, approver) {
       row[DC['Issue By']] = issueBy;
       appendTextRow_(sh, row);
       have[id] = { row: sh.getLastRow(), r: row };
-      audit_(approver, 'DESPATCH_NUMBER', id, row[DC['Despatch No.']] + ' ' + office);
-      out.push({ no: row[DC['Despatch No.']] + ' (' + office + ')', title: d.title, issueBy: formatDay_(issueBy) });
+      audit_(approver, 'DESPATCH_READY', id, office + ' | issue by ' + formatDay_(issueBy));
+      out.push({ title: d.title, issueBy: formatDay_(issueBy) });
     });
   } finally {
     lock.releaseLock();
@@ -193,9 +191,9 @@ function documentRow_(docId) {
 }
 
 /**
- * "Record issue". payload: { documentId, issuedOn 'yyyy-mm-dd', mode, referenceNumber,
+ * "Record issue". payload: { documentId, despatchNo (typed from the office register), issuedOn 'yyyy-mm-dd', mode, referenceNumber,
  * file: { data, fileName, mimeType } (the signed copy, optional) }.
- * Allowed for the person who wrote the letter, and for Publishers and Administrators.
+ * Allowed for the diary and despatch coordinator, the person who wrote the letter, and Publishers and Administrators.
  */
 function recordLetterIssue(payload) {
   const me = letterUser_();
@@ -209,14 +207,27 @@ function recordLetterIssue(payload) {
   if (isNaN(issuedOn.getTime()) || issuedOn.getTime() > Date.now() + 86400000) throw new Error('The date of issue cannot be in the future.');
   const ref = clean_(payload.referenceNumber, 100);
   if (!ref) throw new Error('Write the letter number as it is on the signed letter.');
+  const despatchNo = typedNumber_(payload.despatchNo);
+  if (!despatchNo) throw new Error('Type the despatch number from the office despatch register.');
 
   DESPATCH_BY_DOC_ = null;
   const entry = despatchByDoc_()[docId];
   if (!entry) throw new Error('This letter has no despatch number yet: it is allotted when the letter is approved (Closed).');
   if (entry.r[DC['Issued At']]) throw new Error('The issue of this letter is already recorded.');
+  const office = String(entry.r[DC['Office']]);
+  const year = Utilities.formatDate(issuedOn, Session.getScriptTimeZone(), 'yyyy');
+  const by = despatchByDoc_();
+  const clash = Object.keys(by).find(function(k) {
+    const x = by[k].r;
+    return k !== docId && String(x[DC['Office']]) === office && String(x[DC['Despatch No.']]).toLowerCase() === despatchNo.toLowerCase() &&
+      (!toDate_(x[DC['Issued At']]) || Utilities.formatDate(toDate_(x[DC['Issued At']]), Session.getScriptTimeZone(), 'yyyy') === year);
+  });
+  if (clash) throw new Error('Despatch No. ' + despatchNo + ' is already recorded for "' + by[clash].r[DC['Subject']] + '". Check the office despatch register.');
   const item = readLetterItems_().find(function(x) { return String(x.r[LC['ID']]) === String(entry.r[DC['Item ID']]); });
   const writer = item ? normaliseEmail_(item.r[LC['Assignee Email']]) : '';
-  if (!(me.isManager || writer === me.email)) throw new Error('Only the person who wrote the letter, or a Publisher, can record its issue.');
+  if (!(me.isManager || writer === me.email || isDiaryClerk_(me.email))) {
+    throw new Error('Only the diary and despatch coordinator, the person who wrote the letter, or a Publisher, can record its issue.');
+  }
 
   // The signed copy, checked before anything is changed.
   let signed = null;
@@ -266,6 +277,8 @@ function recordLetterIssue(payload) {
 
     const reg = despatchSheet_();
     const er = entry.r;
+    er[DC['Despatch No.']] = despatchNo;
+    er[DC['Year']] = year;
     er[DC['Issued At']] = issuedOn;
     er[DC['Mode']] = mode;
     er[DC['Issued By']] = me.email;
