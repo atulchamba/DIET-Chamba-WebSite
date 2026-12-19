@@ -45,7 +45,10 @@ const OWNER_TASKS = [
     note: 'Deletes every document (its Drive file goes to the Bin for 30 days), all letter actions, replies and enclosures, ' +
       'the Diary and Despatch registers, likes and category requests, and starts the document numbers again from 1. ' +
       'Keeps Interventions, Staff, the DEO directory, categories, "Letter Copy To" and the audit log. ' +
-      'A copy of the database spreadsheet is saved first. Cannot be undone.' }
+      'A copy of the database spreadsheet is saved first. Cannot be undone.' },
+  { fn: 'clearLogs', label: 'Clear the Inbox Log and Audit Log', confirm: 'DELETE ALL',
+    note: 'Empties the Inbox Log and the Audit Log and moves old originals in the inbox\'s "Processed" folder to the Bin. ' +
+      'Files already imported are not imported again. A copy of the database spreadsheet is saved first. Cannot be undone.' }
 ];
 
 /** The owner of the Documents folder, remembered for 6 hours. '' when it cannot be read. */
@@ -271,4 +274,45 @@ function startAfresh() {
   const warning = trySyncMembersIndex_();
   if (warning) Logger.log(warning.trim());
   Logger.log('Done. The public site is empty within a few minutes (reload it to clear your browser\'s copy).');
+}
+
+/** Owner task: empties the Inbox Log and Audit Log (a copy of the database is saved first). */
+function clearLogs() {
+  const ctx = requireOwner_();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const ss = db_();
+    const tz = Session.getScriptTimeZone();
+    const copy = DriveApp.getFileById(ss.getId())
+      .makeCopy(ss.getName() + ' - before clearing logs ' + Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd HH:mm'));
+    Logger.log('Copy of the database saved: ' + copy.getUrl());
+
+    // Originals of imported files sit in the inbox's "Processed" folder until the log says they
+    // are 30 days old; once the log is empty nothing would ever bin them, so bin them now.
+    let binned = 0;
+    try {
+      const folderId = PropertiesService.getScriptProperties().getProperty(INBOX.FOLDER_PROP);
+      if (folderId) {
+        const sub = DriveApp.getFolderById(folderId).getFoldersByName(INBOX.PROCESSED_NAME);
+        if (sub.hasNext()) {
+          const it = sub.next().getFiles();
+          while (it.hasNext()) { try { it.next().setTrashed(true); binned++; } catch (e) { /* skip */ } }
+        }
+      }
+    } catch (e) { Logger.log('Could not tidy the "Processed" folder: ' + e.message); }
+    Logger.log('Old inbox originals moved to the Bin: ' + binned + '.');
+
+    [APP.INBOX_LOG, APP.AUDIT].forEach(name => {
+      const sh = ss.getSheetByName(name);
+      if (!sh || sh.getLastRow() < 2) { Logger.log('"' + name + '" was already empty.'); return; }
+      const n = sh.getLastRow() - 1;
+      sh.getRange(2, 1, n, Math.max(1, sh.getLastColumn())).clearContent();
+      Logger.log('Cleared "' + name + '": ' + n + ' row(s).');
+    });
+    audit_(ctx.email, 'CLEAR_LOGS', '', 'copy ' + copy.getId());
+  } finally {
+    lock.releaseLock();
+  }
+  Logger.log('Done.');
 }
