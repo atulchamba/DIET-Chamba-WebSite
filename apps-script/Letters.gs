@@ -34,7 +34,7 @@ const LETTERS = {
   // use). After that the sheet decides the wording, the order (seniority) and which offices get
   // "for necessary action please"; administrators edit it there.
   COPY_TO_SHEET: 'Letter Copy To',
-  COPY_TO_HEADERS: ['Order', 'Office', 'For necessary action (Yes/No)'],
+  COPY_TO_HEADERS: ['Order', 'Office', 'For necessary action (Yes/No)'],   // Yes = that box is ticked at first
   AI_COPY_TO: ['The Director of School Education, Himachal Pradesh, Shimla',
     'The State Project Director, Samagra Shiksha, Himachal Pradesh, Shimla',
     'The Deputy Commissioner, Chamba', 'The Deputy Director of Elementary Education, Chamba',
@@ -1135,7 +1135,9 @@ function letterDocxParts_(o, fit, logo) {
       { before: gap + 280, line: 240, keepNext: true, keepLines: true, tabs: '<w:tab w:val="right" w:pos="' + textW + '"/>' }));
     out.push(para(run('Copy forwarded for information to:'), { before: gap + 40, keepNext: true }));
     o.copies.forEach(function(c, n) {
-      out.push(para(run((n + 1) + '.\t' + endWith_(c, o.hindi ? '।' : '.')), { before: 40, left: 1080, hanging: 360, tabs: '<w:tab w:val="left" w:pos="1080"/>', keepNext: true, keepLines: true }));
+      // "for necessary action please" becomes "for n/a please" when the line would not fit on one line.
+      const line = c.length > 84 ? c.replace(/\bfor necessary action please\b/i, 'for n/a please') : c;
+      out.push(para(run((n + 1) + '.\t' + endWith_(line, o.hindi ? '।' : '.')), { before: 40, left: 1080, hanging: 360, tabs: '<w:tab w:val="left" w:pos="1080"/>', keepNext: true, keepLines: true }));
     });
     out.push(signature(o.signature.replace(/^\s*(yours faithfully|yours sincerely|भवदीय)[,.]?\s*/i, ''), gap + 480));
   }
