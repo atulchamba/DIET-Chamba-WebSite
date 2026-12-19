@@ -44,10 +44,10 @@ const LETTERS = {
   SENDERS: [
     { name: 'Principal, DIET Chamba', letterhead: 'letterheads/diet-principal.png', ratio: 231 / 1400,
       prefix: 'EDN-CHM-DIET-', color: '#a3001b',
-      signature: 'Yours faithfully,\n\n\n\nPrincipal\nDistrict Institute of Education and Training\nSaru, District Chamba (H.P.)' },
+      signature: 'Yours faithfully,\n\n\n\nPrincipal\nDistrict Institute of Education and Training,\nChamba at Saru, District Chamba,\nHimachal Pradesh.' },
     { name: 'District Project Officer (SS)', letterhead: 'letterheads/samagra-shiksha-dpo.png', ratio: 217 / 1400,
       prefix: 'EDN-CHM-SS-', color: '#0b2a6f',
-      signature: 'Yours faithfully,\n\n\n\nDistrict Project Officer (SS)\nDIET Chamba at Saru\nDistrict Chamba, Himachal Pradesh' }
+      signature: 'Yours faithfully,\n\n\n\nDistrict Project Officer (SS)-cum-\nDeputy Director of School Education (Quality),\nDIET Chamba at Saru, District Chamba,\nHimachal Pradesh.' }
   ],
   LETTERHEAD_BASE: 'https://raw.githubusercontent.com/atulchamba/DIET-Chamba-WebSite/main/',
   AI_MAX_SOURCE_BYTES: 8 * 1024 * 1024,   // the original letter is sent to Gemini up to this size
@@ -1080,10 +1080,14 @@ function letterDocxParts_(o, fit, logo) {
   };
   const linesOf = function(v) { return String(v || '').split(/\r?\n/); };
   // The signature block on the right, kept on one page and with the paragraph above it.
+  // The signature block sits as far right as it can: indented so that its longest line just
+  // reaches the right margin (about 0.07 inch a character in 12 pt Times), but at least 2.5 inches.
   const signature = function(text, before) {
     const ls = linesOf(text);
+    const longest = ls.reduce(function(m, l) { return Math.max(m, l.trim().length); }, 0);
+    const left = Math.max(3600, Math.min(7200, textW - longest * 102));
     return ls.map(function(l, n) {
-      return para(run(l), { before: n ? 0 : before, left: 4680, keepNext: n < ls.length - 1, keepLines: true, line: 240 });
+      return para(run(l), { before: n ? 0 : before, left: left, keepNext: n < ls.length - 1, keepLines: true, line: 240 });
     }).join('');
   };
   const out = [];
@@ -1103,13 +1107,12 @@ function letterDocxParts_(o, fit, logo) {
   }
   out.push(numberLine('No.', 40));
   out.push(para(run(o.hindi ? 'सेवा में,' : 'To,'), { before: gap + 80 }));
-  // The address block sits towards the right margin: indented so that its longest line just fits
-  // (about 0.075 inch a character in 12 pt Times), but never less than 1 inch.
-  const toLines = linesOf(o.to).map(function(l) { return l.trim(); }).filter(Boolean)
-    .map(function(l) { return endWith_(l, ','); });
-  const longest = toLines.reduce(function(m, l) { return Math.max(m, l.length); }, 0);
-  const toIndent = Math.max(1440, Math.min(5040, textW - longest * 108));
-  toLines.forEach(function(l) { out.push(para(run(l), { before: 0, left: toIndent })); });
+  // The address, indented 1 inch: each line ends with a comma, the last one with a full stop.
+  const toLines = linesOf(o.to).map(function(l) { return l.trim(); }).filter(Boolean);
+  toLines.forEach(function(l, n) {
+    const mark = n < toLines.length - 1 ? ',' : (o.hindi ? '।' : '.');
+    out.push(para(run(endWith_(l, mark)), { before: 0, left: 1440 }));
+  });
   out.push(para(run((o.hindi ? 'विषय:' : 'Subject:') + '\t' + o.subject, { b: 1, arial: 1 }),
     { before: gap + 120, left: 1440, hanging: 1440, tabs: '<w:tab w:val="left" w:pos="1440"/>', keepNext: true }));
   const paras = o.body.split(/\r?\n\s*\r?\n/).map(function(p) { return p.trim(); }).filter(Boolean);
