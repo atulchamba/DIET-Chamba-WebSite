@@ -20,6 +20,14 @@
  * (SIGNIN_URL). Owner tools > "Reset the staff sign-in" forgets both.
  */
 
+/**
+ * "Sign in with Google" on the website (staff.html): the OAuth client ID of that button.
+ * Public, not a secret; must match SIGNIN.CLIENT_ID in staff.js. Empty = only the sign-in project.
+ * Google's account chooser there works with several signed-in accounts, which the sign-in
+ * project (a page that runs as the person on script.google.com) often does not.
+ */
+const WEBSITE_CLIENT_ID = '';
+
 const STAFF_SESSION = {
   PREFIX: 'STAFF_SESSION_',
   SECONDS: 6 * 60 * 60,           // CacheService keeps a value 6 hours at most
@@ -128,6 +136,9 @@ function verifyIdToken_(idToken, signinUrl) {
   const email = normaliseEmail_(info.email);
   if (!email) throw new Error('Google did not share your email address. Please sign in again.');
 
+  // A token from the website's "Sign in with Google" button.
+  if (WEBSITE_CLIENT_ID && String(info.aud) === WEBSITE_CLIENT_ID) return email;
+
   const props = PropertiesService.getScriptProperties();
   const trusted = props.getProperty(STAFF_SESSION.CLIENT_PROP);
   const isOwner = email === websiteOwnerEmail_();
@@ -171,6 +182,11 @@ function staffAppUrl_() {
 
 /** Shown when someone opens the staff link without a sign-in: one button to Google's sign-in. */
 function signInPage_() {
+  if (WEBSITE_CLIENT_ID) {
+    return messagePage_('Staff sign-in',
+      'Sign in with the Google account that is registered with DIET Chamba. Google will only tell the website your email address.',
+      PUBLIC_SITE_URL + 'staff.html', 'Sign in with Google');
+  }
   const url = signinUrl_();
   if (!url) {
     return messagePage_('Staff sign-in is being set up',
@@ -224,7 +240,7 @@ function staffTemplate_(file, title, session) {
   t.session = session;
   t.staffUrl = staffAppUrl_();
   const url = signinUrl_();
-  t.switchUrl = url ? 'https://accounts.google.com/AccountChooser?continue=' + encodeURIComponent(url) : PUBLIC_SITE_URL;
+  t.switchUrl = WEBSITE_CLIENT_ID ? PUBLIC_SITE_URL + 'staff.html?switch=1' : url ? 'https://accounts.google.com/AccountChooser?continue=' + encodeURIComponent(url) : PUBLIC_SITE_URL;
   return t.evaluate()
     .setTitle(title)
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');

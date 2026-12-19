@@ -146,7 +146,8 @@ const CONFIG = {
   // Optional footer links. Leave '' to hide a link.
   // STAFF_URL: the full staff sign-in link (used exactly as written).
   // MEMBERS_URL: the full URL of the Members area, if you want it linked publicly.
-  STAFF_URL: 'https://script.google.com/macros/s/AKfycbyRS9mAg_W7Ac2gi6Qs5QJRZjiV6BQhAIJCIu4UoX4sxTNimr75HXxBBpgjNfMuafEF4Q/exec',
+  // staff.html shows Google's "Sign in with Google" button (works with several Google accounts).
+  STAFF_URL: 'staff.html',
   MEMBERS_URL: '',
 
   STORAGE_KEY: 'diet-chamba-public-v1',
@@ -507,7 +508,7 @@ function shareDoc(id) {
 function buildFooterLinks() {
   const host = $('footerLinks');
   const links = [];
-  const staff = httpsLink(CONFIG.STAFF_URL);
+  const staff = /^[\w-]+\.html$/.test(CONFIG.STAFF_URL) ? CONFIG.STAFF_URL : httpsLink(CONFIG.STAFF_URL);
   // Google sign-in cannot run inside the installed app, so the link opens in the browser
   // (on Android an in-app browser tab, on iPhone Safari) and the user returns with Back.
   if (staff) links.push('<a href="' + esc(staff) + '" target="_blank" rel="noopener noreferrer">Staff login</a>');
