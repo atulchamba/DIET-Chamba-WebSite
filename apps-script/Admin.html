@@ -1582,7 +1582,7 @@ var ListTools = (function() {
       } else if (action === 'edit') {
         openEdit(button.dataset.id);
       } else if (action === 'delete-document') {
-        if (!confirm('Move this document to the Drive trash and remove its record from the website?')) return;
+        if (!confirm('Move this document to the Drive trash and remove its record from the website?\n\nIf it is a letter, the replies and letters written in action on it, its enclosures and its action history are deleted with it.')) return;
         staffRun().withSuccessHandler(result => {
           showOk(result.message);
           init();

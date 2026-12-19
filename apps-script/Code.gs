@@ -748,19 +748,42 @@ function deleteDocument(id) {
   try {
     const sh = db_().getSheetByName(APP.SHEET);
     const data = sh.getDataRange().getValues();
+    if (!data.some((r, i) => i > 0 && String(r[0]) === id)) throw new Error('Document not found.');
 
-    for (let i = 1; i < data.length; i++) {
-      if (String(data[i][0]) === id) {
-        const fileNote = trashDriveFile_(String(data[i][8]));
-        const wasRestricted = String(data[i][9]) === 'Restricted';
-        sh.deleteRow(i + 1);
-        audit_(actor, 'DELETE_DOCUMENT', id, String(data[i][1]));
-        const warning = wasRestricted ? trySyncMembersIndex_() : '';
-        clearPublicCache_();
-        return { message: 'Document deleted' + fileNote + '.' + warning };
+    // A letter takes with it the letters written in action on it (replies), its enclosures and
+    // theirs, and its rows in "Letter Actions" (user, 19 Dec 2026: deleted letters left their
+    // replies behind, out of sight in Manage documents but still on the public site).
+    const gone = {};
+    gone[id] = true;
+    let removedItems = 0;
+    try { removedItems = deleteLetterItemsFor_(id, gone); } catch (e) { console.warn('Letter actions not removed: ' + e.message); }
+    let grew = true;
+    while (grew) {
+      grew = false;
+      for (let i = 1; i < data.length; i++) {
+        const did = String(data[i][0]);
+        if (did && !gone[did] && gone[String(data[i][ENCLOSURE_COL - 1] || '')]) { gone[did] = true; grew = true; }
       }
     }
-    throw new Error('Document not found.');
+
+    let restricted = false;
+    let titles = '';
+    let files = 0;
+    for (let i = data.length - 1; i >= 1; i--) {
+      const did = String(data[i][0]);
+      if (!gone[did]) continue;
+      const note = trashDriveFile_(String(data[i][8]));
+      if (!note) files++;
+      if (String(data[i][9]) === 'Restricted') restricted = true;
+      if (did === id) titles = String(data[i][1]);
+      sh.deleteRow(i + 1);
+      audit_(actor, 'DELETE_DOCUMENT', did, String(data[i][1]).slice(0, 120) + (did === id ? '' : ' | with ' + id));
+    }
+    const others = Object.keys(gone).length - 1;
+    const warning = restricted ? trySyncMembersIndex_() : '';
+    clearPublicCache_();
+    return { message: 'Document deleted' + (others ? ', with ' + others + ' repl' + (others === 1 ? 'y or enclosure' : 'ies and enclosures') : '') +
+      (removedItems ? ' and its action record' + (removedItems === 1 ? '' : 's') : '') + '.' + warning, title: titles, files: files };
   } finally {
     lock.releaseLock();
   }

@@ -553,6 +553,20 @@ function ordinal_(n) {
 }
 
 /**
+ * deleteDocument (Code.gs, holding the script lock): removes the "Letter Actions" rows of a
+ * deleted letter and adds the letters written in action on it to gone{} (deleted with it).
+ * Returns how many rows were removed.
+ */
+function deleteLetterItemsFor_(docId, gone) {
+  const sh = lettersSheet_();
+  const rows = readLetterItems_().filter(function(x) { return String(x.r[LC['Document ID']]) === String(docId); });
+  rows.forEach(function(x) { splitIds_(x.r[LC['Reply Document ID']]).forEach(function(id) { gone[id] = true; }); });
+  rows.sort(function(a, b) { return b.row - a.row; }).forEach(function(x) { sh.deleteRow(x.row); });
+  LETTER_UPLOADS_ = null;
+  return rows.length;
+}
+
+/**
  * For Manage documents: which documents are letters written in action (shown only inside the
  * original letter's history), and the history of every letter that was assigned for action.
  */
@@ -563,7 +577,8 @@ function letterTrailsForAdmin_(docs, viewerEmail) {
     readLetterItems_().forEach(function(x) {
       const r = x.r;
       const original = String(r[LC['Document ID']]);
-      splitIds_(r[LC['Reply Document ID']]).forEach(function(id) { uploads[id] = original; });
+      // A reply whose original letter is gone is listed on its own, so it can still be managed.
+      if (docs[original]) splitIds_(r[LC['Reply Document ID']]).forEach(function(id) { uploads[id] = original; });
       (trails[original] = trails[original] || []).push({
         coordinator: String(r[LC['Assignee Name']] || r[LC['Assignee Email']]),
         status: String(r[LC['Status']] || ''),
