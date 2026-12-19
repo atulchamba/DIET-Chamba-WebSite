@@ -880,20 +880,27 @@ var ListTools = (function() {
 
     function init() {
       // If the server never answers, say so instead of leaving every button dead.
+      // A slow answer (Google can take 30 s or more when busy) is not a failure: say so, keep waiting.
+      const slow = state ? null : setTimeout(() => {
+        if (!state) document.getElementById('who').textContent = 'Still loading: the server is slow right now, please wait…';
+      }, 15000);
       const watchdog = state ? null : setTimeout(() => {
         if (!state) showFatal(new Error(
           'The page could not reach the server, so its buttons will not work. Please reload the page and try again.'));
-      }, 20000);
+      }, 90000);
       staffRun()
         .withSuccessHandler(data => {
           if (watchdog) clearTimeout(watchdog);
+          if (slow) clearTimeout(slow);
+          const dialog = document.getElementById('errorDialog');
+          if (!state && dialog.open && document.getElementById('errorTitle').textContent === 'Access problem') dialog.close();
           state = data;
           document.getElementById('who').textContent =
             'Signed in as ' + data.email + ' · Role: ' + data.role;
           configureInterface();
           refresh();
         })
-        .withFailureHandler(error => { if (watchdog) clearTimeout(watchdog); showFatal(error); })
+        .withFailureHandler(error => { if (watchdog) clearTimeout(watchdog); if (slow) clearTimeout(slow); showFatal(error); })
         .getAdminData();
     }
 
