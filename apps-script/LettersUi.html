@@ -264,8 +264,10 @@ document.addEventListener('DOMContentLoaded', function() {
         <div class="lt-full" id="ltRows" style="display:grid;gap:10px">${letterRow(1, i)}</div>
         <div class="lt-full lt-acts" style="margin:0">
           <button type="button" class="btn secondary" id="ltAddRow">+ Add another letter</button>
+          ${data.canUseAi ? '<button type="button" class="btn secondary" id="ltAiOpen">✍️ Write a letter with AI</button>' : ''}
           <label style="flex-direction:row;font-weight:400;align-items:center"><input type="checkbox" id="ltNoFile"> No letter to attach</label>
         </div>
+        <div class="lt-full" id="ltAiPanel" hidden></div>
         <p class="lt-full lt-meta">Each letter is saved on the website as a private draft linked to this letter. A Publisher can publish it if it should be on the website.</p>
         <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltActBtn">Send for review</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div>
       </form><p id="ltDlgMsg" class="lt-msg"></p>`);
@@ -276,9 +278,11 @@ document.addEventListener('DOMContentLoaded', function() {
       const rows = document.querySelectorAll('.lt-filerow');
       rows[rows.length - 1].querySelector('.ltKind').selectedIndex = 1;
     });
+    const aiFiles = [];
+    if ($('ltAiOpen')) $('ltAiOpen').addEventListener('click', () => aiPanel(i, aiFiles));
     $('ltActForm').addEventListener('submit', async ev => {
       ev.preventDefault();
-      const files = [];
+      const files = aiFiles.filter(Boolean);
       try {
         for (const row of document.querySelectorAll('.lt-filerow')) {
           const f = row.querySelector('.ltFile').files[0];
@@ -293,6 +297,109 @@ document.addEventListener('DOMContentLoaded', function() {
         .withFailureHandler(err => { $('ltActBtn').disabled = false; dlgMsg(errText(err), false); })
         .submitLetterAction({ itemId: i.id, note: $('ltActNote').value, files: files, noFile: $('ltNoFile').checked });
     });
+  }
+
+  /* ---------- Write a letter with AI: simple words in, formal letter (PDF) out ---------- */
+  function aiPanel(i, aiFiles) {
+    const p = $('ltAiPanel');
+    p.hidden = false;
+    const kinds = data.aiKinds || [];
+    const blocks = data.blocks || [];
+    p.innerHTML = `<fieldset class="lt-box" style="border:1px solid #bfd3ea;margin:0;background:#f5f9fe">
+      <legend><strong>Write a letter with AI</strong></legend>
+      <div class="lt-form">
+        <label>What kind of letter *<select id="aiKind">${kinds.map(k => `<option>${e(k)}</option>`).join('')}</select></label>
+        <label>Language<select id="aiLang"><option>English</option><option value="Hindi">हिन्दी (Hindi)</option></select></label>
+        <label class="lt-full" id="aiToSender">To *<input id="aiTo" maxlength="500" value="${e(i.sender)}"></label>
+        <div class="lt-full" id="aiToField" hidden>
+          <label>Send to *<select id="aiWho">${(data.aiRecipients || []).map(k => `<option>${e(k)}</option>`).join('')}</select></label>
+          <div class="lt-meta" style="margin:8px 0 4px">Blocks</div>
+          <label style="flex-direction:row;font-weight:600;align-items:center;gap:6px"><input type="checkbox" id="aiAllBlocks" checked> All blocks</label>
+          <div id="aiBlocks" style="display:flex;flex-wrap:wrap;gap:4px 14px" hidden>${blocks.map(b =>
+            `<label style="flex-direction:row;font-weight:400;align-items:center;gap:6px"><input type="checkbox" class="aiBlock" value="${e(b)}"> ${e(b)}</label>`).join('')}</div>
+          <label style="margin-top:8px">Also to (optional)<input id="aiAlso" maxlength="300" placeholder="e.g. GHS Sarol; Principal, GSSS Tissa"></label>
+        </div>
+        <label id="aiByField" hidden>Information needed by<input id="aiBy" type="date" min="${today()}"></label>
+        <label class="lt-full">What should the letter say? (simple words, Hindi or English) *
+          <textarea id="aiPoints" maxlength="3000" rows="5" placeholder="e.g. All BEEOs to send the number of SC/ST students school-wise by 24 Dec. Reply to Deputy Commissioner that the review report has been sent to all blocks."></textarea></label>
+        <p class="lt-full lt-meta" style="margin:0">Tip: on a phone, tap the microphone on your keyboard to speak instead of typing.</p>
+        <div class="lt-full lt-acts" style="margin:0"><button type="button" class="btn" id="aiDraftBtn">Draft with AI</button>
+          <button type="button" class="btn secondary" id="aiClose">Close</button></div>
+        <div class="lt-full" id="aiDraft" hidden>
+          <p class="lt-meta">Check and correct the draft. Nothing is saved until you press “Add this letter”.</p>
+          <div class="lt-form">
+            <label>Letter no.<input id="aiRef" maxlength="100" placeholder="e.g. DIET-CBA/2026/123"></label>
+            <label>Dated<input id="aiDated" type="date" value="${today()}"></label>
+            <label class="lt-full">To<textarea id="aiDTo" rows="3" maxlength="1500"></textarea></label>
+            <label class="lt-full">Subject<input id="aiSubject" maxlength="500"></label>
+            <label class="lt-full">Letter<textarea id="aiBody" rows="12" maxlength="12000"></textarea></label>
+            <label class="lt-full">Signature<textarea id="aiSign" rows="3" maxlength="500"></textarea></label>
+          </div>
+          <div class="lt-acts"><button type="button" class="btn" id="aiAddBtn">Add this letter (PDF)</button>
+            <button type="button" class="btn secondary" id="aiAgain">Draft again</button></div>
+        </div>
+        <p id="aiMsg" class="lt-msg lt-full"></p>
+      </div></fieldset>`;
+    const aiMsg = (t, ok) => { $('aiMsg').textContent = t; $('aiMsg').className = 'lt-msg lt-full ' + (ok ? 'ok' : 'bad'); };
+    const field = () => {
+      const k = $('aiKind').value;
+      const toSender = k === kinds[0];
+      $('aiToSender').hidden = !toSender;
+      $('aiToField').hidden = toSender;
+      $('aiByField').hidden = k !== kinds[2];
+    };
+    const recipients = () => {
+      if ($('aiKind').value === kinds[0]) return $('aiTo').value.trim();
+      const picked = Array.from(document.querySelectorAll('.aiBlock:checked')).map(x => x.value);
+      const who = $('aiWho').value;
+      const where = $('aiAllBlocks').checked || !picked.length ? 'All ' + who + ', District Chamba'
+        : who + '\n' + picked.map(b => b + ' block').join(', ') + ', District Chamba';
+      return where + ($('aiAlso').value.trim() ? '\n' + $('aiAlso').value.trim() : '');
+    };
+    $('aiKind').addEventListener('change', field);
+    $('aiAllBlocks').addEventListener('change', () => { $('aiBlocks').hidden = $('aiAllBlocks').checked; });
+    $('aiClose').addEventListener('click', () => { p.hidden = true; p.innerHTML = ''; });
+    field();
+    const draft = () => {
+      const to = recipients();
+      if (!$('aiPoints').value.trim()) { aiMsg('Write in simple words what the letter should say.', false); return; }
+      if (!to) { aiMsg('Write whom the letter goes to.', false); return; }
+      $('aiDraftBtn').disabled = true; aiMsg('Writing the draft… (about 10–20 seconds)', true);
+      staffRun().withSuccessHandler(d => {
+        $('aiDraftBtn').disabled = false; aiMsg('', true);
+        $('aiDraft').hidden = false;
+        $('aiDTo').value = d.to; $('aiSubject').value = d.subject; $('aiBody').value = d.body; $('aiSign').value = d.signature;
+        $('aiDraft').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }).withFailureHandler(err => { $('aiDraftBtn').disabled = false; aiMsg(errText(err), false); })
+        .draftLetterWithAi({ itemId: i.id, kind: $('aiKind').value, points: $('aiPoints').value, to: to,
+          language: $('aiLang').value, replyBy: $('aiBy').value });
+    };
+    $('aiDraftBtn').addEventListener('click', draft);
+    $('aiAgain').addEventListener('click', draft);
+    $('aiAddBtn').addEventListener('click', () => {
+      const chosen = Array.from(document.querySelectorAll('.lt-filerow .ltFile')).filter(x => x.files.length).length;
+      if (aiFiles.filter(Boolean).length + chosen >= (data.maxFiles || 6)) { aiMsg('At most ' + (data.maxFiles || 6) + ' letters at a time.', false); return; }
+      $('aiAddBtn').disabled = true; aiMsg('Making the PDF…', true);
+      staffRun().withSuccessHandler(file => {
+        aiFiles.push(file);
+        const n = aiFiles.filter(Boolean).length;
+        $('ltRows').insertAdjacentHTML('beforeend', `<div class="lt-box lt-airow" style="border:1px solid #bbf7d0;background:#f0fdf4;margin:0">
+          <strong>Letter written with AI ${n}:</strong> ${e(file.kind)} · to ${e(file.addressedTo)}<div class="lt-meta">${e(file.fileName)}</div>
+          <button type="button" class="btn secondary small" data-airemove="${aiFiles.length - 1}">Remove</button></div>`);
+        if (!$('ltActNote').value.trim()) $('ltActNote').value = file.kind + ': ' + $('aiSubject').value;
+        p.hidden = true; p.innerHTML = '';
+        msg('');
+      }).withFailureHandler(err => { $('aiAddBtn').disabled = false; aiMsg(errText(err), false); })
+        .makeLetterPdf({ itemId: i.id, kind: $('aiKind').value, to: $('aiDTo').value, subject: $('aiSubject').value,
+          body: $('aiBody').value, signature: $('aiSign').value, referenceNumber: $('aiRef').value, dated: $('aiDated').value });
+    });
+    $('ltRows').onclick = ev => {
+      const b = ev.target.closest('[data-airemove]');
+      if (!b) return;
+      aiFiles[Number(b.dataset.airemove)] = null;
+      b.closest('.lt-airow').remove();
+    };
+    p.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   function reviewDialog(i, decision) {
