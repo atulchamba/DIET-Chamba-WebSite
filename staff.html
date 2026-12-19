@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DIET Chamba · Staff sign-in</title>
+  <meta name="theme-color" content="#173b5f">
+  <meta name="robots" content="noindex">
+  <!-- Google's "Sign in with Google" button needs its script, frame and style from accounts.google.com/gsi. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; frame-src https://accounts.google.com/gsi/; connect-src https://accounts.google.com/gsi/; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data:; form-action https://script.google.com; base-uri 'none'; object-src 'none'">
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+  <link rel="stylesheet" href="styles.css?v=18">
+  <script src="staff.js?v=18" defer></script>
+</head>
+<body class="signin">
+  <div class="signin-back"><div class="signin-box">
+    <img class="logo" src="icons/logo-192.png" alt="DIET Chamba logo" width="68" height="68">
+    <h1>DIET Chamba staff sign-in</h1>
+    <p id="signinText">Choose the Google account that is registered with DIET Chamba. Google tells the website only your name and email address.</p>
+    <div id="gbutton" class="signin-button"></div>
+    <p id="signinMsg" class="signin-msg" role="status" aria-live="polite"></p>
+    <p class="signin-small"><a id="oldSignin" href="#">Trouble signing in? Use the other sign-in page</a> · <a href="./">Back to the website</a></p>
+  </div></div>
+</body>
+</html>
