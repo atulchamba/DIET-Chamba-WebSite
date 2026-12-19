@@ -171,6 +171,15 @@ function resetStaffSignIn() {
 
 /* ---------------- pages ---------------- */
 
+/**
+ * The link to give people for signing in (emails, the Apps Script home page): the website's
+ * "Sign in with Google" page when it is set up, else the sign-in project, else the staff link.
+ */
+function staffSignInLink_() {
+  if (WEBSITE_CLIENT_ID) return PUBLIC_SITE_URL + 'staff.html';
+  return signinUrl_() || LOGIN_URL;
+}
+
 function signinUrl_() {
   return PropertiesService.getScriptProperties().getProperty(STAFF_SESSION.URL_PROP) || '';
 }

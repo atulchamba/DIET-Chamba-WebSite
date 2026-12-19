@@ -47,7 +47,7 @@ function recordCategoryRequest_(actor, askedFor, docId, title) {
         'Category asked for: ' + askedFor + '\n' +
         'Document: ' + title + '\n' +
         'For now it is filed under ' + MISC_CATEGORY + '.\n\n' +
-        'To approve or decline, sign in and open the Categories tab:\n' + LOGIN_URL + '\n');
+        'To approve or decline, sign in and open the Categories tab:\n' + staffSignInLink_() + '\n');
     }
   } catch (e) {
     // The request is still listed in the Admin page's Categories tab.
@@ -242,7 +242,7 @@ function emailDocumentToCoordinator_(actor, name, email, blob, d) {
     lines.push('On the website: ' + (d.status === 'Published' ? d.visibility : 'Draft, waiting for review'));
     const attach = blob && blob.getBytes().length <= COORDINATOR_MAIL_MAX_ATTACHMENT;
     lines.push('', attach ? 'The document is attached.' : 'The file is too large to attach; sign in to the staff area to open it.');
-    lines.push('', 'Staff area: ' + LOGIN_URL, '', 'This is an automatic message from the DIET Chamba website.');
+    lines.push('', 'Staff area: ' + staffSignInLink_(), '', 'This is an automatic message from the DIET Chamba website.');
     const options = { name: 'DIET Chamba WebSite' };
     if (attach) options.attachments = [blob];
     MailApp.sendEmail(email, '[DIET Chamba] ' + d.title.slice(0, 150), lines.join('\n'), options);

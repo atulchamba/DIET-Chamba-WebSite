@@ -21,6 +21,14 @@ const SIGNIN = {
   document.getElementById('oldSignin').href = SIGNIN.OLD_URL;
   if (!SIGNIN.CLIENT_ID) { location.replace(SIGNIN.OLD_URL); return; }
 
+  // Google refuses sign-in inside apps' own browsers (Facebook, Instagram, some WhatsApp and
+  // Telegram views, Android WebViews: "403 disallowed_useragent"). Say how to get out of them.
+  if (/FBAN|FBAV|FB_IAB|Instagram|Line\/|Snapchat|; wv\)|WebView/i.test(navigator.userAgent || '')) {
+    document.getElementById('signinText').textContent =
+      'This page is open inside another app, where Google does not allow signing in. ' +
+      'Tap ⋮ (or …) and choose "Open in Chrome" or "Open in browser", then sign in there.';
+  }
+
   // "Switch account" in the staff area comes here with ?switch=1: do not pick the last account.
   const switching = /[?&]switch=1/.test(location.search);
 

@@ -769,9 +769,7 @@ function letterSummary_(doc, r) {
 }
 
 function lettersLink_() {
-  let url = '';
-  try { url = signinUrl_(); } catch (e) { url = ''; }
-  return url || LOGIN_URL;
+  try { return staffSignInLink_(); } catch (e) { return LOGIN_URL; }
 }
 
 /** Sends one email if the day's quota allows; returns true when sent. Never throws. */
