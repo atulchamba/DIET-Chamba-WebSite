@@ -347,8 +347,10 @@ document.addEventListener('DOMContentLoaded', function() {
             <label class="lt-full">Signature<textarea id="aiSign" rows="3" maxlength="500"></textarea></label>
             <label class="lt-full">Copy forwarded for information to (one office per line; printed below the signature)<textarea id="aiDCopy" rows="3" maxlength="1500"></textarea></label>
           </div>
-          <div class="lt-acts"><button type="button" class="btn" id="aiAddBtn">Add this letter (PDF)</button>
+          <div class="lt-acts"><button type="button" class="btn secondary" id="aiViewBtn">👁 View PDF</button>
+            <button type="button" class="btn" id="aiAddBtn">Add this letter (PDF)</button>
             <button type="button" class="btn secondary" id="aiAgain">Draft again</button></div>
+          <p id="aiPdfLink" class="lt-meta" hidden></p>
         </div>
         <p id="aiMsg" class="lt-msg lt-full"></p>
       </div></fieldset>`;
@@ -401,23 +403,52 @@ document.addEventListener('DOMContentLoaded', function() {
     };
     $('aiDraftBtn').addEventListener('click', draft);
     $('aiAgain').addEventListener('click', draft);
+    // The PDF is made on the server; "View PDF" shows it before it is added to the report.
+    // A PDF already made for exactly these words is reused by "Add this letter".
+    const pdfPayload = () => ({ itemId: i.id, kind: $('aiKind').value, to: $('aiDTo').value, subject: $('aiSubject').value,
+      body: $('aiBody').value, signature: $('aiSign').value, copyTo: $('aiDCopy').value,
+      sender: $('aiSender').value, language: $('aiLang').value, referenceNumber: $('aiRef').value, dated: $('aiDated').value });
+    let made = null;   // { key, file }
+    const pdfUrl = file => {
+      const bin = atob(file.data);
+      const bytes = new Uint8Array(bin.length);
+      for (let k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k);
+      return URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+    };
+    const viewLinks = file => {
+      const url = pdfUrl(file);
+      return `<a href="${url}" target="_blank" rel="noopener">Open the PDF</a> · <a href="${url}" download="${e(file.fileName)}">Download</a>`;
+    };
+    const makePdf = (busyBtn, done) => {
+      const payload = pdfPayload();
+      const key = JSON.stringify(payload);
+      if (made && made.key === key) { done(made.file); return; }
+      busyBtn.disabled = true; aiMsg('Making the PDF… (fitting it to the pages can take up to half a minute)', true);
+      staffRun().withSuccessHandler(file => {
+        busyBtn.disabled = false; aiMsg('', true);
+        made = { key: key, file: file };
+        done(file);
+      }).withFailureHandler(err => { busyBtn.disabled = false; aiMsg(errText(err), false); })
+        .makeLetterPdf(payload);
+    };
+    $('aiViewBtn').addEventListener('click', () => makePdf($('aiViewBtn'), file => {
+      $('aiPdfLink').hidden = false;
+      $('aiPdfLink').innerHTML = '📄 ' + viewLinks(file) + ' — if it needs a change, correct the text above and press “View PDF” again.';
+    }));
     $('aiAddBtn').addEventListener('click', () => {
       const chosen = Array.from(document.querySelectorAll('.lt-filerow .ltFile')).filter(x => x.files.length).length;
       if (aiFiles.filter(Boolean).length + chosen >= (data.maxFiles || 6)) { aiMsg('At most ' + (data.maxFiles || 6) + ' letters at a time.', false); return; }
-      $('aiAddBtn').disabled = true; aiMsg('Making the PDF…', true);
-      staffRun().withSuccessHandler(file => {
+      makePdf($('aiAddBtn'), file => {
         aiFiles.push(file);
         const n = aiFiles.filter(Boolean).length;
         $('ltRows').insertAdjacentHTML('beforeend', `<div class="lt-box lt-airow" style="border:1px solid #bbf7d0;background:#f0fdf4;margin:0">
-          <strong>Letter written with AI ${n}:</strong> ${e(file.kind)} · to ${e(file.addressedTo)}<div class="lt-meta">${e(file.fileName)} · press “Write a letter with AI” again for another letter (e.g. a reply and a request for data)</div>
+          <strong>Letter written with AI ${n}:</strong> ${e(file.kind)} · to ${e(file.addressedTo)}<div class="lt-meta">${e(file.fileName)} · ${viewLinks(file)}</div>
+          <div class="lt-meta">Press “Write a letter with AI” again for another letter (e.g. a reply and a request for data).</div>
           <button type="button" class="btn secondary small" data-airemove="${aiFiles.length - 1}">Remove</button></div>`);
         if (!$('ltActNote').value.trim()) $('ltActNote').value = file.kind + ': ' + $('aiSubject').value;
         p.hidden = true; p.innerHTML = '';
         msg('');
-      }).withFailureHandler(err => { $('aiAddBtn').disabled = false; aiMsg(errText(err), false); })
-        .makeLetterPdf({ itemId: i.id, kind: $('aiKind').value, to: $('aiDTo').value, subject: $('aiSubject').value,
-          body: $('aiBody').value, signature: $('aiSign').value, copyTo: $('aiDCopy').value,
-          sender: $('aiSender').value, language: $('aiLang').value, referenceNumber: $('aiRef').value, dated: $('aiDated').value });
+      });
     });
     $('ltRows').onclick = ev => {
       const b = ev.target.closest('[data-airemove]');
