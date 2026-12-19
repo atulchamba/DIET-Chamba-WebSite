@@ -62,7 +62,8 @@ function staffApi_() {
     runOwnerTask: runOwnerTask,
     getMyLetters: getMyLetters, assignLetter: assignLetter, submitLetterAction: submitLetterAction,
     reviewLetterAction: reviewLetterAction,
-    draftLetterWithAi: draftLetterWithAi, makeLetterPdf: makeLetterPdf
+    draftLetterWithAi: draftLetterWithAi, makeLetterPdf: makeLetterPdf,
+    addEnclosure: addEnclosure, lookupDocumentsBySerial: lookupDocumentsBySerial, createNewLetter: createNewLetter
   };
 }
 

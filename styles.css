@@ -181,6 +181,7 @@ h2[tabindex="-1"]:focus{outline:none}
 .doc .serial{display:flex;align-items:center;justify-content:center;align-self:center;min-width:46px;height:46px;padding:0 9px;margin:0 auto 8px;border:2px solid #b42318;border-radius:999px;background:#fff5f5;color:#b42318;font-weight:800;font-size:19px;line-height:1;box-sizing:border-box}
 .lt-trail{margin:10px 0 4px}
 .lt-trail summary{cursor:pointer;font-weight:600;color:#174a80;padding:6px 0}
+  .lt-encl{margin:4px 0 0 18px;padding:0}.lt-encl li{margin:3px 0;line-height:1.45}
 .lt-steps{margin:6px 0 0;padding:0 0 0 4px;list-style:none;border-left:3px solid #cbd5e1}
 .lt-steps>li{position:relative;padding:4px 0 10px 16px;font-size:14px;line-height:1.45}
 .lt-steps>li::before{content:"";position:absolute;left:-8px;top:9px;width:11px;height:11px;border-radius:50%;background:#1f5a99;border:2px solid #fff}

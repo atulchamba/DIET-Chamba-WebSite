@@ -14,7 +14,7 @@ const APP = {
   MAX_FILE_BYTES: 10 * 1024 * 1024,
   AI_DOCX_MAX_BYTES: 3 * 1024 * 1024,   // DOCX is unzipped in memory; keep it small
   ROLES: ['Uploader', 'Publisher', 'Administrator'],
-  PUBLIC_CACHE_KEY: 'PUBLIC_DATA_V6',
+  PUBLIC_CACHE_KEY: 'PUBLIC_DATA_V7',
   PUBLIC_CACHE_SECONDS: 300
 };
 
@@ -23,7 +23,7 @@ const DOC_HEADERS = [
   'File Name','Mime Type','Drive File ID','Visibility','Status',
   'Uploaded By','Uploaded At','Alternate Link','Visible From','Visible Until','Access State','Needs Review',
   'Addressed To','Sender','Intervention','Coordinator',
-  'Coordinator Designation','Coordinator Phone','Coordinator Email','Audience','Serial No.'
+  'Coordinator Designation','Coordinator Phone','Coordinator Email','Audience','Serial No.','Enclosure Of'
 ];
 
 // First MIME type in each list is the canonical one that gets stored.
@@ -263,6 +263,7 @@ function getAdminData() {
     categories: getCategories_(),
     documents: allDocs,
     letterTrails: letterTrailsForAdmin_(docsById, ctx.email),
+    enclosures: enclosuresByParent_(docsById, function() { return true; }, ctx.email),
     staff: role === 'Administrator' ? getStaffList_() : [],
     members: role === 'Administrator' ? getMembersList_() : [],
     groups: APP.GROUPS,
@@ -2361,6 +2362,7 @@ function getMembersPageData() {
   const visible = {};
   documents.forEach(function(d) { visible[d.id] = true; });
   documents = attachReaderTrails_(documents, byId, function(d) { return !!visible[d.id]; }, email);
+  documents = attachEnclosures_(documents, byId, function(d) { return !!visible[d.id]; }, email);
   if (!myGroups.length && !access.role) {
     // Only here for letters to act on: the public documents, and "My letters".
     const publicCats = Array.from(new Set(documents.map(d => d.category).filter(Boolean))).sort();
@@ -2423,6 +2425,10 @@ function getPublicData() {
     base.documents = attachReaderTrails_(base.documents, byId, d => isPublic(d) &&
       (!d.fromMs || builtAt >= d.fromMs) && (!d.untilMs || builtAt <= d.untilMs), '')
       .map(d => { if (d.trail) d.trail.forEach(st => st.letters.forEach(l => { delete l.id; })); return d; });
+    // Enclosures that came with a public letter (12-A, 12-B ...) show under it when they are public too.
+    base.documents = attachEnclosures_(base.documents, byId, d => isPublic(d) &&
+      (!d.fromMs || builtAt >= d.fromMs) && (!d.untilMs || builtAt <= d.untilMs), '')
+      .map(d => { if (d.enclosures) d.enclosures.forEach(x => { delete x.id; }); return d; });
     cachePutLarge_(APP.PUBLIC_CACHE_KEY, base, APP.PUBLIC_CACHE_SECONDS);
   }
 
@@ -2523,7 +2529,7 @@ function safeHttpsUrl_(value) {
 // X Coordinator Phone, Y Coordinator Email.
 const EXTRA_COLUMN_HEADERS = ['Alternate Link', 'Visible From', 'Visible Until', 'Access State', 'Needs Review',
   'Addressed To', 'Sender', 'Intervention', 'Coordinator',
-  'Coordinator Designation', 'Coordinator Phone', 'Coordinator Email', 'Audience', 'Serial No.'];
+  'Coordinator Designation', 'Coordinator Phone', 'Coordinator Email', 'Audience', 'Serial No.', 'Enclosure Of'];
 const DATETIME_FORMAT = 'yyyy-mm-dd hh:mm:ss';
 
 /** Makes sure the Documents sheet has the extra columns (N to R) and their headings. */
@@ -2664,6 +2670,7 @@ function installVisibilitySchedule() {
 }
 
 const SERIAL_COL = 27;   // column AA of the Documents sheet: the document's serial number
+const ENCLOSURE_COL = 28;   // column AB: for an enclosure, the ID of the letter it came with
 
 /**
  * Gives every document without a serial number the next free number, in sheet order (the order
@@ -2695,10 +2702,19 @@ function assignSerials_(sh) {
     const rootOf = {};
     replies.forEach(x => { if (rowOf[x.id] !== undefined && rowOf[x.root] !== undefined && x.id !== x.root) rootOf[x.id] = x.root; });
 
+    // Enclosures that came with a letter (column AB "Enclosure Of"): numbered under the letter.
+    const encOf = {};
+    if (sh.getLastColumn() >= ENCLOSURE_COL) {
+      sh.getRange(2, ENCLOSURE_COL, last - 1, 1).getValues().forEach((r, i) => {
+        const parent = String(r[0] || '').trim();
+        if (parent && ids[i] && rowOf[parent] !== undefined && parent !== ids[i]) encOf[ids[i]] = parent;
+      });
+    }
+
     let changed = false;
     // 1. Every other document: the next whole number (1, 2, 3 ...).
     ids.forEach((id, i) => {
-      if (!id || rootOf[id] || String(vals[i]).trim()) return;
+      if (!id || rootOf[id] || encOf[id] || String(vals[i]).trim()) return;
       vals[i] = ++top;
       changed = true;
     });
@@ -2719,6 +2735,21 @@ function assignSerials_(sh) {
       vals[i] = base + '.' + (n + 1);
       changed = true;
     });
+    // 3. Enclosures: the letter's number, a dash and the next letter (12-A, 12-B ... 4.1-A).
+    //    Written once, in the order the enclosures were uploaded.
+    ids.forEach((id, i) => {
+      const parent = encOf[id];
+      if (!parent || String(vals[i]).trim()) return;   // numbered already: never changed
+      const base = String(vals[rowOf[parent]]).trim();
+      if (!base) return;
+      let n = 0;
+      vals.forEach(v => {
+        const m = String(v).trim().match(/^(.+)-([A-Z]+)$/);
+        if (m && m[1] === base) n = Math.max(n, lettersToNumber_(m[2]));
+      });
+      vals[i] = base + '-' + numberToLetters_(n + 1);
+      changed = true;
+    });
     if (changed) {
       // Reply numbers are kept as text, so 4.10 stays 4.10 (not 4.1).
       serialRange.setNumberFormats(vals.map(v => [isWhole(v) || v === '' ? '0' : '@']));
@@ -2732,10 +2763,20 @@ function assignSerials_(sh) {
   }
 }
 
-/** The serial number as stored: a whole number, or a reply number such as "4.1" (text). */
+/** 1 -> A, 26 -> Z, 27 -> AA (enclosure letters). */
+function numberToLetters_(n) {
+  let s = '';
+  while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); }
+  return s;
+}
+function lettersToNumber_(s) {
+  return String(s).split('').reduce((n, c) => n * 26 + (c.charCodeAt(0) - 64), 0);
+}
+
+/** The serial number as stored: a whole number, a reply number such as "4.1" or an enclosure number such as "12-A" (text). */
 function serialOf_(value) {
   const v = String(value == null ? '' : value).trim();
-  if (/^\d+(\.\d+)+$/.test(v)) return v;
+  if (/^\d+(\.\d+)+$/.test(v) || /^\d+(\.\d+)*-[A-Z]+$/.test(v)) return v;
   return Number(v) || 0;
 }
 
@@ -2798,7 +2839,8 @@ function getAllDocuments_() {
       coordinatorDesignation: String(r[22] || ''),
       coordinatorPhone: String(r[23] || ''),
       coordinatorEmail: String(r[24] || ''),
-      audience: parseAudience_(r[25])
+      audience: parseAudience_(r[25]),
+      enclosureOf: String(r[27] || '')
     };
   });
 }

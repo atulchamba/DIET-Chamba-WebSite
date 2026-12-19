@@ -138,6 +138,7 @@
     }
     .lt-trail{margin:10px 0 4px}
     .lt-trail summary{cursor:pointer;font-weight:600;color:#174a80;padding:6px 0}
+  .lt-encl{margin:4px 0 0 18px;padding:0}.lt-encl li{margin:3px 0;line-height:1.45}
     .lt-steps{margin:6px 0 0;padding:0 0 0 4px;list-style:none;border-left:3px solid #cbd5e1}
     .lt-steps>li{position:relative;padding:4px 0 10px 16px;font-size:14px;line-height:1.45}
     .lt-steps>li::before{content:"";position:absolute;left:-8px;top:9px;width:11px;height:11px;border-radius:50%;background:#1f5a99;border:2px solid #fff}
@@ -258,11 +259,12 @@ var CardKit = (function() {
   }
   // A reply number such as 4.1 finds document 4, whose action history holds that letter.
   function replyQuery(q) {
-    var m = String(q || '').trim().match(/^(?:no\.?\s*|#)?(\d{1,6}\.\d{1,3})$/i);
-    return m ? m[1] : '';
+    var m = String(q || '').trim().match(/^(?:no\.?\s*|#)?(\d{1,6}(?:\.\d{1,3})?(?:-[a-z]{1,3})?)$/i);
+    return m && /[.-]/.test(m[1]) ? m[1].toUpperCase() : '';
   }
   function hasReply(d, no) {
-    return (d.trail || []).some(function(st) { return (st.letters || []).some(function(l) { return String(l.no) === no; }); });
+    return (d.trail || []).some(function(st) { return (st.letters || []).some(function(l) { return String(l.no) === no; }); }) ||
+      (d.enclosures || []).some(function(x) { return String(x.no) === no; });
   }
   function filter(list, q, textMatch) {
     var n = serialQuery(q), r = replyQuery(q);
@@ -284,11 +286,23 @@ var CardKit = (function() {
     return '<p class="uploader">Uploaded' + (who ? ' ' + who : '') + (when ? ' · ' + h(when) : '') + '</p>';
   }
   // "View action history": the replies / letters written in action on this document, numbered 4.1, 4.2 ...
+  function docLink(x) {
+    var url = /^https:\/\/drive\.google\.com\//i.test(String(x.url || '')) ? x.url : '';
+    return (x.no ? '<strong class="lt-no">' + h(x.no) + '</strong> ' : '') +
+      (url ? '<a href="' + h(url) + '" target="_blank" rel="noopener noreferrer">' + h(x.title) + '</a>' : h(x.title));
+  }
+  // Files that came with the letter (numbered 12-A, 12-B ...).
+  function enclosuresHtml(d) {
+    var list = (d && d.enclosures) || [];
+    if (!list.length) return '';
+    return '<details class="lt-trail"><summary>Enclosures (' + list.length + ')</summary><ul class="lt-encl">' +
+      list.map(function(x) { return '<li>' + docLink(x) + '</li>'; }).join('') + '</ul></details>';
+  }
   function trailHtml(d) {
     var steps = (d && d.trail) || [];
-    if (!steps.length) return '';
+    if (!steps.length) return enclosuresHtml(d);
     var count = steps.reduce(function(n, st) { return n + (st.letters || []).length; }, 0);
-    return '<details class="lt-trail"><summary>View action history (' + count + (count === 1 ? ' letter' : ' letters') + ')</summary>' +
+    return enclosuresHtml(d) + '<details class="lt-trail"><summary>View action history (' + count + (count === 1 ? ' letter' : ' letters') + ')</summary>' +
       '<ol class="lt-steps">' + steps.map(function(st) {
         return '<li><strong>' + h(st.what) + '</strong> <span class="lt-meta">' + h(st.when) + '</span><ul>' +
           (st.letters || []).map(function(l) {
@@ -296,11 +310,13 @@ var CardKit = (function() {
             return '<li>' + (l.no ? '<strong class="lt-no">' + h(l.no) + '</strong> ' : '') +
               (url ? '<a href="' + h(url) + '" target="_blank" rel="noopener noreferrer">' + h(l.title) + '</a>' : h(l.title)) +
               (l.to ? ' <span class="lt-meta">· to ' + h(l.to) + '</span>' : '') + '</li>';
-          }).join('') + '</ul></li>';
+          }).join('') +
+          ((st.linked || []).length ? '<li><span class="lt-meta">Documents attached:</span> ' +
+            st.linked.map(docLink).join(', ') + '</li>' : '') + '</ul></li>';
       }).join('') + '</ol></details>';
   }
   return { mount: mount, reset: reset, passes: passes, filter: filter, active: function() { return !!state.range; },
-           serialHtml: serialHtml, uploaderHtml: uploaderHtml, trailHtml: trailHtml };
+           serialHtml: serialHtml, uploaderHtml: uploaderHtml, trailHtml: trailHtml, enclosuresHtml: enclosuresHtml };
 })();
 // ---- List tools: the same search, year, sort, date and Browse boxes as the public website ----
 var ListTools = (function() {

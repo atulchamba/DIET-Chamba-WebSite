@@ -229,6 +229,7 @@
       <button type="button" data-tab="upload">Upload document</button>
       <button type="button" data-tab="manage">Manage documents</button>
       <button type="button" data-tab="letters">My letters</button>
+      <button type="button" data-tab="letters" data-newletter>✍ New letter</button>
       <button type="button" data-tab="staff" data-admin-only>Managers</button>
       <button type="button" data-tab="categories" data-admin-only>Categories</button>
       <button type="button" data-tab="members" data-admin-only>Staff</button>
@@ -318,6 +319,11 @@
           <div class="field full">
             <label for="description">Description</label>
             <textarea id="description" maxlength="1500"></textarea>
+          </div>
+          <div class="field full">
+            <label for="enclFiles">Enclosures that came with this letter (optional)</label>
+            <input id="enclFiles" type="file" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.rtf,.odt,.ods,.odp,.jpg,.jpeg,.png,.gif,.webp,.zip">
+            <p class="note">Annexures, lists or sheets sent with the letter. Each is saved under the letter with its own number (12-A, 12-B …) and the letter's visibility; each can be made Private on its own later.</p>
           </div>
           <div class="field" data-publish-only>
             <label for="visibility">Visibility</label>
@@ -670,11 +676,12 @@ var CardKit = (function() {
   }
   // A reply number such as 4.1 finds document 4, whose action history holds that letter.
   function replyQuery(q) {
-    var m = String(q || '').trim().match(/^(?:no\.?\s*|#)?(\d{1,6}\.\d{1,3})$/i);
-    return m ? m[1] : '';
+    var m = String(q || '').trim().match(/^(?:no\.?\s*|#)?(\d{1,6}(?:\.\d{1,3})?(?:-[a-z]{1,3})?)$/i);
+    return m && /[.-]/.test(m[1]) ? m[1].toUpperCase() : '';
   }
   function hasReply(d, no) {
-    return (d.trail || []).some(function(st) { return (st.letters || []).some(function(l) { return String(l.no) === no; }); });
+    return (d.trail || []).some(function(st) { return (st.letters || []).some(function(l) { return String(l.no) === no; }); }) ||
+      (d.enclosures || []).some(function(x) { return String(x.no) === no; });
   }
   function filter(list, q, textMatch) {
     var n = serialQuery(q), r = replyQuery(q);
@@ -696,11 +703,23 @@ var CardKit = (function() {
     return '<p class="uploader">Uploaded' + (who ? ' ' + who : '') + (when ? ' · ' + h(when) : '') + '</p>';
   }
   // "View action history": the replies / letters written in action on this document, numbered 4.1, 4.2 ...
+  function docLink(x) {
+    var url = /^https:\/\/drive\.google\.com\//i.test(String(x.url || '')) ? x.url : '';
+    return (x.no ? '<strong class="lt-no">' + h(x.no) + '</strong> ' : '') +
+      (url ? '<a href="' + h(url) + '" target="_blank" rel="noopener noreferrer">' + h(x.title) + '</a>' : h(x.title));
+  }
+  // Files that came with the letter (numbered 12-A, 12-B ...).
+  function enclosuresHtml(d) {
+    var list = (d && d.enclosures) || [];
+    if (!list.length) return '';
+    return '<details class="lt-trail"><summary>Enclosures (' + list.length + ')</summary><ul class="lt-encl">' +
+      list.map(function(x) { return '<li>' + docLink(x) + '</li>'; }).join('') + '</ul></details>';
+  }
   function trailHtml(d) {
     var steps = (d && d.trail) || [];
-    if (!steps.length) return '';
+    if (!steps.length) return enclosuresHtml(d);
     var count = steps.reduce(function(n, st) { return n + (st.letters || []).length; }, 0);
-    return '<details class="lt-trail"><summary>View action history (' + count + (count === 1 ? ' letter' : ' letters') + ')</summary>' +
+    return enclosuresHtml(d) + '<details class="lt-trail"><summary>View action history (' + count + (count === 1 ? ' letter' : ' letters') + ')</summary>' +
       '<ol class="lt-steps">' + steps.map(function(st) {
         return '<li><strong>' + h(st.what) + '</strong> <span class="lt-meta">' + h(st.when) + '</span><ul>' +
           (st.letters || []).map(function(l) {
@@ -708,11 +727,13 @@ var CardKit = (function() {
             return '<li>' + (l.no ? '<strong class="lt-no">' + h(l.no) + '</strong> ' : '') +
               (url ? '<a href="' + h(url) + '" target="_blank" rel="noopener noreferrer">' + h(l.title) + '</a>' : h(l.title)) +
               (l.to ? ' <span class="lt-meta">· to ' + h(l.to) + '</span>' : '') + '</li>';
-          }).join('') + '</ul></li>';
+          }).join('') +
+          ((st.linked || []).length ? '<li><span class="lt-meta">Documents attached:</span> ' +
+            st.linked.map(docLink).join(', ') + '</li>' : '') + '</ul></li>';
       }).join('') + '</ol></details>';
   }
   return { mount: mount, reset: reset, passes: passes, filter: filter, active: function() { return !!state.range; },
-           serialHtml: serialHtml, uploaderHtml: uploaderHtml, trailHtml: trailHtml };
+           serialHtml: serialHtml, uploaderHtml: uploaderHtml, trailHtml: trailHtml, enclosuresHtml: enclosuresHtml };
 })();
 // ---- List tools: the same search, year, sort, date and Browse boxes as the public website ----
 var ListTools = (function() {
@@ -1217,7 +1238,48 @@ var ListTools = (function() {
     // Letters written in action on an assigned letter show only in that letter's history.
     function listableDocs() {
       const uploads = (state.letterTrails && state.letterTrails.uploads) || {};
-      return (state.documents || []).filter(d => !uploads[d.id]);
+      const ids = {};
+      (state.documents || []).forEach(d => { ids[d.id] = true; });
+      // Enclosures show under the letter they came with.
+      return (state.documents || []).filter(d => !uploads[d.id] && !(d.enclosureOf && ids[d.enclosureOf]));
+    }
+
+    // "Enclosures (n)" under a letter, each with its own visibility, and "Add enclosure".
+    function enclosureNote(d, p) {
+      const list = (state.enclosures || {})[d.id] || [];
+      const canAdd = !d.enclosureOf && (p.publish || String(d.uploadedBy).toLowerCase() === String(state.email).toLowerCase());
+      if (!list.length && !canAdd) return '';
+      const items = list.map(x => `<li><strong class="lt-no">${esc(x.no)}</strong> <a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a>
+        <span class="lt-meta">(${esc(x.visibility)}, ${esc(x.status)})</span>
+        ${(p.publish || p.editMetadata || p.deleteDocuments) ? `<div class="lt-docact">
+          ${p.editMetadata ? `<button type="button" class="btn secondary small" data-action="edit" data-id="${esc(x.id)}" aria-label="Edit ${esc(x.title)}">Edit</button>` : ''}
+          ${p.publish ? `<select class="visSelect" data-id="${esc(x.id)}" data-status="${esc(x.status)}" aria-label="Visibility of ${esc(x.title)}">
+            ${['Public','Restricted','Private'].map(v => `<option${v === x.visibility ? ' selected' : ''}>${v}</option>`).join('')}</select>
+            <button type="button" class="btn secondary small" data-action="status" data-id="${esc(x.id)}" data-value="${esc(x.visibility)}" data-status="${x.status === 'Published' ? 'Draft' : 'Published'}">${x.status === 'Published' ? 'Unpublish' : 'Publish'}</button>` : ''}
+          ${p.deleteDocuments ? `<button type="button" class="btn red small" data-action="delete-document" data-id="${esc(x.id)}" aria-label="Delete ${esc(x.title)}">Delete</button>` : ''}
+        </div>` : ''}</li>`).join('');
+      return `<details class="lt-trail"${list.length ? '' : ' hidden'}><summary>Enclosures (${list.length})</summary><ul class="lt-encl">${items}</ul></details>` +
+        (canAdd ? `<div><button type="button" class="btn secondary small" data-action="add-enclosure" data-id="${esc(d.id)}" aria-label="Add an enclosure to ${esc(d.title)}">📎 Add enclosure</button></div>` : '');
+    }
+
+    // Uploads enclosure files one by one under a letter; done(messages) at the end.
+    function uploadEnclosures(parentId, files, done) {
+      const list = Array.from(files || []);
+      const notes = [];
+      const next = () => {
+        const f = list.shift();
+        if (!f) { done(notes); return; }
+        if (f.size > 10 * 1024 * 1024) { notes.push(f.name + ': larger than 10 MB, not added.'); next(); return; }
+        const reader = new FileReader();
+        reader.onload = () => staffRun()
+          .withSuccessHandler(res => { notes.push(res.message); next(); })
+          .withFailureHandler(err => { notes.push(f.name + ': ' + (err && err.message ? err.message : err)); next(); })
+          .addEnclosure({ parentId: parentId, data: reader.result.split(',')[1], fileName: f.name,
+            mimeType: f.type || mimeFromName(f.name), title: f.name.replace(/\.[^.]+$/, '') });
+        reader.onerror = () => { notes.push(f.name + ': could not be read.'); next(); };
+        reader.readAsDataURL(f);
+      };
+      next();
     }
 
     function filteredDocs() {
@@ -1264,6 +1326,7 @@ var ListTools = (function() {
           <dl class="facts">${docFacts(d)}</dl>
           ${d.description ? `<p class="desc">${esc(d.description)}</p>` : ''}
           ${windowNote(d)}${coordinatorNote(d)}
+          ${enclosureNote(d, p)}
           ${letterTrailNote(d, p)}
           <div class="actions rowactions">${actions.join('')}</div>
           ${uploaderNote(d)}
@@ -1409,9 +1472,13 @@ var ListTools = (function() {
           data:reader.result.split(',')[1]
         };
 
+        const enclosureFiles = Array.from(document.getElementById('enclFiles').files || []);
         staffRun()
           .withSuccessHandler(result => {
-            showOk(result.message);
+            showOk(result.message + (enclosureFiles.length ? ' Adding ' + enclosureFiles.length + ' enclosure(s)…' : ''));
+            if (enclosureFiles.length && result.id) {
+              uploadEnclosures(result.id, enclosureFiles, notes => { showOk(result.message + ' ' + notes.join(' ')); init(); });
+            }
             document.getElementById('uploadForm').reset();
             updateAudienceField();
             updateNewCategoryField();
@@ -1471,6 +1538,17 @@ var ListTools = (function() {
           .updateDocumentStatus(button.dataset.id, button.dataset.value, button.dataset.status);
       } else if (action === 'share') {
         openShare(button.dataset.id);
+      } else if (action === 'add-enclosure') {
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.multiple = true;
+        input.addEventListener('change', () => {
+          if (!input.files.length) return;
+          button.disabled = true;
+          button.textContent = 'Adding ' + input.files.length + ' enclosure(s)…';
+          uploadEnclosures(button.dataset.id, input.files, notes => { showOk(notes.join(' ')); init(); });
+        });
+        input.click();
       } else if (action === 'track') {
         activateTab('letters');
         if (window.trackLetter) window.trackLetter(button.dataset.id);
