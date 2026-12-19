@@ -574,7 +574,7 @@ document.addEventListener('DOMContentLoaded', function() {
     p.hidden = false;
     const kinds = fresh ? (data.newKinds || []) : (data.aiKinds || []);
     const blocks = data.blocks || [];
-    // One list of offices for "Send to" and "Copy to" (sheet "Letter Copy To"), most senior first.
+    // One list of offices for "Send to" and "Copy to" (sheet "Addressees"), most senior first.
     const offices = (data.aiCopyTo || []).map(k => typeof k === 'string' ? { name: k } : k);
     p.innerHTML = `<fieldset class="lt-box" style="border:1px solid #bfd3ea;margin:0;background:#f5f9fe">
       <legend><strong>Write a letter with AI</strong></legend>
@@ -590,7 +590,7 @@ document.addEventListener('DOMContentLoaded', function() {
             <h3>Send to <span class="lt-meta">(tick all that apply)</span></h3>
             <div class="lt-pickgrid">${offices.map(k =>
               `<label><input type="checkbox" class="aiWho" value="${e(k.name)}" data-block="${k.block ? 1 : ''}"> ${e(k.name)}</label>`).join('')}</div>
-            <p class="lt-meta">The same offices as “Copy for information to”, in order of seniority; administrators change them in the sheet “Letter Copy To”.</p>
+            <p class="lt-meta">The same offices as “Copy for information to”, in order of seniority; administrators change them in the sheet “Addressees”.</p>
             <div class="lt-acts"><button type="button" class="btn" data-pickdone>Done</button></div>
           </dialog>
           <div id="aiBlockPick" hidden>
@@ -614,7 +614,7 @@ The Principal, GSSS Tissa"></textarea></label>
               <label><input type="checkbox" class="aiCopy" value="${e(k.name)}"> ${e(k.label || k.name)}</label>
               <label class="lt-red"><input type="checkbox" class="aiCopyAct"${k.action ? ' checked' : ''}> for necessary action please / for n/a please</label>
             </div>`).join('')}</div>
-          <p class="lt-meta">Tick the office, and the red box where that office must act: it is printed as “for necessary action please”, or “for n/a please” when the full words do not fit on one line. An office the letter is sent to cannot also get a copy. Copies are listed in order of seniority; administrators change the offices, their order and which red box is ticked at first in the sheet “Letter Copy To”.</p>
+          <p class="lt-meta">Tick the office, and the red box where that office must act: it is printed as “for necessary action please”, or “for n/a please” when the full words do not fit on one line. An office the letter is sent to cannot also get a copy. Copies are listed in order of seniority; administrators change the offices, their order and which red box is ticked at first in the sheet “Addressees”.</p>
           <div class="lt-acts"><button type="button" class="btn" data-pickdone>Done</button></div>
           </dialog>
           <label style="margin-top:6px">Other offices for a copy (one per line)<textarea id="aiCopyOther" rows="2" maxlength="600" placeholder="e.g. The Joint Director (Samagra Shiksha), Shimla"></textarea></label>

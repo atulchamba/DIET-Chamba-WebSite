@@ -44,7 +44,7 @@ const OWNER_TASKS = [
   { fn: 'startAfresh', label: 'Start afresh: delete ALL documents and letter actions', confirm: 'DELETE ALL',
     note: 'Deletes every document (its Drive file goes to the Bin for 30 days), all letter actions, replies and enclosures, ' +
       'the Diary and Despatch registers, likes and category requests, and starts the document numbers again from 1. ' +
-      'Keeps Interventions, Staff, the DEO directory, categories, "Letter Copy To" and the audit log. ' +
+      'Keeps Interventions, Staff, the DEO directory, categories, "Addressees" and the audit log. ' +
       'A copy of the database spreadsheet is saved first. Cannot be undone.' },
   { fn: 'clearLogs', label: 'Clear the Inbox Log and Audit Log', confirm: 'DELETE ALL',
     note: 'Empties the Inbox Log and the Audit Log and moves old originals in the inbox\'s "Processed" folder to the Bin. ' +
@@ -226,7 +226,7 @@ function adoptUploadedFilesNow() {
  * Owner tools only (runOwnerTask asks for the word DELETE ALL). Saves a copy of the database
  * spreadsheet, then deletes every document and its Drive file (to the Bin), every letter action,
  * the Diary and Despatch registers, likes and category requests, and resets the document
- * numbers. People, interventions, the directory, categories, "Letter Copy To", the inbox log
+ * numbers. People, interventions, the directory, categories, "Addressees", the inbox log
  * and the audit log are kept.
  */
 function startAfresh() {
