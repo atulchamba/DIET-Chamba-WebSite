@@ -32,18 +32,23 @@ const LETTERS = {
   NEW_KINDS: ['Letter to an office', 'Letter to block / school officials', 'Request for information / data'],
   NEW_LETTER_TYPE: 'New letter',             // Assignee Type of a fresh letter sent for review
   MAX_LINKED: 50,                            // documents attached by number (#4, #8-#11) at a time
-  AI_RECIPIENTS: ['Block Elementary Education Officers (BEEOs)', 'Block Project Officers (BPOs)',
-    'Deputy Education Officers (DEOs)', 'Heads of all schools', 'Principals, GSSS', 'Headmasters, GHS',
-    'Head Teachers, GMS', 'Head Teachers, GPS'],
-  // "Copy for information to": the starting list for the sheet "Letter Copy To" (made on first
-  // use). After that the sheet decides the wording, the order (seniority) and which offices get
-  // "for necessary action please"; administrators edit it there.
+  // Block / school officials: added once to the sheet "Letter Copy To" with "By block" = Yes, so
+  // the letter asks which blocks (user, 19 Dec 2026: one list for "Send to" and "Copy to").
+  AI_RECIPIENTS: ['Block Elementary Education Officers (BEEOs)', 'Block Project Officers (BPOs), Samagra Shiksha',
+    'Deputy Education Officers (DEOs)', 'Principals, Government Senior Secondary Schools (GSSS)',
+    'Headmasters, Government High Schools (GHS)', 'Head Teachers, Government Middle Schools (GMS)',
+    'Head Teachers, Government Primary Schools (GPS)', 'Heads of all schools'],
+  // The one list of offices for "Send to" and "Copy for information to": the sheet "Letter Copy To"
+  // (made on first use). The sheet decides the wording, the order (seniority), which offices get
+  // "for necessary action please" at first, and which are block-level; administrators edit it there.
   COPY_TO_SHEET: 'Letter Copy To',
-  COPY_TO_HEADERS: ['Order', 'Office', 'For necessary action (Yes/No)'],   // Yes = that box is ticked at first
+  COPY_TO_HEADERS: ['Order', 'Office', 'For necessary action (Yes/No)', 'By block (Yes/No)'],
   AI_COPY_TO: ['The Director of School Education, Himachal Pradesh, Shimla',
     'The State Project Director, Samagra Shiksha, Himachal Pradesh, Shimla',
-    'The Deputy Commissioner, Chamba', 'The Deputy Director of Elementary Education, Chamba',
-    'The Deputy Director of Higher Education, Chamba', 'The Principal, DIET Chamba'],
+    'The Deputy Commissioner, District Chamba, Himachal Pradesh',
+    'The Deputy Director of School Education (Elementary), District Chamba',
+    'The Deputy Director of School Education (Higher), District Chamba',
+    'The Principal, DIET Chamba at Saru, District Chamba'],
   // Who a letter is issued by: letterhead (in the website's GitHub repository, folder letterheads/),
   // number prefix, colour of the number line and the signature block (user, 19 Dec 2026).
   SENDERS: [
@@ -77,31 +82,69 @@ function lettersSheet_() {
 }
 
 /**
- * The offices offered under "Copy for information to", from the sheet "Letter Copy To":
- * [{ name, action }] sorted by Order (most senior first). action = add "for necessary action please".
- * The sheet is made with LETTERS.AI_COPY_TO the first time.
+ * The offices offered under "Send to" and "Copy for information to", from the sheet "Letter Copy To":
+ * [{ name, action, block }] sorted by Order (most senior first). action = "for necessary action
+ * please" is ticked at first; block = a block-level group (the letter asks which blocks).
+ * The sheet is made with LETTERS.AI_COPY_TO + AI_RECIPIENTS the first time; a sheet from before the
+ * "By block" column gets that column and the block / school groups added once, after its last office.
  */
 function copyToOffices_() {
+  const yes = function(v) { return /^(y|yes|true|हाँ)$/i.test(String(v).trim()); };
   try {
     const ss = db_();
     let sh = ss.getSheetByName(LETTERS.COPY_TO_SHEET);
     if (!sh) {
       sh = ensureSheet_(ss, LETTERS.COPY_TO_SHEET, LETTERS.COPY_TO_HEADERS);
-      sh.getRange(2, 1, LETTERS.AI_COPY_TO.length, 3).setValues(LETTERS.AI_COPY_TO.map(function(o, n) {
-        return [n + 1, o, 'No'];
-      }));
+      const rows = LETTERS.AI_COPY_TO.map(function(o) { return [o, 'No', 'No']; })
+        .concat(LETTERS.AI_RECIPIENTS.map(function(o) { return [o, 'No', 'Yes']; }));
+      sh.getRange(2, 1, rows.length, 4).setValues(rows.map(function(r, n) { return [n + 1].concat(r); }));
       sh.setColumnWidth(2, 480);
+    } else if (String(sh.getRange(1, 4).getValue()).trim() !== LETTERS.COPY_TO_HEADERS[3]) {
+      addBlockGroups_(sh);
     }
     const last = sh.getLastRow();
     if (last < 2) return [];
-    return sh.getRange(2, 1, last - 1, 3).getValues()
-      .map(function(r, n) { return { order: Number(r[0]) || 1000 + n, name: String(r[1] || '').trim(), action: /^(y|yes|true|हाँ)$/i.test(String(r[2]).trim()) }; })
+    return sh.getRange(2, 1, last - 1, 4).getValues()
+      .map(function(r, n) { return { order: Number(r[0]) || 1000 + n, name: String(r[1] || '').trim(), action: yes(r[2]), block: yes(r[3]) }; })
       .filter(function(x) { return x.name; })
       .sort(function(a, b) { return a.order - b.order; })
-      .map(function(x) { return { name: x.name, action: x.action }; });
+      .map(function(x) { return { name: x.name, action: x.action, block: x.block }; });
   } catch (e) {
-    console.warn('Copy-to list not read: ' + e.message);
-    return LETTERS.AI_COPY_TO.map(function(o) { return { name: o, action: false }; });
+    console.warn('Office list not read: ' + e.message);
+    return LETTERS.AI_COPY_TO.map(function(o) { return { name: o, action: false, block: false }; })
+      .concat(LETTERS.AI_RECIPIENTS.map(function(o) { return { name: o, action: false, block: true }; }));
+  }
+}
+
+/** Once: adds the "By block" column (No for the offices already there) and the block / school groups. */
+function addBlockGroups_(sh) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    if (String(sh.getRange(1, 4).getValue()).trim() === LETTERS.COPY_TO_HEADERS[3]) return;
+    sh.getRange(1, 4).setValue(LETTERS.COPY_TO_HEADERS[3]).setFontWeight('bold');
+    const last = sh.getLastRow();
+    const have = {};
+    let maxOrder = 0, lastUsed = 1;
+    if (last >= 2) {
+      const vals = sh.getRange(2, 1, last - 1, 4).getValues();
+      vals.forEach(function(r, n) {
+        const name = String(r[1] || '').trim();
+        if (!name) return;
+        have[name.toLowerCase()] = true;
+        maxOrder = Math.max(maxOrder, Number(r[0]) || 0);
+        lastUsed = n + 2;
+        if (!String(r[3]).trim()) sh.getRange(n + 2, 4).setValue('No');
+      });
+    }
+    const add = LETTERS.AI_RECIPIENTS.filter(function(o) { return !have[o.toLowerCase()]; });
+    if (add.length) {
+      sh.getRange(lastUsed + 1, 1, add.length, 4).setValues(add.map(function(o, n) {
+        return [maxOrder + n + 1, o, 'No', 'Yes'];
+      }));
+    }
+  } finally {
+    lock.releaseLock();
   }
 }
 
@@ -271,8 +314,7 @@ function getMyLetters() {
     isAdmin: me.isAdmin,
     kinds: LETTERS.LETTER_KINDS,
     aiKinds: LETTERS.AI_KINDS,
-    aiRecipients: LETTERS.AI_RECIPIENTS,
-    aiCopyTo: copyToOffices_(),
+    aiCopyTo: copyToOffices_(),           // one list for "Send to" and "Copy to" (sheet "Letter Copy To")
     aiSenders: LETTERS.SENDERS.map(function(x) { return { name: x.name, prefix: x.prefix, signature: x.signature }; }),
     newKinds: LETTERS.NEW_KINDS,
     reviewers: letterReviewers_(),

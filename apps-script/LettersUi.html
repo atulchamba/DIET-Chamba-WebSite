@@ -19,6 +19,7 @@
   .lt-box{background:#f8fafc;border-radius:8px;padding:9px 11px;margin-top:8px;font-size:13px;line-height:1.5}
   .lt-form{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr))}
   .lt-form label{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:600}
+  #lettersPanel [hidden], #ltDialog [hidden], .lt-box [hidden], .lt-form [hidden]{display:none!important}
   .lt-form .lt-full{grid-column:1/-1}
   .lt-msg{font-size:14px;margin:10px 0;line-height:1.5;display:block}
   .lt-msg.ok{color:#166534}.lt-msg.bad{color:#991b1b}
@@ -372,34 +373,39 @@ document.addEventListener('DOMContentLoaded', function() {
     p.hidden = false;
     const kinds = fresh ? (data.newKinds || []) : (data.aiKinds || []);
     const blocks = data.blocks || [];
+    // One list of offices for "Send to" and "Copy to" (sheet "Letter Copy To"), most senior first.
+    const offices = (data.aiCopyTo || []).map(k => typeof k === 'string' ? { name: k } : k);
     p.innerHTML = `<fieldset class="lt-box" style="border:1px solid #bfd3ea;margin:0;background:#f5f9fe">
       <legend><strong>Write a letter with AI</strong></legend>
       <div class="lt-form">
         <label>What kind of letter *<select id="aiKind">${kinds.map(k => `<option>${e(k)}</option>`).join('')}</select></label>
         <label>Letter from (letterhead and signature)<select id="aiSender">${(data.aiSenders || []).map(x => `<option>${e(x.name)}</option>`).join('')}</select></label>
         <label>Language<select id="aiLang"><option>English</option><option value="Hindi">हिन्दी (Hindi)</option></select></label>
-        <label class="lt-full" id="aiToSender">To *<textarea id="aiTo" rows="2" maxlength="1500" placeholder="${fresh ? 'e.g. The State Project Director, Samagra Shiksha, Himachal Pradesh, Shimla' : ''}">${e(i.sender || '')}</textarea></label>
+        <label class="lt-full" id="aiToSender">To *<textarea id="aiTo" rows="2" maxlength="1500">${e(i.sender || '')}</textarea></label>
         <div class="lt-full" id="aiToField" hidden>
           <div class="lt-meta" style="margin:0 0 4px">Send to * (tick all that apply)</div>
-          <div style="display:flex;flex-wrap:wrap;gap:4px 14px">${(data.aiRecipients || []).map((k, n) =>
-            `<label style="flex-direction:row;font-weight:400;align-items:center;gap:6px"><input type="checkbox" class="aiWho" value="${e(k)}"${n === 0 ? ' checked' : ''}> ${e(k)}</label>`).join('')}</div>
+          <div style="display:grid;gap:2px">${offices.map(k =>
+            `<label style="flex-direction:row;font-weight:400;align-items:center;gap:6px"><input type="checkbox" class="aiWho" value="${e(k.name)}" data-block="${k.block ? 1 : ''}"> ${e(k.name)}</label>`).join('')}</div>
+          <p class="lt-meta" style="margin:4px 0 0">The same offices as “Copy for information to”, in order of seniority; administrators change them in the sheet “Letter Copy To”.</p>
+          <div id="aiBlockPick" hidden>
           <div class="lt-meta" style="margin:8px 0 4px">Blocks</div>
           <label style="flex-direction:row;font-weight:600;align-items:center;gap:6px"><input type="checkbox" id="aiAllBlocks" checked> All blocks</label>
           <div id="aiBlocks" style="display:flex;flex-wrap:wrap;gap:4px 14px" hidden>${blocks.map(b =>
             `<label style="flex-direction:row;font-weight:400;align-items:center;gap:6px"><input type="checkbox" class="aiBlock" value="${e(b)}"> ${e(b)}</label>`).join('')}</div>
+          </div>
           <label style="margin-top:8px">Also to (optional, one recipient per line)<textarea id="aiAlso" rows="3" maxlength="1500" placeholder="e.g.
 The Headmaster, GHS Sarol
 The Principal, GSSS Tissa"></textarea></label>
         </div>
         <div class="lt-full">
           <div class="lt-meta" style="margin:0 0 4px">Copy for information to (optional)</div>
-          <div style="display:grid;gap:2px">${(data.aiCopyTo || []).map(k => typeof k === 'string' ? { name: k } : k)
+          <div style="display:grid;gap:2px">${offices
             .concat(i.sender ? [{ name: i.sender, label: i.sender + ' (sender)' }] : []).map(k =>
             `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:2px 14px">
               <label style="flex-direction:row;font-weight:400;align-items:center;gap:6px"><input type="checkbox" class="aiCopy" value="${e(k.name)}"> ${e(k.label || k.name)}</label>
               <label class="lt-meta" style="flex-direction:row;font-weight:400;align-items:center;gap:4px;margin:0"><input type="checkbox" class="aiCopyAct"${k.action ? ' checked' : ''}> for necessary action please</label>
             </div>`).join('')}</div>
-          <p class="lt-meta" style="margin:4px 0 0">Tick the office, and “for necessary action please” where that office must act (it is printed as “for n/a please” when the full words do not fit on one line). Copies are listed in order of seniority; administrators change the offices, their order and which box is ticked at first in the sheet “Letter Copy To”.</p>
+          <p class="lt-meta" style="margin:4px 0 0">Tick the office, and “for necessary action please” where that office must act (it is printed as “for n/a please” when the full words do not fit on one line). An office the letter is sent to cannot also get a copy. Copies are listed in order of seniority; administrators change the offices, their order and which box is ticked at first in the sheet “Letter Copy To”.</p>
           <label style="margin-top:6px">Other offices for a copy (one per line)<textarea id="aiCopyOther" rows="2" maxlength="600" placeholder="e.g. The Joint Director (Samagra Shiksha), Shimla"></textarea></label>
         </div>
         <label class="lt-full" style="flex-direction:row;font-weight:400;align-items:center;gap:6px" id="aiEncloseField"${fresh ? ' hidden' : ''}><input type="checkbox" id="aiEnclose"> Send a copy of the original letter with it (the letter will say "Encl.: As above")</label>
@@ -429,8 +435,21 @@ The Principal, GSSS Tissa"></textarea></label>
         <p id="aiMsg" class="lt-msg lt-full"></p>
       </div></fieldset>`;
     const aiMsg = (t, ok) => { $('aiMsg').textContent = t; $('aiMsg').className = 'lt-msg lt-full ' + (ok ? 'ok' : 'bad'); };
-    // A reply (or a new letter to an office) has a typed address; letters to blocks / schools have tick boxes.
-    const typedTo = () => fresh ? $('aiKind').value === 'Letter to an office' : $('aiKind').value === kinds[0];
+    // A reply goes to the sender (typed address); every other letter picks offices from the list.
+    const typedTo = () => !fresh && $('aiKind').value === kinds[0];
+    // Blocks are asked only when a block-level group is ticked; an office sent to gets no copy.
+    const syncTo = () => {
+      const sent = Array.from(document.querySelectorAll('.aiWho:checked'));
+      $('aiBlockPick').hidden = !sent.some(x => x.dataset.block);
+      const names = typedTo() ? [] : sent.map(x => x.value);
+      document.querySelectorAll('.aiCopy').forEach(c => {
+        const off = names.indexOf(c.value) >= 0;
+        if (off) c.checked = false;
+        c.disabled = off;
+        c.closest('div').style.opacity = off ? .45 : '';
+      });
+    };
+    document.querySelectorAll('.aiWho').forEach(x => x.addEventListener('change', syncTo));
     const field = () => {
       const k = $('aiKind').value;
       const toSender = typedTo();
@@ -438,6 +457,7 @@ The Principal, GSSS Tissa"></textarea></label>
       $('aiToField').hidden = toSender;
       $('aiByField').hidden = k !== 'Request for information / data';
       $('aiEnclose').checked = !fresh && !toSender;   // directions / requests usually go with the original letter
+      syncTo();
     };
     // "Encl.:" lines: the original letter (when ticked) and the documents attached by number.
     const enclosureLines = () => (($('aiEnclose').checked && !fresh) ? ['Copy of the letter ' + (i.reference ? 'No. ' + i.reference : '“' + i.title + '”')] : [])
@@ -450,7 +470,11 @@ The Principal, GSSS Tissa"></textarea></label>
       const picked = Array.from(document.querySelectorAll('.aiBlock:checked')).map(x => x.value);
       const who = Array.from(document.querySelectorAll('.aiWho:checked')).map(x => x.value);
       const blocks = $('aiAllBlocks').checked || !picked.length ? 'all blocks' : picked.map(b => b + ' block').join(', ');
-      const lines = who.map(w => (blocks === 'all blocks' ? 'All ' + w : w + ' (' + blocks + ')') + ', District Chamba');
+      const lines = who.map(w => {
+        const o = offices.find(k => k.name === w) || {};
+        if (!o.block) return w;   // an office: its words from the sheet, as they are
+        return (blocks === 'all blocks' ? 'All ' + w : w + ' (' + blocks + ')') + ', District Chamba';
+      });
       $('aiAlso').value.split(/\n|;/).map(x => x.trim()).filter(Boolean).forEach(x => lines.push(x));
       return lines.join('\n');
     };
