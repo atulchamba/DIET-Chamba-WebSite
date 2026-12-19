@@ -116,8 +116,23 @@ jobs:
 
           # 2. The website's own links. All of them now run as the owner, for anyone
           #    (appsscript.json): the staff link learns who people are from the sign-in project.
+          #    Make ONE new version and put every link on it. (Each create-deployment
+          #    without a version number used to make its own version, so each run
+          #    used two of the 200 versions Apps Script allows.)
+          vout=$(clasp create-version "$desc" 2>&1) || true
+          echo "$vout"
+          version=$(echo "$vout" | grep -oE 'version [0-9]+' | grep -oE '[0-9]+' | head -1)
+          if [ -z "$version" ]; then
+            if echo "$vout" | grep -q "limit of 200 versions"; then
+              echo "::error::The Apps Script project has 200 versions, the most Google allows. Open the Apps Script editor, Project history (clock icon), and use Bulk delete versions to remove old ones, then run this again. The code itself was copied; only putting it live failed."
+            else
+              echo "::error::Could not make a new Apps Script version: $vout"
+            fi
+            exit 1
+          fi
+          echo "New version: $version"
           for id in $ids; do
-            out=$(clasp create-deployment --deploymentId "$id" --description "$desc" 2>&1) || true
+            out=$(clasp create-deployment --deploymentId "$id" --versionNumber "$version" --description "$desc" 2>&1) || true
             echo "$out"
             if echo "$out" | grep -q "Deployed"; then
               echo "Put live: $id"
