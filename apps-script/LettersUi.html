@@ -309,6 +309,7 @@ document.addEventListener('DOMContentLoaded', function() {
       <legend><strong>Write a letter with AI</strong></legend>
       <div class="lt-form">
         <label>What kind of letter *<select id="aiKind">${kinds.map(k => `<option>${e(k)}</option>`).join('')}</select></label>
+        <label>Letter from (letterhead and signature)<select id="aiSender">${(data.aiSenders || []).map(x => `<option>${e(x.name)}</option>`).join('')}</select></label>
         <label>Language<select id="aiLang"><option>English</option><option value="Hindi">हिन्दी (Hindi)</option></select></label>
         <label class="lt-full" id="aiToSender">To *<input id="aiTo" maxlength="500" value="${e(i.sender)}"></label>
         <div class="lt-full" id="aiToField" hidden>
@@ -338,7 +339,7 @@ document.addEventListener('DOMContentLoaded', function() {
         <div class="lt-full" id="aiDraft" hidden>
           <p class="lt-meta">Check and correct the draft. Nothing is saved until you press “Add this letter”.</p>
           <div class="lt-form">
-            <label>Letter no.<input id="aiRef" maxlength="100" placeholder="e.g. DIET-CBA/2026/123"></label>
+            <label>Letter no. <span class="lt-meta" id="aiPrefix"></span><input id="aiRef" maxlength="100" placeholder="rest of the number, e.g. 2026-27/123"></label>
             <label>Dated<input id="aiDated" type="date" value="${today()}"></label>
             <label class="lt-full">To<textarea id="aiDTo" rows="3" maxlength="1500"></textarea></label>
             <label class="lt-full">Subject<input id="aiSubject" maxlength="500"></label>
@@ -371,6 +372,11 @@ document.addEventListener('DOMContentLoaded', function() {
       if ($('aiAlso').value.trim()) lines.push($('aiAlso').value.trim());
       return lines.join('\n');
     };
+    const senderOf = () => (data.aiSenders || []).find(x => x.name === $('aiSender').value);
+    $('aiSender').addEventListener('change', () => {
+      const snd = senderOf();
+      if (snd && !$('aiDraft').hidden) { $('aiSign').value = snd.signature; $('aiPrefix').textContent = '(' + snd.prefix + '…)'; }
+    });
     $('aiKind').addEventListener('change', field);
     $('aiAllBlocks').addEventListener('change', () => { $('aiBlocks').hidden = $('aiAllBlocks').checked; });
     $('aiClose').addEventListener('click', () => { p.hidden = true; p.innerHTML = ''; });
@@ -385,6 +391,9 @@ document.addEventListener('DOMContentLoaded', function() {
         $('aiDraft').hidden = false;
         $('aiDTo').value = d.to; $('aiSubject').value = d.subject; $('aiBody').value = d.body; $('aiSign').value = d.signature;
         $('aiDCopy').value = d.copyTo || copyTo();
+        const snd = senderOf();
+        $('aiSign').value = d.signature || (snd ? snd.signature : '');
+        $('aiPrefix').textContent = snd ? '(' + snd.prefix + '…)' : '';
         $('aiDraft').scrollIntoView({ behavior: 'smooth', block: 'start' });
       }).withFailureHandler(err => { $('aiDraftBtn').disabled = false; aiMsg(errText(err), false); })
         .draftLetterWithAi({ itemId: i.id, kind: $('aiKind').value, points: $('aiPoints').value, to: to,
@@ -407,7 +416,8 @@ document.addEventListener('DOMContentLoaded', function() {
         msg('');
       }).withFailureHandler(err => { $('aiAddBtn').disabled = false; aiMsg(errText(err), false); })
         .makeLetterPdf({ itemId: i.id, kind: $('aiKind').value, to: $('aiDTo').value, subject: $('aiSubject').value,
-          body: $('aiBody').value, signature: $('aiSign').value, copyTo: $('aiDCopy').value, referenceNumber: $('aiRef').value, dated: $('aiDated').value });
+          body: $('aiBody').value, signature: $('aiSign').value, copyTo: $('aiDCopy').value,
+          sender: $('aiSender').value, language: $('aiLang').value, referenceNumber: $('aiRef').value, dated: $('aiDated').value });
     });
     $('ltRows').onclick = ev => {
       const b = ev.target.closest('[data-airemove]');
