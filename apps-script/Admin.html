@@ -115,6 +115,10 @@
             <span class="note">Filled in from the intervention. You can choose any other coordinator from the list.</span>
             <label class="checkline" id="emailCoordLine" hidden><input type="checkbox" id="emailCoord" checked> <span id="emailCoordText">Email this document to the coordinator</span></label>
           </div>
+          <div class="field full" id="emailDiaryLine" hidden>
+            <label class="checkline"><input type="checkbox" id="emailDiary" checked> <span id="emailDiaryText">Email the Diary Clerk for a diary number</span></label>
+            <span class="note">For a letter received in the office. It is entered in the Diary register; the Diary Clerk types its number there from the office diary.</span>
+          </div>
           <div class="field full">
             <label for="description">Description</label>
             <textarea id="description" maxlength="1500"></textarea>
@@ -781,6 +785,7 @@ var ListTools = (function() {
       document.getElementById('members').hidden = !p.manageMembers || activeTab !== 'members';
       document.querySelectorAll('[data-publish-only]').forEach(el => el.hidden = !p.publish);
       updateAudienceField();
+      updateEmailDiary();
       document.getElementById('manageNote').textContent =
         p.publish
           ? 'You can view files, edit details and change visibility and publication status.' + (p.deleteDocuments ? ' You can also delete documents.' : '')
@@ -946,6 +951,14 @@ var ListTools = (function() {
       const line = document.getElementById('emailCoordLine');
       line.hidden = !(p && p.email);
       if (p && p.email) document.getElementById('emailCoordText').textContent = 'Email this document to ' + p.name + ' (' + p.email + ') when I upload it';
+    }
+
+    // "Email the Diary Clerk ..." shows when someone in Staff has "Diary" in their designation.
+    function updateEmailDiary() {
+      const list = ((state && state.clerks) || {}).diary || [];
+      document.getElementById('emailDiaryLine').hidden = !list.length;
+      if (list.length) document.getElementById('emailDiaryText').textContent = 'Email ' +
+        list.map(p => p.name === p.email ? p.email : p.name + ' (Diary, ' + p.email + ')').join(', ') + ' for a diary number when I upload it';
     }
 
     function interventionOptions(selected) {
@@ -1504,6 +1517,7 @@ var ListTools = (function() {
           addressedTo:val('addressedTo'), sender:val('sender'), intervention:val('intervention'),
           coordinator:val('coordinator'),
           emailCoordinator:!document.getElementById('emailCoordLine').hidden && document.getElementById('emailCoord').checked,
+          emailDiaryClerk:!document.getElementById('emailDiaryLine').hidden && document.getElementById('emailDiary').checked,
           newFileName:val('fname'),
           fileName:file.name, mimeType:file.type || mimeFromName(file.name),
           data:reader.result.split(',')[1]
@@ -1521,6 +1535,7 @@ var ListTools = (function() {
             updateNewCategoryField();
             document.getElementById('coordDetails').textContent = '';
             updateEmailCoord();
+            updateEmailDiary();
             document.getElementById('fileInfo').textContent = '';
             manuallyEditedFields.clear();
             aiRequestNumber++;

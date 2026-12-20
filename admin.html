@@ -687,6 +687,10 @@ fieldset.lt-box{min-width:0}
             <span class="note">Filled in from the intervention. You can choose any other coordinator from the list.</span>
             <label class="checkline" id="emailCoordLine" hidden><input type="checkbox" id="emailCoord" checked> <span id="emailCoordText">Email this document to the coordinator</span></label>
           </div>
+          <div class="field full" id="emailDiaryLine" hidden>
+            <label class="checkline"><input type="checkbox" id="emailDiary" checked> <span id="emailDiaryText">Email the Diary Clerk for a diary number</span></label>
+            <span class="note">For a letter received in the office. It is entered in the Diary register; the Diary Clerk types its number there from the office diary.</span>
+          </div>
           <div class="field full">
             <label for="description">Description</label>
             <textarea id="description" maxlength="1500"></textarea>
@@ -946,10 +950,10 @@ document.addEventListener('DOMContentLoaded', function() {
     $('ltList').innerHTML = reg.length ? `<div style="grid-column:1/-1"><table class="lt-table stack"><thead><tr><th>Despatch No.</th><th>Letter</th><th>To</th><th>Priority</th><th>Approved</th><th>Issue</th></tr></thead><tbody>` +
       reg.map(d => `<tr><td data-label="Despatch No."><div>${d.no ? `<strong class="lt-no">${e(d.no)}</strong>` : '<span class="lt-meta">not issued</span>'}<div class="lt-meta">${e(d.office)}</div></div></td>
         <td data-label="Letter"><div>${d.url ? `<a href="${e(d.url)}" target="_blank" rel="noopener">${e(d.title)}</a>` : e(d.title)}${d.reference ? `<div class="lt-meta">No. ${e(d.reference)}</div>` : ''}</div></td>
-        <td data-label="To"><div>${e(d.to)}</div></td><td data-label="Priority"><div>${e(d.priority)}</div></td><td data-label="Approved"><div>${e(d.allotted)}<div class="lt-meta">${e(d.approvedBy)}</div></div></td>
+        <td data-label="To"><div>${e(d.to)}</div></td><td data-label="Priority"><div>${e(d.priority)}</div></td><td data-label="Approved"><div>${e(d.allotted)}<div class="lt-meta">${e(d.approvedBy || 'not yet approved')}</div></div></td>
         <td data-label="Issue"${d.late && !d.issued ? ' style="color:#b42318;font-weight:700"' : ''}><div>${d.issued ? e(d.issued) + '<div class="lt-meta">' + e(d.mode) + (d.signed ? ', signed copy' : '') + '</div>'
           : 'Not yet (by ' + e(d.issueBy) + ')<div><button type="button" class="btn small" data-lt="issue-reg" data-doc="' + e(d.docId) + '">📮 Record issue</button></div>'}</div></td></tr>`).join('') +
-      '</tbody></table></div>' : '<div class="lt-empty">No letters approved yet. An approved (Closed) letter appears here; its despatch number is typed when its issue is recorded.</div>';
+      '</tbody></table></div>' : '<div class="lt-empty">No letters to issue yet. A letter appears here when its action is reported with “Email the Dispatch Clerk” ticked, or when it is approved (Closed); its dispatch number is typed when its issue is recorded.</div>';
   }
 
   // Diary register for Publishers and Administrators (newest first).
@@ -960,7 +964,7 @@ document.addEventListener('DOMContentLoaded', function() {
         <td data-label="Received"><div>${e(d.receivedOn)}<div class="lt-meta">${e(d.mode)}</div></div></td>
         <td data-label="Letter"><div>${d.serial ? '<strong class="lt-no">#' + e(d.serial) + '</strong> ' : ''}${e(d.subject)}${d.letterNo ? `<div class="lt-meta">No. ${e(d.letterNo)}${d.dated ? ' dated ' + e(d.dated) : ''}</div>` : ''}</div></td>
         <td data-label="From"><div>${e(d.from)}</div></td><td data-label="Marked to"><div>${e(d.markedTo)}</div></td></tr>`).join('') +
-      '</tbody></table></div>' : '<div class="lt-empty">The diary is empty. A letter is entered, with the diary number you type, when you send it to a coordinator for action.</div>';
+      '</tbody></table></div>' : '<div class="lt-empty">The diary is empty. A letter is entered when it is uploaded with “Email the Diary Clerk” ticked, or when it is sent to a coordinator for action.</div>';
   }
 
   // Receipt checks (Office Manual 11.2.2): wrong seat, enclosure missing, unsigned, illegible.
@@ -1205,6 +1209,7 @@ document.addEventListener('DOMContentLoaded', function() {
         <div class="lt-full" id="ltAiPanel" hidden></div>
         ${linkerHtml()}
         <p class="lt-full lt-meta">Each letter is saved on the website as a private draft linked to this letter. A Publisher can publish it if it should be on the website.</p>
+        ${(data.despatchClerks || []).length ? `<label class="lt-full" style="flex-direction:row;font-weight:400;align-items:center;gap:6px"><input type="checkbox" id="ltEmailDespatch" checked> Email the letter(s) I wrote to ${e(data.despatchClerks.map(p => p.name).join(', '))} (Dispatch) for dispatch numbers</label>` : ''}
         <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltActBtn">Send for review</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div>
       </form><p id="ltDlgMsg" class="lt-msg"></p>`);
     $('ltAddRow').addEventListener('click', () => {
@@ -1248,7 +1253,8 @@ document.addEventListener('DOMContentLoaded', function() {
       staffRun().withSuccessHandler(res => { closeDialog(); msg(res.message, true); load(); })
         .withFailureHandler(err => { $('ltActBtn').disabled = false; dlgMsg(errText(err), false); })
         .submitLetterAction({ itemId: i.id, note: $('ltActNote').value, files: files, noFile: $('ltNoFile').checked,
-          linkedIds: linked.map(d => d.id), orders: $('ltOrders').value, delayReason: $('ltDelay') ? $('ltDelay').value : '' });
+          linkedIds: linked.map(d => d.id), orders: $('ltOrders').value, delayReason: $('ltDelay') ? $('ltDelay').value : '',
+          emailDespatchClerk: !!($('ltEmailDespatch') && $('ltEmailDespatch').checked) });
     });
   }
 
@@ -2241,6 +2247,7 @@ var ListTools = (function() {
       document.getElementById('members').hidden = !p.manageMembers || activeTab !== 'members';
       document.querySelectorAll('[data-publish-only]').forEach(el => el.hidden = !p.publish);
       updateAudienceField();
+      updateEmailDiary();
       document.getElementById('manageNote').textContent =
         p.publish
           ? 'You can view files, edit details and change visibility and publication status.' + (p.deleteDocuments ? ' You can also delete documents.' : '')
@@ -2406,6 +2413,14 @@ var ListTools = (function() {
       const line = document.getElementById('emailCoordLine');
       line.hidden = !(p && p.email);
       if (p && p.email) document.getElementById('emailCoordText').textContent = 'Email this document to ' + p.name + ' (' + p.email + ') when I upload it';
+    }
+
+    // "Email the Diary Clerk ..." shows when someone in Staff has "Diary" in their designation.
+    function updateEmailDiary() {
+      const list = ((state && state.clerks) || {}).diary || [];
+      document.getElementById('emailDiaryLine').hidden = !list.length;
+      if (list.length) document.getElementById('emailDiaryText').textContent = 'Email ' +
+        list.map(p => p.name === p.email ? p.email : p.name + ' (Diary, ' + p.email + ')').join(', ') + ' for a diary number when I upload it';
     }
 
     function interventionOptions(selected) {
@@ -2964,6 +2979,7 @@ var ListTools = (function() {
           addressedTo:val('addressedTo'), sender:val('sender'), intervention:val('intervention'),
           coordinator:val('coordinator'),
           emailCoordinator:!document.getElementById('emailCoordLine').hidden && document.getElementById('emailCoord').checked,
+          emailDiaryClerk:!document.getElementById('emailDiaryLine').hidden && document.getElementById('emailDiary').checked,
           newFileName:val('fname'),
           fileName:file.name, mimeType:file.type || mimeFromName(file.name),
           data:reader.result.split(',')[1]
@@ -2981,6 +2997,7 @@ var ListTools = (function() {
             updateNewCategoryField();
             document.getElementById('coordDetails').textContent = '';
             updateEmailCoord();
+            updateEmailDiary();
             document.getElementById('fileInfo').textContent = '';
             manuallyEditedFields.clear();
             aiRequestNumber++;

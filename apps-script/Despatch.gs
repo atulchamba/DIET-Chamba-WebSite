@@ -85,9 +85,12 @@ function approvedLetterIds_(r) {
 /**
  * Enters each approved letter of item r in the register, ready to issue (once, without a
  * number). Returns [{ title, issueBy }] for the letters entered now.
+ * ids: the letters just written, entered when the action is reported with "Email the Dispatch
+ * Clerk" ticked (user, 20 Dec 2026: the clerk numbers them at once, before approval); approver
+ * is then '' and is filled in when the letter is Closed.
  */
-function allotDespatchNumbers_(r, approver) {
-  const ids = approvedLetterIds_(r);
+function allotDespatchNumbers_(r, approver, ids) {
+  ids = ids || approvedLetterIds_(r);
   if (!ids.length) return [];
   const docs = documentsById_();
   const tz = Session.getScriptTimeZone();
@@ -102,6 +105,10 @@ function allotDespatchNumbers_(r, approver) {
     const have = despatchByDoc_();
     ids.forEach(function(id) {
       const d = docs[id];
+      if (have[id] && approver && !String(have[id].r[DC['Approved By']])) {
+        sh.getRange(have[id].row, DC['Approved By'] + 1).setValue(approver);   // entered earlier, now approved
+        return;
+      }
       if (!d || have[id]) return;
       const office = despatchOffice_(d.referenceNumber);
       const issueBy = issueByDate_(r[LC['Priority']], now);
@@ -121,7 +128,7 @@ function allotDespatchNumbers_(r, approver) {
       row[DC['Issue By']] = issueBy;
       appendTextRow_(sh, row);
       have[id] = { row: sh.getLastRow(), r: row };
-      audit_(approver, 'DESPATCH_READY', id, office + ' | issue by ' + formatDay_(issueBy));
+      audit_(approver || String(r[LC['Assignee Email']]), 'DESPATCH_READY', id, office + ' | issue by ' + formatDay_(issueBy));
       out.push({ title: d.title, issueBy: formatDay_(issueBy) });
     });
   } finally {
@@ -212,7 +219,7 @@ function recordLetterIssue(payload) {
 
   DESPATCH_BY_DOC_ = null;
   const entry = despatchByDoc_()[docId];
-  if (!entry) throw new Error('This letter has no despatch number yet: it is allotted when the letter is approved (Closed).');
+  if (!entry) throw new Error('This letter has no despatch number yet: it is entered when the letter is approved (Closed), or when the action is reported with “Email the Dispatch Clerk” ticked.');
   if (entry.r[DC['Issued At']]) throw new Error('The issue of this letter is already recorded.');
   const office = String(entry.r[DC['Office']]);
   const year = Utilities.formatDate(issuedOn, Session.getScriptTimeZone(), 'yyyy');
