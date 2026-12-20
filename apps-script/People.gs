@@ -169,6 +169,7 @@ function putMemberRow_(sh, email, group, source, block, name) {
 function getPeople_() {
   const names = peopleNames_();
   const map = memberMap_();
+  const known = personDetailSources_();
   // Before the merge the managers are only in the Staff sheet.
   if (!staffMerged_()) {
     getStaffList_().forEach(function(s) {
@@ -182,8 +183,12 @@ function getPeople_() {
     .filter(function(e) { const m = map[e]; return m.role || m.group || m.name || m.designation || m.mobile; })
     .map(function(e) {
       const m = map[e];
-      return { email: e, name: m.name || names[e] || '', role: m.role, group: m.group, block: m.block, source: m.source,
-        designation: m.designation || '', mobile: m.mobile || '', school: m.school || '', udise: m.udise || '' };
+      const k = known[e] || {};
+      // A blank Staff-sheet cell shows what the Interventions sheet or the DEO directory has.
+      return { email: e, name: m.name || names[e] || k.name || '', role: m.role, group: m.group,
+        block: m.block || k.block || '', source: m.source,
+        designation: m.designation || k.designation || '', mobile: m.mobile || k.mobile || '',
+        school: m.school || k.school || '', udise: m.udise || k.udise || '' };
     })
     .sort(function(a, b) {
       const rank = function(p) { return p.role ? APP.ROLES.length - APP.ROLES.indexOf(p.role) : p.group ? 10 : 20; };
@@ -331,4 +336,102 @@ function removeContactRow_(email) {
     lock.releaseLock();
   }
   return email + ' was removed from the list.';
+}
+
+/**
+ * Contact details the database already has elsewhere, by email:
+ *  - Interventions sheet: Designation (C) and Phone (D) of every row whose Email (E) or the
+ *    column after it (F, the coordinator's own email) is this email;
+ *  - DEO directory: Name, School / Office, Block, Mobile and UDISE code.
+ * Returns { email: { name, designation, mobile, school, block, udise } }. Reads only; never throws.
+ */
+function personDetailSources_() {
+  const out = {};
+  const put = function(email, field, value) {
+    const e = normaliseEmail_(email);
+    const v = String(value == null ? '' : value).trim();
+    if (!isValidEmail_(e) || !v) return;
+    out[e] = out[e] || {};
+    if (!out[e][field]) out[e][field] = v;
+  };
+  try {
+    const sh = db_().getSheetByName(APP.INTERVENTIONS);
+    if (sh && sh.getLastRow() >= 2) {
+      sh.getRange(2, 1, sh.getLastRow() - 1, Math.min(6, sh.getMaxColumns())).getValues().forEach(function(r) {
+        if (!String(r[1] || '').trim()) return;
+        [r[4], r[5]].forEach(function(email) {
+          put(email, 'designation', r[2]);
+          put(email, 'mobile', r[3]);
+        });
+      });
+    }
+  } catch (e) { /* only a help */ }
+  try {
+    if (PropertiesService.getScriptProperties().getProperty('DIRECTORY_ID')) {
+      readDirectory_(directorySheet_()).forEach(function(d) {
+        put(d.email, 'name', d.name);
+        put(d.email, 'mobile', d.mobile);
+        put(d.email, 'school', d.office);
+        put(d.email, 'block', d.block);
+        put(d.email, 'udise', d.udise);
+      });
+    }
+  } catch (e) { /* only a help */ }
+  return out;
+}
+
+/**
+ * After Edit details: the same person's rows elsewhere in the database follow, so every list
+ * shows the same details. Interventions rows with this email get the designation and phone
+ * (and the letters filed with this coordinator's email); DEO-directory entries with this email
+ * get the name, school / office, block, mobile and UDISE code. The caller holds the script lock.
+ * Returns a short note of what else changed, or ''.
+ */
+function syncPersonDetailsToSources_(email, name, d, block) {
+  const notes = [];
+  try {
+    const sh = db_().getSheetByName(APP.INTERVENTIONS);
+    if (sh && sh.getLastRow() >= 2) {
+      const rows = sh.getRange(2, 1, sh.getLastRow() - 1, Math.min(6, sh.getMaxColumns())).getValues();
+      let n = 0;
+      rows.forEach(function(r, i) {
+        if (!String(r[1] || '').trim()) return;
+        if (normaliseEmail_(r[4]) !== email && normaliseEmail_(r[5]) !== email) return;
+        const range = sh.getRange(i + 2, 3, 1, 2);
+        range.setNumberFormat('@');
+        range.setValues([[d.designation, d.mobile]]);
+        n++;
+      });
+      if (n) {
+        const linked = updateLinkedDocuments_(function(r) { return normaliseEmail_(r[24]) === email; },
+          { 23: d.designation, 24: d.mobile });
+        notes.push(n + ' intervention row' + (n === 1 ? '' : 's') +
+          (linked.length ? ' and ' + linked.length + ' letter' + (linked.length === 1 ? '' : 's') : ''));
+      }
+    }
+  } catch (e) { notes.push('Interventions sheet not updated (' + e.message + ')'); }
+  try {
+    if (PropertiesService.getScriptProperties().getProperty('DIRECTORY_ID')) {
+      const dsh = directorySheet_();
+      ensureDirectoryHeaders_(dsh);
+      const last = dsh.getLastRow();
+      let n = 0;
+      if (last >= 2) {
+        dsh.getRange(2, 1, last - 1, DIRECTORY_HEADERS.length).getValues().forEach(function(r, i) {
+          if (!r[0] || normaliseEmail_(r[6]) !== email) return;
+          const row = i + 2;
+          const set = function(col, v) { dsh.getRange(row, col).setNumberFormat('@').setValue(v); };
+          if (name) set(3, name);
+          set(4, d.school);
+          if (block) set(5, block);
+          set(6, d.mobile);
+          set(11, d.udise);
+          dsh.getRange(row, 9).setValue(new Date());
+          n++;
+        });
+      }
+      if (n) notes.push(n + ' DEO-directory entr' + (n === 1 ? 'y' : 'ies'));
+    }
+  } catch (e) { notes.push('DEO directory not updated (' + e.message + ')'); }
+  return notes.length ? ' Also updated: ' + notes.join('; ') + '.' : '';
 }

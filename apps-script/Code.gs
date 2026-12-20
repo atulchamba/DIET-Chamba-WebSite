@@ -860,6 +860,7 @@ function setStaffName(email, name, details, block) {
   name = clean_(name, 120);
   const d = details ? cleanPersonDetails_(details, false) : null;
   if (d && block !== undefined) block = normaliseBlock_(block, true);
+  let alsoNote = '';
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
@@ -871,13 +872,16 @@ function setStaffName(email, name, details, block) {
     const cell = sh.getRange(index + 2, 4);
     cell.setNumberFormat('@');
     cell.setValue(name);
-    if (d) writePersonDetails_(sh, index + 2, d, block);
+    if (d) {
+      writePersonDetails_(sh, index + 2, d, block);
+      alsoNote = syncPersonDetailsToSources_(email, name, d, block);
+    }
     audit_(actor, 'SET_STAFF_NAME', email, name + (d ? ' | ' + [d.designation, d.mobile, d.school, d.udise].join(' | ') : ''));
   } finally {
     lock.releaseLock();
   }
   clearPublicCache_();
-  if (d) return { message: 'Details saved for ' + (name || email) + '.' };
+  if (d) return { message: 'Details saved for ' + (name || email) + '.' + alsoNote };
   return { message: name ? email + ' will be shown as "' + name + '".' : 'Name removed for ' + email + '.' };
 }
 
