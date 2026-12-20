@@ -99,12 +99,26 @@ header .hlogo{flex:0 0 auto;width:36px;height:36px;margin:0;border-radius:var(--
 .acct a.signout{background:#fff;color:var(--primary-800);border-color:#fff}
 .acct a.signout:hover{background:var(--primary-50)}
 .acct a:focus-visible{outline-color:#fff}
+/* Staff page Menu (Admin): sits first in .acct, before Switch account */
+.menu{position:relative}
+.menubtn{display:inline-flex;align-items:center;gap:6px;height:var(--ctl-h-sm);padding:0 var(--s-3);border-radius:var(--r-md);background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);color:#fff;font:inherit;font-weight:600;font-size:var(--fs-sm);cursor:pointer;transition:background var(--t) var(--ease),border-color var(--t) var(--ease)}
+.menubtn:hover,.menubtn[aria-expanded="true"]{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.3)}
+.menubtn:focus-visible{outline-color:#fff}
+.menubtn.hasnews::after{content:"";width:8px;height:8px;border-radius:50%;background:#f59e0b;box-shadow:0 0 0 2px rgba(245,158,11,.3)}
+.menulist{position:absolute;z-index:50;top:calc(100% + 6px);left:0;display:flex;flex-direction:column;gap:2px;width:max-content;min-width:220px;max-width:calc(100vw - 2 * var(--s-4));padding:6px;background:var(--n-0);border:1px solid var(--n-200);border-radius:var(--r-lg);box-shadow:var(--sh-lg)}
+.menulist[hidden]{display:none}
+.menulist button{display:flex;align-items:center;gap:6px;min-height:var(--ctl-h-sm);padding:6px var(--s-3);border:0;border-radius:var(--r-md);background:transparent;color:var(--n-700);font:inherit;font-size:var(--fs-base);font-weight:550;text-align:left;white-space:normal;cursor:pointer}
+.menulist button[hidden]{display:none}
+.menulist button:hover,.menulist button:focus-visible{background:var(--n-100);color:var(--n-900)}
+.menulist button.active{background:var(--primary-50);color:var(--primary-700);font-weight:650}
+.menulist button:focus-visible{outline-offset:-2px}
 @media(min-width:760px){
   /* Wide screens: title on the left, account on the right */
   header:has(> .acct){display:grid;grid-template-columns:1fr auto;grid-template-rows:auto auto;column-gap:var(--s-6);align-items:center}
   header:has(> .acct)>h1,header:has(> .acct)>.brand{grid-column:1;grid-row:1}
   header:has(> .acct)>#who,header:has(> .acct)>.badge{grid-column:1;grid-row:2;justify-self:start}
   header:has(> .acct)>.acct{grid-column:2;grid-row:1/3;margin:0}
+  .menulist{left:auto;right:0}
 }
 
 /* ================================================================== */
@@ -391,6 +405,7 @@ dialog.msgbox p,#errorDialog p{margin:0 0 var(--s-4)}
 .dropzone .dzhint{margin:0 0 var(--s-3);color:var(--n-600)}
 .dropzone .note{margin:var(--s-2) 0 0}
 .dzactions{justify-content:center;margin-top:var(--s-4)}
+.dzactions .btn,.scanactions .btn{max-width:100%;height:auto;min-height:var(--ctl-h);padding-top:6px;padding-bottom:6px;line-height:1.3;white-space:normal;text-align:center}
 .scanpanel{margin-top:var(--s-3);padding:var(--s-4);border:1px solid var(--n-200);border-radius:var(--r-lg);background:var(--n-0)}
 .scanactions{margin-top:var(--s-3)}
 .thumbs{display:flex;flex-wrap:wrap;gap:var(--s-3);margin-top:var(--s-2)}
@@ -480,6 +495,7 @@ fieldset.lt-box{min-width:0}
   header h1{font-size:var(--fs-lg)}
   .wrap,main{margin-top:var(--s-4);padding:0 var(--s-3)}
   .panel{padding:var(--s-4);border-radius:var(--r-lg)}
+  .dropzone{padding:var(--s-4) var(--s-3)}
 }
 @media(max-width:600px){
   /* 16 px text in boxes stops iPhones zooming in; slightly taller for fingers */
@@ -566,6 +582,19 @@ fieldset.lt-box{min-width:0}
     <h1><img class="hlogo" src="./icons/logo-192.png" alt="" width="36" height="36">DIET Chamba · Administration</h1>
     <div id="who">Verifying authorised account…</div>
     <div class="acct">
+      <div class="menu" id="menu">
+        <button type="button" class="menubtn" id="menuBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="tabs" title="Upload, documents, letters and other staff work">☰ Menu</button>
+        <div class="menulist" id="tabs" role="menu" hidden>
+          <button type="button" role="menuitem" data-tab="upload">Upload document</button>
+          <button type="button" role="menuitem" data-tab="manage">Manage documents</button>
+          <button type="button" role="menuitem" data-tab="letters">My letters</button>
+          <button type="button" role="menuitem" data-tab="letters" data-newletter>✍ New letter</button>
+          <button type="button" role="menuitem" data-tab="categories" data-admin-only>Categories</button>
+          <button type="button" role="menuitem" data-tab="members" data-admin-only>👥 Staff</button>
+          <button type="button" role="menuitem" data-tab="interventions" data-admin-only>Interventions</button>
+          <button type="button" role="menuitem" data-tab="ownertools" hidden>Owner tools</button>
+        </div>
+      </div>
       <a href="staff.html?switch=1" target="_top" title="Choose another Google account for the staff area. You stay signed in to your other Google apps.">Switch account</a>
       <a class="signout" href="./" target="_top" title="Leave the staff area and go back to the public website">Exit to website</a>
     </div>
@@ -573,17 +602,6 @@ fieldset.lt-box{min-width:0}
 
   <div class="wrap">
     <div id="message" class="msg" role="status" aria-live="polite"></div>
-
-    <div class="tabs" id="tabs">
-      <button type="button" data-tab="upload">Upload document</button>
-      <button type="button" data-tab="manage">Manage documents</button>
-      <button type="button" data-tab="letters">My letters</button>
-      <button type="button" data-tab="letters" data-newletter>✍ New letter</button>
-      <button type="button" data-tab="categories" data-admin-only>Categories</button>
-      <button type="button" data-tab="members" data-admin-only>👥 Staff</button>
-      <button type="button" data-tab="interventions" data-admin-only>Interventions</button>
-      <button type="button" data-tab="ownertools" hidden>Owner tools</button>
-    </div>
 
     <section id="upload" class="panel" hidden>
       <h2>Upload a new document</h2>
@@ -2784,7 +2802,7 @@ var ListTools = (function() {
       if (tabButton && tabButton.hidden) return;
       activeTab = id;
       document.querySelectorAll('.panel').forEach(panel => panel.hidden = panel.id !== id);
-      document.querySelectorAll('.tabs button').forEach(button =>
+      document.querySelectorAll('#tabs button').forEach(button =>
         button.classList.toggle('active', button.dataset.tab === id)
       );
     }
@@ -3238,8 +3256,43 @@ var ListTools = (function() {
 
     document.getElementById('tabs').addEventListener('click', event => {
       const button = event.target.closest('button[data-tab]');
-      if (button && !button.hidden) activateTab(button.dataset.tab);
+      if (button && !button.hidden) { activateTab(button.dataset.tab); setMenuOpen(false, true); }
     });
+
+    // The top Menu (next to Switch account) holds the page's sections.
+    function setMenuOpen(open, focusButton) {
+      const list = document.getElementById('tabs'), btn = document.getElementById('menuBtn');
+      list.hidden = !open;
+      btn.setAttribute('aria-expanded', String(open));
+      if (open) (list.querySelector('button.active:not([hidden])') || list.querySelector('button:not([hidden])') || btn).focus();
+      else if (focusButton) btn.focus();
+    }
+    document.getElementById('menuBtn').addEventListener('click', () =>
+      setMenuOpen(document.getElementById('tabs').hidden));
+    document.addEventListener('click', event => {
+      if (!document.getElementById('tabs').hidden && !event.target.closest('#menu')) setMenuOpen(false);
+    });
+    document.getElementById('menu').addEventListener('keydown', event => {
+      const list = document.getElementById('tabs');
+      if (list.hidden) return;
+      if (event.key === 'Escape') { event.preventDefault(); setMenuOpen(false, true); return; }
+      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+      event.preventDefault();
+      const items = Array.from(list.querySelectorAll('button:not([hidden])'));
+      const i = items.indexOf(document.activeElement);
+      const next = event.key === 'ArrowDown' ? (i + 1) % items.length : (i - 1 + items.length) % items.length;
+      if (items[next]) items[next].focus();
+    });
+    // A dot on the Menu button when an item shows a count, such as "My letters (3)".
+    function updateMenuDot() {
+      const news = Array.from(document.querySelectorAll('#tabs button:not([hidden])'))
+        .filter(b => /\(\d/.test(b.textContent)).map(b => b.textContent.trim());
+      const btn = document.getElementById('menuBtn');
+      btn.classList.toggle('hasnews', news.length > 0);
+      btn.title = news.length ? 'Waiting: ' + news.join(', ') : 'Upload, documents, letters and other staff work';
+    }
+    new MutationObserver(updateMenuDot).observe(document.getElementById('tabs'),
+      { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden'] });
     document.getElementById('uploadForm').addEventListener('submit', uploadFile);
     document.getElementById('visibility').addEventListener('change', updateAudienceField);
     document.getElementById('file').addEventListener('change', event => {
@@ -3843,7 +3896,7 @@ var ListTools = (function() {
       document.addEventListener('visibilitychange', () => {
         if (!document.hidden && Date.now() - lastLoad > 15000) reload();
       });
-      document.querySelectorAll('.tabs button').forEach(button =>
+      document.querySelectorAll('#tabs button').forEach(button =>
         button.addEventListener('click', () => setTimeout(() => {
           if (Date.now() - lastLoad > 15000) reload();
         }, 0)));
