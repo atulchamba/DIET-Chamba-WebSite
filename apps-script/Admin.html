@@ -1113,8 +1113,13 @@ var ListTools = (function() {
       if (d.length === 12 && d.slice(0, 2) === '91') d = d.slice(2);
       return /^\d{10}$/.test(d) ? d : '';
     }
+    // A name without titles (Sh., Smt., Dr. ...), for comparing (same as nameKey_ in People.gs).
+    function nameKey(n) {
+      return String(n || '').toLowerCase().replace(/\b(sh|shri|smt|dr|ms|mr|mrs|km|kumari)\b\.?/g, ' ').replace(/[^a-z]/g, '');
+    }
     // The coordinator choices: everyone in People with a name, then coordinators already in
-    // the Interventions sheet who are not in People. Same person (mobile, email or name) only once.
+    // the Interventions sheet who are not in People. Same person (mobile or name) only once.
+    // Not by email: a test or office email can be on the rows of several coordinators.
     function coordinatorChoices() {
       const out = [];
       const seen = {};
@@ -1122,11 +1127,9 @@ var ListTools = (function() {
         const name = String(c.name || '').trim();
         if (!name) return;
         const kM = mobileKey(c.phone) ? 'm:' + mobileKey(c.phone) : '';
-        const kE = c.email ? 'e:' + c.email.toLowerCase() : '';
-        const kN = 'n:' + name.toLowerCase();
-        if ((kM && seen[kM]) || (kE && seen[kE]) || seen[kN]) return;
+        const kN = 'n:' + (nameKey(name) || name.toLowerCase());
+        if ((kM && seen[kM]) || seen[kN]) return;
         if (kM) seen[kM] = 1;
-        if (kE) seen[kE] = 1;
         seen[kN] = 1;
         out.push({ name: name, designation: c.designation || '', phone: c.phone || '', email: c.email || '', from: c.from });
       };
@@ -1143,9 +1146,11 @@ var ListTools = (function() {
       const current = { name: button.dataset.coord || '', designation: button.dataset.desig || '', phone: button.dataset.phone || '', email: button.dataset.email || '' };
       // The current coordinator is found by mobile first (that is the link), then email, then name.
       const curMobile = mobileKey(current.phone);
-      let at = ivChoices.findIndex(c => curMobile && mobileKey(c.phone) === curMobile);
-      if (at < 0) at = ivChoices.findIndex(c => current.email && c.email.toLowerCase() === current.email.toLowerCase());
-      if (at < 0) at = ivChoices.findIndex(c => current.name && c.name.toLowerCase() === current.name.toLowerCase());
+      const curName = nameKey(current.name);
+      const sameName = c => !curName || !nameKey(c.name) || nameKey(c.name) === curName;
+      let at = ivChoices.findIndex(c => curMobile && mobileKey(c.phone) === curMobile && sameName(c));
+      if (at < 0) at = ivChoices.findIndex(c => current.email && c.email.toLowerCase() === current.email.toLowerCase() && sameName(c));
+      if (at < 0) at = ivChoices.findIndex(c => curName && nameKey(c.name) === curName);
       if (at < 0 && current.name) { ivChoices.unshift(Object.assign({ from: 'list' }, current)); at = 0; }
       const opt = (c, i) => `<option value="${i}">${esc(c.name + (c.designation ? ' — ' + c.designation : ''))}</option>`;
       const fromPeople = ivChoices.map((c, i) => c.from === 'people' ? opt(c, i) : '').join('');

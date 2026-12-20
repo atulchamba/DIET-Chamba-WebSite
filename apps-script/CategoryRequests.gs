@@ -178,10 +178,10 @@ function getCoordinators_() {
   const sh = db_().getSheetByName(APP.INTERVENTIONS);
   if (!sh || sh.getLastRow() < 2) return [];
   const t = v => String(v == null ? '' : v).trim();
-  const contacts = peopleContacts_();   // People (Staff sheet) details win: they are kept there
+  // People (Staff sheet) details win: they are kept there. Found by mobile, or email + same name.
   sh.getRange(2, 1, sh.getLastRow() - 1, Math.min(6, sh.getMaxColumns())).getValues().forEach(function(r) {
-    const p = contacts[normaliseEmail_(r[4])] || contacts[normaliseEmail_(r[5])] || {};
-    const i = { coordinator: t(r[1]), designation: p.designation || t(r[2]), phone: p.mobile || t(r[3]), email: t(r[4]) };
+    const p = interventionPerson_(r) || {};
+    const i = { coordinator: t(r[1]), designation: p.designation || t(r[2]), phone: p.mobile || t(r[3]), email: p.email || t(r[4]) };
     const key = i.coordinator.toLowerCase();
     if (!key) return;
     const score = [i.designation, i.phone, i.email].filter(Boolean).length;
