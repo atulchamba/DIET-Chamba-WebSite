@@ -85,12 +85,26 @@ header .hlogo{flex:0 0 auto;width:36px;height:36px;margin:0;border-radius:var(--
 .acct a.signout{background:#fff;color:var(--primary-800);border-color:#fff}
 .acct a.signout:hover{background:var(--primary-50)}
 .acct a:focus-visible{outline-color:#fff}
+/* Staff page Menu (Admin): sits first in .acct, before Switch account */
+.menu{position:relative}
+.menubtn{display:inline-flex;align-items:center;gap:6px;height:var(--ctl-h-sm);padding:0 var(--s-3);border-radius:var(--r-md);background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);color:#fff;font:inherit;font-weight:600;font-size:var(--fs-sm);cursor:pointer;transition:background var(--t) var(--ease),border-color var(--t) var(--ease)}
+.menubtn:hover,.menubtn[aria-expanded="true"]{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.3)}
+.menubtn:focus-visible{outline-color:#fff}
+.menubtn.hasnews::after{content:"";width:8px;height:8px;border-radius:50%;background:#f59e0b;box-shadow:0 0 0 2px rgba(245,158,11,.3)}
+.menulist{position:absolute;z-index:50;top:calc(100% + 6px);left:0;display:flex;flex-direction:column;gap:2px;width:max-content;min-width:220px;max-width:calc(100vw - 2 * var(--s-4));padding:6px;background:var(--n-0);border:1px solid var(--n-200);border-radius:var(--r-lg);box-shadow:var(--sh-lg)}
+.menulist[hidden]{display:none}
+.menulist button{display:flex;align-items:center;gap:6px;min-height:var(--ctl-h-sm);padding:6px var(--s-3);border:0;border-radius:var(--r-md);background:transparent;color:var(--n-700);font:inherit;font-size:var(--fs-base);font-weight:550;text-align:left;white-space:normal;cursor:pointer}
+.menulist button[hidden]{display:none}
+.menulist button:hover,.menulist button:focus-visible{background:var(--n-100);color:var(--n-900)}
+.menulist button.active{background:var(--primary-50);color:var(--primary-700);font-weight:650}
+.menulist button:focus-visible{outline-offset:-2px}
 @media(min-width:760px){
   /* Wide screens: title on the left, account on the right */
   header:has(> .acct){display:grid;grid-template-columns:1fr auto;grid-template-rows:auto auto;column-gap:var(--s-6);align-items:center}
   header:has(> .acct)>h1,header:has(> .acct)>.brand{grid-column:1;grid-row:1}
   header:has(> .acct)>#who,header:has(> .acct)>.badge{grid-column:1;grid-row:2;justify-self:start}
   header:has(> .acct)>.acct{grid-column:2;grid-row:1/3;margin:0}
+  .menulist{left:auto;right:0}
 }
 
 /* ================================================================== */
