@@ -232,6 +232,10 @@ p.note.full{margin:0}
 .ktile small{color:var(--n-500);font-size:var(--fs-xs)}
 .ktile.none{opacity:.6}
 .kbrowse>.klink{margin-top:var(--s-2)}
+/* Browse dropdowns (Category / Intervention / Coordinator) in one row, like the public website */
+.kpick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s-2)}
+.kpick select{width:100%;min-width:0;text-overflow:ellipsis}
+.kpick select.on{border-color:var(--primary-500);background-color:var(--primary-50);color:var(--primary-800);font-weight:600}
 
 /* ================================================================== */
 /*  8. Document cards                                                  */
@@ -486,6 +490,7 @@ fieldset.lt-box{min-width:0}
   .datebar label,.datebar label:first-of-type{display:flex;flex-direction:column;align-items:stretch;gap:4px;margin:0;padding:0;border:0;font-size:var(--fs-xs)}
   .datebar input[type=date]{width:100%;height:var(--ctl-h-sm);min-height:var(--ctl-h-sm);font-size:16px}
   .kby,.scope{display:flex;width:100%}
+  .kpick select{padding-left:var(--s-2);padding-right:22px;font-size:13px;background-position:right 6px center}
   .kby .kseg,.scope button{flex:1 1 0;padding:0 var(--s-1);height:34px}
   /* Tiles wrap into rows instead of a sideways strip */
   .ktiles,.panel .ktiles{display:flex;flex-wrap:wrap;gap:var(--s-2);margin:0;padding:2px 0 var(--s-2)}

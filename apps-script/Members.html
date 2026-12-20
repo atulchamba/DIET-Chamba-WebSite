@@ -248,12 +248,15 @@ var CardKit = (function() {
 })();
 // ---- List tools: the same search, year, sort, date and Browse boxes as the public website ----
 var ListTools = (function() {
-  var root = null, onChange = function() {}, mode = 'category', pick = '', showAll = false;
+  var root = null, onChange = function() {};
+  // The three Browse dropdowns, like the public website: '' = any. They can be combined.
+  var picks = { category: '', intervention: '', coordinator: '' };
   var docs = [], cats = [], ivs = [], cos = [];
   function h(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function(c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function q(k) { return root.querySelector('[data-k="' + k + '"]'); }
-  var MODES = { category: ['category', 'categories', '📁'], intervention: ['intervention', 'interventions', '🎯'], coordinator: ['coordinator', 'coordinators', '👤'] };
-  function group(d) { return d[(MODES[mode] || MODES.category)[0]]; }
+  var FIELDS = [['category', 'Category'], ['intervention', 'Intervention'], ['coordinator', 'Coordinator']];
+  function anyPick() { return !!(picks.category || picks.intervention || picks.coordinator); }
+  function pickedMatch(d) { return FIELDS.every(function(f) { return !picks[f[0]] || d[f[0]] === picks[f[0]]; }); }
   function when(d) { return Date.parse(d.issueDateIso || d.uploadedAtIso || '') || 0; }
   function changed() { onChange(); }
   function mount(el, callback) {
@@ -267,27 +270,17 @@ var ListTools = (function() {
         '<select data-k="sort" aria-label="Sort documents"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="az">Title A–Z</option></select>' +
       '</div>' +
       '<div data-k="dates"></div>' +
-      '<div class="kbrowse">' +
-        '<div class="khead"><h3>Browse</h3><div class="kby" role="group" aria-label="Browse documents by">' +
-          '<button type="button" class="kseg" data-mode="category" aria-pressed="true">Category</button>' +
-          '<button type="button" class="kseg" data-mode="intervention" aria-pressed="false">Intervention</button>' +
-          '<button type="button" class="kseg" data-mode="coordinator" aria-pressed="false">Coordinator</button></div></div>' +
-        '<div class="ktiles" data-k="tiles" role="group" aria-label="Browse"></div>' +
-        '<button type="button" class="klink" data-k="more" hidden></button>' +
+      '<div class="kbrowse kpick">' +
+        FIELDS.map(function(f) {
+          return '<select data-k="' + f[0] + '" aria-label="' + f[1] + '"><option value="">' + f[1] + '</option></select>';
+        }).join('') +
       '</div>';
     q('q').addEventListener('input', changed);
     q('year').addEventListener('change', changed);
     q('sort').addEventListener('change', changed);
     CardKit.mount(q('dates'), changed);
-    el.addEventListener('click', function(ev) {
-      var seg = ev.target.closest('.kseg');
-      if (seg) {
-        if (seg.getAttribute('data-mode') !== mode) { mode = seg.getAttribute('data-mode'); pick = ''; showAll = false; }
-        tiles(); changed(); return;
-      }
-      var tile = ev.target.closest('.ktile');
-      if (tile) { var c = tile.getAttribute('data-name'); pick = pick === c ? '' : c; tiles(); changed(); return; }
-      if (ev.target.closest('[data-k="more"]')) { showAll = !showAll; tiles(); }
+    FIELDS.forEach(function(f) {
+      q(f[0]).addEventListener('change', function() { picks[f[0]] = this.value; tiles(); changed(); });
     });
   }
   // The documents in view, with the category, intervention and coordinator names to offer as tiles.
@@ -307,24 +300,22 @@ var ListTools = (function() {
     y.value = years.indexOf(keep) !== -1 ? keep : '';
     tiles();
   }
+  // Fills each dropdown with the names that have documents (and the chosen one), with counts.
   function tiles() {
     if (!root) return;
-    Array.prototype.forEach.call(root.querySelectorAll('.kseg'), function(b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-mode') === mode)); });
-    var names = mode === 'intervention' ? ivs : mode === 'coordinator' ? cos : cats;
-    var counts = {};
-    docs.forEach(function(d) { var g = group(d); if (g) counts[g] = (counts[g] || 0) + 1; });
-    if (pick && names.indexOf(pick) === -1) pick = '';
-    var withDocs = names.filter(function(c) { return counts[c] || c === pick; });
-    var shown = (showAll || !withDocs.length) ? names : withDocs;
-    var icon = (MODES[mode] || MODES.category)[2];
-    q('tiles').innerHTML = shown.length ? shown.map(function(c) {
-      var n = counts[c] || 0;
-      return '<button type="button" class="ktile' + (c === pick ? ' active' : '') + (n ? '' : ' none') + '" aria-pressed="' + (c === pick) + '" data-name="' + h(c) + '">' +
-        '<span aria-hidden="true">' + icon + '</span><strong>' + h(c) + '</strong><small>' + (n ? n + (n === 1 ? ' document' : ' documents') : 'No documents yet') + '</small></button>';
-    }).join('') : '<div class="empty">No ' + (MODES[mode] || MODES.category)[1] + ' yet.</div>';
-    var more = q('more'), empty = names.length - withDocs.length;
-    more.hidden = !(empty && withDocs.length);
-    more.textContent = showAll ? 'Show only those with documents' : 'Show all ' + names.length + ' (' + empty + ' with no documents yet)';
+    var lists = { category: cats, intervention: ivs, coordinator: cos };
+    FIELDS.forEach(function(f) {
+      var field = f[0], counts = {};
+      docs.forEach(function(d) { var g = d[field]; if (g) counts[g] = (counts[g] || 0) + 1; });
+      var names = lists[field].filter(function(c) { return counts[c] || c === picks[field]; });
+      if (picks[field] && names.indexOf(picks[field]) === -1) names.push(picks[field]);
+      var sel = q(field);
+      sel.innerHTML = '<option value="">' + f[1] + '</option>' + names.map(function(c) {
+        return '<option value="' + h(c) + '">' + h(c) + ' (' + (counts[c] || 0) + ')</option>';
+      }).join('');
+      sel.value = picks[field];
+      sel.classList.toggle('on', !!picks[field]);
+    });
   }
   // Search (every word, or a document number), year, Browse pick, dates, then sort.
   function apply(list, textOf) {
@@ -332,7 +323,7 @@ var ListTools = (function() {
     var text = q('q').value, year = q('year').value, sort = q('sort').value;
     var words = text.trim().toLowerCase().split(/\s+/).filter(Boolean);
     var out = CardKit.filter(list.filter(function(d) {
-      return (!year || String(d.issueDateIso || '').slice(0, 4) === year) && (!pick || group(d) === pick);
+      return (!year || String(d.issueDateIso || '').slice(0, 4) === year) && pickedMatch(d);
     }), text, function(d) {
       var hay = String(textOf ? textOf(d) : [d.title, d.category, d.intervention, d.coordinator, d.referenceNumber, d.description].join(' ')).toLowerCase();
       return words.every(function(w) { return hay.indexOf(w) !== -1; });
@@ -343,10 +334,10 @@ var ListTools = (function() {
       return diff || (sort === 'old' ? 1 : -1) * ((Number(a.serial) || 0) - (Number(b.serial) || 0));
     });
   }
-  function active() { return !!(root && (q('q').value.trim() || q('year').value || q('sort').value !== 'new' || pick || CardKit.active())); }
+  function active() { return !!(root && (q('q').value.trim() || q('year').value || q('sort').value !== 'new' || anyPick() || CardKit.active())); }
   function reset() {
     if (!root) return;
-    q('q').value = ''; q('year').value = ''; q('sort').value = 'new'; pick = ''; CardKit.reset(); tiles();
+    q('q').value = ''; q('year').value = ''; q('sort').value = 'new'; picks.category = picks.intervention = picks.coordinator = ''; CardKit.reset(); tiles();
   }
   return { mount: mount, setData: setData, apply: apply, active: active, reset: reset };
 })();
