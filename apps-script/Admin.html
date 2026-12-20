@@ -587,18 +587,25 @@ var ListTools = (function() {
   function anyPick() { return !!(picks.category || picks.intervention || picks.coordinator); }
   function pickedMatch(d) { return FIELDS.every(function(f) { return !picks[f[0]] || d[f[0]] === picks[f[0]]; }); }
   function when(d) { return Date.parse(d.issueDateIso || d.uploadedAtIso || '') || 0; }
-  function changed() { onChange(); }
+  // The Search button shows or hides the search box, year, sort and dates; it stays coloured
+  // while any of them is in use.
+  function searchInUse() { return !!(q('q').value.trim() || q('year').value || q('sort').value !== 'new' || CardKit.active()); }
+  function changed() { if (root) q('stoggle').classList.toggle('on', searchInUse()); onChange(); }
   function mount(el, callback) {
     if (!el) return;
     root = el;
     onChange = callback || onChange;
     el.innerHTML =
+      '<div class="khead"><h3>Browse</h3><button type="button" class="searchtoggle" data-k="stoggle" aria-expanded="false">' +
+        '<span aria-hidden="true">🔍</span> Search</button></div>' +
+      '<div class="kspanel" data-k="spanel" hidden>' +
       '<div class="ktools" role="search">' +
         '<div class="ksearch"><input data-k="q" type="search" placeholder="Search document no., title, reference or keyword" aria-label="Search documents" autocomplete="off" enterkeyhint="search"></div>' +
         '<select data-k="year" aria-label="Filter by year"><option value="">All years</option></select>' +
         '<select data-k="sort" aria-label="Sort documents"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="az">Title A–Z</option></select>' +
       '</div>' +
       '<div data-k="dates"></div>' +
+      '</div>' +
       '<div class="kbrowse kpick">' +
         FIELDS.map(function(f) {
           return '<select data-k="' + f[0] + '" aria-label="' + f[1] + '"><option value="">' + f[1] + '</option></select>';
@@ -608,6 +615,12 @@ var ListTools = (function() {
     q('year').addEventListener('change', changed);
     q('sort').addEventListener('change', changed);
     CardKit.mount(q('dates'), changed);
+    q('stoggle').addEventListener('click', function() {
+      var open = q('spanel').hidden;
+      q('spanel').hidden = !open;
+      this.setAttribute('aria-expanded', String(open));
+      if (open) q('q').focus();
+    });
     FIELDS.forEach(function(f) {
       q(f[0]).addEventListener('change', function() { picks[f[0]] = this.value; tiles(); changed(); });
     });
@@ -666,7 +679,7 @@ var ListTools = (function() {
   function active() { return !!(root && (q('q').value.trim() || q('year').value || q('sort').value !== 'new' || anyPick() || CardKit.active())); }
   function reset() {
     if (!root) return;
-    q('q').value = ''; q('year').value = ''; q('sort').value = 'new'; picks.category = picks.intervention = picks.coordinator = ''; CardKit.reset(); tiles();
+    q('q').value = ''; q('year').value = ''; q('sort').value = 'new'; picks.category = picks.intervention = picks.coordinator = ''; CardKit.reset(); tiles(); q('stoggle').classList.remove('on');
   }
   return { mount: mount, setData: setData, apply: apply, active: active, reset: reset };
 })();
