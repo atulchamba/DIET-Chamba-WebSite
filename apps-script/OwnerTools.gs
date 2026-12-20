@@ -22,7 +22,7 @@ const OWNER_TASKS = [
   { fn: 'stopInterventionStaffSync', label: 'Stop syncing coordinators into Staff',
     note: 'The Interventions sheet stops changing the Staff group. Nobody loses access.' },
   { fn: 'linkInterventionsByMobile', label: 'Link interventions to coordinators by mobile',
-    note: 'Each intervention finds its coordinator in People by mobile number. Lists coordinators still found by email (not in People, or no mobile there). Also runs by itself every 15 minutes. Safe to run again.' },
+    note: 'Each intervention finds its coordinator in the Staff sheet by mobile number. Lists coordinators still found by email (not in the Staff sheet, or no mobile there). Also runs by itself every 15 minutes. Safe to run again.' },
   { fn: 'rebuildMembersIndex', label: 'Rebuild the Staff area list',
     note: 'Rewrites the list of Restricted documents that the Staff area shows.' },
   { fn: 'setupGroups', label: 'Set up user groups',

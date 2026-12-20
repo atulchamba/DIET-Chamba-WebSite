@@ -159,7 +159,7 @@ function putMemberRow_(sh, email, group, source, block, name) {
 }
 
 /* ------------------------------------------------------------------ */
-/*  The "People" screen (Admin > Staff tab)                            */
+/*  The "Staff" screen (Admin > Staff tab)                             */
 /* ------------------------------------------------------------------ */
 
 /**
@@ -524,8 +524,8 @@ function linkInterventionsByMobile() {
   }
   Logger.log(r.linked + ' Interventions row(s) now point to their coordinator by mobile.');
   if (r.unmatched.length) {
-    Logger.log('Still linked by email (the coordinator is not in People, or has no mobile there). ' +
-      'Add their mobile in People and run this again:');
+    Logger.log('Still linked by email (the coordinator is not in the Staff sheet, or has no mobile there). ' +
+      'Add their mobile in the Staff tab and run this again:');
     r.unmatched.forEach(function(x) { Logger.log('  - ' + x); });
   } else {
     Logger.log('Every coordinator is linked by mobile.');

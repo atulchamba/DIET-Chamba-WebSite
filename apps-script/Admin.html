@@ -29,7 +29,7 @@
       <button type="button" data-tab="letters">My letters</button>
       <button type="button" data-tab="letters" data-newletter>✍ New letter</button>
       <button type="button" data-tab="categories" data-admin-only>Categories</button>
-      <button type="button" data-tab="members" data-admin-only>👥 People</button>
+      <button type="button" data-tab="members" data-admin-only>👥 Staff</button>
       <button type="button" data-tab="interventions" data-admin-only>Interventions</button>
       <button type="button" data-tab="ownertools" hidden>Owner tools</button>
     </div>
@@ -178,7 +178,7 @@
       <p><button class="btn" id="addCategoryBtn" type="button">Add category</button></p>
       <div id="catRequestsBox" hidden>
         <h3>Requests for new categories</h3>
-        <p class="note">People who uploaded a document that fits no category asked for these. Their document is under Miscellaneous until you decide. Approve creates the category (you can change the name, or type an existing category) and moves the document into it. Decline leaves it under Miscellaneous.</p>
+        <p class="note">Staff who uploaded a document that fits no category asked for these. Their document is under Miscellaneous until you decide. Approve creates the category (you can change the name, or type an existing category) and moves the document into it. Decline leaves it under Miscellaneous.</p>
         <ul id="catRequestRows"></ul>
       </div>
       <h3>Categories</h3>
@@ -186,8 +186,8 @@
     </section>
 
     <section id="members" class="panel" hidden>
-      <h2>People</h2>
-      <p class="note">Everyone here is one row of the <strong>Staff</strong> sheet. Coordinators are added and removed automatically from the Email column of the Interventions sheet (within 15 minutes), and DEOs add BEEOs, BPOs and schools through the DEO directory. Add anyone else below.</p>
+      <h2>Staff</h2>
+      <p class="note">Everyone here is one row of the <strong>Staff</strong> sheet, including people who cannot sign in (contacts only). Coordinators are added and removed automatically from the Email column of the Interventions sheet (within 15 minutes), and DEOs add BEEOs, BPOs and schools through the DEO directory. Add anyone else below.</p>
 
       <h3>Check an email</h3>
       <div class="grid">
@@ -199,7 +199,7 @@
       <p><button class="btn secondary" id="checkBtn" type="button">Check what they can do</button></p>
       <div id="checkOut" class="note" hidden></div>
 
-      <h3>➕ Add a person</h3>
+      <h3>➕ Add a staff member</h3>
       <div class="grid">
         <div class="field">
           <label for="personName">Name *</label>
@@ -238,11 +238,11 @@
         </div>
       </div>
       <p id="accessHelp" class="note"></p>
-      <p><button class="btn" id="addMemberBtn" type="button">Add person</button>
+      <p><button class="btn" id="addMemberBtn" type="button">Add staff member</button>
          <button class="btn secondary" id="openDirectory" type="button" onclick="openStaffPage({ page: 'members' }, '_blank')">Open the DEO directory</button></p>
 
       <h3>Everyone (<span id="peopleCount">0</span>)</h3>
-      <div class="field" style="max-width:420px"><input id="peopleFilter" type="search" placeholder="Search name, email, group…" aria-label="Search people"></div>
+      <div class="field" style="max-width:420px"><input id="peopleFilter" type="search" placeholder="Search name, email, group…" aria-label="Search staff"></div>
       <div class="tablewrap">
         <table class="stack">
           <thead><tr><th>Name</th><th>Designation</th><th>Mobile</th><th>Email</th><th>Access</th><th>Block / school</th><th>Action</th></tr></thead>
@@ -250,7 +250,7 @@
         </table>
       </div>
       <p class="note"><strong>Staff</strong> group: opens the Restricted documents ticked for Staff, and their letters; cannot upload. <strong>DEOs, BPOs, BEEOs, GSSS, GHS, GMS, GPS</strong>: open the Restricted documents ticked for their group. <strong>Uploader</strong>: also uploads (saved as Private Drafts). <strong>Publisher</strong>: also publishes and edits documents. <strong>Administrator</strong>: everything, including this page. Managers (Uploader, Publisher, Administrator) get editor access to the website's Drive folder and database.</p>
-      <p class="note">DEOs can enter BEEOs, BPOs and schools in the <strong>DEO directory</strong> on their Staff area page. Those people are added here automatically within 15 minutes and are marked "DEO directory". To change or remove them, ask a DEO to edit the directory: changes made here are put back on the next run.</p>
+      <p class="note">DEOs can enter BEEOs, BPOs and schools in the <strong>DEO directory</strong> on their Staff area page. They are added here automatically within 15 minutes and are marked "DEO directory". To change or remove them, ask a DEO to edit the directory: changes made here are put back on the next run.</p>
     </section>
 
     <section id="ownertools" class="panel" hidden>
@@ -271,7 +271,7 @@
         <input id="ivName" maxlength="150" placeholder="Enter intervention">
       </div>
       <p><button class="btn" id="saveIvBtn" type="button">Add intervention</button></p>
-      <p class="note">Add the name now and choose its coordinator later with <strong>Edit</strong> on its row. The coordinator list comes from the people in the People tab.</p>
+      <p class="note">Add the name now and choose its coordinator later with <strong>Edit</strong> on its row. The coordinator list comes from the Staff tab.</p>
       <div class="tablewrap">
         <table class="stack">
           <thead><tr><th>Intervention</th><th>Coordinator</th><th>Designation</th><th>Phone</th><th>Email</th><th>Action</th></tr></thead>
@@ -320,7 +320,7 @@
       <select id="ivPick"></select>
       <span id="ivPickDetails" class="note"></span>
     </div>
-    <p class="note">The intervention is linked to the coordinator by their mobile number in People, so keep it up to date there. Someone missing? Add them in the People tab first (they need not have sign-in).</p>
+    <p class="note">The intervention is linked to the coordinator by their mobile number in the Staff tab, so keep it up to date there. Someone missing? Add them in the Staff tab first (they need not have sign-in).</p>
     <div class="dialogactions">
       <button type="button" class="btn gray" id="ivDlgCancel">Cancel</button>
       <button type="button" class="btn" id="ivDlgSave">Save</button>
@@ -821,7 +821,7 @@ var ListTools = (function() {
       }
     }
 
-    // "People": one row per person of the Staff sheet (managers and groups together).
+    // "Staff" tab: one row per person of the Staff sheet (managers and groups together).
     const ACCESS_HELP = {
       '': 'Kept in the list (for example as a coordinator) but cannot sign in. You can give access later by adding them again with a group.',
       Staff: 'Opens the Restricted documents ticked for Staff, and their letters. Cannot upload.',
@@ -1157,7 +1157,7 @@ var ListTools = (function() {
       const fromList = ivChoices.map((c, i) => c.from !== 'people' ? opt(c, i) : '').join('');
       const pick = document.getElementById('ivPick');
       pick.innerHTML = '<option value="">— No coordinator —</option>' +
-        (fromPeople ? `<optgroup label="People">${fromPeople}</optgroup>` : '') +
+        (fromPeople ? `<optgroup label="Staff">${fromPeople}</optgroup>` : '') +
         (fromList ? `<optgroup label="Coordinators already in this list">${fromList}</optgroup>` : '');
       pick.value = at >= 0 ? String(at) : '';
       document.getElementById('ivDlgName').textContent = ivEditing;
