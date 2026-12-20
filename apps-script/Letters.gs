@@ -308,7 +308,7 @@ function assignLetter(payload) {
     'your reply to the sender and/or letters to block or school officials.');
   markNotified_(r[LC['ID']], sent);
   refreshAccessListQuietly_();
-  const clerks = diaryClerks_().filter(function(e) { return e !== ctx.email; });
+  const clerks = diaryClerkEmails_().filter(function(e) { return e !== ctx.email; });
   if (!diaryNo && clerks.length) {
     sendLetterMail_(clerks.join(','), 'Diary number needed: ' + doc.title,
       'This letter was sent to ' + person.name + ' for action without its diary number.\n\n' + letterSummary_(doc, r) +
@@ -368,6 +368,7 @@ function getMyLetters() {
     diaryModes: DIARY.MODES,
     receiptProblems: DIARY.PROBLEMS,
     isClerk: isDiaryClerk_(me.email),
+    despatchClerks: clerks_().despatch,   // for "Email the Dispatch Clerk" in Report action taken
     diary: me.isManager || isDiaryClerk_(me.email) ? diaryRegisterForClient_() : [],
     despatchModes: DESPATCH.MODES,
     register: me.isManager || isDiaryClerk_(me.email) ? despatchRegisterForClient_(docs, me) : [],
@@ -720,8 +721,28 @@ function submitLetterAction(payload) {
     (files.length ? '\nLetters written:\n' + files.map(function(f) { return '- ' + f.kind + ', to ' + clean_(f.addressedTo, 300); }).join('\n') + '\n' : '') +
     (linkedIds.length ? '\nDocuments attached: ' + linkedList_(linkedIds) + '\n' : '') +
     '\nOpen "My letters" to Close it, or Return it with a comment.');
+  // "Email the Dispatch Clerk" ticked: the letters written go to the Dispatch Clerk, who gets them
+  // ready for their despatch numbers (typed at "Record issue" once the letter is approved).
+  let despatchNote = '';
+  if (payload.emailDespatchClerk === true && ids.length) {
+    const clerks = despatchClerkEmails_().filter(function(e) { return e !== me.email; });
+    if (!clerks.length) {
+      despatchNote = despatchClerkEmails_().length ? '' : ' No email went to the Dispatch Clerk: nobody in Staff has "Dispatch" in their designation.';
+    } else {
+      fileIds.forEach(function(id) { shareFileIdWith_(id, clerks); });
+      const sent = sendLetterMail_(clerks.join(','), 'Dispatch number needed: ' + (doc.title || 'letter'),
+        who + ' has taken action on this letter and written the letter(s) below. They need dispatch numbers.\n\n' +
+        letterSummary_(doc, r) + '\nAction taken: ' + note + '\n\nLetters written:\n' +
+        files.map(function(f, k) { return '- ' + f.kind + ', to ' + clean_(f.addressedTo, 300) + ': https://drive.google.com/file/d/' + fileIds[k] + '/view'; }).join('\n') +
+        '\n\nIt has gone to ' + sender + ' for approval. Once approved it shows in "My letters" > Despatch register: ' +
+        'enter it in the office despatch register, then press "Record issue" and type the dispatch number.');
+      despatchNote = sent ? ' The Dispatch Clerk (' + clerkNames_(clerks_().despatch.filter(function(p) { return clerks.indexOf(p.email) !== -1; })) + ') has been emailed.'
+        : ' The email to the Dispatch Clerk could not be sent today (daily email limit).';
+      audit_(me.email, sent ? 'EMAIL_DISPATCH_CLERK' : 'EMAIL_DISPATCH_CLERK_NOT_SENT', String(r[LC['ID']]), clerks.join(', '));
+    }
+  }
   return { message: 'Action reported. ' + sender + ' has been told and will review it.' +
-    (files.length ? ' Your letter(s) are saved as private drafts linked to this letter.' : '') + share };
+    (files.length ? ' Your letter(s) are saved as private drafts linked to this letter.' : '') + despatchNote + share };
 }
 
 /* ------------------------------------------------------------------ */
@@ -767,7 +788,7 @@ function reviewLetterAction(itemId, decision, comment, orders) {
     catch (e) { console.error('Despatch numbers not allotted: ' + e.message); }
   }
   const nos = allotted.map(function(a) { return a.title + ', issue by ' + a.issueBy; });
-  const clerks = diaryClerks_();
+  const clerks = despatchClerkEmails_();
   if (nos.length && clerks.length) {
     sendLetterMail_(clerks.join(','), 'Ready to issue: ' + (documentsById_()[String(r[LC['Document ID']])] || {}).title,
       'Approved by ' + me.email + ' and ready to issue:\n- ' + nos.join('\n- ') + '\n\nWritten by ' + String(r[LC['Assignee Name']] || r[LC['Assignee Email']]) +

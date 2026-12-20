@@ -883,7 +883,7 @@ document.addEventListener('DOMContentLoaded', function() {
         <td data-label="Received"><div>${e(d.receivedOn)}<div class="lt-meta">${e(d.mode)}</div></div></td>
         <td data-label="Letter"><div>${d.serial ? '<strong class="lt-no">#' + e(d.serial) + '</strong> ' : ''}${e(d.subject)}${d.letterNo ? `<div class="lt-meta">No. ${e(d.letterNo)}${d.dated ? ' dated ' + e(d.dated) : ''}</div>` : ''}</div></td>
         <td data-label="From"><div>${e(d.from)}</div></td><td data-label="Marked to"><div>${e(d.markedTo)}</div></td></tr>`).join('') +
-      '</tbody></table></div>' : '<div class="lt-empty">The diary is empty. A letter is entered, with the diary number you type, when you send it to a coordinator for action.</div>';
+      '</tbody></table></div>' : '<div class="lt-empty">The diary is empty. A letter is entered when it is uploaded with “Email the Diary Clerk” ticked, or when it is sent to a coordinator for action.</div>';
   }
 
   // Receipt checks (Office Manual 11.2.2): wrong seat, enclosure missing, unsigned, illegible.
@@ -1128,6 +1128,7 @@ document.addEventListener('DOMContentLoaded', function() {
         <div class="lt-full" id="ltAiPanel" hidden></div>
         ${linkerHtml()}
         <p class="lt-full lt-meta">Each letter is saved on the website as a private draft linked to this letter. A Publisher can publish it if it should be on the website.</p>
+        ${(data.despatchClerks || []).length ? `<label class="lt-full" style="flex-direction:row;font-weight:400;align-items:center;gap:6px"><input type="checkbox" id="ltEmailDespatch" checked> Email the letter(s) I wrote to ${e(data.despatchClerks.map(p => p.name).join(', '))} (Dispatch Clerk) for dispatch numbers</label>` : ''}
         <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltActBtn">Send for review</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div>
       </form><p id="ltDlgMsg" class="lt-msg"></p>`);
     $('ltAddRow').addEventListener('click', () => {
@@ -1171,7 +1172,8 @@ document.addEventListener('DOMContentLoaded', function() {
       staffRun().withSuccessHandler(res => { closeDialog(); msg(res.message, true); load(); })
         .withFailureHandler(err => { $('ltActBtn').disabled = false; dlgMsg(errText(err), false); })
         .submitLetterAction({ itemId: i.id, note: $('ltActNote').value, files: files, noFile: $('ltNoFile').checked,
-          linkedIds: linked.map(d => d.id), orders: $('ltOrders').value, delayReason: $('ltDelay') ? $('ltDelay').value : '' });
+          linkedIds: linked.map(d => d.id), orders: $('ltOrders').value, delayReason: $('ltDelay') ? $('ltDelay').value : '',
+          emailDespatchClerk: !!($('ltEmailDespatch') && $('ltEmailDespatch').checked) });
     });
   }
 

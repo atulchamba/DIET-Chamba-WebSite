@@ -276,6 +276,7 @@ function getAdminData() {
     likes: getLikesSummary_(ctx.email),
     interventions: getInterventions_(),
     coordinators: getCoordinators_(),
+    clerks: clerks_(),   // Diary Clerk(s) and Dispatch Clerk(s), from Staff designations (Diary.gs)
     staffOnlyCoordinators: role === 'Administrator' ? getStaffOnlyCoordinators_() : [],
     interventionStaffSync: interventionStaffSyncOn_(),
     categoryRequests: role === 'Administrator' ? getCategoryRequests_() : [],
@@ -429,10 +430,16 @@ function saveDocument(payload) {
       issueDate: issueDate, sender: sender, intervention: interventionName, status: status, visibility: visibility
     }) : '';
 
+    // Received letter: enter it in the diary register and ask the Diary Clerk for its number (Diary.gs).
+    const diaryNote = payload.emailDiaryClerk === true ? askDiaryNumber_(actor, {
+      id: id, title: clean_(payload.title, 500), referenceNumber: clean_(payload.referenceNumber, 100),
+      issueDate: issueDate, sender: sender
+    }, blob) : '';
+
     clearPublicCache_();
     const hiddenNote = (status === 'Published' && !access.live)
       ? ' It is outside the visibility period you set, so it is not visible right now.' : '';
-    return { message: 'Document uploaded successfully.' + mailNote + requestNote + hiddenNote + shareWarning + syncWarning, id: id };
+    return { message: 'Document uploaded successfully.' + mailNote + diaryNote + requestNote + hiddenNote + shareWarning + syncWarning, id: id };
   } catch (err) {
     // Prevent an orphaned Drive file if saving the database row fails.
     if (file && !rowSaved) {
