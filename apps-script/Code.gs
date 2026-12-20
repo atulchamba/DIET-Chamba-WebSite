@@ -1713,36 +1713,66 @@ function ensureDirectoryHeaders_(sh) {
 
 /* ---------- education blocks ---------- */
 
-// The 15 education blocks of Chamba district. Administrators can change the list in the Staff tab.
+// The 15 education blocks of Chamba district. The list lives in the "Blocks" sheet of the database
+// (one block per row under the heading "Block"); the sheet is created with this list the first time.
 const DEFAULT_BLOCKS = ['Banikhet', 'Bharmour', 'Chamba', 'Chowari', 'Garola', 'Gehra', 'Hardaspura',
   'Kalhel', 'Kiani', 'Mehla', 'Pangi', 'Salooni', 'Sihunta', 'Sundla', 'Tissa'];
+const BLOCKS_SHEET = 'Blocks';
+const BLOCKS_CACHE_KEY = 'EDU_BLOCKS_SHEET_V1';
+let BLOCKS_MEMO_ = null;
 
-/** The education blocks, as the administrator set them (Staff tab), or the default list. */
+/** The education blocks, from the "Blocks" sheet (cached for 5 minutes). */
 function getBlocks_() {
+  if (BLOCKS_MEMO_) return BLOCKS_MEMO_.slice();
+  const cache = CacheService.getScriptCache();
   try {
-    const saved = PropertiesService.getScriptProperties().getProperty('EDU_BLOCKS');
-    if (!saved) return DEFAULT_BLOCKS.slice();
-    const list = JSON.parse(saved);
-    return Array.isArray(list) ? list.map(String) : [];
+    const hit = cache.get(BLOCKS_CACHE_KEY);
+    if (hit) { BLOCKS_MEMO_ = JSON.parse(hit); return BLOCKS_MEMO_.slice(); }
+  } catch (e) { /* read the sheet below */ }
+  let blocks;
+  try {
+    blocks = readBlocksSheet_();
   } catch (e) {
-    return [];
+    console.warn('Blocks sheet not read: ' + e.message);
+    return DEFAULT_BLOCKS.slice();
   }
+  BLOCKS_MEMO_ = blocks;
+  try { cache.put(BLOCKS_CACHE_KEY, JSON.stringify(blocks), 300); } catch (e) { /* not essential */ }
+  return blocks.slice();
 }
 
-/** Administrators: replaces the list of education blocks. */
-function setBlocks(list) {
-  const actor = requireRole_(['Administrator']).email;
-  const raw = Array.isArray(list) ? list : String(list || '').split(/\r?\n/);
+/** Reads column A of the "Blocks" sheet, creating the sheet with the 15 blocks if it is missing. */
+function readBlocksSheet_() {
+  const ss = db_();
+  let sh = ss.getSheetByName(BLOCKS_SHEET);
+  if (!sh) {
+    try {
+      sh = ss.insertSheet(BLOCKS_SHEET);
+      sh.getRange(1, 1, DEFAULT_BLOCKS.length + 1, 1)
+        .setValues([['Block']].concat(DEFAULT_BLOCKS.map(function(b) { return [b]; })));
+      sh.setFrozenRows(1);
+      sh.getRange(1, 1).setFontWeight('bold');
+    } catch (e) {
+      sh = ss.getSheetByName(BLOCKS_SHEET);   // made at the same moment by another request
+      if (!sh) throw e;
+    }
+  }
+  const last = sh.getLastRow();
   const seen = {};
   const blocks = [];
-  raw.forEach(function(x) {
-    const b = clean_(x, 60);
-    if (b && !seen[b.toLowerCase()]) { seen[b.toLowerCase()] = true; blocks.push(b); }
-  });
-  if (blocks.length > 60) throw new Error('At most 60 blocks.');
-  PropertiesService.getScriptProperties().setProperty('EDU_BLOCKS', JSON.stringify(blocks));
-  audit_(actor, 'SET_BLOCKS', '', blocks.join(', '));
-  return { message: blocks.length + ' block' + (blocks.length === 1 ? '' : 's') + ' saved.', blocks: blocks };
+  if (last >= 2) {
+    sh.getRange(2, 1, last - 1, 1).getDisplayValues().forEach(function(r) {
+      const b = clean_(r[0], 60);
+      if (b && !seen[b.toLowerCase()]) { seen[b.toLowerCase()] = true; blocks.push(b); }
+    });
+  }
+  return blocks.length ? blocks : DEFAULT_BLOCKS.slice();
+}
+
+/** No longer used: the blocks are fixed and kept in the "Blocks" sheet of the database. */
+function setBlocks() {
+  requireRole_(['Administrator']);
+  throw new Error('The education blocks are kept in the "Blocks" sheet of the database. Change them there.');
 }
 
 /** Returns the block as spelled in the list, or '' when allowed to be empty. */

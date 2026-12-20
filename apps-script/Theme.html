@@ -287,7 +287,15 @@ p.note.full{margin:0}
 .tablewrap{overflow-x:auto;border:1px solid var(--n-200);border-radius:var(--r-lg);background:var(--n-0);margin:var(--s-3) 0 var(--s-4)}
 table{width:100%;border-collapse:separate;border-spacing:0;font-size:var(--fs-sm);background:var(--n-0)}
 .tablewrap table{min-width:650px}
-th,td{text-align:left;padding:10px var(--s-4);border-bottom:1px solid var(--n-100);vertical-align:middle;overflow-wrap:anywhere}
+th,td{text-align:left;padding:10px var(--s-4);border-bottom:1px solid var(--n-100);vertical-align:middle;overflow-wrap:break-word}
+td.cellname{font-weight:550;color:var(--n-900)}
+/* People and directory lists: every value on one line (the list scrolls sideways if needed) */
+table.stack td{white-space:nowrap}
+table.stack td .tag{display:flex;width:max-content}
+td.cellactions{white-space:nowrap}
+td.cellactions .rowactions{flex-wrap:nowrap}
+td .tag{margin:4px 4px 0 0}
+td select{min-width:120px}
 th{position:sticky;top:0;background:var(--n-50);color:var(--n-500);font-size:var(--fs-xs);font-weight:600;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap;border-bottom-color:var(--n-200)}
 tbody tr{transition:background var(--t)}
 tbody td{height:52px}
@@ -482,6 +490,30 @@ fieldset.lt-box{min-width:0}
   .formactions .btn{flex:1 1 auto}
   #uploadForm>.btn{width:100%}
   .managebar{justify-content:space-between}
+  /* Tables marked .stack become one card per row, each value with its heading */
+  .tablewrap:has(> table.stack){border:0;background:transparent;overflow:visible}
+  .tablewrap table.stack{min-width:0}
+  table.stack,table.stack tbody,table.stack tr,table.stack td{display:block;width:100%}
+  table.stack thead{display:none}
+  table.stack tr{margin:0 0 var(--s-3);padding:var(--s-3) var(--s-4);border:1px solid var(--n-200);border-radius:var(--r-lg);background:var(--n-0);box-shadow:var(--sh-xs)}
+  table.stack tbody tr:hover>td{background:transparent}
+  table.stack td{display:grid;grid-template-columns:64px minmax(0,1fr);gap:var(--s-3);align-items:center;height:auto;padding:6px 0;border:0;white-space:nowrap;overflow:hidden}
+  table.stack td>div{min-width:0;overflow:hidden;text-overflow:ellipsis}
+  /* Long emails get the card's full width, under their heading */
+  table.stack td[data-label="Email"]{display:block;font-size:var(--fs-base)}
+  table.stack td[data-label="Email"]::before{display:block;margin-bottom:2px}
+  table.stack td.cellname{overflow:hidden;text-overflow:ellipsis}
+  table.stack td::before{content:attr(data-label);color:var(--n-500);font-size:var(--fs-xs);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+  table.stack td:empty,table.stack td[data-label="Block"]:empty{display:none}
+  table.stack td[colspan]{display:block;text-align:center;color:var(--n-500)}
+  table.stack td[colspan]::before{content:none}
+  table.stack td.cellname{display:block;padding:0 0 var(--s-2);margin-bottom:var(--s-1);border-bottom:1px solid var(--n-100);font-size:var(--fs-md)}
+  table.stack td.cellname::before{content:none}
+  table.stack td select{width:100%;min-width:0}
+  table.stack td.cellactions{display:flex;gap:var(--s-2);padding-top:var(--s-3);white-space:normal}
+  table.stack td.cellactions::before{content:none}
+  table.stack td.cellactions .rowactions{width:100%;flex-wrap:wrap}
+  table.stack td.cellactions .btn{flex:1 1 0}
 }
 
 /* People who prefer less motion */
