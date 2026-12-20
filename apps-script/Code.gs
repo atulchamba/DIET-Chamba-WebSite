@@ -10,7 +10,9 @@ const APP = {
   LIKES: 'Likes',
   // User groups. "Staff" is the group that was called "Members" before.
   GROUPS: ['Staff', 'DEOs', 'BPOs', 'BEEOs', 'GSSS', 'GHS', 'GMS', 'GPS'],
-  VISIBILITIES: ['Public', 'Private', 'Restricted'],
+  // Public = on the website. Private = signed-in Staff (and any other ticked group).
+  // "Restricted" was merged into Private on 20 Dec 2026; old rows saying Restricted read as Private.
+  VISIBILITIES: ['Public', 'Private'],
   MAX_FILE_BYTES: 10 * 1024 * 1024,
   AI_DOCX_MAX_BYTES: 3 * 1024 * 1024,   // DOCX is unzipped in memory; keep it small
   ROLES: ['Uploader', 'Publisher', 'Administrator'],
@@ -328,8 +330,8 @@ function saveDocument(payload) {
   checkWindowOrder_(fromD, untilD);
   const access = windowAccess_(status, fromD, untilD, Date.now());
 
-  // Which user groups may open it (only used for Restricted documents).
-  const audience = visibility === 'Restricted' ? audienceFromInput_(payload.audience) : [];
+  // Which user groups may open it (only used for Private documents; none ticked means Staff).
+  const audience = isStaffOnly_(visibility) ? audienceFromInput_(payload.audience, true) : [];
 
   // Letter details. The coordinator comes from the intervention unless another coordinator
   // from the list was chosen; the details are always looked up on the server.
@@ -415,7 +417,7 @@ function saveDocument(payload) {
       } catch (auditErr) {
         console.error('Audit write failed: ' + auditErr.message);
       }
-      if (visibility === 'Restricted' && status === 'Published') syncWarning = trySyncMembersIndex_();
+      if (isStaffOnly_(visibility) && status === 'Published') syncWarning = trySyncMembersIndex_();
       if (categoryRequest) requestNote = recordCategoryRequest_(actor, categoryRequest, id, clean_(payload.title, 500));
     } finally {
       lock.releaseLock();
@@ -463,7 +465,7 @@ function updateDocumentStatus(id, visibility, status) {
       if (String(data[i][0]) === id) {
         const oldVis = String(data[i][9]);
         const access = windowAccess_(stat, toDate_(data[i][14]), toDate_(data[i][15]), Date.now());
-        const needsFile = access.effectiveStatus === 'Published' && vis !== 'Private';
+        const needsFile = access.effectiveStatus === 'Published';
         let file = null;
         try { file = DriveApp.getFileById(String(data[i][8])); } catch (e) { file = null; }
 
@@ -476,7 +478,7 @@ function updateDocumentStatus(id, visibility, status) {
         ensureExtraColumns_(sh);
         setStateCells_(sh, i + 1, access.state, '');   // also marks an inbox document as reviewed
         audit_(actor, 'UPDATE_DOCUMENT_STATUS', id, vis + ' | ' + stat);
-        const warning = (oldVis === 'Restricted' || vis === 'Restricted') ? trySyncMembersIndex_() : '';
+        const warning = (isStaffOnly_(oldVis) || isStaffOnly_(vis)) ? trySyncMembersIndex_() : '';
         clearPublicCache_();
         const oldStat = String(data[i][10]);
         const hiddenNote = (stat === 'Published' && !access.live)
@@ -511,15 +513,11 @@ function statusChangeMessage_(title, oldVis, oldStat, vis, stat, audience) {
   }
   let who;
   if (stat !== 'Published') {
-    who = vis === 'Private'
-      ? 'It is hidden from the website; only Uploaders, Publishers and Administrators can see it.'
-      : 'It is hidden from the website; only Uploaders, Publishers and Administrators can see it until it is published as ' + vis + '.';
+    who = 'It is a Draft, so only Uploaders, Publishers and Administrators can see it until it is published as ' + vis + '.';
   } else if (vis === 'Public') {
     who = 'Anyone can see it on the public website.';
-  } else if (vis === 'Restricted') {
-    who = 'Only these groups can open it in the staff area: ' + (audience || ['Staff']).join(', ') + '.';
   } else {
-    who = 'It is Private, so only Uploaders, Publishers and Administrators can see it, even though it is published.';
+    who = 'It is Private: only these groups can open it in the staff area: ' + (audience || ['Staff']).join(', ') + '.';
   }
   return first + ' ' + who;
 }
@@ -611,7 +609,7 @@ function updateDocumentMetadata(id, fields) {
         const oldAudience = parseAudience_(data[i][25]).join(', ');
         let newAudience = oldAudience;
         if (hasAudience) {
-          newAudience = String(data[i][9]) === 'Restricted'
+          newAudience = isStaffOnly_(String(data[i][9]))
             ? audienceFromInput_(fields.audience).join(', ')
             : audienceFromInput_(fields.audience, true).join(', ');
         }
@@ -722,7 +720,7 @@ function updateDocumentMetadata(id, fields) {
           : '"' + title + '": nothing was changed.';
 
         audit_(actor, 'UPDATE_DOCUMENT_METADATA', id, title + (changed.length ? ' | ' + changed.join(', ') : ''));
-        const restricted = String(data[i][9]) === 'Restricted';
+        const restricted = isStaffOnly_(String(data[i][9]));
         const published = String(data[i][10]) === 'Published';
         let warning = restricted && published ? trySyncMembersIndex_() : '';
         if (restricted && !published) {
@@ -776,7 +774,7 @@ function deleteDocument(id) {
       if (!gone[did]) continue;
       const note = trashDriveFile_(String(data[i][8]));
       if (!note) files++;
-      if (String(data[i][9]) === 'Restricted') restricted = true;
+      if (isStaffOnly_(String(data[i][9]))) restricted = true;
       if (did === id) titles = String(data[i][1]);
       sh.deleteRow(i + 1);
       audit_(actor, 'DELETE_DOCUMENT', did, String(data[i][1]).slice(0, 120) + (did === id ? '' : ' | with ' + id));
@@ -1024,14 +1022,14 @@ function renameCategory(oldName, newName) {
   } finally {
     lock.releaseLock();
   }
-  const syncWarning = linked.some(r => String(r[9]) === 'Restricted') ? trySyncMembersIndex_() : '';
+  const syncWarning = linked.some(r => isStaffOnly_(String(r[9]))) ? trySyncMembersIndex_() : '';
   return { message: '"' + oldName + '" is now called "' + newName + '".' +
     (linked.length ? ' ' + linked.length + ' document' + (linked.length === 1 ? '' : 's') + ' and their Drive folder moved to the new name.' : '') +
     folderWarning + syncWarning + refreshDriveDescriptions_(linked) };
 }
 
 /* ------------------------------------------------------------------ */
-/*  MEMBERS (privileged viewers of Restricted documents)               */
+/*  MEMBERS (privileged viewers of Private documents)               */
 /* ------------------------------------------------------------------ */
 
 /** Run ONCE from the editor (Administrator). Safe to run again. */
@@ -1080,7 +1078,7 @@ function syncMembersIndex_() {
   const props = PropertiesService.getScriptProperties();
   const nowMs = Date.now();
   const live = getAllDocuments_()
-    .filter(d => d.visibility === 'Restricted' && d.status === 'Published' &&
+    .filter(d => isStaffOnly_(d.visibility) && d.status === 'Published' &&
       (!d.fromMs || nowMs >= d.fromMs) && (!d.untilMs || nowMs <= d.untilMs));
 
   const problems = [];
@@ -1131,8 +1129,15 @@ function rebuildMembersIndex() {
 }
 
 function normaliseVisibility_(value, fallback) {
-  const v = String(value || '').trim();
+  let v = String(value || '').trim();
+  if (v === 'Restricted') v = 'Private';   // the old name of Private
   return APP.VISIBILITIES.includes(v) ? v : fallback;
+}
+
+/** Private (or the old word Restricted): only signed-in Staff and the other ticked groups may open it. */
+function isStaffOnly_(value) {
+  const v = String(value || '').trim();
+  return v === 'Private' || v === 'Restricted';
 }
 
 /* ------------------------------------------------------------------ */
@@ -1233,11 +1238,11 @@ function organiseDriveFolders() {
 function applyDocumentAccess_(file, visibility, status, audience, category) {
   const published = status === 'Published';
   const groups = parseAudience_(audience);
-  const toMembers = published && visibility === 'Restricted' && groups.indexOf('Staff') !== -1;
+  const toMembers = published && isStaffOnly_(visibility) && groups.indexOf('Staff') !== -1;
   const toPublic = published && visibility === 'Public';
   const restrictedId = PropertiesService.getScriptProperties().getProperty('RESTRICTED_FOLDER_ID');
   if (toMembers && !restrictedId) {
-    throw new Error('The restricted documents area is not set up yet. An administrator must run setupMembers() once.');
+    throw new Error('The Private documents area is not set up yet. An administrator must run setupMembers() once.');
   }
 
   // 1. Switch off link sharing first so nothing is exposed during the change.
@@ -1258,11 +1263,11 @@ function applyDocumentAccess_(file, visibility, status, audience, category) {
   if (toPublic) file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
 
   // 4. Restricted files: people who can only view them get no Download, Print or Copy in Drive.
-  setViewerDownloads_(file.getId(), visibility !== 'Restricted');
+  setViewerDownloads_(file.getId(), !isStaffOnly_(visibility));
 
   // 5. Share with (or stop sharing with) the users of the other ticked groups.
   try {
-    return syncGroupShares_(file, published && visibility === 'Restricted' ? groups : []);
+    return syncGroupShares_(file, published && isStaffOnly_(visibility) ? groups : []);
   } catch (e) {
     return ' WARNING: sharing with the ticked groups could not be updated (' + e.message + ').';
   }
@@ -1289,7 +1294,7 @@ function blockRestrictedDownloads() {
   let restricted = 0, other = 0, failed = 0;
   docs.forEach(function(d) {
     if (!d.fileId) return;
-    const isRestricted = d.visibility === 'Restricted';
+    const isRestricted = isStaffOnly_(d.visibility);
     if (setViewerDownloads_(d.fileId, !isRestricted)) { if (isRestricted) restricted++; else other++; }
     else failed++;
   });
@@ -1297,8 +1302,45 @@ function blockRestrictedDownloads() {
     other + ' other file(s).' + (failed ? ' ' + failed + ' file(s) could not be changed.' : ''));
 }
 
+/**
+ * Owner tools, run once after the change of 20 Dec 2026 (and again if it stops early):
+ * documents can only be Public or Private now, and Private means all signed-in Staff.
+ * Rows saying "Restricted" are rewritten as "Private", and every Private file gets the staff
+ * sharing (Staff folder, ticked groups, no Download for viewers). Documents that were Private
+ * before (only Uploaders, Publishers and Administrators) become visible to Staff when published.
+ * Safe to run again.
+ */
+function mergeRestrictedIntoPrivate() {
+  requireOwner_();
+  const started = Date.now();
+  const sh = db_().getSheetByName(APP.SHEET);
+  const data = sh.getDataRange().getValues();
+  const nowMs = Date.now();
+  let renamed = 0, shared = 0, failed = 0, stopped = false;
+  for (let i = 1; i < data.length; i++) {
+    const r = data[i];
+    if (!r[0] || !isStaffOnly_(String(r[9]))) continue;
+    if (Date.now() - started > 4.5 * 60 * 1000) { stopped = true; break; }
+    if (String(r[9]).trim() === 'Restricted') { sh.getRange(i + 1, 10).setValue('Private'); renamed++; }
+    try {
+      const access = windowAccess_(String(r[10]), toDate_(r[14]), toDate_(r[15]), nowMs);
+      const warning = applyDocumentAccess_(DriveApp.getFileById(String(r[8])), 'Private', access.effectiveStatus, r[25], String(r[2] || ''));
+      if (warning) Logger.log('"' + r[1] + '":' + warning);
+      shared++;
+    } catch (e) {
+      failed++;
+      Logger.log('"' + r[1] + '": ' + e.message);
+    }
+  }
+  const warning = trySyncMembersIndex_();
+  clearPublicCache_();
+  Logger.log(renamed + ' Restricted document(s) are now Private; sharing refreshed for ' + shared +
+    ' Private document(s).' + (failed ? ' ' + failed + ' could not be changed (see above).' : '') +
+    (stopped ? ' Stopped early to stay within the time limit: run it again.' : '') + (warning || ''));
+}
+
 /* ------------------------------------------------------------------ */
-/*  DOCUMENT AUDIENCE (which groups may open a Restricted document)    */
+/*  DOCUMENT AUDIENCE (which groups may open a Private document)    */
 /* ------------------------------------------------------------------ */
 
 const AUDIENCE_COL = 26;   // column Z of the Documents sheet
@@ -1315,7 +1357,7 @@ function parseAudience_(value) {
 /** Groups ticked in the browser. At least one is needed unless allowEmpty. */
 function audienceFromInput_(value, allowEmpty) {
   const list = matchGroups_(value);
-  if (!list.length && !allowEmpty) throw new Error('Tick at least one group that may open this Restricted document.');
+  if (!list.length && !allowEmpty) throw new Error('Tick at least one group that may open this Private document.');
   return list;
 }
 
@@ -1339,7 +1381,7 @@ function groupIndexFile_(group) {
 
 /**
  * Makes the file's direct sharing match the ticked groups. Staff-group users are left alone
- * (they get Restricted documents through the folder). Only people in the Members sheet are
+ * (they get Private documents through the folder). Only people in the Members sheet are
  * ever removed, so managers and other shares are never touched.
  */
 function syncGroupShares_(file, groups) {
@@ -1378,14 +1420,14 @@ function shortList_(emails) {
 }
 
 /**
- * When one person joins or leaves a group: shares the Restricted documents ticked for addGroup
+ * When one person joins or leaves a group: shares the Private documents ticked for addGroup
  * with them, and stops sharing the ones ticked only for removeGroup. Returns '' or a warning.
  */
 function syncMemberDocShares_(email, removeGroup, addGroup) {
   const nowMs = Date.now();
   const failed = [];
   getAllDocuments_().forEach(function(d) {
-    if (d.visibility !== 'Restricted' || !d.fileId) return;
+    if (!isStaffOnly_(d.visibility) || !d.fileId) return;
     const live = d.status === 'Published' && (!d.fromMs || nowMs >= d.fromMs) && (!d.untilMs || nowMs <= d.untilMs);
     const should = live && addGroup && addGroup !== 'Staff' && d.audience.indexOf(addGroup) !== -1;
     const had = removeGroup && removeGroup !== 'Staff' && d.audience.indexOf(removeGroup) !== -1;
@@ -1404,7 +1446,7 @@ function syncMemberDocShares_(email, removeGroup, addGroup) {
 /**
  * Run ONCE from the editor (Administrator), after setupMembers(). Safe to run again.
  * Creates a Staff area list for each group other than Staff, shares each list with the people
- * already in that group, and shares the Restricted documents ticked for each group.
+ * already in that group, and shares the Private documents ticked for each group.
  */
 function setupGroups() {
   requireRole_(['Administrator']);
@@ -1465,16 +1507,16 @@ function setupGroups() {
     });
     Logger.log('DEO directory: https://docs.google.com/spreadsheets/d/' + props.getProperty('DIRECTORY_ID'));
 
-    // Share the Restricted documents with the groups ticked on them.
+    // Share the Private documents with the groups ticked on them.
     const docSheet = db_().getSheetByName(APP.SHEET);
     const data = docSheet.getDataRange().getValues();
     const nowMs = Date.now();
     for (let i = 1; i < data.length; i++) {
       const r = data[i];
-      if (!r[0] || String(r[9]) !== 'Restricted') continue;
+      if (!r[0] || !isStaffOnly_(String(r[9]))) continue;
       try {
         const access = windowAccess_(String(r[10]), toDate_(r[14]), toDate_(r[15]), nowMs);
-        const warning = applyDocumentAccess_(DriveApp.getFileById(String(r[8])), 'Restricted', access.effectiveStatus, r[25], String(r[2] || ''));
+        const warning = applyDocumentAccess_(DriveApp.getFileById(String(r[8])), 'Private', access.effectiveStatus, r[25], String(r[2] || ''));
         if (warning) Logger.log('"' + r[1] + '":' + warning);
       } catch (e) {
         Logger.log('"' + r[1] + '": ' + e.message);
@@ -1528,7 +1570,7 @@ function ensureMemberGroupColumn_(sh) {
 
 /**
  * Only Administrators. The person must have a Google account.
- * Staff-group users can open Restricted documents (Google Drive enforces it). The other groups
+ * Staff-group users can open Private documents (Google Drive enforces it). The other groups
  * are recorded but are not given access to documents yet.
  */
 function addMember(email, group, block, name) {
@@ -1550,12 +1592,12 @@ function addMemberImpl_(email, group, block, name) {
   try {
     if (!PropertiesService.getScriptProperties().getProperty('RESTRICTED_FOLDER_ID')) throw new Error('The Staff area is not set up yet. Run setupMembers() once.');
     const sh = peopleSheet_();
-    if (getStaffRole_(email)) throw new Error('This person has a role (Uploader, Publisher or Administrator) and can already view restricted documents.');
+    if (getStaffRole_(email)) throw new Error('This person has a role (Uploader, Publisher or Administrator) and can already view Private documents.');
     if (getMembersList_().some(m => normaliseEmail_(m.email) === email)) {
       throw new Error('This person is already in a group. Use the Group box in the list to move them.');
     }
 
-    // Staff see Restricted documents through the folder; other groups through their own list
+    // Staff see Private documents through the folder; other groups through their own list
     // and direct sharing of the documents ticked for their group.
     const access = group === 'Staff'
       ? DriveApp.getFolderById(prop_('RESTRICTED_FOLDER_ID'))
@@ -1571,8 +1613,8 @@ function addMemberImpl_(email, group, block, name) {
     if (group === 'DEOs') shareWarning += setDirectoryEditor_(email, true);
     audit_(actor, 'ADD_MEMBER', email, group);
     return { message: group === 'Staff'
-      ? email + ' was added to Staff and can now view the Restricted documents ticked for Staff.'
-      : email + ' was added to ' + group + ' and can now view the Restricted documents ticked for ' + group + '.' + shareWarning };
+      ? email + ' was added to Staff and can now view the Private documents ticked for Staff.'
+      : email + ' was added to ' + group + ' and can now view the Private documents ticked for ' + group + '.' + shareWarning };
   } finally {
     lock.releaseLock();
   }
@@ -1688,7 +1730,7 @@ function renameMembersToStaff() {
  * The directory is a spreadsheet shared (as editor) only with the DEOs group and managers.
  * DEOs fill it in from the Staff area page. Every 15 minutes the owner's scheduler
  * (visibilityTick_) turns each entry into group membership: the email joins its group and gets
- * the Restricted documents ticked for that group. Removing an entry, or changing its group,
+ * the Private documents ticked for that group. Removing an entry, or changing its group,
  * changes the access the same way. People an Administrator added by hand are never changed.
  */
 
@@ -2697,7 +2739,7 @@ function visibilityTick_() {
         cell.setNumberFormat('@');
         cell.setValue(access.state);
         changed = true;
-        if (String(r[9]) === 'Restricted') membersChanged = true;
+        if (isStaffOnly_(String(r[9]))) membersChanged = true;
       } catch (e) {
         failures.push('"' + String(r[1] || '').slice(0, 60) + '": ' + e.message);
       }
@@ -2878,7 +2920,7 @@ function getAllDocuments_() {
       fileName: String(r[6] || ''),
       mimeType: String(r[7] || ''),
       fileId: fileId,
-      visibility: String(r[9] || ''),
+      visibility: normaliseVisibility_(r[9], String(r[9] || '')),
       status: String(r[10] || ''),
       uploadedBy: String(r[11] || ''),
       uploadedByName: names[normaliseEmail_(r[11])] || '',

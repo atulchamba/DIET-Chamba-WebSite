@@ -301,8 +301,8 @@ function checkAccess(email) {
   if (role) lines.push('Role ' + role + ': signs in to the administration area and sees every document.');
   if (m && m.group) {
     lines.push('In the ' + m.group + ' group' + (m.block ? ' (' + m.block + ' block)' : '') + ': ' +
-      (m.group === 'Staff' ? 'signs in to the Staff area and sees the Restricted documents ticked for Staff.'
-        : 'signs in to the Staff area and sees the Restricted documents ticked for ' + m.group + '.'));
+      (m.group === 'Staff' ? 'signs in to the Staff area and sees the Private documents ticked for Staff.'
+        : 'signs in to the Staff area and sees the Private documents ticked for ' + m.group + '.'));
     lines.push(m.source === INTERVENTIONS_SOURCE ? 'Added automatically: their email is in the Interventions sheet.'
       : m.source === DIRECTORY_SOURCE ? 'Added automatically from the DEO directory.' : 'Added by an administrator.');
   }

@@ -23,8 +23,10 @@ const OWNER_TASKS = [
     note: 'The Interventions sheet stops changing the Staff group. Nobody loses access.' },
   { fn: 'linkInterventionsByMobile', label: 'Link interventions to coordinators by mobile',
     note: 'Each intervention finds its coordinator in the Staff sheet by mobile number. Lists coordinators still found by email (not in the Staff sheet, or no mobile there). Also runs by itself every 15 minutes. Safe to run again.' },
+  { fn: 'mergeRestrictedIntoPrivate', label: 'Turn Restricted documents into Private',
+    note: 'Run once: documents are only Public or Private now, and Private means all Staff. Renames Restricted to Private and gives every Private document the Staff sharing. Safe to run again.' },
   { fn: 'rebuildMembersIndex', label: 'Rebuild the Staff area list',
-    note: 'Rewrites the list of Restricted documents that the Staff area shows.' },
+    note: 'Rewrites the list of Private documents that the Staff area shows.' },
   { fn: 'setupGroups', label: 'Set up user groups',
     note: 'Creates any missing group lists. Safe to run again.' },
   { fn: 'checkMissingFiles', label: 'Check for missing files',
@@ -39,8 +41,8 @@ const OWNER_TASKS = [
     note: 'Every morning: reminds coordinators of overdue letters (every 3 days while overdue). Safe to run again.' },
   { fn: 'installWebsiteBackup', label: 'Install the nightly backup',
     note: 'Sets up the daily Drive backup. Safe to run again.' },
-  { fn: 'blockRestrictedDownloads', label: 'Block downloads of Restricted files',
-    note: 'Turns off Download, Print and Copy in Drive for people who can only view Restricted files. New and edited documents get this automatically. Safe to run again.' },
+  { fn: 'blockRestrictedDownloads', label: 'Block downloads of Private files',
+    note: 'Turns off Download, Print and Copy in Drive for people who can only view Private files. New and edited documents get this automatically. Safe to run again.' },
   { fn: 'resetStaffSignIn', label: 'Reset the staff sign-in',
     note: 'Forgets which sign-in page the website trusts. Staff cannot sign in until you open the sign-in link once yourself.' },
   { fn: 'startAfresh', label: 'Start afresh: delete ALL documents and letter actions', confirm: 'DELETE ALL',
@@ -193,7 +195,7 @@ function adoptUploadedFiles_(budgetMs) {
       }
       audit_(me, 'ADOPT_FILE', String(r[0]), String(r[1] || '').slice(0, 80) + ' | from ' + normaliseEmail_(original.getOwner().getEmail()) + ' | new file ' + copy.getId());
       adopted++;
-      if (String(r[9]) === 'Restricted') restricted = true;
+      if (isStaffOnly_(String(r[9]))) restricted = true;
     } catch (e) {
       console.error('Could not adopt "' + r[1] + '": ' + e.message);
     }

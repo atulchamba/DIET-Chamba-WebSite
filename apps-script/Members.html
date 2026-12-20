@@ -94,7 +94,7 @@
     <div id="listTools"></div>
     <div class="sectionhead">
       <div class="scope" role="group" aria-label="Which documents to show">
-        <button type="button" data-scope="restricted" aria-pressed="true">Restricted</button>
+        <button type="button" data-scope="restricted" aria-pressed="true">Private</button>
         <button type="button" data-scope="all" aria-pressed="false">All Documents</button>
       </div>
       <span id="count" class="meta"></span>
@@ -397,7 +397,7 @@ var ListTools = (function() {
     let allCats = [];
     let scope = 'restricted';   // 'restricted' or 'all'
 
-    // "Restricted" shows the staff-only documents; "All Documents" adds the public ones.
+    // "Private" shows the staff-only documents; "All Documents" adds the public ones.
     function scopedDocs() { return scope === 'all' ? allDocs : allDocs.filter(d => !d.isPublic); }
     function setScope(next) {
       scope = next === 'all' ? 'all' : 'restricted';
@@ -425,7 +425,7 @@ var ListTools = (function() {
           document.getElementById('who').textContent = 'Signed in as ' + data.email +
             ((data.groups || []).length ? ' · ' + data.groups.join(', ') : '');
           allCats = data.categories || [];
-          // Start on the restricted documents; when there are none, on all of them.
+          // Start on the Private documents; when there are none, on all of them.
           setScope(allDocs.some(d => !d.isPublic) ? 'restricted' : 'all');
           document.getElementById('tabs').hidden = false;
           if (data.canEditDirectory) {
@@ -486,7 +486,7 @@ var ListTools = (function() {
           </div>
           ${CardKit.uploaderHtml(d.uploadedBy, d.uploaderEmail, d.uploadedAt)}
         </article>`).join('') :
-        (scope === 'restricted' && !scopedDocs().length ? '<div class="empty">There are no restricted documents for you yet. Press All Documents to see the public ones.</div>' : '<div class="empty">No documents to show. Try another keyword, category or date, or check back later.</div>');
+        (scope === 'restricted' && !scopedDocs().length ? '<div class="empty">There are no Private documents for you yet. Press All Documents to see the public ones.</div>' : '<div class="empty">No documents to show. Try another keyword, category or date, or check back later.</div>');
     }
 
     function esc(value) {

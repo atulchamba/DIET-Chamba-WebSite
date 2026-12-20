@@ -169,7 +169,7 @@ function previewInterventionStaff() {
   Logger.log('Staff members to copy into the Interventions sheet when you start (' + missing.length + '):');
   missing.forEach(function(e) { Logger.log('  + ' + e); });
   Logger.log('');
-  Logger.log('Would ADD to the Staff group (' + plan.add.length + '): they get the Restricted documents ticked for Staff:');
+  Logger.log('Would ADD to the Staff group (' + plan.add.length + '): they get the Private documents ticked for Staff:');
   plan.add.forEach(function(e) { Logger.log('  + ' + e); });
   Logger.log('Already in Staff, will follow the sheet from now on (' + plan.adopt.length + '):');
   plan.adopt.forEach(function(a) { Logger.log('  = ' + a.email); });
