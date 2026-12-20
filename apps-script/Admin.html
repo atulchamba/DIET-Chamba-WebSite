@@ -186,7 +186,7 @@
     </section>
 
     <section id="members" class="panel" hidden>
-      <h2>People who can sign in</h2>
+      <h2>People</h2>
       <p class="note">Everyone here is one row of the <strong>Staff</strong> sheet. Coordinators are added and removed automatically from the Email column of the Interventions sheet (within 15 minutes), and DEOs add BEEOs, BPOs and schools through the DEO directory. Add anyone else below.</p>
 
       <h3>Check an email</h3>
@@ -202,20 +202,39 @@
       <h3>➕ Add a person</h3>
       <div class="grid">
         <div class="field">
-          <label for="memberEmail">Google account email *</label>
+          <label for="personName">Name *</label>
+          <input id="personName" maxlength="120" placeholder="e.g. Sh. Ramesh Kumar">
+        </div>
+        <div class="field">
+          <label for="personDesignation">Designation *</label>
+          <input id="personDesignation" maxlength="150" placeholder="e.g. Lecturer">
+        </div>
+        <div class="field">
+          <label for="personMobile">Mobile number *</label>
+          <input id="personMobile" type="tel" inputmode="numeric" maxlength="16" placeholder="10 digits">
+        </div>
+        <div class="field">
+          <label for="memberEmail">Email ID *</label>
           <input id="memberEmail" type="email" placeholder="name@gmail.com">
         </div>
+      </div>
+      <p class="note">Optional</p>
+      <div class="grid">
         <div class="field">
-          <label for="personName">Name (shown as "Uploaded by")</label>
-          <input id="personName" maxlength="120" placeholder="e.g. Sh. Ramesh Kumar, Lecturer">
-        </div>
-        <div class="field">
-          <label for="memberGroup">Access *</label>
+          <label for="memberGroup">Group / access</label>
           <select id="memberGroup"></select>
         </div>
-        <div class="field" id="memberBlockField" hidden>
-          <label for="memberBlock">Block (for DEOs)</label>
+        <div class="field" id="memberBlockField">
+          <label for="memberBlock">Block name <span id="memberBlockReq"></span></label>
           <select id="memberBlock"></select>
+        </div>
+        <div class="field">
+          <label for="personSchool">School</label>
+          <input id="personSchool" maxlength="200" placeholder="e.g. GSSS Sarol">
+        </div>
+        <div class="field">
+          <label for="personUdise">UDISE code</label>
+          <input id="personUdise" inputmode="numeric" maxlength="11" placeholder="11 digits">
         </div>
       </div>
       <p id="accessHelp" class="note"></p>
@@ -226,7 +245,7 @@
       <div class="field" style="max-width:420px"><input id="peopleFilter" type="search" placeholder="Search name, email, group…" aria-label="Search people"></div>
       <div class="tablewrap">
         <table class="stack">
-          <thead><tr><th>Name</th><th>Email</th><th>Access</th><th>Block</th><th>Action</th></tr></thead>
+          <thead><tr><th>Name</th><th>Designation</th><th>Mobile</th><th>Email</th><th>Access</th><th>Block / school</th><th>Action</th></tr></thead>
           <tbody id="memberRows"></tbody>
         </table>
       </div>
@@ -247,31 +266,12 @@
 
     <section id="interventions" class="panel" hidden>
       <h2>Interventions and coordinators</h2>
-      <div class="grid">
-        <div class="field">
-          <label for="ivName">Intervention</label>
-          <input id="ivName" maxlength="150">
-        </div>
-        <div class="field">
-          <label for="ivCoord">Coordinator</label>
-          <input id="ivCoord" maxlength="150" list="coordList" autocomplete="off" placeholder="Choose from the list or type a new name">
-          <datalist id="coordList"></datalist>
-          <span class="note">Choosing an existing coordinator fills in their designation, phone and email.</span>
-        </div>
-        <div class="field">
-          <label for="ivDesig">Designation</label>
-          <input id="ivDesig" maxlength="150">
-        </div>
-        <div class="field">
-          <label for="ivPhone">Phone no.</label>
-          <input id="ivPhone" maxlength="60">
-        </div>
-        <div class="field">
-          <label for="ivEmail">Email</label>
-          <input id="ivEmail" type="email" maxlength="150">
-        </div>
+      <div class="field">
+        <label for="ivName">New intervention name</label>
+        <input id="ivName" maxlength="150" placeholder="Enter intervention">
       </div>
-      <p><button class="btn" id="saveIvBtn" type="button">Add or update</button></p>
+      <p><button class="btn" id="saveIvBtn" type="button">Add intervention</button></p>
+      <p class="note">Add the name now and choose its coordinator later with <strong>Edit</strong> on its row. The coordinator list comes from the people in the People tab.</p>
       <div class="tablewrap">
         <table class="stack">
           <thead><tr><th>Intervention</th><th>Coordinator</th><th>Designation</th><th>Phone</th><th>Email</th><th>Action</th></tr></thead>
@@ -310,6 +310,57 @@
       <span class="note" id="shCopyMsg"></span>
     </div>
     <div class="dialogactions"><button type="button" class="btn gray" id="shClose">Close</button></div>
+  </dialog>
+
+  <dialog id="ivDialog" class="msgbox">
+    <h2>Choose the coordinator</h2>
+    <p class="note">Intervention: <strong id="ivDlgName"></strong></p>
+    <div class="field">
+      <label for="ivPick">Coordinator</label>
+      <select id="ivPick"></select>
+      <span id="ivPickDetails" class="note"></span>
+    </div>
+    <p class="note">Someone missing? Add them in the People tab first (they need not have sign-in).</p>
+    <div class="dialogactions">
+      <button type="button" class="btn gray" id="ivDlgCancel">Cancel</button>
+      <button type="button" class="btn" id="ivDlgSave">Save</button>
+    </div>
+  </dialog>
+
+  <dialog id="personDialog">
+    <h2>Edit details</h2>
+    <p class="note" id="pdEmail"></p>
+    <div class="grid">
+      <div class="field">
+        <label for="pdName">Name</label>
+        <input id="pdName" maxlength="120">
+      </div>
+      <div class="field">
+        <label for="pdDesignation">Designation</label>
+        <input id="pdDesignation" maxlength="150">
+      </div>
+      <div class="field">
+        <label for="pdMobile">Mobile number</label>
+        <input id="pdMobile" type="tel" inputmode="numeric" maxlength="16">
+      </div>
+      <div class="field" id="pdBlockField">
+        <label for="pdBlock">Block name</label>
+        <select id="pdBlock"></select>
+      </div>
+      <div class="field">
+        <label for="pdSchool">School</label>
+        <input id="pdSchool" maxlength="200">
+      </div>
+      <div class="field">
+        <label for="pdUdise">UDISE code</label>
+        <input id="pdUdise" inputmode="numeric" maxlength="11">
+      </div>
+    </div>
+    <p class="note">The name is shown as "Uploaded by" on their documents, also on the public website.</p>
+    <div class="dialogactions">
+      <button type="button" class="btn gray" id="pdCancel">Cancel</button>
+      <button type="button" class="btn" id="pdSave">Save</button>
+    </div>
   </dialog>
 
   <dialog id="editDialog">
@@ -752,16 +803,16 @@ var ListTools = (function() {
         const groups = state.groups || ['Staff'];
         const pick = document.getElementById('memberGroup');
         const keepGroup = pick.value;
-        pick.innerHTML = `<optgroup label="Staff area (sees documents)">${groups.map(g => `<option>${esc(g)}</option>`).join('')}</optgroup>
+        pick.innerHTML = `<option value="">No sign-in (contact only)</option><optgroup label="Staff area (sees documents)">${groups.map(g => `<option>${esc(g)}</option>`).join('')}</optgroup>
           <optgroup label="Managers (upload and manage documents)"><option>Uploader</option><option>Publisher</option><option>Administrator</option></optgroup>`;
-        if (keepGroup) pick.value = keepGroup;
-        updateAccessHelp();
+        pick.value = keepGroup;
         const blocks = state.blocks || [];
         const blockPick = document.getElementById('memberBlock');
         const keepBlock = blockPick.value;
-        blockPick.innerHTML = '<option value="">Choose a block</option>' + blocks.map(b => `<option>${esc(b)}</option>`).join('');
+        blockPick.innerHTML = '<option value="">No block</option>' + blocks.map(b => `<option>${esc(b)}</option>`).join('');
         if (blocks.includes(keepBlock)) blockPick.value = keepBlock;
-        document.getElementById('memberBlockField').hidden = pick.value !== 'DEOs';
+        document.getElementById('pdBlock').innerHTML = blockPick.innerHTML;
+        updateAccessHelp();
 
         renderPeople();
       }
@@ -769,6 +820,7 @@ var ListTools = (function() {
 
     // "People": one row per person of the Staff sheet (managers and groups together).
     const ACCESS_HELP = {
+      '': 'Kept in the list (for example as a coordinator) but cannot sign in. You can give access later by adding them again with a group.',
       Staff: 'Opens the Restricted documents ticked for Staff, and their letters. Cannot upload.',
       DEOs: 'Block-level: opens the Restricted documents ticked for DEOs and enters BEEOs, BPOs and schools of their block in the DEO directory.',
       Uploader: 'Uploads documents (saved as Private Drafts) and sees every document.',
@@ -777,7 +829,7 @@ var ListTools = (function() {
     };
     function updateAccessHelp() {
       const v = val('memberGroup');
-      document.getElementById('memberBlockField').hidden = v !== 'DEOs';
+      document.getElementById('memberBlockReq').textContent = v === 'DEOs' ? '* (DEOs)' : '';
       document.getElementById('accessHelp').textContent = ACCESS_HELP[v] || ('Opens the Restricted documents ticked for ' + v + '.');
     }
     function sourceTag(p) {
@@ -785,32 +837,41 @@ var ListTools = (function() {
       if (p.source === 'Directory') return ' <span class="tag" title="Entered by a DEO">DEO directory</span>';
       return '';
     }
+    // Block (a list for DEOs) with the school and UDISE code under it, in one box.
+    function blockCell(m, blocks) {
+      const block = m.group === 'DEOs'
+        ? `<select class="blockSelect" data-email="${esc(m.email)}" aria-label="Block">
+            <option value="">No block</option>
+            ${blocks.concat(m.block && !blocks.includes(m.block) ? [m.block] : [])
+              .map(b => `<option${b === m.block ? ' selected' : ''}>${esc(b)}</option>`).join('')}
+          </select>`
+        : esc(m.block || '');
+      const school = [m.school, m.udise ? 'UDISE ' + m.udise : ''].filter(Boolean).join(' · ');
+      if (!block && !school) return '';
+      return `<div>${block}${school ? `<div class="note wrapnote">${esc(school)}</div>` : ''}</div>`;
+    }
     function renderPeople() {
       const groups = state.groups || ['Staff'];
       const blocks = state.blocks || [];
       const q = (document.getElementById('peopleFilter').value || '').trim().toLowerCase();
       const all = state.signIns || [];
-      const people = all.filter(p => !q || [p.name, p.email, p.role, p.group, p.block, p.source === 'Interventions' ? 'coordinator' : p.source]
+      const people = all.filter(p => !q || [p.name, p.email, p.role, p.group || (p.role ? '' : 'no sign-in'), p.block, p.designation, p.mobile, p.school, p.udise, p.source === 'Interventions' ? 'coordinator' : p.source]
         .join(' ').toLowerCase().includes(q));
       document.getElementById('peopleCount').textContent = all.length;
       document.getElementById('memberRows').innerHTML = people.map(m =>
         `<tr><td data-label="Name" class="cellname">${esc(m.name || '—')}</td>
+          <td data-label="Designation">${esc(m.designation || '')}</td>
+          <td data-label="Mobile">${m.mobile ? `<a href="tel:${esc(m.mobile)}">${esc(m.mobile)}</a>` : ''}</td>
           <td data-label="Email"><div>${esc(m.email)}${sourceTag(m)}</div></td>
-          <td data-label="Access">${m.role ? `<strong>${esc(m.role)}</strong>${m.group ? '<br>' : ''}` : ''}${m.group
+          <td data-label="Access">${!m.role && !m.group ? '<span class="note">No sign-in</span>' : ''}${m.role ? `<strong>${esc(m.role)}</strong>${m.group ? '<br>' : ''}` : ''}${m.group
             ? `<select class="grpSelect" data-email="${esc(m.email)}" aria-label="Group">
                 ${groups.map(g => `<option${g === m.group ? ' selected' : ''}>${esc(g)}</option>`).join('')}
               </select>` : ''}</td>
-          <td data-label="Block">${m.group === 'DEOs'
-            ? `<select class="blockSelect" data-email="${esc(m.email)}" aria-label="Block">
-                <option value="">No block</option>
-                ${blocks.concat(m.block && !blocks.includes(m.block) ? [m.block] : [])
-                  .map(b => `<option${b === m.block ? ' selected' : ''}>${esc(b)}</option>`).join('')}
-              </select>`
-            : esc(m.block || '')}</td>
+          <td data-label="Block">${blockCell(m, blocks)}</td>
           <td data-label="" class="cellactions"><div class="rowactions">
-            <button type="button" class="btn gray" data-action="name-staff" data-email="${esc(m.email)}" data-name="${esc(m.name || '')}">Set name</button>
+            <button type="button" class="btn gray" data-action="name-staff" data-email="${esc(m.email)}">Edit details</button>
             <button type="button" class="btn red" data-action="remove-person" data-email="${esc(m.email)}" data-coord="${m.source === 'Interventions' ? 1 : ''}" data-role="${esc(m.role || '')}">Remove</button></div></td></tr>`
-      ).join('') || `<tr><td colspan="5">${q ? 'Nobody matches.' : 'Nobody yet.'}</td></tr>`;
+      ).join('') || `<tr><td colspan="7">${q ? 'Nobody matches.' : 'Nobody yet.'}</td></tr>`;
     }
 
     // The category list's last choice: file under Miscellaneous and ask the administrator for a new one.
@@ -959,7 +1020,7 @@ var ListTools = (function() {
 
       if ((state.permissions || {}).manageInterventions) {
         // One row per intervention; on phones each row shows as a card (Theme.html, table.stack).
-        const ivCells = (name, c) => `<td data-label="Coordinator">${esc(c.coordinator)}</td><td data-label="Designation">${esc(c.designation)}</td><td data-label="Phone">${esc(c.phone)}</td><td data-label="Email"><div>${esc(c.email)}</div></td>`;
+        const ivCells = (name, c) => `<td data-label="Coordinator">${c.coordinator ? esc(c.coordinator) : '<span class="note">Not chosen yet</span>'}</td><td data-label="Designation">${esc(c.designation)}</td><td data-label="Phone">${esc(c.phone)}</td><td data-label="Email">${c.email ? `<div>${esc(c.email)}</div>` : ''}</td>`;
         document.getElementById('ivRows').innerHTML = list.map(i =>
           `<tr><td data-label="" class="cellname">${esc(i.name)}</td>${ivCells(i.name, i)}
           <td data-label="" class="cellactions"><div class="rowactions">
@@ -1022,24 +1083,122 @@ var ListTools = (function() {
       return `<div class="note">Coordinator: ${esc(contact)}</div>`;
     }
 
+    // Add an intervention by its name only; its coordinator is chosen later with Edit.
     function saveInterventionUi() {
       const name = val('ivName').trim();
-      const coordinator = val('ivCoord').trim();
-      if (!name || !coordinator) {
-        showError({message:'Enter both the intervention and its coordinator.'});
+      if (!name) {
+        showError({message:'Enter the name of the intervention.'});
+        return;
+      }
+      const same = (state.interventions || []).find(i => i.name.toLowerCase() === name.toLowerCase());
+      if (same) {
+        showError({message:'"' + same.name + '" is already in the list. Use Edit on its row to choose the coordinator.'});
         return;
       }
       const button = document.getElementById('saveIvBtn');
       button.disabled = true;
       staffRun().withSuccessHandler(result => {
         showOk(result.message);
-        ['ivName', 'ivCoord', 'ivDesig', 'ivPhone', 'ivEmail'].forEach(id => { document.getElementById(id).value = ''; });
+        document.getElementById('ivName').value = '';
         button.disabled = false;
         init();
       }).withFailureHandler(error => {
         showError(error);
         button.disabled = false;
-      }).saveIntervention(name, coordinator, val('ivDesig').trim(), val('ivPhone').trim(), val('ivEmail').trim());
+      }).saveIntervention(name, '', '', '', '', 'add');
+    }
+
+    // The coordinator choices: everyone in People with a name, then coordinators already in
+    // the Interventions sheet who are not in People. Same person (email or name) only once.
+    function coordinatorChoices() {
+      const out = [];
+      const seen = {};
+      const add = c => {
+        const name = String(c.name || '').trim();
+        if (!name) return;
+        const kE = c.email ? 'e:' + c.email.toLowerCase() : '';
+        const kN = 'n:' + name.toLowerCase();
+        if ((kE && seen[kE]) || seen[kN]) return;
+        if (kE) seen[kE] = 1;
+        seen[kN] = 1;
+        out.push({ name: name, designation: c.designation || '', phone: c.phone || '', email: c.email || '', from: c.from });
+      };
+      (state.signIns || []).forEach(p => add({ name: p.name, designation: p.designation, phone: p.mobile, email: p.email, from: 'people' }));
+      const people = state.people || {};
+      Object.keys(people).forEach(k => add(Object.assign({ from: 'list' }, people[k])));
+      return out.sort((a, b) => a.name.localeCompare(b.name));
+    }
+    let ivChoices = [];
+    let ivEditing = '';
+    function openInterventionDialog(button) {
+      ivEditing = button.dataset.name;
+      ivChoices = coordinatorChoices();
+      const current = { name: button.dataset.coord || '', designation: button.dataset.desig || '', phone: button.dataset.phone || '', email: button.dataset.email || '' };
+      let at = ivChoices.findIndex(c => current.email && c.email.toLowerCase() === current.email.toLowerCase());
+      if (at < 0) at = ivChoices.findIndex(c => current.name && c.name.toLowerCase() === current.name.toLowerCase());
+      if (at < 0 && current.name) { ivChoices.unshift(Object.assign({ from: 'list' }, current)); at = 0; }
+      const opt = (c, i) => `<option value="${i}">${esc(c.name + (c.designation ? ' — ' + c.designation : ''))}</option>`;
+      const fromPeople = ivChoices.map((c, i) => c.from === 'people' ? opt(c, i) : '').join('');
+      const fromList = ivChoices.map((c, i) => c.from !== 'people' ? opt(c, i) : '').join('');
+      const pick = document.getElementById('ivPick');
+      pick.innerHTML = '<option value="">— No coordinator —</option>' +
+        (fromPeople ? `<optgroup label="People">${fromPeople}</optgroup>` : '') +
+        (fromList ? `<optgroup label="Coordinators already in this list">${fromList}</optgroup>` : '');
+      pick.value = at >= 0 ? String(at) : '';
+      document.getElementById('ivDlgName').textContent = ivEditing;
+      showIvPickDetails();
+      document.getElementById('ivDialog').showModal();
+    }
+    function showIvPickDetails() {
+      const c = ivChoices[Number(val('ivPick'))];
+      document.getElementById('ivPickDetails').textContent = val('ivPick') === '' ? 'Letters filed under this intervention will show no coordinator.'
+        : [c.designation, c.phone, c.email].filter(Boolean).join(' · ') || 'No designation, phone or email recorded.';
+    }
+    function saveInterventionDialog() {
+      const c = val('ivPick') === '' ? { name: '', designation: '', phone: '', email: '' } : ivChoices[Number(val('ivPick'))];
+      const button = document.getElementById('ivDlgSave');
+      button.disabled = true;
+      staffRun().withSuccessHandler(result => {
+        button.disabled = false;
+        document.getElementById('ivDialog').close();
+        showOk(result.message);
+        init();
+      }).withFailureHandler(error => {
+        button.disabled = false;
+        document.getElementById('ivDialog').close();
+        showError(error);
+      }).saveIntervention(ivEditing, c.name, c.designation, c.phone, c.email);
+    }
+
+    // People: edit a person's name and contact details.
+    let pdEditing = null;
+    function openPersonDialog(email) {
+      pdEditing = (state.signIns || []).find(p => p.email === email);
+      if (!pdEditing) return;
+      const set = (id, v) => { document.getElementById(id).value = v || ''; };
+      document.getElementById('pdEmail').textContent = pdEditing.email;
+      set('pdName', pdEditing.name); set('pdDesignation', pdEditing.designation); set('pdMobile', pdEditing.mobile);
+      set('pdSchool', pdEditing.school); set('pdUdise', pdEditing.udise);
+      // A DEO's block is changed with the Block list on their row.
+      document.getElementById('pdBlockField').hidden = pdEditing.group === 'DEOs';
+      set('pdBlock', (state.blocks || []).includes(pdEditing.block) ? pdEditing.block : '');
+      document.getElementById('personDialog').showModal();
+    }
+    function savePersonDialog() {
+      const button = document.getElementById('pdSave');
+      button.disabled = true;
+      staffRun().withSuccessHandler(result => {
+        button.disabled = false;
+        document.getElementById('personDialog').close();
+        showOk(result.message);
+        init();
+      }).withFailureHandler(error => {
+        button.disabled = false;
+        showError(error);
+      }).setStaffName(pdEditing.email, val('pdName').trim(), {
+        designation: val('pdDesignation').trim(), mobile: val('pdMobile').trim(),
+        school: val('pdSchool').trim(), udise: val('pdUdise').trim()
+      }, pdEditing.group === 'DEOs' ? undefined : val('pdBlock'));
     }
 
     function windowNote(d) {
@@ -1396,12 +1555,7 @@ var ListTools = (function() {
           init();
         }).withFailureHandler(showError).removeAuthorisedStaff(email);
       } else if (action === 'edit-iv') {
-        document.getElementById('ivName').value = button.dataset.name;
-        document.getElementById('ivCoord').value = button.dataset.coord;
-        document.getElementById('ivDesig').value = button.dataset.desig || '';
-        document.getElementById('ivPhone').value = button.dataset.phone || '';
-        document.getElementById('ivEmail').value = button.dataset.email || '';
-        document.getElementById('ivCoord').focus();
+        openInterventionDialog(button);
       } else if (action === 'owner-task') {
         runOwnerTaskUi(button);
       } else if (action === 'approve-cat') {
@@ -1435,12 +1589,7 @@ var ListTools = (function() {
         }).withFailureHandler(error => { showError(error); button.disabled = false; });
         if (isCat) run.renameCategory(name, next.trim()); else run.renameIntervention(name, next.trim());
       } else if (action === 'name-staff') {
-        const next = prompt('Name to show as "Uploaded by" for ' + button.dataset.email + ' (shown on the public website too):', button.dataset.name || '');
-        if (next === null) return;
-        staffRun().withSuccessHandler(result => {
-          showOk(result.message);
-          init();
-        }).withFailureHandler(showError).setStaffName(button.dataset.email, next.trim());
+        openPersonDialog(button.dataset.email);
       } else if (action === 'remove-iv') {
         const name = button.dataset.name;
         if (!confirm('Remove "' + name + '" from the list? Letters already filed under it keep their value.')) return;
@@ -1552,20 +1701,25 @@ var ListTools = (function() {
     }
 
     function addMemberUi() {
-      const email = val('memberEmail').trim();
-      if (!email) { showError({message:'Enter the user’s Google account email.'}); return; }
+      const fields = ['personName', 'personDesignation', 'personMobile', 'memberEmail'];
+      const labels = ['name', 'designation', 'mobile number', 'email ID'];
+      const missing = fields.map((id, i) => val(id).trim() ? '' : labels[i]).filter(Boolean);
+      if (missing.length) { showError({message:'Enter the person’s ' + missing.join(', ') + '.'}); return; }
+      if (val('memberGroup') === 'DEOs' && !val('memberBlock')) { showError({message:'Choose the DEO’s block.'}); return; }
       const button = document.getElementById('addMemberBtn');
       button.disabled = true;
       staffRun().withSuccessHandler(result => {
         showOk(result.message);
-        document.getElementById('memberEmail').value = '';
-        document.getElementById('personName').value = '';
+        fields.concat(['personSchool', 'personUdise']).forEach(id => { document.getElementById(id).value = ''; });
         button.disabled = false;
         init();
       }).withFailureHandler(error => {
         showError(error);
         button.disabled = false;
-      }).addPerson(email, val('memberGroup'), val('personName').trim(), val('memberGroup') === 'DEOs' ? val('memberBlock') : '');
+      }).addPerson(val('memberEmail').trim(), val('memberGroup'), val('personName').trim(), val('memberBlock'), {
+        designation: val('personDesignation').trim(), mobile: val('personMobile').trim(),
+        school: val('personSchool').trim(), udise: val('personUdise').trim()
+      });
     }
 
     function addCat() {
@@ -1763,15 +1917,11 @@ var ListTools = (function() {
     document.getElementById('editCancel').addEventListener('click', () => document.getElementById('editDialog').close());
 
     // Choosing an existing coordinator fills in their other details, so nothing has to be typed again.
-    function fillCoordinatorDetails() {
-      const person = (state && state.people || {})[document.getElementById('ivCoord').value.trim().toLowerCase()];
-      if (!person) return;
-      if (person.designation) document.getElementById('ivDesig').value = person.designation;
-      if (person.phone) document.getElementById('ivPhone').value = person.phone;
-      if (person.email) document.getElementById('ivEmail').value = person.email;
-    }
-    document.getElementById('ivCoord').addEventListener('input', fillCoordinatorDetails);
-    document.getElementById('ivCoord').addEventListener('change', fillCoordinatorDetails);
+    document.getElementById('ivPick').addEventListener('change', showIvPickDetails);
+    document.getElementById('ivDlgSave').addEventListener('click', saveInterventionDialog);
+    document.getElementById('ivDlgCancel').addEventListener('click', () => document.getElementById('ivDialog').close());
+    document.getElementById('pdSave').addEventListener('click', savePersonDialog);
+    document.getElementById('pdCancel').addEventListener('click', () => document.getElementById('personDialog').close());
 
     // A dropdown you can type into to search. The original <select> stays in the page (hidden) so
     // all other code keeps working: setting select.value or changing its options updates the box.

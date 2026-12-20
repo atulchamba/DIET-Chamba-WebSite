@@ -3,17 +3,20 @@
  *
  * The Staff sheet is the one list of everyone who can sign in, one row per person:
  *   A Email | B Role | C Added At | D Name | E Group | F Source | G Block
+ *   H Designation | I Mobile | J School | K UDISE   (contact details, user 20 Dec 2026)
  *  - Role: Uploader, Publisher or Administrator (a "manager"), or blank.
  *  - Group: Staff, DEOs, BPOs, BEEOs, GSSS, GHS, GMS or GPS, or blank.
  *  - Source: "Interventions" (a coordinator, kept in step with the Interventions sheet),
  *    "Directory" (entered by a DEO in the DEO directory) or blank (added by an administrator).
- * A person has a role, a group, or both. The old Members sheet is merged into this sheet once,
+ * A person has a role, a group, both, or neither: a row with neither is a contact only (for
+ * example a coordinator) and cannot sign in. The old Members sheet is merged into this sheet once,
  * the first time the website changes a person (or within 15 minutes), and is then renamed
  * "Members (old)". Until then everything reads the Members sheet as before.
  */
 
-const PEOPLE_HEADERS = ['Email', 'Role', 'Added At', 'Name', 'Group', 'Source', 'Block'];
-const PC = { email: 1, role: 2, added: 3, name: 4, group: 5, source: 6, block: 7 };   // Staff sheet columns
+const PEOPLE_HEADERS = ['Email', 'Role', 'Added At', 'Name', 'Group', 'Source', 'Block', 'Designation', 'Mobile', 'School', 'UDISE'];
+const PC = { email: 1, role: 2, added: 3, name: 4, group: 5, source: 6, block: 7,
+  designation: 8, mobile: 9, school: 10, udise: 11 };   // Staff sheet columns
 const STAFF_MERGED_PROP = 'STAFF_MERGED';
 const OLD_MEMBERS_NAME = 'Members (old)';
 
@@ -111,7 +114,9 @@ function memberMap_() {
       out[e] = {
         row: k + 2, role: APP.ROLES.indexOf(role) !== -1 ? role : '',
         group: APP.GROUPS.indexOf(g) !== -1 ? g : '',
-        source: String(r[5] || '').trim(), block: String(r[6] || '').trim(), name: String(r[3] || '').trim()
+        source: String(r[5] || '').trim(), block: String(r[6] || '').trim(), name: String(r[3] || '').trim(),
+        designation: String(r[7] == null ? '' : r[7]).trim(), mobile: String(r[8] == null ? '' : r[8]).trim(),
+        school: String(r[9] == null ? '' : r[9]).trim(), udise: String(r[10] == null ? '' : r[10]).trim()
       };
     });
     return out;
@@ -157,7 +162,10 @@ function putMemberRow_(sh, email, group, source, block, name) {
 /*  The "People" screen (Admin > Staff tab)                            */
 /* ------------------------------------------------------------------ */
 
-/** Everyone who can sign in, for administrators: [{ email, name, role, group, block, source }]. */
+/**
+ * Everyone in the Staff sheet, for administrators: people who can sign in and contacts who cannot.
+ * [{ email, name, role, group, block, source, designation, mobile, school, udise }]
+ */
 function getPeople_() {
   const names = peopleNames_();
   const map = memberMap_();
@@ -171,25 +179,100 @@ function getPeople_() {
     });
   }
   return Object.keys(map)
-    .filter(function(e) { return map[e].role || map[e].group; })
+    .filter(function(e) { const m = map[e]; return m.role || m.group || m.name || m.designation || m.mobile; })
     .map(function(e) {
       const m = map[e];
-      return { email: e, name: m.name || names[e] || '', role: m.role, group: m.group, block: m.block, source: m.source };
+      return { email: e, name: m.name || names[e] || '', role: m.role, group: m.group, block: m.block, source: m.source,
+        designation: m.designation || '', mobile: m.mobile || '', school: m.school || '', udise: m.udise || '' };
     })
     .sort(function(a, b) {
-      const rank = function(p) { return p.role ? APP.ROLES.length - APP.ROLES.indexOf(p.role) : 10; };
+      const rank = function(p) { return p.role ? APP.ROLES.length - APP.ROLES.indexOf(p.role) : p.group ? 10 : 20; };
       return rank(a) - rank(b) || (a.name || a.email).toLowerCase().localeCompare((b.name || b.email).toLowerCase());
     });
 }
 
 /**
- * Administrators: one form for everyone. access = a role (Uploader, Publisher, Administrator)
- * or a group (Staff, DEOs, ...). Managers get the folder and database as before; others a group.
+ * A person's contact details, checked: { designation, mobile, school, udise }.
+ * required: designation and mobile must be filled in (the Add a person form).
  */
-function addPerson(email, access, name, block) {
+function cleanPersonDetails_(d, required) {
+  d = d && typeof d === 'object' ? d : {};
+  const out = {
+    designation: clean_(d.designation, 150),
+    mobile: String(d.mobile == null ? '' : d.mobile).replace(/[\s\-().]/g, ''),
+    school: clean_(d.school, 200),
+    udise: String(d.udise == null ? '' : d.udise).replace(/\s+/g, '')
+  };
+  if (out.mobile) {
+    const m = out.mobile.replace(/^(\+?91|0)(?=\d{10}$)/, '');
+    if (!/^[6-9]\d{9}$/.test(m)) throw new Error('Enter a 10-digit mobile number (for example 9876543210).');
+    out.mobile = m;
+  }
+  if (out.udise && !/^\d{11}$/.test(out.udise)) throw new Error('The UDISE code has 11 digits. Check it, or leave it empty.');
+  if (required) {
+    if (!out.designation) throw new Error('Enter the person\'s designation.');
+    if (!out.mobile) throw new Error('Enter the person\'s mobile number.');
+  }
+  return out;
+}
+
+/** Writes a person's contact details (and a block, when given) on their row. The caller holds the lock. */
+function writePersonDetails_(sh, row, d, block) {
+  ensurePeopleHeaders_(sh);
+  const range = sh.getRange(row, PC.designation, 1, 4);
+  range.setNumberFormat('@');
+  range.setValues([[d.designation, d.mobile, d.school, d.udise]]);
+  if (block !== undefined && String(sh.getRange(row, PC.group).getValue() || '').trim() !== 'DEOs') {
+    sh.getRange(row, PC.block).setNumberFormat('@').setValue(block || '');
+  }
+}
+
+/**
+ * Administrators: one form for everyone. access = a role (Uploader, Publisher, Administrator),
+ * a group (Staff, DEOs, ...) or empty (a contact only: kept in the list, cannot sign in).
+ * Managers get the folder and database as before; others a group.
+ * details = { designation, mobile, school, udise }: designation and mobile are required.
+ */
+function addPerson(email, access, name, block, details) {
+  requireRole_(['Administrator']);
   access = String(access || '').trim();
-  if (APP.ROLES.indexOf(access) !== -1) return addAuthorisedStaff(email, access, name);
-  return addMember(email, access, block, name);
+  email = normaliseEmail_(email);
+  name = clean_(name, 120);
+  if (!isValidEmail_(email)) throw new Error('Enter a valid email address.');
+  if (!name) throw new Error('Enter the person\'s name.');
+  const d = cleanPersonDetails_(details, true);
+  block = normaliseBlock_(block, access !== 'DEOs');
+
+  if (!access) return addContactPerson_(email, name, block, d);
+  const result = APP.ROLES.indexOf(access) !== -1
+    ? addAuthorisedStaff(email, access, name)
+    : addMember(email, access, block, name);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const sh = peopleSheet_();
+    const m = memberMap_()[email];
+    if (m) writePersonDetails_(sh, m.row, d, block);
+  } finally {
+    lock.releaseLock();
+  }
+  return result;
+}
+
+/** A person without sign-in (for example a coordinator): a row with no role and no group. */
+function addContactPerson_(email, name, block, d) {
+  const actor = requireRole_(['Administrator']).email;
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const sh = peopleSheet_();
+    if (memberMap_()[email]) throw new Error(email + ' is already in the list. Use Edit details on their row.');
+    appendTextRow_(sh, [email, '', new Date(), name, '', '', block || '', d.designation, d.mobile, d.school, d.udise]);
+    audit_(actor, 'ADD_CONTACT', email, name);
+  } finally {
+    lock.releaseLock();
+  }
+  return { message: name + ' was added to the list without sign-in. You can now choose them as a coordinator.' };
 }
 
 /** Administrators: what an email can do on the website, in plain words. */
@@ -228,6 +311,24 @@ function removePerson(email) {
   if (getStaffRole_(email)) messages.push(removeAuthorisedStaff(email).message);
   const m = memberMap_()[email];
   if (m && m.group) messages.push(removeMember(email).message);
+  if (!messages.length && m) messages.push(removeContactRow_(email));
   if (!messages.length) throw new Error('Person not found. Refresh the page and try again.');
   return { message: messages.join(' ') };
+}
+
+/** Deletes the row of a person who has no role and no group (a contact only). */
+function removeContactRow_(email) {
+  const actor = requireRole_(['Administrator']).email;
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const sh = peopleSheet_();
+    const m = memberMap_()[email];
+    if (!m || m.role || m.group) throw new Error('Person not found. Refresh the page and try again.');
+    sh.deleteRow(m.row);
+    audit_(actor, 'REMOVE_CONTACT', email, m.name || '');
+  } finally {
+    lock.releaseLock();
+  }
+  return email + ' was removed from the list.';
 }
