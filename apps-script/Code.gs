@@ -860,6 +860,7 @@ function setStaffName(email, name, details, block) {
   name = clean_(name, 120);
   const d = details ? cleanPersonDetails_(details, false) : null;
   if (d && block !== undefined) block = normaliseBlock_(block, true);
+  let alsoNote = '';
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
@@ -871,13 +872,16 @@ function setStaffName(email, name, details, block) {
     const cell = sh.getRange(index + 2, 4);
     cell.setNumberFormat('@');
     cell.setValue(name);
-    if (d) writePersonDetails_(sh, index + 2, d, block);
+    if (d) {
+      writePersonDetails_(sh, index + 2, d, block);
+      alsoNote = moveInterventionDetailsToPeople_(email);
+    }
     audit_(actor, 'SET_STAFF_NAME', email, name + (d ? ' | ' + [d.designation, d.mobile, d.school, d.udise].join(' | ') : ''));
   } finally {
     lock.releaseLock();
   }
   clearPublicCache_();
-  if (d) return { message: 'Details saved for ' + (name || email) + '.' };
+  if (d) return { message: 'Details saved for ' + (name || email) + '.' + alsoNote };
   return { message: name ? email + ' will be shown as "' + name + '".' : 'Name removed for ' + email + '.' };
 }
 
@@ -2845,6 +2849,7 @@ function getAllDocuments_() {
   const tz = Session.getScriptTimeZone();
   const nowMs = Date.now();
   const names = peopleNames_();
+  const contacts = peopleContacts_();   // coordinators' designation and phone come from People
 
   let rows = sh.getDataRange().getValues().slice(1);
   // Every document gets a serial number once (column AA); it never changes afterwards.
@@ -2895,8 +2900,8 @@ function getAllDocuments_() {
       sender: String(r[19] || ''),
       intervention: String(r[20] || ''),
       coordinator: String(r[21] || ''),
-      coordinatorDesignation: String(r[22] || ''),
-      coordinatorPhone: String(r[23] || ''),
+      coordinatorDesignation: (contacts[normaliseEmail_(r[24])] || {}).designation || String(r[22] || ''),
+      coordinatorPhone: (contacts[normaliseEmail_(r[24])] || {}).mobile || String(r[23] || ''),
       coordinatorEmail: String(r[24] || ''),
       audience: parseAudience_(r[25]),
       enclosureOf: String(r[27] || '')
@@ -3652,15 +3657,19 @@ function getInterventions_() {
   const sh = db_().getSheetByName(APP.INTERVENTIONS);
   if (!sh || sh.getLastRow() < 2) return [];
   const t = function(v) { return String(v == null ? '' : v).trim(); };
-  const cols = Math.min(5, sh.getMaxColumns());
+  const cols = Math.min(6, sh.getMaxColumns());
+  const people = peopleContacts_();   // People (Staff sheet) details win: they are kept there
   return sh.getRange(2, 1, sh.getLastRow() - 1, cols).getValues()
-    .map(r => ({
-      name: t(r[0]),
-      coordinator: t(r[1]),
-      designation: t(r[2]),
-      phone: t(r[3]),
-      email: t(r[4])
-    }))
+    .map(r => {
+      const p = people[normaliseEmail_(r[4])] || people[normaliseEmail_(r[5])] || {};
+      return {
+        name: t(r[0]),
+        coordinator: t(r[1]),
+        designation: p.designation || t(r[2]),
+        phone: p.mobile || t(r[3]),
+        email: t(r[4])
+      };
+    })
     .filter(x => x.name);
 }
 
@@ -3696,6 +3705,8 @@ function saveIntervention(name, coordinator, designation, phone, email, mode) {
   if (!name) throw new Error('Enter the intervention name.');
   if (!coordinator && (designation || phone || email)) throw new Error('Choose the coordinator, or leave all the coordinator details empty.');
   if (email && !isValidEmail_(email)) throw new Error('Enter a valid email address for the coordinator, or leave it empty.');
+  // Someone whose details are in People: their designation and phone are kept there only.
+  if (email && peopleContacts_()[email]) { designation = ''; phone = ''; }
 
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);

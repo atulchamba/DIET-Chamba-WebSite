@@ -169,6 +169,7 @@ function putMemberRow_(sh, email, group, source, block, name) {
 function getPeople_() {
   const names = peopleNames_();
   const map = memberMap_();
+  const known = personDetailSources_();
   // Before the merge the managers are only in the Staff sheet.
   if (!staffMerged_()) {
     getStaffList_().forEach(function(s) {
@@ -182,8 +183,12 @@ function getPeople_() {
     .filter(function(e) { const m = map[e]; return m.role || m.group || m.name || m.designation || m.mobile; })
     .map(function(e) {
       const m = map[e];
-      return { email: e, name: m.name || names[e] || '', role: m.role, group: m.group, block: m.block, source: m.source,
-        designation: m.designation || '', mobile: m.mobile || '', school: m.school || '', udise: m.udise || '' };
+      const k = known[e] || {};
+      // A blank Staff-sheet cell shows what the Interventions sheet or the DEO directory has.
+      return { email: e, name: m.name || names[e] || k.name || '', role: m.role, group: m.group,
+        block: m.block || k.block || '', source: m.source,
+        designation: m.designation || k.designation || '', mobile: m.mobile || k.mobile || '',
+        school: m.school || k.school || '', udise: m.udise || k.udise || '' };
     })
     .sort(function(a, b) {
       const rank = function(p) { return p.role ? APP.ROLES.length - APP.ROLES.indexOf(p.role) : p.group ? 10 : 20; };
@@ -331,4 +336,92 @@ function removeContactRow_(email) {
     lock.releaseLock();
   }
   return email + ' was removed from the list.';
+}
+
+/**
+ * Contact details the database already has elsewhere, by email:
+ *  - Interventions sheet: Designation (C) and Phone (D) of every row whose Email (E) or the
+ *    column after it (F, the coordinator's own email) is this email;
+ *  - DEO directory: Name, School / Office, Block, Mobile and UDISE code.
+ * Returns { email: { name, designation, mobile, school, block, udise } }. Reads only; never throws.
+ */
+function personDetailSources_() {
+  const out = {};
+  const put = function(email, field, value) {
+    const e = normaliseEmail_(email);
+    const v = String(value == null ? '' : value).trim();
+    if (!isValidEmail_(e) || !v) return;
+    out[e] = out[e] || {};
+    if (!out[e][field]) out[e][field] = v;
+  };
+  try {
+    const sh = db_().getSheetByName(APP.INTERVENTIONS);
+    if (sh && sh.getLastRow() >= 2) {
+      sh.getRange(2, 1, sh.getLastRow() - 1, Math.min(6, sh.getMaxColumns())).getValues().forEach(function(r) {
+        if (!String(r[1] || '').trim()) return;
+        [r[4], r[5]].forEach(function(email) {
+          put(email, 'designation', r[2]);
+          put(email, 'mobile', r[3]);
+        });
+      });
+    }
+  } catch (e) { /* only a help */ }
+  try {
+    if (PropertiesService.getScriptProperties().getProperty('DIRECTORY_ID')) {
+      readDirectory_(directorySheet_()).forEach(function(d) {
+        put(d.email, 'name', d.name);
+        put(d.email, 'mobile', d.mobile);
+        put(d.email, 'school', d.office);
+        put(d.email, 'block', d.block);
+        put(d.email, 'udise', d.udise);
+      });
+    }
+  } catch (e) { /* only a help */ }
+  return out;
+}
+
+/**
+ * Designation and mobile from the Staff sheet (the one place people's details are kept),
+ * by email: { email: { name, designation, mobile } }. One read per run.
+ */
+let PEOPLE_CONTACTS_MEMO_ = null;
+function peopleContacts_() {
+  if (PEOPLE_CONTACTS_MEMO_) return PEOPLE_CONTACTS_MEMO_;
+  const out = {};
+  try {
+    if (staffMerged_()) {
+      const map = memberMap_();
+      Object.keys(map).forEach(function(e) {
+        const m = map[e];
+        if (m.designation || m.mobile) out[e] = { name: m.name, designation: m.designation || '', mobile: m.mobile || '' };
+      });
+    }
+  } catch (e) { /* only a help */ }
+  PEOPLE_CONTACTS_MEMO_ = out;
+  return out;
+}
+
+/**
+ * After Edit details the person's details live in the Staff sheet only: the Designation and
+ * Phone cells of their rows in the Interventions sheet (matched on the Email column or the one
+ * after it) are emptied, and the Interventions list shows the People details from then on.
+ * The caller holds the script lock. Returns a short note, or ''.
+ */
+function moveInterventionDetailsToPeople_(email) {
+  try {
+    const sh = db_().getSheetByName(APP.INTERVENTIONS);
+    if (!sh || sh.getLastRow() < 2) return '';
+    const rows = sh.getRange(2, 1, sh.getLastRow() - 1, Math.min(6, sh.getMaxColumns())).getValues();
+    let n = 0;
+    rows.forEach(function(r, i) {
+      if (normaliseEmail_(r[4]) !== email && normaliseEmail_(r[5]) !== email) return;
+      if (!String(r[2] || '').trim() && !String(r[3] || '').trim()) return;
+      sh.getRange(i + 2, 3, 1, 2).setValues([['', '']]);
+      n++;
+    });
+    PEOPLE_CONTACTS_MEMO_ = null;
+    return n ? ' Their designation and phone are now kept only here (removed from ' + n + ' Interventions row' + (n === 1 ? '' : 's') + ').' : '';
+  } catch (e) {
+    return '';
+  }
 }
