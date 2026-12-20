@@ -381,57 +381,47 @@ function personDetailSources_() {
 }
 
 /**
- * After Edit details: the same person's rows elsewhere in the database follow, so every list
- * shows the same details. Interventions rows with this email get the designation and phone
- * (and the letters filed with this coordinator's email); DEO-directory entries with this email
- * get the name, school / office, block, mobile and UDISE code. The caller holds the script lock.
- * Returns a short note of what else changed, or ''.
+ * Designation and mobile from the Staff sheet (the one place people's details are kept),
+ * by email: { email: { name, designation, mobile } }. One read per run.
  */
-function syncPersonDetailsToSources_(email, name, d, block) {
-  const notes = [];
+let PEOPLE_CONTACTS_MEMO_ = null;
+function peopleContacts_() {
+  if (PEOPLE_CONTACTS_MEMO_) return PEOPLE_CONTACTS_MEMO_;
+  const out = {};
+  try {
+    if (staffMerged_()) {
+      const map = memberMap_();
+      Object.keys(map).forEach(function(e) {
+        const m = map[e];
+        if (m.designation || m.mobile) out[e] = { name: m.name, designation: m.designation || '', mobile: m.mobile || '' };
+      });
+    }
+  } catch (e) { /* only a help */ }
+  PEOPLE_CONTACTS_MEMO_ = out;
+  return out;
+}
+
+/**
+ * After Edit details the person's details live in the Staff sheet only: the Designation and
+ * Phone cells of their rows in the Interventions sheet (matched on the Email column or the one
+ * after it) are emptied, and the Interventions list shows the People details from then on.
+ * The caller holds the script lock. Returns a short note, or ''.
+ */
+function moveInterventionDetailsToPeople_(email) {
   try {
     const sh = db_().getSheetByName(APP.INTERVENTIONS);
-    if (sh && sh.getLastRow() >= 2) {
-      const rows = sh.getRange(2, 1, sh.getLastRow() - 1, Math.min(6, sh.getMaxColumns())).getValues();
-      let n = 0;
-      rows.forEach(function(r, i) {
-        if (!String(r[1] || '').trim()) return;
-        if (normaliseEmail_(r[4]) !== email && normaliseEmail_(r[5]) !== email) return;
-        const range = sh.getRange(i + 2, 3, 1, 2);
-        range.setNumberFormat('@');
-        range.setValues([[d.designation, d.mobile]]);
-        n++;
-      });
-      if (n) {
-        const linked = updateLinkedDocuments_(function(r) { return normaliseEmail_(r[24]) === email; },
-          { 23: d.designation, 24: d.mobile });
-        notes.push(n + ' intervention row' + (n === 1 ? '' : 's') +
-          (linked.length ? ' and ' + linked.length + ' letter' + (linked.length === 1 ? '' : 's') : ''));
-      }
-    }
-  } catch (e) { notes.push('Interventions sheet not updated (' + e.message + ')'); }
-  try {
-    if (PropertiesService.getScriptProperties().getProperty('DIRECTORY_ID')) {
-      const dsh = directorySheet_();
-      ensureDirectoryHeaders_(dsh);
-      const last = dsh.getLastRow();
-      let n = 0;
-      if (last >= 2) {
-        dsh.getRange(2, 1, last - 1, DIRECTORY_HEADERS.length).getValues().forEach(function(r, i) {
-          if (!r[0] || normaliseEmail_(r[6]) !== email) return;
-          const row = i + 2;
-          const set = function(col, v) { dsh.getRange(row, col).setNumberFormat('@').setValue(v); };
-          if (name) set(3, name);
-          set(4, d.school);
-          if (block) set(5, block);
-          set(6, d.mobile);
-          set(11, d.udise);
-          dsh.getRange(row, 9).setValue(new Date());
-          n++;
-        });
-      }
-      if (n) notes.push(n + ' DEO-directory entr' + (n === 1 ? 'y' : 'ies'));
-    }
-  } catch (e) { notes.push('DEO directory not updated (' + e.message + ')'); }
-  return notes.length ? ' Also updated: ' + notes.join('; ') + '.' : '';
+    if (!sh || sh.getLastRow() < 2) return '';
+    const rows = sh.getRange(2, 1, sh.getLastRow() - 1, Math.min(6, sh.getMaxColumns())).getValues();
+    let n = 0;
+    rows.forEach(function(r, i) {
+      if (normaliseEmail_(r[4]) !== email && normaliseEmail_(r[5]) !== email) return;
+      if (!String(r[2] || '').trim() && !String(r[3] || '').trim()) return;
+      sh.getRange(i + 2, 3, 1, 2).setValues([['', '']]);
+      n++;
+    });
+    PEOPLE_CONTACTS_MEMO_ = null;
+    return n ? ' Their designation and phone are now kept only here (removed from ' + n + ' Interventions row' + (n === 1 ? '' : 's') + ').' : '';
+  } catch (e) {
+    return '';
+  }
 }
