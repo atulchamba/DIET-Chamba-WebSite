@@ -512,14 +512,14 @@ function statusChangeMessage_(title, oldVis, oldStat, vis, stat, audience) {
   let who;
   if (stat !== 'Published') {
     who = vis === 'Private'
-      ? 'It is hidden from the website; only managers can see it.'
-      : 'It is hidden from the website; only managers can see it until it is published as ' + vis + '.';
+      ? 'It is hidden from the website; only Uploaders, Publishers and Administrators can see it.'
+      : 'It is hidden from the website; only Uploaders, Publishers and Administrators can see it until it is published as ' + vis + '.';
   } else if (vis === 'Public') {
     who = 'Anyone can see it on the public website.';
   } else if (vis === 'Restricted') {
     who = 'Only these groups can open it in the staff area: ' + (audience || ['Staff']).join(', ') + '.';
   } else {
-    who = 'It is Private, so only managers can see it, even though it is published.';
+    who = 'It is Private, so only Uploaders, Publishers and Administrators can see it, even though it is published.';
   }
   return first + ' ' + who;
 }
@@ -812,7 +812,7 @@ function addAuthorisedStaffImpl_(email, role, name) {
   try {
     const ss = db_();
     const staff = peopleSheet_();   // one row per person (People.gs)
-    if (getStaffRole_(email)) throw new Error('This manager is already authorised.');
+    if (getStaffRole_(email)) throw new Error('This person already has a role.');
     const existing = memberMap_()[email];   // already in a group: becomes a manager on the same row
 
     const folder = DriveApp.getFolderById(prop_('ROOT_FOLDER_ID'));
@@ -930,7 +930,7 @@ function removeAuthorisedStaffImpl_(email) {
     const sh = peopleSheet_();
     const data = sh.getDataRange().getValues();
     const rowIndex = data.findIndex((r, i) => i > 0 && normaliseEmail_(r[0]) === email && APP.ROLES.indexOf(String(r[1] || '').trim()) !== -1);
-    if (rowIndex < 1) throw new Error('Manager not found.');
+    if (rowIndex < 1) throw new Error('Nobody with a role has this email.');
 
     const targetRole = String(data[rowIndex][1] || '');
     if (targetRole === 'Administrator') {
@@ -1550,7 +1550,7 @@ function addMemberImpl_(email, group, block, name) {
   try {
     if (!PropertiesService.getScriptProperties().getProperty('RESTRICTED_FOLDER_ID')) throw new Error('The Staff area is not set up yet. Run setupMembers() once.');
     const sh = peopleSheet_();
-    if (getStaffRole_(email)) throw new Error('This person is a manager and can already view restricted documents.');
+    if (getStaffRole_(email)) throw new Error('This person has a role (Uploader, Publisher or Administrator) and can already view restricted documents.');
     if (getMembersList_().some(m => normaliseEmail_(m.email) === email)) {
       throw new Error('This person is already in a group. Use the Group box in the list to move them.');
     }
@@ -2159,7 +2159,7 @@ function syncDirectory_() {
     if (!isValidEmail_(email)) { statuses[i] = 'Not shared: the email is not valid'; return; }
     if (!group) { statuses[i] = 'Not shared: choose a group'; return; }
     if (wanted[email]) { statuses[i] = 'Not shared: this email is listed twice'; return; }
-    if (managers[email]) { statuses[i] = 'Not needed: this person is a manager and sees everything'; return; }
+    if (managers[email]) { statuses[i] = 'Not needed: this person has a role and sees everything'; return; }
     // A DEO may enter people of their own block only (the sheet itself can be edited in Drive too).
     const by = normaliseEmail_(r[7]);
     if (!managers[by]) {
@@ -3597,7 +3597,7 @@ function lockSensitiveSheets() {
   requireRole_(['Administrator']);
   const warning = applySheetLocks_();
   Logger.log(warning ||
-    'Staff, Members and Categories sheets are protected: only the spreadsheet owner and Administrators can edit them.');
+    'Staff, Categories and Interventions sheets are protected: only the spreadsheet owner and Administrators can edit them.');
 }
 
 /** Run from the editor: shows who owns the Drive file of every document. */
