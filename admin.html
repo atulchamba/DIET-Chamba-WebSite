@@ -1672,7 +1672,7 @@ The Principal, GSSS Tissa"></textarea></label>
           <input id="personDesignation" maxlength="150" placeholder="e.g. Lecturer">
         </div>
         <div class="field">
-          <label for="personMobile">Mobile number *</label>
+          <label for="personMobile">WhatsApp number *</label>
           <input id="personMobile" type="tel" inputmode="numeric" maxlength="16" placeholder="10 digits">
         </div>
         <div class="field">
@@ -1707,7 +1707,7 @@ The Principal, GSSS Tissa"></textarea></label>
       <div class="field" style="max-width:420px"><input id="peopleFilter" type="search" placeholder="Search name, email, group…" aria-label="Search staff"></div>
       <div class="tablewrap">
         <table class="stack">
-          <thead><tr><th>Name</th><th>Designation</th><th>Mobile</th><th>Email</th><th>Access</th><th>Block / school</th><th>Action</th></tr></thead>
+          <thead><tr><th>Name</th><th>Designation</th><th>WhatsApp number</th><th>Email</th><th>Access</th><th>Block / school</th><th>Action</th></tr></thead>
           <tbody id="memberRows"></tbody>
         </table>
       </div>
@@ -1736,7 +1736,7 @@ The Principal, GSSS Tissa"></textarea></label>
       <p class="note">Add the name now and choose its coordinator later with <strong>Edit</strong> on its row. The coordinator list comes from the Staff tab.</p>
       <div class="tablewrap">
         <table class="stack">
-          <thead><tr><th>Intervention</th><th>Coordinator</th><th>Designation</th><th>Phone</th><th>Email</th><th>Action</th></tr></thead>
+          <thead><tr><th>Intervention</th><th>Coordinator</th><th>Designation</th><th>WhatsApp number</th><th>Email</th><th>Action</th></tr></thead>
           <tbody id="ivRows" class="ivtable"></tbody>
         </table>
       </div>
@@ -1782,7 +1782,7 @@ The Principal, GSSS Tissa"></textarea></label>
       <select id="ivPick"></select>
       <span id="ivPickDetails" class="note"></span>
     </div>
-    <p class="note">The intervention is linked to the coordinator by their mobile number in the Staff tab, so keep it up to date there. Someone missing? Add them in the Staff tab first (they need not have sign-in).</p>
+    <p class="note">The intervention is linked to the coordinator by their WhatsApp number in the Staff tab, so keep it up to date there. Someone missing? Add them in the Staff tab first (they need not have sign-in).</p>
     <div class="dialogactions">
       <button type="button" class="btn gray" id="ivDlgCancel">Cancel</button>
       <button type="button" class="btn" id="ivDlgSave">Save</button>
@@ -1791,8 +1791,11 @@ The Principal, GSSS Tissa"></textarea></label>
 
   <dialog id="personDialog">
     <h2>Edit details</h2>
-    <p class="note" id="pdEmail"></p>
     <div class="grid">
+      <div class="field">
+        <label for="pdEmail">Email ID</label>
+        <input id="pdEmail" type="email" maxlength="200">
+      </div>
       <div class="field">
         <label for="pdName">Name</label>
         <input id="pdName" maxlength="120">
@@ -1802,7 +1805,7 @@ The Principal, GSSS Tissa"></textarea></label>
         <input id="pdDesignation" maxlength="150">
       </div>
       <div class="field">
-        <label for="pdMobile">Mobile number</label>
+        <label for="pdMobile">WhatsApp number</label>
         <input id="pdMobile" type="tel" inputmode="numeric" maxlength="16">
       </div>
       <div class="field" id="pdBlockField">
@@ -1818,7 +1821,7 @@ The Principal, GSSS Tissa"></textarea></label>
         <input id="pdUdise" inputmode="numeric" maxlength="11">
       </div>
     </div>
-    <p class="note">The name is shown as "Uploaded by" on their documents, also on the public website.</p>
+    <p class="note">The name is shown as "Uploaded by" on their documents, also on the public website. A new email gets the same access at once and the old email can no longer sign in; documents they already uploaded keep the old email.</p>
     <div class="dialogactions">
       <button type="button" class="btn gray" id="pdCancel">Cancel</button>
       <button type="button" class="btn" id="pdSave">Save</button>
@@ -2158,7 +2161,9 @@ var ListTools = (function() {
           if (name === 'withUserObject') return u => make(ok, fail, u);
           return (...args) => {
             let run = google.script.run;
-            if (ok) run = run.withSuccessHandler(ok);
+            // An action that emailed someone also offers the message on WhatsApp (WhatsAppUi.html).
+            if (ok) run = run.withSuccessHandler((r, u) => { ok(r, u); if (typeof showWhatsApp === 'function') showWhatsApp(r); });
+            else run = run.withSuccessHandler(r => { if (typeof showWhatsApp === 'function') showWhatsApp(r); });
             if (fail) run = run.withFailureHandler(fail);
             if (user !== undefined) run = run.withUserObject(user);
             run.staffCall(STAFF_SESSION, String(name), args);
@@ -2332,7 +2337,7 @@ var ListTools = (function() {
       document.getElementById('memberRows').innerHTML = people.map(m =>
         `<tr><td data-label="Name" class="cellname">${esc(m.name || '—')}</td>
           <td data-label="Designation">${esc(m.designation || '')}</td>
-          <td data-label="Mobile">${m.mobile ? `<a href="tel:${esc(m.mobile)}">${esc(m.mobile)}</a>` : ''}</td>
+          <td data-label="WhatsApp number">${m.mobile ? `<a href="tel:${esc(m.mobile)}">${esc(m.mobile)}</a>${waChip(m.mobile)}` : ''}</td>
           <td data-label="Email"><div>${esc(m.email)}${sourceTag(m)}</div></td>
           <td data-label="Access">${!m.role && !m.group ? '<span class="note">No sign-in</span>' : ''}${m.role ? `<strong>${esc(m.role)}</strong>${m.group ? '<br>' : ''}` : ''}${m.group
             ? `<select class="grpSelect" data-email="${esc(m.email)}" aria-label="Group">
@@ -2491,7 +2496,7 @@ var ListTools = (function() {
 
       if ((state.permissions || {}).manageInterventions) {
         // One row per intervention; on phones each row shows as a card (Theme.html, table.stack).
-        const ivCells = (name, c) => `<td data-label="Coordinator">${c.coordinator ? esc(c.coordinator) : '<span class="note">Not chosen yet</span>'}</td><td data-label="Designation">${esc(c.designation)}</td><td data-label="Phone">${esc(c.phone)}</td><td data-label="Email">${c.email ? `<div>${esc(c.email)}</div>` : ''}</td>`;
+        const ivCells = (name, c) => `<td data-label="Coordinator">${c.coordinator ? esc(c.coordinator) : '<span class="note">Not chosen yet</span>'}</td><td data-label="Designation">${esc(c.designation)}</td><td data-label="WhatsApp number">${esc(c.phone)}${waChip(c.phone)}</td><td data-label="Email">${c.email ? `<div>${esc(c.email)}</div>` : ''}</td>`;
         document.getElementById('ivRows').innerHTML = list.map(i =>
           `<tr><td data-label="" class="cellname">${esc(i.name)}</td>${ivCells(i.name, i)}
           <td data-label="" class="cellactions"><div class="rowactions">
@@ -2639,7 +2644,7 @@ var ListTools = (function() {
     function showIvPickDetails() {
       const c = ivChoices[Number(val('ivPick'))];
       document.getElementById('ivPickDetails').textContent = val('ivPick') === '' ? 'Letters filed under this intervention will show no coordinator.'
-        : [c.designation, c.phone, c.email].filter(Boolean).join(' · ') || 'No designation, phone or email recorded.';
+        : [c.designation, c.phone, c.email].filter(Boolean).join(' · ') || 'No designation, WhatsApp number or email recorded.';
     }
     function saveInterventionDialog() {
       const c = val('ivPick') === '' ? { name: '', designation: '', phone: '', email: '' } : ivChoices[Number(val('ivPick'))];
@@ -2663,7 +2668,7 @@ var ListTools = (function() {
       pdEditing = (state.signIns || []).find(p => p.email === email);
       if (!pdEditing) return;
       const set = (id, v) => { document.getElementById(id).value = v || ''; };
-      document.getElementById('pdEmail').textContent = pdEditing.email;
+      document.getElementById('pdEmail').value = pdEditing.email;
       set('pdName', pdEditing.name); set('pdDesignation', pdEditing.designation); set('pdMobile', pdEditing.mobile);
       set('pdSchool', pdEditing.school); set('pdUdise', pdEditing.udise);
       // A DEO's block is changed with the Block list on their row.
@@ -2671,21 +2676,33 @@ var ListTools = (function() {
       set('pdBlock', (state.blocks || []).includes(pdEditing.block) ? pdEditing.block : '');
       document.getElementById('personDialog').showModal();
     }
+    function confirmEmailChange(from, to) {
+      return confirm('Change the email from ' + from + ' to ' + to + '?\n\nThe new email gets the same access at once, and ' + from + ' can no longer sign in.');
+    }
     function savePersonDialog() {
       const button = document.getElementById('pdSave');
+      const newEmail = val('pdEmail').trim().toLowerCase();
+      if (!newEmail) { showError({ message: 'Enter the person’s email ID.' }); return; }
       button.disabled = true;
-      staffRun().withSuccessHandler(result => {
+      const fail = error => { button.disabled = false; showError(error); };
+      const saveDetails = (email, before) => staffRun().withSuccessHandler(result => {
         button.disabled = false;
         document.getElementById('personDialog').close();
-        showOk(result.message);
+        showOk((before ? before + ' ' : '') + result.message);
         init();
       }).withFailureHandler(error => {
-        button.disabled = false;
-        showError(error);
-      }).setStaffName(pdEditing.email, val('pdName').trim(), {
+        // The email may already have changed: show that, then the problem.
+        if (before) { document.getElementById('personDialog').close(); showOk(before); init(); }
+        fail(error);
+      }).setStaffName(email, val('pdName').trim(), {
         designation: val('pdDesignation').trim(), mobile: val('pdMobile').trim(),
         school: val('pdSchool').trim(), udise: val('pdUdise').trim()
       }, pdEditing.group === 'DEOs' ? undefined : val('pdBlock'));
+      // A new email first (it moves the person's access), then the details on the same row.
+      if (newEmail === pdEditing.email) { saveDetails(pdEditing.email, ''); return; }
+      if (!confirmEmailChange(pdEditing.email, newEmail)) { button.disabled = false; return; }
+      staffRun().withSuccessHandler(result => saveDetails(result.email || newEmail, result.message))
+        .withFailureHandler(fail).changePersonEmail(pdEditing.email, newEmail);
     }
 
     function windowNote(d) {
@@ -3203,7 +3220,7 @@ var ListTools = (function() {
 
     function addMemberUi() {
       const fields = ['personName', 'personDesignation', 'personMobile', 'memberEmail'];
-      const labels = ['name', 'designation', 'mobile number', 'email ID'];
+      const labels = ['name', 'designation', 'WhatsApp number', 'email ID'];
       const missing = fields.map((id, i) => val(id).trim() ? '' : labels[i]).filter(Boolean);
       if (missing.length) { showError({message:'Enter the person’s ' + missing.join(', ') + '.'}); return; }
       if (val('memberGroup') === 'DEOs' && !val('memberBlock')) { showError({message:'Choose the DEO’s block.'}); return; }
@@ -3930,5 +3947,65 @@ document.addEventListener('click', function(ev) {
   if (t && !ev.target.closest('a,button')) t.classList.toggle('shown');
 });
   </script>
+  <!-- "Send on WhatsApp": shared by Admin.html and Members.html (included by include_('WhatsAppUi')).
+     When a staff action emails someone, the server adds the same message as result.whatsapp
+     (WhatsApp.gs); the page's staffRun() calls showWhatsApp(result). Each button opens WhatsApp
+     with the message typed in; the sender presses Send there. Nothing is sent by itself. -->
+<dialog id="waDialog">
+  <h2>Also send on WhatsApp</h2>
+  <p class="note">The email has gone. To send the same message on WhatsApp, press the button for each person: WhatsApp opens with the message typed in, and you press Send there.</p>
+  <div id="waList"></div>
+  <div class="dialogactions">
+    <button type="button" class="btn gray" id="waClose">Done</button>
+  </div>
+</dialog>
+<style>
+  #waList { display: grid; gap: 10px; margin: 12px 0; }
+  .wa-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+    border: 1px solid var(--line, #d0d5dd); border-radius: 10px; padding: 10px 12px; }
+  .wa-row .wa-who { min-width: 0; overflow-wrap: anywhere; }
+  .wa-btn { display: inline-flex; align-items: center; gap: 6px; background: #128c4a; color: #fff !important;
+    border-radius: 8px; padding: 8px 14px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+  .wa-btn:hover, .wa-btn:focus-visible { background: #0b6e39; }
+  .wa-btn.sent { background: #667085; }
+  .wa-link { color: #128c4a; font-weight: 600; text-decoration: none; white-space: nowrap; }
+  .wa-link:hover { text-decoration: underline; }
+</style>
+<script>
+  // A WhatsApp chat link for a 10-digit Indian number (+91, 91 or 0 in front is dropped), or ''.
+  function waNumber(v) {
+    let d = String(v == null ? '' : v).replace(/\D/g, '');
+    if (d.length === 11 && d.charAt(0) === '0') d = d.slice(1);
+    if (d.length === 12 && d.slice(0, 2) === '91') d = d.slice(2);
+    return /^\d{10}$/.test(d) ? '91' + d : '';
+  }
+  function waLink(number, text) {
+    const n = waNumber(number);
+    return n ? 'https://wa.me/' + n + (text ? '?text=' + encodeURIComponent(text) : '') : '';
+  }
+  // A small "WhatsApp" link after a number in a list ('' when the number is not a mobile).
+  function waChip(number) {
+    const href = waLink(number);
+    return href ? ` <a class="wa-link" href="${href}" target="_blank" rel="noopener noreferrer" title="Open a WhatsApp chat">WhatsApp</a>` : '';
+  }
+  function showWhatsApp(result) {
+    const list = result && Array.isArray(result.whatsapp) ? result.whatsapp : [];
+    if (!list.length) return;
+    const e = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    document.getElementById('waList').innerHTML = list.map(p => {
+      const href = p.number ? waLink(p.number, p.text) : '';
+      return `<div class="wa-row"><div class="wa-who"><strong>${e(p.name)}</strong><div class="note">${p.number ? '+' + e(p.number) : 'No WhatsApp number in the Staff tab'}</div></div>` +
+        (href ? `<a class="wa-btn" href="${e(href)}" target="_blank" rel="noopener noreferrer">Send on WhatsApp</a>` : '') + '</div>';
+    }).join('');
+    document.getElementById('waList').querySelectorAll('.wa-btn').forEach(a => a.addEventListener('click', () => {
+      a.classList.add('sent');
+      a.textContent = 'Opened in WhatsApp';
+    }));
+    const dlg = document.getElementById('waDialog');
+    if (!dlg.open) dlg.showModal();
+  }
+  document.getElementById('waClose').addEventListener('click', () => document.getElementById('waDialog').close());
+</script>
+
 </body>
 </html>

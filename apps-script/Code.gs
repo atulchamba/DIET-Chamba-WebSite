@@ -1991,7 +1991,7 @@ function validateDirectoryEntry_(entry, ctx) {
   let mobile = String(entry.mobile == null ? '' : entry.mobile).replace(/[\s\-()]/g, '').replace(/\.0+$/, '');
   if (mobile) {
     mobile = mobile.replace(/^(\+?91|0)(?=\d{10}$)/, '');
-    if (!/^[6-9]\d{9}$/.test(mobile)) throw new Error('Enter a 10-digit mobile number.');
+    if (!/^[6-9]\d{9}$/.test(mobile)) throw new Error('Enter a 10-digit WhatsApp number.');
   }
   return { group: group, name: name, office: office, block: block, udise: udise, email: email, mobile: mobile };
 }

@@ -74,7 +74,8 @@ function staffApi_() {
     addEnclosure: addEnclosure, lookupDocumentsBySerial: lookupDocumentsBySerial, createNewLetter: createNewLetter,
     recordLetterIssue: recordLetterIssue, reportReceiptProblem: reportReceiptProblem, remarkLetter: remarkLetter,
     setDiaryNumber: setDiaryNumber,
-    addPerson: addPerson, removePerson: removePerson, checkAccess: checkAccess
+    addPerson: addPerson, removePerson: removePerson, checkAccess: checkAccess,
+    changePersonEmail: changePersonEmail
   };
 }
 
@@ -84,8 +85,10 @@ function staffCall(session, fn, args) {
   const api = staffApi_();
   if (!Object.prototype.hasOwnProperty.call(api, String(fn))) throw new Error('Unknown action.');
   CURRENT_USER_ = email;
+  whatsAppReset_();
   try {
-    return api[fn].apply(null, Array.isArray(args) ? args : []);
+    // Messages the action emailed are offered on WhatsApp too (WhatsApp.gs).
+    return withWhatsApp_(api[fn].apply(null, Array.isArray(args) ? args : []));
   } finally {
     CURRENT_USER_ = '';
   }

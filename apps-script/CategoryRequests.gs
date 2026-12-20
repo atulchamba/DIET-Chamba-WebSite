@@ -222,6 +222,12 @@ function emailDocumentToCoordinator_(actor, name, email, blob, d) {
   if (email === normaliseEmail_(actor)) {
     return skip('uploader is the coordinator', ' No email was sent: you are the coordinator (' + email + ').');
   }
+  // The same message is offered on WhatsApp to the person uploading (WhatsApp.gs).
+  whatsAppNote_(email, d.title.slice(0, 150),
+    'A document concerning you has been uploaded to the DIET Chamba website by ' + actor + '.' +
+    (d.category ? '\nCategory: ' + d.category : '') + (d.intervention ? '\nIntervention: ' + d.intervention : '') +
+    (d.referenceNumber ? '\nReference number: ' + d.referenceNumber : '') +
+    '\n\nStaff area: ' + staffSignInLink_());
   try {
     const left = MailApp.getRemainingDailyQuota();
     if (left < 5) {

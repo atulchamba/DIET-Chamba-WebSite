@@ -47,7 +47,7 @@
           <label>School / Office<input id="dOffice" maxlength="200" placeholder="e.g. GHS Sarol"></label>
           <label>Block *<select id="dBlock" required></select></label>
           <label>UDISE code <span class="meta" id="dUdiseHint">(11 digits, required for schools)</span><input id="dUdise" inputmode="numeric" maxlength="11" pattern="\d{11}" placeholder="e.g. 02010100101"></label>
-          <label>Mobile<input id="dMobile" type="tel" maxlength="15" placeholder="10-digit number"></label>
+          <label>WhatsApp number<input id="dMobile" type="tel" maxlength="15" placeholder="10-digit number"></label>
           <label>Email *<input id="dEmail" type="email" required maxlength="200" placeholder="name@gmail.com"></label>
         </form>
         <div class="formactions">
@@ -59,7 +59,7 @@
       <div class="panel">
         <h2>Add many from an Excel sheet</h2>
         <p class="meta">Use one row per person or school, with these column headings in the first row:
-          <strong>Group, Name, School / Office, Block, UDISE Code, Mobile, Email</strong>.
+          <strong>Group, Name, School / Office, Block, UDISE Code, WhatsApp Number, Email</strong>.
           Group is one of BEEOs, BPOs, GSSS, GHS, GMS or GPS. Schools need their 11-digit UDISE code.
           <span id="dBlockNote"></span>
           A row whose email is already in the directory is updated.</p>
@@ -79,12 +79,12 @@
           <span id="dCount" class="meta"></span>
         </div>
         <div class="tools">
-          <input id="dSearch" type="search" placeholder="Search name, school, block, mobile or email..." aria-label="Search the directory">
+          <input id="dSearch" type="search" placeholder="Search name, school, block, WhatsApp number or email..." aria-label="Search the directory">
           <select id="dFilter" aria-label="Filter by group"><option value="">All groups</option></select>
         </div>
         <div class="tablewrap">
           <table class="stack">
-            <thead><tr><th>Group</th><th>Name</th><th>School / Office</th><th>Block</th><th>UDISE</th><th>Mobile</th><th>Email</th><th>Access</th><th></th></tr></thead>
+            <thead><tr><th>Group</th><th>Name</th><th>School / Office</th><th>Block</th><th>UDISE</th><th>WhatsApp number</th><th>Email</th><th>Access</th><th></th></tr></thead>
             <tbody id="dRows"><tr><td colspan="9">Loading…</td></tr></tbody>
           </table>
         </div>
@@ -370,7 +370,9 @@ var ListTools = (function() {
           if (name === 'withUserObject') return u => make(ok, fail, u);
           return (...args) => {
             let run = google.script.run;
-            if (ok) run = run.withSuccessHandler(ok);
+            // An action that emailed someone also offers the message on WhatsApp (WhatsAppUi.html).
+            if (ok) run = run.withSuccessHandler((r, u) => { ok(r, u); if (typeof showWhatsApp === 'function') showWhatsApp(r); });
+            else run = run.withSuccessHandler(r => { if (typeof showWhatsApp === 'function') showWhatsApp(r); });
             if (fail) run = run.withFailureHandler(fail);
             if (user !== undefined) run = run.withUserObject(user);
             run.staffCall(STAFF_SESSION, String(name), args);
@@ -567,7 +569,7 @@ var ListTools = (function() {
       document.getElementById('dCount').textContent = list.length + ' of ' + dirEntries.length + ' entr' + (dirEntries.length === 1 ? 'y' : 'ies');
       document.getElementById('dRows').innerHTML = list.map(e => `<tr>
           <td data-label="Group">${esc(e.group)}</td><td data-label="Name" class="cellname">${esc(e.name)}</td><td data-label="School / Office">${esc(e.office)}</td><td data-label="Block">${esc(e.block)}</td>
-          <td data-label="UDISE">${esc(e.udise)}</td><td data-label="Mobile">${esc(e.mobile)}</td><td data-label="Email">${esc(e.email)}</td>
+          <td data-label="UDISE">${esc(e.udise)}</td><td data-label="WhatsApp number">${esc(e.mobile)}${waChip(e.mobile)}</td><td data-label="Email">${esc(e.email)}</td>
           <td data-label="Access"><span class="st ${statusClass(e.status)}">${esc(e.status || '')}</span><div class="st">by ${esc(e.enteredBy)}${e.updatedAt ? ', ' + esc(e.updatedAt) : ''}</div></td>
           <td data-label="" class="cellactions"><button type="button" class="btn secondary" data-edit="${esc(e.id)}">Edit</button>
               <button type="button" class="btn red" data-del="${esc(e.id)}">Remove</button></td>
@@ -646,10 +648,10 @@ var ListTools = (function() {
     }
 
     // ---- Excel upload ----
-    const IMPORT_HEADINGS = ['Group', 'Name', 'School / Office', 'Block', 'UDISE Code', 'Mobile', 'Email'];
+    const IMPORT_HEADINGS = ['Group', 'Name', 'School / Office', 'Block', 'UDISE Code', 'WhatsApp Number', 'Email'];
     const HEADING_KEYS = {
       group: /^group/, name: /^name/, office: /school|office/, block: /^block/,
-      udise: /udise/, mobile: /mobile|phone/, email: /mail/
+      udise: /udise/, mobile: /whatsapp|mobile|phone/, email: /mail/
     };
 
     function importMessage(text, ok) {
@@ -816,5 +818,6 @@ document.addEventListener('click', function(ev) {
   if (t && !ev.target.closest('a,button')) t.classList.toggle('shown');
 });
   </script>
+  <?!= include_('WhatsAppUi') ?>
 </body>
 </html>
