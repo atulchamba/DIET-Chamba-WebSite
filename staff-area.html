@@ -260,6 +260,11 @@ p.note.full{margin:0}
 .ktile small{color:var(--n-500);font-size:var(--fs-xs)}
 .ktile.none{opacity:.6}
 .kbrowse>.klink{margin-top:var(--s-2)}
+/* Search button: shows or hides the search box, year, sort and dates (like the public website) */
+.searchtoggle{display:inline-flex;align-items:center;gap:6px;height:34px;min-height:34px;padding:0 var(--s-4);border:1px solid var(--n-300);border-radius:var(--r-full);background:var(--n-0);color:var(--n-700);font:inherit;font-size:var(--fs-sm);font-weight:600;cursor:pointer;transition:background var(--t) var(--ease),border-color var(--t) var(--ease),color var(--t) var(--ease)}
+.searchtoggle:hover{border-color:var(--n-400);color:var(--n-900)}
+.searchtoggle[aria-expanded="true"],.searchtoggle.on{background:var(--primary-700);border-color:var(--primary-700);color:#fff}
+.kspanel[hidden]{display:none}
 /* Browse dropdowns (Category / Intervention / Coordinator) in one row, like the public website */
 .kpick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s-2)}
 .kpick select{width:100%;min-width:0;text-overflow:ellipsis}
@@ -1716,18 +1721,25 @@ var ListTools = (function() {
   function anyPick() { return !!(picks.category || picks.intervention || picks.coordinator); }
   function pickedMatch(d) { return FIELDS.every(function(f) { return !picks[f[0]] || d[f[0]] === picks[f[0]]; }); }
   function when(d) { return Date.parse(d.issueDateIso || d.uploadedAtIso || '') || 0; }
-  function changed() { onChange(); }
+  // The Search button shows or hides the search box, year, sort and dates; it stays coloured
+  // while any of them is in use.
+  function searchInUse() { return !!(q('q').value.trim() || q('year').value || q('sort').value !== 'new' || CardKit.active()); }
+  function changed() { if (root) q('stoggle').classList.toggle('on', searchInUse()); onChange(); }
   function mount(el, callback) {
     if (!el) return;
     root = el;
     onChange = callback || onChange;
     el.innerHTML =
+      '<div class="khead"><h3>Browse</h3><button type="button" class="searchtoggle" data-k="stoggle" aria-expanded="false">' +
+        '<span aria-hidden="true">🔍</span> Search</button></div>' +
+      '<div class="kspanel" data-k="spanel" hidden>' +
       '<div class="ktools" role="search">' +
         '<div class="ksearch"><input data-k="q" type="search" placeholder="Search document no., title, reference or keyword" aria-label="Search documents" autocomplete="off" enterkeyhint="search"></div>' +
         '<select data-k="year" aria-label="Filter by year"><option value="">All years</option></select>' +
         '<select data-k="sort" aria-label="Sort documents"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="az">Title A–Z</option></select>' +
       '</div>' +
       '<div data-k="dates"></div>' +
+      '</div>' +
       '<div class="kbrowse kpick">' +
         FIELDS.map(function(f) {
           return '<select data-k="' + f[0] + '" aria-label="' + f[1] + '"><option value="">' + f[1] + '</option></select>';
@@ -1737,6 +1749,12 @@ var ListTools = (function() {
     q('year').addEventListener('change', changed);
     q('sort').addEventListener('change', changed);
     CardKit.mount(q('dates'), changed);
+    q('stoggle').addEventListener('click', function() {
+      var open = q('spanel').hidden;
+      q('spanel').hidden = !open;
+      this.setAttribute('aria-expanded', String(open));
+      if (open) q('q').focus();
+    });
     FIELDS.forEach(function(f) {
       q(f[0]).addEventListener('change', function() { picks[f[0]] = this.value; tiles(); changed(); });
     });
@@ -1795,7 +1813,7 @@ var ListTools = (function() {
   function active() { return !!(root && (q('q').value.trim() || q('year').value || q('sort').value !== 'new' || anyPick() || CardKit.active())); }
   function reset() {
     if (!root) return;
-    q('q').value = ''; q('year').value = ''; q('sort').value = 'new'; picks.category = picks.intervention = picks.coordinator = ''; CardKit.reset(); tiles();
+    q('q').value = ''; q('year').value = ''; q('sort').value = 'new'; picks.category = picks.intervention = picks.coordinator = ''; CardKit.reset(); tiles(); q('stoggle').classList.remove('on');
   }
   return { mount: mount, setData: setData, apply: apply, active: active, reset: reset };
 })();

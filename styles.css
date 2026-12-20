@@ -117,6 +117,12 @@ section{margin-bottom:var(--s-8)}
 .linkbtn{display:inline-flex;align-items:center;background:none;border:0;padding:var(--s-1) 0;color:var(--primary-600);font:inherit;font-size:var(--fs-sm);font-weight:600;cursor:pointer;text-decoration:underline;text-decoration-color:var(--primary-200);text-underline-offset:3px;transition:color var(--t),text-decoration-color var(--t)}
 .linkbtn:hover{color:var(--primary-800);text-decoration-color:currentColor}
 
+/* Search button: shows or hides the search box, year, sort and dates */
+.searchtoggle{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 var(--s-4);border:1px solid var(--n-300);border-radius:var(--r-full);background:var(--n-0);color:var(--n-700);font:inherit;font-size:var(--fs-sm);font-weight:600;cursor:pointer;transition:background var(--t) var(--ease),border-color var(--t) var(--ease),color var(--t) var(--ease)}
+.searchtoggle:hover{border-color:var(--n-400);color:var(--n-900)}
+.searchtoggle[aria-expanded="true"],.searchtoggle.on{background:var(--primary-700);border-color:var(--primary-700);color:#fff}
+.searchpanel{margin-bottom:var(--s-4)}
+.searchpanel[hidden]{display:none}
 /* Browse dropdowns: Category / Intervention / Coordinator */
 .browsepick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s-3)}
 .browsepick select{width:100%;min-width:0;height:44px;padding:0 36px 0 var(--s-3);border:1px solid var(--n-300);border-radius:var(--r-md);color:var(--n-900);font:inherit;font-size:var(--fs-md);font-weight:400;text-overflow:ellipsis;box-shadow:var(--sh-xs);appearance:none;-webkit-appearance:none;cursor:pointer;background:var(--n-0) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%236b7588' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center/16px;transition:border-color var(--t) var(--ease),box-shadow var(--t) var(--ease)}

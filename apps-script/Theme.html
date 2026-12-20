@@ -246,6 +246,11 @@ p.note.full{margin:0}
 .ktile small{color:var(--n-500);font-size:var(--fs-xs)}
 .ktile.none{opacity:.6}
 .kbrowse>.klink{margin-top:var(--s-2)}
+/* Search button: shows or hides the search box, year, sort and dates (like the public website) */
+.searchtoggle{display:inline-flex;align-items:center;gap:6px;height:34px;min-height:34px;padding:0 var(--s-4);border:1px solid var(--n-300);border-radius:var(--r-full);background:var(--n-0);color:var(--n-700);font:inherit;font-size:var(--fs-sm);font-weight:600;cursor:pointer;transition:background var(--t) var(--ease),border-color var(--t) var(--ease),color var(--t) var(--ease)}
+.searchtoggle:hover{border-color:var(--n-400);color:var(--n-900)}
+.searchtoggle[aria-expanded="true"],.searchtoggle.on{background:var(--primary-700);border-color:var(--primary-700);color:#fff}
+.kspanel[hidden]{display:none}
 /* Browse dropdowns (Category / Intervention / Coordinator) in one row, like the public website */
 .kpick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s-2)}
 .kpick select{width:100%;min-width:0;text-overflow:ellipsis}

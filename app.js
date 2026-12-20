@@ -363,7 +363,20 @@ function filtersActive() {
   return !!(anyPicked() || docFromLink || $('q').value.trim() || $('year').value || $('sort').value !== 'new' || CardKit.active());
 }
 
+// The Search button shows or hides the search box, year, sort and dates. It stays coloured
+// while any of those is in use, so a hidden search is never forgotten.
+function searchInUse() {
+  return !!($('q').value.trim() || $('year').value || $('sort').value !== 'new' || CardKit.active());
+}
+function setSearchOpen(open) {
+  $('searchPanel').hidden = !open;
+  $('searchToggle').setAttribute('aria-expanded', String(open));
+  if (open) $('q').focus();
+}
+function markSearchToggle() { $('searchToggle').classList.toggle('on', searchInUse()); }
+
 function renderDocs() {
+  markSearchToggle();
   const words = $('q').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const year = $('year').value;
   const sort = $('sort').value;
@@ -526,6 +539,7 @@ document.addEventListener('DOMContentLoaded', function() {
     if (button.dataset.act === 'clear') clearFilters();
   });
   $('clearBtn').addEventListener('click', clearFilters);
+  $('searchToggle').addEventListener('click', function() { setSearchOpen($('searchPanel').hidden); });
   CardKit.mount($('dateBar'), function() { docFromLink = ''; renderDocs(); });
 
   let typing;
@@ -554,6 +568,7 @@ document.addEventListener('DOMContentLoaded', function() {
   $('yearNow').textContent = String(new Date().getFullYear());
 
   readUrlState();
+  if ($('q').value || $('year').dataset.wanted) { $('searchPanel').hidden = false; $('searchToggle').setAttribute('aria-expanded', 'true'); }
   buildFooterLinks();
   load();
 });

@@ -20,8 +20,8 @@
   <meta name="apple-mobile-web-app-title" content="DIET Chamba">
   <link rel="preconnect" href="https://script.google.com">
   <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
-  <link rel="stylesheet" href="styles.css?v=24">
-  <script src="app.js?v=24" defer></script>
+  <link rel="stylesheet" href="styles.css?v=25">
+  <script src="app.js?v=25" defer></script>
 </head>
 <body>
   <a class="skip" href="#documents">Skip to documents</a>
@@ -50,22 +50,25 @@
   <main id="main">
     <div id="status" class="status" role="status" aria-live="polite" hidden></div>
 
-    <div class="tools" role="search">
-      <div class="searchbox">
-        <input id="q" type="search" placeholder="Search document no., title, reference or keyword" aria-label="Search documents" autocomplete="off" enterkeyhint="search">
-      </div>
-      <select id="year" aria-label="Filter by year"><option value="">All years</option></select>
-      <select id="sort" aria-label="Sort documents">
-        <option value="new">Newest first</option>
-        <option value="old">Oldest first</option>
-        <option value="az">Title A–Z</option>
-      </select>
-    </div>
-    <div id="dateBar"></div>
 
     <section id="browse" aria-labelledby="browseTitle">
       <div class="sectionhead">
         <h2 id="browseTitle">Browse</h2>
+        <button type="button" id="searchToggle" class="searchtoggle" aria-expanded="false" aria-controls="searchPanel"><span aria-hidden="true">🔍</span> Search</button>
+      </div>
+      <div id="searchPanel" class="searchpanel" hidden>
+      <div class="tools" role="search">
+        <div class="searchbox">
+          <input id="q" type="search" placeholder="Search document no., title, reference or keyword" aria-label="Search documents" autocomplete="off" enterkeyhint="search">
+        </div>
+        <select id="year" aria-label="Filter by year"><option value="">All years</option></select>
+        <select id="sort" aria-label="Sort documents">
+          <option value="new">Newest first</option>
+          <option value="old">Oldest first</option>
+          <option value="az">Title A–Z</option>
+        </select>
+      </div>
+      <div id="dateBar"></div>
       </div>
       <div class="browsepick">
         <select id="fCategory" data-field="category" aria-label="Category"><option value="">Category</option></select>
