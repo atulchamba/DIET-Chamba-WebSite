@@ -24,13 +24,19 @@ function interventionStaffSyncOn_() {
   return PropertiesService.getScriptProperties().getProperty(INTERVENTION_STAFF_PROP) === 'on';
 }
 
-/** email -> coordinator name, for every valid email in the Interventions sheet (any row). */
+/** The coordinator's email for a row of the Interventions sheet: from People (found by mobile), else column E. */
+function interventionRowEmail_(r) {
+  const p = interventionPerson_(r);
+  return p ? p.email : normaliseEmail_(r[4]);
+}
+
+/** email -> coordinator name, for every coordinator in the Interventions sheet (any row). */
 function interventionEmails_() {
   const out = {};
   const sh = db_().getSheetByName(APP.INTERVENTIONS);
   if (!sh || sh.getLastRow() < 2) return out;
-  sh.getRange(2, 1, sh.getLastRow() - 1, Math.min(5, sh.getMaxColumns())).getValues().forEach(function(r) {
-    const email = normaliseEmail_(r[4]);
+  sh.getRange(2, 1, sh.getLastRow() - 1, Math.min(6, sh.getMaxColumns())).getValues().forEach(function(r) {
+    const email = interventionRowEmail_(r);
     if (!isValidEmail_(email)) return;
     if (!out[email]) out[email] = String(r[1] || '').trim();
   });
@@ -243,11 +249,11 @@ function removeStaffOnlyCoordinator(coordinator, email) {
   try {
     const sh = db_().getSheetByName(APP.INTERVENTIONS);
     if (!sh || sh.getLastRow() < 2) throw new Error('Not found.');
-    const rows = sh.getRange(2, 1, sh.getLastRow() - 1, 5).getValues();
+    const rows = sh.getRange(2, 1, sh.getLastRow() - 1, Math.min(6, sh.getMaxColumns())).getValues();
     for (let i = rows.length - 1; i >= 0; i--) {
       const r = rows[i];
       if (String(r[0] || '').trim()) continue;
-      if (String(r[1] || '').trim().toLowerCase() !== name || normaliseEmail_(r[4]) !== mail) continue;
+      if (String(r[1] || '').trim().toLowerCase() !== name || interventionRowEmail_(r) !== mail) continue;
       sh.deleteRow(i + 2);
       removed++;
     }
@@ -264,7 +270,10 @@ function getStaffOnlyCoordinators_() {
   const sh = db_().getSheetByName(APP.INTERVENTIONS);
   if (!sh || sh.getLastRow() < 2) return [];
   const t = function(v) { return String(v == null ? '' : v).trim(); };
-  return sh.getRange(2, 1, sh.getLastRow() - 1, Math.min(5, sh.getMaxColumns())).getValues()
+  return sh.getRange(2, 1, sh.getLastRow() - 1, Math.min(6, sh.getMaxColumns())).getValues()
     .filter(function(r) { return !t(r[0]) && t(r[1]); })
-    .map(function(r) { return { coordinator: t(r[1]), designation: t(r[2]), phone: t(r[3]), email: t(r[4]) }; });
+    .map(function(r) {
+      const p = interventionPerson_(r) || {};
+      return { coordinator: t(r[1]), designation: p.designation || t(r[2]), phone: p.mobile || t(r[3]), email: p.email || t(r[4]) };
+    });
 }

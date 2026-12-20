@@ -221,12 +221,21 @@ function cleanPersonDetails_(d, required) {
   return out;
 }
 
-/** Writes a person's contact details (and a block, when given) on their row. The caller holds the lock. */
+/**
+ * Writes a person's contact details (and a block, when given) on their row. The caller holds the lock.
+ * Interventions are linked to coordinators by mobile, so a changed mobile is changed there too.
+ */
 function writePersonDetails_(sh, row, d, block) {
   ensurePeopleHeaders_(sh);
+  const oldMobile = String(sh.getRange(row, PC.mobile).getValue() || '').trim();
   const range = sh.getRange(row, PC.designation, 1, 4);
   range.setNumberFormat('@');
   range.setValues([[d.designation, d.mobile, d.school, d.udise]]);
+  PEOPLE_CONTACTS_MEMO_ = null;
+  PEOPLE_INDEX_MEMO_ = null;
+  if (mobileKey_(oldMobile) && mobileKey_(oldMobile) !== mobileKey_(d.mobile)) {
+    followMobileChange_(oldMobile, d.mobile, normaliseEmail_(sh.getRange(row, PC.email).getValue()));
+  }
   if (block !== undefined && String(sh.getRange(row, PC.group).getValue() || '').trim() !== 'DEOs') {
     sh.getRange(row, PC.block).setNumberFormat('@').setValue(block || '');
   }
@@ -401,26 +410,138 @@ function peopleContacts_() {
   return out;
 }
 
+/* ---- Interventions are linked to their coordinator by MOBILE (user, 20 Dec 2026) ----
+ * Interventions sheet: A Intervention | B Coordinator | C Designation | D Phone | E Email.
+ * For a coordinator who is in People (the Staff sheet) with a mobile, the row keeps only the
+ * name (B) and the mobile (D): designation and email come from People, matched on the mobile.
+ * A row whose coordinator is not in People, or has no mobile there yet, keeps its own details
+ * and is still matched on its email, so no link is lost.
+ */
+
+/** A mobile number as its 10 digits (+91, 91 or 0 in front dropped), or '' when it is not one. */
+function mobileKey_(v) {
+  let d = String(v == null ? '' : v).replace(/\D/g, '');
+  if (d.length === 11 && d.charAt(0) === '0') d = d.slice(1);
+  if (d.length === 12 && d.slice(0, 2) === '91') d = d.slice(2);
+  return /^\d{10}$/.test(d) ? d : '';
+}
+
+let PEOPLE_INDEX_MEMO_ = null;
 /**
- * After Edit details the person's details live in the Staff sheet only: the Designation and
- * Phone cells of their rows in the Interventions sheet (matched on the Email column or the one
- * after it) are emptied, and the Interventions list shows the People details from then on.
+ * People by mobile and by email: { byMobile: { '98xxxxxxxx': person }, byEmail: { email: person } },
+ * person = { email, name, designation, mobile }. A mobile that two people share links to nobody.
+ */
+function peopleIndex_() {
+  if (PEOPLE_INDEX_MEMO_) return PEOPLE_INDEX_MEMO_;
+  const out = { byMobile: {}, byEmail: {} };
+  const shared = {};
+  try {
+    if (staffMerged_()) {
+      const map = memberMap_();
+      Object.keys(map).forEach(function(e) {
+        const m = map[e];
+        const p = { email: e, name: m.name || '', designation: m.designation || '', mobile: m.mobile || '' };
+        out.byEmail[e] = p;
+        const k = mobileKey_(m.mobile);
+        if (!k) return;
+        if (out.byMobile[k] && out.byMobile[k].email !== e) shared[k] = true;
+        else out.byMobile[k] = p;
+      });
+      Object.keys(shared).forEach(function(k) { delete out.byMobile[k]; });
+    }
+  } catch (e) { /* only a help */ }
+  PEOPLE_INDEX_MEMO_ = out;
+  return out;
+}
+
+/** The People person a row of the Interventions sheet points to: by mobile (D), else by email (E or F). */
+function interventionPerson_(r) {
+  const ix = peopleIndex_();
+  return ix.byMobile[mobileKey_(r[3])] || ix.byEmail[normaliseEmail_(r[4])] || ix.byEmail[normaliseEmail_(r[5])] || null;
+}
+
+/**
+ * Rewrites every Interventions row whose coordinator is in People with a mobile to the short
+ * form: name and mobile only (designation and email are then read from People). Rows that cannot
+ * be matched are left exactly as they are. The caller holds the script lock.
+ * Returns { linked: n, unmatched: ['Coordinator (intervention)'] }.
+ */
+function linkInterventionsByMobile_() {
+  const result = { linked: 0, unmatched: [] };
+  const sh = db_().getSheetByName(APP.INTERVENTIONS);
+  if (!sh || sh.getLastRow() < 2) return result;
+  PEOPLE_INDEX_MEMO_ = null;
+  const cols = Math.min(6, sh.getMaxColumns());
+  const rows = sh.getRange(2, 1, sh.getLastRow() - 1, cols).getValues();
+  rows.forEach(function(r, i) {
+    const coord = String(r[1] || '').trim();
+    if (!coord && !String(r[4] || '').trim() && !String(r[3] || '').trim()) return;
+    const p = interventionPerson_(r);
+    if (!p || !mobileKey_(p.mobile)) {
+      if (coord) result.unmatched.push(coord + (String(r[0] || '').trim() ? ' (' + String(r[0]).trim() + ')' : ''));
+      return;
+    }
+    const sixth = cols >= 6 && normaliseEmail_(r[5]) === p.email;
+    if (!String(r[2] || '').trim() && String(r[3] || '').trim() === p.mobile && !String(r[4] || '').trim() && !sixth) return;
+    const range = sh.getRange(i + 2, 3, 1, 3);
+    range.setNumberFormat('@');
+    range.setValues([['', p.mobile, '']]);
+    if (sixth) sh.getRange(i + 2, 6).setValue('');
+    result.linked++;
+  });
+  return result;
+}
+
+/**
+ * A person's mobile changed in People: their Interventions rows follow. With no new mobile the
+ * row is linked by email again, so it is never lost. The caller holds the script lock.
+ */
+function followMobileChange_(oldMobile, newMobile, email) {
+  try {
+    const sh = db_().getSheetByName(APP.INTERVENTIONS);
+    if (!sh || sh.getLastRow() < 2) return;
+    const oldKey = mobileKey_(oldMobile);
+    const phones = sh.getRange(2, 4, sh.getLastRow() - 1, 2).getValues();
+    phones.forEach(function(r, i) {
+      if (mobileKey_(r[0]) !== oldKey) return;
+      const range = sh.getRange(i + 2, 4, 1, 2);
+      range.setNumberFormat('@');
+      range.setValues([mobileKey_(newMobile) ? [newMobile, ''] : ['', email || String(r[1] || '')]]);
+    });
+  } catch (e) { /* the timer links again within 15 minutes */ }
+}
+
+/** Owner task: links every intervention to its coordinator by mobile, and lists those it could not. */
+function linkInterventionsByMobile() {
+  requireRole_(['Administrator']);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  let r;
+  try {
+    r = linkInterventionsByMobile_();
+  } finally {
+    lock.releaseLock();
+  }
+  Logger.log(r.linked + ' Interventions row(s) now point to their coordinator by mobile.');
+  if (r.unmatched.length) {
+    Logger.log('Still linked by email (the coordinator is not in People, or has no mobile there). ' +
+      'Add their mobile in People and run this again:');
+    r.unmatched.forEach(function(x) { Logger.log('  - ' + x); });
+  } else {
+    Logger.log('Every coordinator is linked by mobile.');
+  }
+}
+
+/**
+ * After Edit details the person's details live in the Staff sheet only: their rows in the
+ * Interventions sheet keep just the name and mobile (linkInterventionsByMobile_).
  * The caller holds the script lock. Returns a short note, or ''.
  */
 function moveInterventionDetailsToPeople_(email) {
   try {
-    const sh = db_().getSheetByName(APP.INTERVENTIONS);
-    if (!sh || sh.getLastRow() < 2) return '';
-    const rows = sh.getRange(2, 1, sh.getLastRow() - 1, Math.min(6, sh.getMaxColumns())).getValues();
-    let n = 0;
-    rows.forEach(function(r, i) {
-      if (normaliseEmail_(r[4]) !== email && normaliseEmail_(r[5]) !== email) return;
-      if (!String(r[2] || '').trim() && !String(r[3] || '').trim()) return;
-      sh.getRange(i + 2, 3, 1, 2).setValues([['', '']]);
-      n++;
-    });
     PEOPLE_CONTACTS_MEMO_ = null;
-    return n ? ' Their designation and phone are now kept only here (removed from ' + n + ' Interventions row' + (n === 1 ? '' : 's') + ').' : '';
+    const r = linkInterventionsByMobile_();
+    return r.linked ? ' ' + r.linked + ' Interventions row' + (r.linked === 1 ? ' now finds its' : 's now find their') + ' coordinator by mobile.' : '';
   } catch (e) {
     return '';
   }

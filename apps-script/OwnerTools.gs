@@ -21,6 +21,8 @@ const OWNER_TASKS = [
     note: 'Copies current Staff members into the Interventions sheet, then keeps the Staff group equal to the emails in that sheet. Run the preview first.' },
   { fn: 'stopInterventionStaffSync', label: 'Stop syncing coordinators into Staff',
     note: 'The Interventions sheet stops changing the Staff group. Nobody loses access.' },
+  { fn: 'linkInterventionsByMobile', label: 'Link interventions to coordinators by mobile',
+    note: 'Each intervention finds its coordinator in People by mobile number. Lists coordinators still found by email (not in People, or no mobile there). Also runs by itself every 15 minutes. Safe to run again.' },
   { fn: 'rebuildMembersIndex', label: 'Rebuild the Staff area list',
     note: 'Rewrites the list of Restricted documents that the Staff area shows.' },
   { fn: 'setupGroups', label: 'Set up user groups',

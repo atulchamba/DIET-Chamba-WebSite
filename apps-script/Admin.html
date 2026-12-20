@@ -320,7 +320,7 @@
       <select id="ivPick"></select>
       <span id="ivPickDetails" class="note"></span>
     </div>
-    <p class="note">Someone missing? Add them in the People tab first (they need not have sign-in).</p>
+    <p class="note">The intervention is linked to the coordinator by their mobile number in People, so keep it up to date there. Someone missing? Add them in the People tab first (they need not have sign-in).</p>
     <div class="dialogactions">
       <button type="button" class="btn gray" id="ivDlgCancel">Cancel</button>
       <button type="button" class="btn" id="ivDlgSave">Save</button>
@@ -364,7 +364,10 @@
   </dialog>
 
   <dialog id="editDialog">
-    <h2>Edit document details</h2>
+    <div class="dlgtitle">
+      <a id="editSerial" class="serial" target="_blank" rel="noopener noreferrer" hidden></a>
+      <h2>Edit document details</h2>
+    </div>
     <form id="editForm">
       <div class="grid">
         <div class="field full">
@@ -1108,17 +1111,26 @@ var ListTools = (function() {
       }).saveIntervention(name, '', '', '', '', 'add');
     }
 
+    // A mobile number as its 10 digits (+91 or 0 in front dropped), or '' (same as mobileKey_ in People.gs).
+    function mobileKey(v) {
+      let d = String(v == null ? '' : v).replace(/\D/g, '');
+      if (d.length === 11 && d.charAt(0) === '0') d = d.slice(1);
+      if (d.length === 12 && d.slice(0, 2) === '91') d = d.slice(2);
+      return /^\d{10}$/.test(d) ? d : '';
+    }
     // The coordinator choices: everyone in People with a name, then coordinators already in
-    // the Interventions sheet who are not in People. Same person (email or name) only once.
+    // the Interventions sheet who are not in People. Same person (mobile, email or name) only once.
     function coordinatorChoices() {
       const out = [];
       const seen = {};
       const add = c => {
         const name = String(c.name || '').trim();
         if (!name) return;
+        const kM = mobileKey(c.phone) ? 'm:' + mobileKey(c.phone) : '';
         const kE = c.email ? 'e:' + c.email.toLowerCase() : '';
         const kN = 'n:' + name.toLowerCase();
-        if ((kE && seen[kE]) || seen[kN]) return;
+        if ((kM && seen[kM]) || (kE && seen[kE]) || seen[kN]) return;
+        if (kM) seen[kM] = 1;
         if (kE) seen[kE] = 1;
         seen[kN] = 1;
         out.push({ name: name, designation: c.designation || '', phone: c.phone || '', email: c.email || '', from: c.from });
@@ -1134,7 +1146,10 @@ var ListTools = (function() {
       ivEditing = button.dataset.name;
       ivChoices = coordinatorChoices();
       const current = { name: button.dataset.coord || '', designation: button.dataset.desig || '', phone: button.dataset.phone || '', email: button.dataset.email || '' };
-      let at = ivChoices.findIndex(c => current.email && c.email.toLowerCase() === current.email.toLowerCase());
+      // The current coordinator is found by mobile first (that is the link), then email, then name.
+      const curMobile = mobileKey(current.phone);
+      let at = ivChoices.findIndex(c => curMobile && mobileKey(c.phone) === curMobile);
+      if (at < 0) at = ivChoices.findIndex(c => current.email && c.email.toLowerCase() === current.email.toLowerCase());
       if (at < 0) at = ivChoices.findIndex(c => current.name && c.name.toLowerCase() === current.name.toLowerCase());
       if (at < 0 && current.name) { ivChoices.unshift(Object.assign({ from: 'list' }, current)); at = 0; }
       const opt = (c, i) => `<option value="${i}">${esc(c.name + (c.designation ? ' — ' + c.designation : ''))}</option>`;
@@ -1636,6 +1651,13 @@ var ListTools = (function() {
       const d = (state.documents || []).find(x => x.id === id);
       if (!d) return;
       editingId = id;
+      // The document number in its red circle, as on the card; it opens the document.
+      const serial = document.getElementById('editSerial');
+      serial.hidden = !d.serial;
+      serial.textContent = d.serial || '';
+      if (d.viewUrl) serial.href = d.viewUrl; else serial.removeAttribute('href');
+      serial.title = 'Document number ' + (d.serial || '') + (d.viewUrl ? ': open the document' : '');
+      serial.setAttribute('aria-label', serial.title + (d.viewUrl ? ' (opens in a new tab)' : ''));
       document.getElementById('editTitle').value = d.title;
       document.getElementById('editCategory').value = d.category;
       document.getElementById('editRef').value = d.referenceNumber;

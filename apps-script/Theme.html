@@ -352,6 +352,11 @@ dialog{border:1px solid var(--n-200);border-radius:var(--r-xl);padding:var(--s-6
 dialog[open]{animation:dlg-in .2s var(--ease)}
 dialog::backdrop{background:rgba(20,34,63,.45);backdrop-filter:blur(1px);-webkit-backdrop-filter:blur(1px)}
 dialog h2{font-size:var(--fs-lg);margin:0 0 var(--s-3)}
+dialog .dlgtitle{display:flex;align-items:center;gap:var(--s-3);margin:0 0 var(--s-3)}
+dialog .dlgtitle h2{margin:0}
+dialog .dlgtitle .serial{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:40px;height:40px;padding:0 8px;border:1.5px solid var(--danger-600);border-radius:var(--r-full);background:var(--danger-50);color:var(--danger-600);font-size:var(--fs-md);font-weight:700;font-variant-numeric:tabular-nums;line-height:1;text-decoration:none}
+dialog .dlgtitle a.serial[href]:hover,dialog .dlgtitle a.serial[href]:focus-visible{background:var(--danger-600);color:#fff}
+dialog .dlgtitle .serial[hidden]{display:none}
 dialog p{line-height:1.55;overflow-wrap:anywhere}
 dialog.msgbox,#errorDialog{width:min(460px,92vw)}
 dialog.msgbox p,#errorDialog p{margin:0 0 var(--s-4)}

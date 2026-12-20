@@ -2671,6 +2671,8 @@ function visibilityTick_() {
   try {
     // Members into the Staff sheet, once (People.gs).
     try { if (!staffMerged_()) peopleSheet_(); } catch (e) { failures.push('Staff sheet merge: ' + e.message); }
+    // Interventions point to their coordinator by mobile (People.gs).
+    try { linkInterventionsByMobile_(); } catch (e) { failures.push('Interventions by mobile: ' + e.message); }
     // DEO directory entries become group access (and stop it when removed).
     try { syncDirectory_(); } catch (e) { failures.push('DEO directory: ' + e.message); }
     // Coordinators in the Interventions sheet are Staff (InterventionStaff.gs; off until turned on).
@@ -3658,16 +3660,17 @@ function getInterventions_() {
   if (!sh || sh.getLastRow() < 2) return [];
   const t = function(v) { return String(v == null ? '' : v).trim(); };
   const cols = Math.min(6, sh.getMaxColumns());
-  const people = peopleContacts_();   // People (Staff sheet) details win: they are kept there
+  // The coordinator is found in People (Staff sheet) by mobile, else by email (People.gs);
+  // People's details win: they are kept there only.
   return sh.getRange(2, 1, sh.getLastRow() - 1, cols).getValues()
     .map(r => {
-      const p = people[normaliseEmail_(r[4])] || people[normaliseEmail_(r[5])] || {};
+      const p = interventionPerson_(r) || {};
       return {
         name: t(r[0]),
-        coordinator: t(r[1]),
+        coordinator: t(r[1]) || p.name || '',
         designation: p.designation || t(r[2]),
         phone: p.mobile || t(r[3]),
-        email: t(r[4])
+        email: p.email || t(r[4])
       };
     })
     .filter(x => x.name);
@@ -3705,8 +3708,14 @@ function saveIntervention(name, coordinator, designation, phone, email, mode) {
   if (!name) throw new Error('Enter the intervention name.');
   if (!coordinator && (designation || phone || email)) throw new Error('Choose the coordinator, or leave all the coordinator details empty.');
   if (email && !isValidEmail_(email)) throw new Error('Enter a valid email address for the coordinator, or leave it empty.');
-  // Someone whose details are in People: their designation and phone are kept there only.
-  if (email && peopleContacts_()[email]) { designation = ''; phone = ''; }
+  // Someone in People with a mobile is linked by that mobile only: their designation and email
+  // are read from People (People.gs, interventionPerson_). Letters still get the full details.
+  const person = coordinator ? interventionPerson_(['', '', '', phone, email]) : null;
+  let letterDetails = { designation: designation, phone: phone, email: email };
+  if (person && mobileKey_(person.mobile)) {
+    letterDetails = { designation: person.designation, phone: person.mobile, email: person.email };
+    designation = ''; phone = person.mobile; email = '';
+  }
 
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
@@ -3736,7 +3745,7 @@ function saveIntervention(name, coordinator, designation, phone, email, mode) {
       const oldCoord = String(rows[index][1] || '').trim().toLowerCase();
       linked = updateLinkedDocuments_(r => String(r[20] || '').trim().toLowerCase() === ivName.toLowerCase() &&
         (!String(r[21] || '').trim() || String(r[21] || '').trim().toLowerCase() === oldCoord),
-        { 22: coordinator, 23: designation, 24: phone, 25: email });
+        { 22: coordinator, 23: letterDetails.designation, 24: letterDetails.phone, 25: letterDetails.email });
       message = (coordinator ? 'Coordinator details updated for "' + ivName + '".' : '"' + ivName + '" now has no coordinator.') +
         (linked.length ? ' ' + linked.length + ' letter' + (linked.length === 1 ? '' : 's') + ' filed under it now show' +
           (linked.length === 1 ? 's' : '') + ' ' + (coordinator || 'no coordinator') + '.' : '');
