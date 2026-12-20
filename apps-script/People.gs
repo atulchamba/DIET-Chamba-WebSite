@@ -214,13 +214,13 @@ function cleanPersonDetails_(d, required) {
   };
   if (out.mobile) {
     const m = out.mobile.replace(/^(\+?91|0)(?=\d{10}$)/, '');
-    if (!/^[6-9]\d{9}$/.test(m)) throw new Error('Enter a 10-digit mobile number (for example 9876543210).');
+    if (!/^[6-9]\d{9}$/.test(m)) throw new Error('Enter a 10-digit WhatsApp number (for example 9876543210).');
     out.mobile = m;
   }
   if (out.udise && !/^\d{11}$/.test(out.udise)) throw new Error('The UDISE code has 11 digits. Check it, or leave it empty.');
   if (required) {
     if (!out.designation) throw new Error('Enter the person\'s designation.');
-    if (!out.mobile) throw new Error('Enter the person\'s mobile number.');
+    if (!out.mobile) throw new Error('Enter the person\'s WhatsApp number.');
   }
   return out;
 }
@@ -585,4 +585,106 @@ function moveInterventionDetailsToPeople_(email) {
   } catch (e) {
     return '';
   }
+}
+
+/* ------------------------------------------------------------------ */
+/*  Change a person's email (Admin > Staff > Edit details)            */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Administrators: moves a person to a new email address. The new address gets the same access
+ * first (role: documents folder and database; group: Staff folder or the group's list and
+ * documents; DEOs: the directory), then the Staff row, the Interventions sheet and the letters
+ * assigned to or by them are changed, and only then is the old address's access taken away.
+ * Documents they uploaded keep the old email as "Uploaded by" (that is a record).
+ */
+function changePersonEmail(oldEmail, newEmail) {
+  const actor = requireRole_(['Administrator']).email;
+  oldEmail = normaliseEmail_(oldEmail);
+  newEmail = normaliseEmail_(newEmail);
+  if (!isValidEmail_(newEmail)) throw new Error('Enter a valid email address.');
+  if (oldEmail === newEmail) return { message: 'The email is unchanged.', email: newEmail };
+  if (oldEmail === normaliseEmail_(actor)) {
+    throw new Error('You cannot change your own email here. Ask another administrator, or add your new email as a person first.');
+  }
+  const warnings = [];
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  let m;
+  try {
+    const sh = peopleSheet_();
+    const map = memberMap_();
+    m = map[oldEmail];
+    if (!m) throw new Error('Person not found. Refresh the page and try again.');
+    if (map[newEmail] || getStaffRole_(newEmail)) {
+      throw new Error(newEmail + ' is already in the Staff list. Remove that row first, or choose another email.');
+    }
+
+    // 1. The new address gets the same access (stops here, changing nothing, if Drive refuses).
+    if (m.role) {
+      DriveApp.getFolderById(prop_('ROOT_FOLDER_ID')).addEditor(newEmail);
+      DriveApp.getFileById(db_().getId()).addEditor(newEmail);
+    }
+    if (m.group === 'Staff') DriveApp.getFolderById(prop_('RESTRICTED_FOLDER_ID')).addViewer(newEmail);
+    else if (m.group) groupIndexFile_(m.group).addViewer(newEmail);
+
+    // 2. The Staff row (one row per person: every detail stays on it).
+    sh.getRange(m.row, PC.email).setNumberFormat('@').setValue(newEmail);
+    PEOPLE_CONTACTS_MEMO_ = null;
+    PEOPLE_INDEX_MEMO_ = null;
+
+    // 3. Where the old email is written elsewhere.
+    replaceEmailInSheet_(db_().getSheetByName(APP.INTERVENTIONS), [5, 6], oldEmail, newEmail);
+    try {
+      const lsh = db_().getSheetByName(LETTERS.SHEET);
+      replaceEmailInSheet_(lsh, [LC['Assignee Email'] + 1, LC['Assigned By'] + 1], oldEmail, newEmail);
+    } catch (e) { warnings.push('letters assigned to them still show the old email'); }
+
+    // 4. The old address loses its access.
+    if (m.role) {
+      try { DriveApp.getFolderById(prop_('ROOT_FOLDER_ID')).removeEditor(oldEmail); } catch (e) { warnings.push('documents folder'); }
+      try { DriveApp.getFileById(db_().getId()).removeEditor(oldEmail); } catch (e) { warnings.push('database spreadsheet'); }
+    }
+    if (m.group === 'Staff') {
+      try { DriveApp.getFolderById(prop_('RESTRICTED_FOLDER_ID')).removeViewer(oldEmail); } catch (e) { warnings.push('Staff folder'); }
+    } else if (m.group) {
+      try { groupIndexFile_(m.group).removeViewer(oldEmail); } catch (e) { warnings.push(m.group + ' list'); }
+    }
+    audit_(actor, 'CHANGE_EMAIL', oldEmail, newEmail);
+  } finally {
+    lock.releaseLock();
+  }
+  // Slower Drive work, outside the lock.
+  let extra = '';
+  if (m.group && m.group !== 'Staff') {
+    extra += syncMemberDocShares_(oldEmail, m.group, null);
+    extra += syncMemberDocShares_(newEmail, null, m.group);
+  }
+  if (m.group === 'DEOs') {
+    extra += setDirectoryEditor_(newEmail, true);
+    extra += setDirectoryEditor_(oldEmail, false);
+  }
+  if (m.role === 'Administrator') extra += applySheetLocks_();
+  refreshAccessListQuietly_();
+  clearPublicCache_();
+  return {
+    email: newEmail,
+    message: (m.name || oldEmail) + ' now uses ' + newEmail + '. ' + oldEmail + ' can no longer sign in.' + extra +
+      (warnings.length ? ' WARNING: could not change: ' + warnings.join(', ') + '. Check it in Google Drive.' : '')
+  };
+}
+
+/** Replaces an email in the given columns (1 = A) of a sheet, whole cells only. Never throws. */
+function replaceEmailInSheet_(sh, cols, oldEmail, newEmail) {
+  if (!sh || sh.getLastRow() < 2) return;
+  cols.forEach(function(c) {
+    if (c > sh.getMaxColumns()) return;
+    const range = sh.getRange(2, c, sh.getLastRow() - 1, 1);
+    const values = range.getValues();
+    let changed = false;
+    values.forEach(function(r) {
+      if (normaliseEmail_(r[0]) === oldEmail) { r[0] = newEmail; changed = true; }
+    });
+    if (changed) range.setValues(values);
+  });
 }

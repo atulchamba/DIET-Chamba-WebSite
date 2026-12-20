@@ -886,7 +886,10 @@ function lettersLink_() {
 /** Sends one email if the day's quota allows; returns true when sent. Never throws. */
 function sendLetterMail_(to, subject, body) {
   try {
-    if (!to || MailApp.getRemainingDailyQuota() < 5) return false;
+    if (!to) return false;
+    // The same message is offered on WhatsApp to whoever did the action (WhatsApp.gs).
+    whatsAppNote_(to, subject, body + '\n\nStaff area: ' + lettersLink_());
+    if (MailApp.getRemainingDailyQuota() < 5) return false;
     MailApp.sendEmail(to, '[DIET Chamba] ' + subject,
       body + '\n\nSign in to the staff area: ' + lettersLink_() +
       '\n\nThis is an automatic message from the DIET Chamba website.');
