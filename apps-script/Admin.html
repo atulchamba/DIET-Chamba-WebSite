@@ -15,6 +15,19 @@
     <h1><img class="hlogo" src="https://atulchamba.github.io/DIET-Chamba-WebSite/icons/logo-192.png" alt="" width="36" height="36">DIET Chamba · Administration</h1>
     <div id="who">Verifying authorised account…</div>
     <div class="acct">
+      <div class="menu" id="menu">
+        <button type="button" class="menubtn" id="menuBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="tabs" title="Upload, documents, letters and other staff work">☰ Menu</button>
+        <div class="menulist" id="tabs" role="menu" hidden>
+          <button type="button" role="menuitem" data-tab="upload">Upload document</button>
+          <button type="button" role="menuitem" data-tab="manage">Manage documents</button>
+          <button type="button" role="menuitem" data-tab="letters">My letters</button>
+          <button type="button" role="menuitem" data-tab="letters" data-newletter>✍ New letter</button>
+          <button type="button" role="menuitem" data-tab="categories" data-admin-only>Categories</button>
+          <button type="button" role="menuitem" data-tab="members" data-admin-only>👥 Staff</button>
+          <button type="button" role="menuitem" data-tab="interventions" data-admin-only>Interventions</button>
+          <button type="button" role="menuitem" data-tab="ownertools" hidden>Owner tools</button>
+        </div>
+      </div>
       <a href="<?= switchUrl ?>" target="_top" title="Choose another Google account for the staff area. You stay signed in to your other Google apps.">Switch account</a>
       <a class="signout" href="https://atulchamba.github.io/DIET-Chamba-WebSite/" target="_top" title="Leave the staff area and go back to the public website">Exit to website</a>
     </div>
@@ -22,17 +35,6 @@
 
   <div class="wrap">
     <div id="message" class="msg" role="status" aria-live="polite"></div>
-
-    <div class="tabs" id="tabs">
-      <button type="button" data-tab="upload">Upload document</button>
-      <button type="button" data-tab="manage">Manage documents</button>
-      <button type="button" data-tab="letters">My letters</button>
-      <button type="button" data-tab="letters" data-newletter>✍ New letter</button>
-      <button type="button" data-tab="categories" data-admin-only>Categories</button>
-      <button type="button" data-tab="members" data-admin-only>👥 Staff</button>
-      <button type="button" data-tab="interventions" data-admin-only>Interventions</button>
-      <button type="button" data-tab="ownertools" hidden>Owner tools</button>
-    </div>
 
     <section id="upload" class="panel" hidden>
       <h2>Upload a new document</h2>
@@ -707,6 +709,8 @@ var ListTools = (function() {
     }
     // Opens another staff page (or signs out) with this sign-in, without putting it in the address.
     function openStaffPage(fields, target) {
+      // On the website (staff-api.js) staff pages are plain website pages.
+      if (window.STAFF_WEB) return window.STAFF_WEB.open(fields, target);
       const form = document.createElement('form');
       form.method = 'post';
       form.action = STAFF_URL;
@@ -1122,8 +1126,13 @@ var ListTools = (function() {
       if (d.length === 12 && d.slice(0, 2) === '91') d = d.slice(2);
       return /^\d{10}$/.test(d) ? d : '';
     }
-    // The coordinator choices: everyone in People with a name, then coordinators already in
-    // the Interventions sheet who are not in People. Same person (mobile, email or name) only once.
+    // A name without titles (Sh., Smt., Dr. ...), for comparing (same as nameKey_ in People.gs).
+    function nameKey(n) {
+      return String(n || '').toLowerCase().replace(/\b(sh|shri|smt|dr|ms|mr|mrs|km|kumari)\b\.?/g, ' ').replace(/[^a-z]/g, '');
+    }
+    // The coordinator choices: everyone in the Staff sheet with a name. Same person (mobile or
+    // name) only once. A current coordinator not in Staff is shown on its own so it is not lost.
+    // Not by email: a test or office email can be on the rows of several coordinators.
     function coordinatorChoices() {
       const out = [];
       const seen = {};
@@ -1131,17 +1140,14 @@ var ListTools = (function() {
         const name = String(c.name || '').trim();
         if (!name) return;
         const kM = mobileKey(c.phone) ? 'm:' + mobileKey(c.phone) : '';
-        const kE = c.email ? 'e:' + c.email.toLowerCase() : '';
-        const kN = 'n:' + name.toLowerCase();
-        if ((kM && seen[kM]) || (kE && seen[kE]) || seen[kN]) return;
+        const kN = 'n:' + (nameKey(name) || name.toLowerCase());
+        if ((kM && seen[kM]) || seen[kN]) return;
         if (kM) seen[kM] = 1;
-        if (kE) seen[kE] = 1;
         seen[kN] = 1;
         out.push({ name: name, designation: c.designation || '', phone: c.phone || '', email: c.email || '', from: c.from });
       };
+      // Only people in the Staff sheet (user, 20 Dec 2026): their details are kept there.
       (state.signIns || []).forEach(p => add({ name: p.name, designation: p.designation, phone: p.mobile, email: p.email, from: 'people' }));
-      const people = state.people || {};
-      Object.keys(people).forEach(k => add(Object.assign({ from: 'list' }, people[k])));
       return out.sort((a, b) => a.name.localeCompare(b.name));
     }
     let ivChoices = [];
@@ -1152,9 +1158,11 @@ var ListTools = (function() {
       const current = { name: button.dataset.coord || '', designation: button.dataset.desig || '', phone: button.dataset.phone || '', email: button.dataset.email || '' };
       // The current coordinator is found by mobile first (that is the link), then email, then name.
       const curMobile = mobileKey(current.phone);
-      let at = ivChoices.findIndex(c => curMobile && mobileKey(c.phone) === curMobile);
-      if (at < 0) at = ivChoices.findIndex(c => current.email && c.email.toLowerCase() === current.email.toLowerCase());
-      if (at < 0) at = ivChoices.findIndex(c => current.name && c.name.toLowerCase() === current.name.toLowerCase());
+      const curName = nameKey(current.name);
+      const sameName = c => !curName || !nameKey(c.name) || nameKey(c.name) === curName;
+      let at = ivChoices.findIndex(c => curMobile && mobileKey(c.phone) === curMobile && sameName(c));
+      if (at < 0) at = ivChoices.findIndex(c => current.email && c.email.toLowerCase() === current.email.toLowerCase() && sameName(c));
+      if (at < 0) at = ivChoices.findIndex(c => curName && nameKey(c.name) === curName);
       if (at < 0 && current.name) { ivChoices.unshift(Object.assign({ from: 'list' }, current)); at = 0; }
       const opt = (c, i) => `<option value="${i}">${esc(c.name + (c.designation ? ' — ' + c.designation : ''))}</option>`;
       const fromPeople = ivChoices.map((c, i) => c.from === 'people' ? opt(c, i) : '').join('');
@@ -1162,7 +1170,7 @@ var ListTools = (function() {
       const pick = document.getElementById('ivPick');
       pick.innerHTML = '<option value="">— No coordinator —</option>' +
         (fromPeople ? `<optgroup label="Staff">${fromPeople}</optgroup>` : '') +
-        (fromList ? `<optgroup label="Coordinators already in this list">${fromList}</optgroup>` : '');
+        (fromList ? `<optgroup label="Current coordinator (not in Staff yet)">${fromList}</optgroup>` : '');
       pick.value = at >= 0 ? String(at) : '';
       document.getElementById('ivDlgName').textContent = ivEditing;
       showIvPickDetails();
@@ -1356,7 +1364,7 @@ var ListTools = (function() {
       if (tabButton && tabButton.hidden) return;
       activeTab = id;
       document.querySelectorAll('.panel').forEach(panel => panel.hidden = panel.id !== id);
-      document.querySelectorAll('.tabs button').forEach(button =>
+      document.querySelectorAll('#tabs button').forEach(button =>
         button.classList.toggle('active', button.dataset.tab === id)
       );
     }
@@ -1810,8 +1818,43 @@ var ListTools = (function() {
 
     document.getElementById('tabs').addEventListener('click', event => {
       const button = event.target.closest('button[data-tab]');
-      if (button && !button.hidden) activateTab(button.dataset.tab);
+      if (button && !button.hidden) { activateTab(button.dataset.tab); setMenuOpen(false, true); }
     });
+
+    // The top Menu (next to Switch account) holds the page's sections.
+    function setMenuOpen(open, focusButton) {
+      const list = document.getElementById('tabs'), btn = document.getElementById('menuBtn');
+      list.hidden = !open;
+      btn.setAttribute('aria-expanded', String(open));
+      if (open) (list.querySelector('button.active:not([hidden])') || list.querySelector('button:not([hidden])') || btn).focus();
+      else if (focusButton) btn.focus();
+    }
+    document.getElementById('menuBtn').addEventListener('click', () =>
+      setMenuOpen(document.getElementById('tabs').hidden));
+    document.addEventListener('click', event => {
+      if (!document.getElementById('tabs').hidden && !event.target.closest('#menu')) setMenuOpen(false);
+    });
+    document.getElementById('menu').addEventListener('keydown', event => {
+      const list = document.getElementById('tabs');
+      if (list.hidden) return;
+      if (event.key === 'Escape') { event.preventDefault(); setMenuOpen(false, true); return; }
+      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+      event.preventDefault();
+      const items = Array.from(list.querySelectorAll('button:not([hidden])'));
+      const i = items.indexOf(document.activeElement);
+      const next = event.key === 'ArrowDown' ? (i + 1) % items.length : (i - 1 + items.length) % items.length;
+      if (items[next]) items[next].focus();
+    });
+    // A dot on the Menu button when an item shows a count, such as "My letters (3)".
+    function updateMenuDot() {
+      const news = Array.from(document.querySelectorAll('#tabs button:not([hidden])'))
+        .filter(b => /\(\d/.test(b.textContent)).map(b => b.textContent.trim());
+      const btn = document.getElementById('menuBtn');
+      btn.classList.toggle('hasnews', news.length > 0);
+      btn.title = news.length ? 'Waiting: ' + news.join(', ') : 'Upload, documents, letters and other staff work';
+    }
+    new MutationObserver(updateMenuDot).observe(document.getElementById('tabs'),
+      { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden'] });
     document.getElementById('uploadForm').addEventListener('submit', uploadFile);
     document.getElementById('visibility').addEventListener('change', updateAudienceField);
     document.getElementById('file').addEventListener('change', event => {
@@ -2415,7 +2458,7 @@ var ListTools = (function() {
       document.addEventListener('visibilitychange', () => {
         if (!document.hidden && Date.now() - lastLoad > 15000) reload();
       });
-      document.querySelectorAll('.tabs button').forEach(button =>
+      document.querySelectorAll('#tabs button').forEach(button =>
         button.addEventListener('click', () => setTimeout(() => {
           if (Date.now() - lastLoad > 15000) reload();
         }, 0)));

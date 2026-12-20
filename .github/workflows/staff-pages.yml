@@ -1,0 +1,22 @@
+name: Staff pages up to date
+
+# admin.html and staff-area.html are made from apps-script/Admin.html and Members.html
+# (plus Theme.html and LettersUi.html) by tools/build-staff-pages.js. This check fails when
+# someone changed those Apps Script pages without running the tool, so the website's staff
+# pages never fall behind the ones on script.google.com.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Check the website's staff pages
+        run: node tools/build-staff-pages.js --check

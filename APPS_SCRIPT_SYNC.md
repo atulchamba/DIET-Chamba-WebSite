@@ -84,6 +84,20 @@ Setting it up (once):
 Owner tools → "Reset the staff sign-in" undoes step 5 (for example after
 making a new sign-in project); then repeat step 5.
 
+## Staff pages on the website
+
+The Administration page and the Staff area also run on the website itself, as `admin.html`
+and `staff-area.html`, so they open full screen in the installed app (no Chrome address bar).
+They are made from `apps-script/Admin.html` and `Members.html` (with `Theme.html` and
+`LettersUi.html`), so those stay the only files to edit. After changing any of them, run:
+
+    node tools/build-staff-pages.js
+
+and commit the two pages it writes. The "Staff pages up to date" check fails a pull request
+that forgot this. On the website, `staff-api.js` sends the pages' server calls to the Apps
+Script as JSON (`websiteApi_` in `StaffSignIn.gs`); the server must be put live for it to work.
+Until then, `staff.html` opens the older pages on script.google.com.
+
 ## If something goes wrong
 
 - A red cross on the Actions tab means the sync failed; open it to see why.

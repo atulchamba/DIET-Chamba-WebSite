@@ -20,6 +20,25 @@
 const INTERVENTIONS_SOURCE = 'Interventions';
 const INTERVENTION_STAFF_PROP = 'INTERVENTION_STAFF_SYNC';   // 'on' when the sync is turned on
 
+const SHARE_FAILED_PROP = 'INTERVENTION_STAFF_FAILED';   // { email: ms } adds that failed lately
+const SHARE_RETRY_MS = 24 * 60 * 60 * 1000;
+
+/** email -> time of a failed add in the last day (those are not tried again until then). */
+function recentShareFailures_() {
+  let all = {};
+  try { all = JSON.parse(PropertiesService.getScriptProperties().getProperty(SHARE_FAILED_PROP) || '{}'); } catch (e) { all = {}; }
+  const out = {};
+  const now = Date.now();
+  Object.keys(all).forEach(function(e) { if (now - Number(all[e]) < SHARE_RETRY_MS) out[e] = all[e]; });
+  return out;
+}
+
+/** Gives the email view access to the folder without Google's notification email (Drive API v3). */
+function shareFolderQuietly_(folderId, email) {
+  Drive.Permissions.create({ type: 'user', role: 'reader', emailAddress: email }, folderId,
+    { sendNotificationEmail: false, supportsAllDrives: true, fields: 'id' });
+}
+
 function interventionStaffSyncOn_() {
   return PropertiesService.getScriptProperties().getProperty(INTERVENTION_STAFF_PROP) === 'on';
 }
@@ -106,19 +125,8 @@ function syncInterventionStaff_(budget) {
   });
   if (plan.adopt.length) log.push(plan.adopt.length + ' already in Staff now follow the Interventions sheet');
 
-  plan.add.forEach(function(email) {
-    if (budget <= 0) { waiting++; return; }
-    budget--;
-    try {
-      folder.addViewer(email);
-      putMemberRow_(msh, email, 'Staff', INTERVENTIONS_SOURCE, '', names[email] || '');
-      log.push(email + ' added to Staff');
-    } catch (e) {
-      failed.push(email + ': ' + String(e.message).slice(0, 100));
-    }
-  });
-
-  // Coordinators no longer in the sheet leave the Staff group (bottom rows first).
+  // Coordinators no longer in the sheet leave the Staff group first (bottom rows first), so
+  // adds that keep failing can never use up the budget and leave old access in place.
   plan.remove.sort(function(a, b) { return b.row - a.row; }).forEach(function(r) {
     if (budget <= 0) { waiting++; return; }
     budget--;
@@ -126,6 +134,28 @@ function syncInterventionStaff_(budget) {
     dropMemberRow_(msh, r.row);
     log.push(r.email + ' removed from Staff');
   });
+
+  // New coordinators join, shared without Google's "shared with you" email (user, 20 Dec 2026:
+  // no emails to coordinators while the site is being built). An email that is not a Google
+  // account (for example a placeholder) fails; it is tried again only once a day and a failure
+  // does not use up the budget.
+  const failedBefore = recentShareFailures_();
+  const failedNow = {};
+  let skipped = 0;
+  plan.add.forEach(function(email) {
+    if (failedBefore[email]) { failedNow[email] = failedBefore[email]; skipped++; return; }
+    if (budget <= 0) { waiting++; return; }
+    try {
+      shareFolderQuietly_(folder.getId(), email);
+      putMemberRow_(msh, email, 'Staff', INTERVENTIONS_SOURCE, '', names[email] || '');
+      log.push(email + ' added to Staff');
+      budget--;
+    } catch (e) {
+      failedNow[email] = Date.now();
+      failed.push(email + ': ' + String(e.message).slice(0, 100));
+    }
+  });
+  PropertiesService.getScriptProperties().setProperty(SHARE_FAILED_PROP, JSON.stringify(failedNow));
 
   if (log.length || failed.length) {
     audit_('Interventions sheet', 'INTERVENTION_STAFF_SYNC', '',
@@ -135,6 +165,7 @@ function syncInterventionStaff_(budget) {
   return [
     log.length ? log.join('; ') + '.' : '',
     waiting ? waiting + ' more will follow within 15 minutes.' : '',
+    skipped ? skipped + ' email(s) that are not Google accounts are tried again tomorrow.' : '',
     failed.length ? 'Could not add to Staff: ' + failed.join('; ') + '.' : ''
   ].filter(Boolean).join(' ');
 }

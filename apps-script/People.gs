@@ -183,9 +183,13 @@ function getPeople_() {
     .filter(function(e) { const m = map[e]; return m.role || m.group || m.name || m.designation || m.mobile; })
     .map(function(e) {
       const m = map[e];
-      const k = known[e] || {};
+      const k0 = known[e] || {};
+      const name = m.name || names[e] || k0.name || '';
+      // Interventions details only when that row's coordinator is this person (same name).
+      const k = sameName_(name, k0.coordinator) ? k0
+        : { name: k0.name, school: k0.school, block: k0.block, udise: k0.udise };
       // A blank Staff-sheet cell shows what the Interventions sheet or the DEO directory has.
-      return { email: e, name: m.name || names[e] || k.name || '', role: m.role, group: m.group,
+      return { email: e, name: name, role: m.role, group: m.group,
         block: m.block || k.block || '', source: m.source,
         designation: m.designation || k.designation || '', mobile: m.mobile || k.mobile || '',
         school: m.school || k.school || '', udise: m.udise || k.udise || '' };
@@ -356,6 +360,7 @@ function removeContactRow_(email) {
  */
 function personDetailSources_() {
   const out = {};
+  const coordOf = {};   // email -> the coordinator named on its Interventions rows (null: several)
   const put = function(email, field, value) {
     const e = normaliseEmail_(email);
     const v = String(value == null ? '' : value).trim();
@@ -367,11 +372,23 @@ function personDetailSources_() {
     const sh = db_().getSheetByName(APP.INTERVENTIONS);
     if (sh && sh.getLastRow() >= 2) {
       sh.getRange(2, 1, sh.getLastRow() - 1, Math.min(6, sh.getMaxColumns())).getValues().forEach(function(r) {
-        if (!String(r[1] || '').trim()) return;
+        const coord = String(r[1] || '').trim();
+        if (!coord) return;
         [r[4], r[5]].forEach(function(email) {
+          const e = normaliseEmail_(email);
+          if (!isValidEmail_(e)) return;
+          // An email on the rows of two different coordinators (a test or office account)
+          // tells nothing about either: its designation and phone are not borrowed.
+          if (coordOf[e] === undefined) coordOf[e] = coord;
+          else if (coordOf[e] !== null && !sameName_(coordOf[e], coord)) coordOf[e] = null;
+          if (coordOf[e] === null) return;
+          put(email, 'coordinator', coord);
           put(email, 'designation', r[2]);
           put(email, 'mobile', r[3]);
         });
+      });
+      Object.keys(coordOf).forEach(function(e) {
+        if (coordOf[e] === null && out[e]) { delete out[e].designation; delete out[e].mobile; delete out[e].coordinator; }
       });
     }
   } catch (e) { /* only a help */ }
@@ -454,10 +471,33 @@ function peopleIndex_() {
   return out;
 }
 
-/** The People person a row of the Interventions sheet points to: by mobile (D), else by email (E or F). */
+/** A person's name without titles (Sh., Smt., Dr., Ms. ...), spaces or dots, in small letters. */
+function nameKey_(n) {
+  return String(n || '').toLowerCase()
+    .replace(/\b(sh|shri|smt|dr|ms|mr|mrs|km|kumari)\b\.?/g, ' ')
+    .replace(/[^a-z]/g, '');
+}
+
+/** True when two names are the same person's (a blank name agrees with any name). */
+function sameName_(a, b) {
+  const x = nameKey_(a), y = nameKey_(b);
+  return !x || !y || x === y;
+}
+
+/**
+ * The Staff person a row of the Interventions sheet points to: by mobile (D), else by email
+ * (E or F), and only when the names agree, so a mistyped number cannot attach the wrong person. Some emails (test or office accounts) are on rows of several
+ * different coordinators, so an email alone never decides who the coordinator is.
+ */
 function interventionPerson_(r) {
   const ix = peopleIndex_();
-  return ix.byMobile[mobileKey_(r[3])] || ix.byEmail[normaliseEmail_(r[4])] || ix.byEmail[normaliseEmail_(r[5])] || null;
+  const coord = String(r[1] || '').trim();
+  const byMobile = ix.byMobile[mobileKey_(r[3])];
+  if (byMobile && sameName_(byMobile.name, coord)) return byMobile;
+  const e1 = ix.byEmail[normaliseEmail_(r[4])], e2 = ix.byEmail[normaliseEmail_(r[5])];
+  if (e1 && sameName_(e1.name, coord)) return e1;
+  if (e2 && sameName_(e2.name, coord)) return e2;
+  return null;
 }
 
 /**
@@ -477,7 +517,7 @@ function linkInterventionsByMobile_() {
     const coord = String(r[1] || '').trim();
     if (!coord && !String(r[4] || '').trim() && !String(r[3] || '').trim()) return;
     const p = interventionPerson_(r);
-    if (!p || !mobileKey_(p.mobile)) {
+    if (!p || !mobileKey_(p.mobile) || !sameName_(p.name, coord)) {
       if (coord) result.unmatched.push(coord + (String(r[0] || '').trim() ? ' (' + String(r[0]).trim() + ')' : ''));
       return;
     }
