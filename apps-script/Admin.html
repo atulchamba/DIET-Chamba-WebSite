@@ -953,7 +953,7 @@ var ListTools = (function() {
       const list = ((state && state.clerks) || {}).diary || [];
       document.getElementById('emailDiaryLine').hidden = !list.length;
       if (list.length) document.getElementById('emailDiaryText').textContent = 'Email ' +
-        list.map(p => p.name === p.email ? p.email : p.name + ' (Diary Clerk, ' + p.email + ')').join(', ') + ' for a diary number when I upload it';
+        list.map(p => p.name === p.email ? p.email : p.name + ' (Diary, ' + p.email + ')').join(', ') + ' for a diary number when I upload it';
     }
 
     function interventionOptions(selected) {

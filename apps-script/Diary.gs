@@ -36,10 +36,8 @@ DIARY.HEADERS.forEach(function(h, i) { YC[h] = i; });
  * The Diary Clerk(s) and the Dispatch Clerk(s): { diary: [{ name, email }], despatch: [...] }.
  * (user, 20 Dec 2026: "ask to send email to Diary Clerk, who will issue Diary number ... when action
  * is taken send mail to Dispatch Clerk who will issue dispatch number").
- * Found in the Staff sheet by Designation (the one place people's details live): a designation
- * with "diary" is a Diary Clerk, one with "despatch" or "dispatch" a Dispatch Clerk; "Diary and
- * Dispatch Clerk" is both. When nobody in Staff has such a designation, the coordinator of an
- * intervention named like that in the Interventions sheet (the earlier way) is used.
+ * The coordinator of an intervention named "Diary" (or "Dispatch" / "Despatch") in the Interventions
+ * sheet, and anyone in Staff whose Designation has that word. "Diary and Dispatch" is both.
  */
 let CLERKS_ = null;
 function clerks_() {
@@ -53,13 +51,13 @@ function clerks_() {
       seen[e] = true;
       out.push({ email: e, name: String(name || '').trim() || e });
     };
+    // The coordinator of the intervention "Diary" / "Dispatch" (how the office set them up, 20 Dec 2026) ...
+    getInterventions_().filter(function(x) { return re.test(x.name); })
+      .forEach(function(x) { add(x.email, x.coordinator); });
+    // ... and anyone in Staff whose designation says so.
     let map = {};
     try { map = memberMap_(); } catch (e) { map = {}; }
     Object.keys(map).forEach(function(e) { if (re.test(map[e].designation || '')) add(e, map[e].name); });
-    if (!out.length) {
-      getInterventions_().filter(function(x) { return re.test(x.name); })
-        .forEach(function(x) { add(x.email, x.coordinator); });
-    }
     return out;
   };
   CLERKS_ = { diary: pick(DIARY.DIARY_CLERK), despatch: pick(DIARY.DESPATCH_CLERK) };
@@ -339,7 +337,7 @@ function askDiaryNumber_(actor, d, blob) {
   try {
     const clerks = clerks_().diary;
     if (!clerks.length) {
-      return note('no diary clerk', ' No email went to the Diary Clerk: nobody in Staff has "Diary" in their designation.');
+      return note('no diary clerk', ' No email went to the Diary Clerk: no intervention is named "Diary" with a coordinator who has an email.');
     }
     const tz = Session.getScriptTimeZone();
     const dated = d.issueDate instanceof Date ? Utilities.formatDate(d.issueDate, tz, 'dd MMM yyyy') : String(d.issueDate || '');

@@ -727,15 +727,17 @@ function submitLetterAction(payload) {
   if (payload.emailDespatchClerk === true && ids.length) {
     const clerks = despatchClerkEmails_().filter(function(e) { return e !== me.email; });
     if (!clerks.length) {
-      despatchNote = despatchClerkEmails_().length ? '' : ' No email went to the Dispatch Clerk: nobody in Staff has "Dispatch" in their designation.';
+      despatchNote = despatchClerkEmails_().length ? '' : ' No email went to the Dispatch Clerk: no intervention is named "Dispatch" with a coordinator who has an email.';
     } else {
       fileIds.forEach(function(id) { shareFileIdWith_(id, clerks); });
+      // The clerk numbers them at once (user, 20 Dec 2026), before the letter is approved.
+      try { allotDespatchNumbers_(r, '', ids); } catch (e) { console.error('Not entered in the despatch register: ' + e.message); }
       const sent = sendLetterMail_(clerks.join(','), 'Dispatch number needed: ' + (doc.title || 'letter'),
         who + ' has taken action on this letter and written the letter(s) below. They need dispatch numbers.\n\n' +
         letterSummary_(doc, r) + '\nAction taken: ' + note + '\n\nLetters written:\n' +
         files.map(function(f, k) { return '- ' + f.kind + ', to ' + clean_(f.addressedTo, 300) + ': https://drive.google.com/file/d/' + fileIds[k] + '/view'; }).join('\n') +
-        '\n\nIt has gone to ' + sender + ' for approval. Once approved it shows in "My letters" > Despatch register: ' +
-        'enter it in the office despatch register, then press "Record issue" and type the dispatch number.');
+        '\n\nThey are in "My letters" > Despatch register now. Enter them in the office despatch register, then press ' +
+        '"Record issue" and type the dispatch number (and upload the signed copy). The action has also gone to ' + sender + ' for approval.');
       despatchNote = sent ? ' The Dispatch Clerk (' + clerkNames_(clerks_().despatch.filter(function(p) { return clerks.indexOf(p.email) !== -1; })) + ') has been emailed.'
         : ' The email to the Dispatch Clerk could not be sent today (daily email limit).';
       audit_(me.email, sent ? 'EMAIL_DISPATCH_CLERK' : 'EMAIL_DISPATCH_CLERK_NOT_SENT', String(r[LC['ID']]), clerks.join(', '));
