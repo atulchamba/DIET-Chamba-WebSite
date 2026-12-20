@@ -273,8 +273,8 @@
       </div>
       <p><button class="btn" id="saveIvBtn" type="button">Add or update</button></p>
       <div class="tablewrap">
-        <table>
-          <thead><tr><th>Intervention</th><th>Coordinator</th><th>Designation</th><th>Phone</th><th>Email</th></tr></thead>
+        <table class="stack">
+          <thead><tr><th>Intervention</th><th>Coordinator</th><th>Designation</th><th>Phone</th><th>Email</th><th>Action</th></tr></thead>
           <tbody id="ivRows" class="ivtable"></tbody>
         </table>
       </div>
@@ -958,19 +958,21 @@ var ListTools = (function() {
 
 
       if ((state.permissions || {}).manageInterventions) {
+        // One row per intervention; on phones each row shows as a card (Theme.html, table.stack).
+        const ivCells = (name, c) => `<td data-label="Coordinator">${esc(c.coordinator)}</td><td data-label="Designation">${esc(c.designation)}</td><td data-label="Phone">${esc(c.phone)}</td><td data-label="Email"><div>${esc(c.email)}</div></td>`;
         document.getElementById('ivRows').innerHTML = list.map(i =>
-          `<tr class="ivrow"><td>${esc(i.name)}</td><td>${esc(i.coordinator)}</td><td>${esc(i.designation)}</td><td>${esc(i.phone)}</td><td>${esc(i.email)}</td></tr>
-          <tr class="ivact"><td colspan="5"><div class="rowactions">
+          `<tr><td data-label="" class="cellname">${esc(i.name)}</td>${ivCells(i.name, i)}
+          <td data-label="" class="cellactions"><div class="rowactions">
             <button type="button" class="btn gray" data-action="edit-iv" data-name="${esc(i.name)}" data-coord="${esc(i.coordinator)}" data-desig="${esc(i.designation)}" data-phone="${esc(i.phone)}" data-email="${esc(i.email)}">Edit</button>
             <button type="button" class="btn gray" data-action="rename-iv" data-name="${esc(i.name)}">Rename</button>
             <button type="button" class="btn red" data-action="remove-iv" data-name="${esc(i.name)}">Remove</button>
           </div></td></tr>`
         ).concat((state.staffOnlyCoordinators || []).map(c =>
-          `<tr class="ivrow"><td><span class="note">No intervention (staff member)</span></td><td>${esc(c.coordinator)}</td><td>${esc(c.designation)}</td><td>${esc(c.phone)}</td><td>${esc(c.email)}</td></tr>
-          <tr class="ivact"><td colspan="5"><div class="rowactions">
+          `<tr><td data-label="" class="cellname"><span class="note">No intervention (staff member)</span></td>${ivCells('', c)}
+          <td data-label="" class="cellactions"><div class="rowactions">
             <button type="button" class="btn red" data-action="remove-staff-coord" data-coord="${esc(c.coordinator)}" data-email="${esc(c.email)}">Remove</button>
           </div></td></tr>`
-        )).join('') || '<tr><td colspan="5">No interventions yet. Run importInterventions() in the Apps Script editor, or add them above.</td></tr>';
+        )).join('') || '<tr><td colspan="6">No interventions yet. Run importInterventions() in the Apps Script editor, or add them above.</td></tr>';
         document.getElementById('ivStaffNote').hidden = !state.interventionStaffSync;
       }
     }

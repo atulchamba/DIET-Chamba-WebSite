@@ -497,13 +497,13 @@ fieldset.lt-box{min-width:0}
   table.stack thead{display:none}
   table.stack tr{margin:0 0 var(--s-3);padding:var(--s-3) var(--s-4);border:1px solid var(--n-200);border-radius:var(--r-lg);background:var(--n-0);box-shadow:var(--sh-xs)}
   table.stack tbody tr:hover>td{background:transparent}
-  table.stack td{display:grid;grid-template-columns:64px minmax(0,1fr);gap:var(--s-3);align-items:center;height:auto;padding:6px 0;border:0;white-space:nowrap;overflow:hidden}
+  table.stack td{display:grid;grid-template-columns:100px minmax(0,1fr);gap:var(--s-3);align-items:center;height:auto;padding:6px 0;border:0;white-space:nowrap;overflow:hidden}
   table.stack td>div{min-width:0;overflow:hidden;text-overflow:ellipsis}
   /* Long emails get the card's full width, under their heading */
   table.stack td[data-label="Email"]{display:block;font-size:var(--fs-base)}
   table.stack td[data-label="Email"]::before{display:block;margin-bottom:2px}
   table.stack td.cellname{overflow:hidden;text-overflow:ellipsis}
-  table.stack td::before{content:attr(data-label);color:var(--n-500);font-size:var(--fs-xs);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+  table.stack td::before{content:attr(data-label);color:var(--n-500);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
   table.stack td:empty,table.stack td[data-label="Block"]:empty{display:none}
   table.stack td[colspan]{display:block;text-align:center;color:var(--n-500)}
   table.stack td[colspan]::before{content:none}
