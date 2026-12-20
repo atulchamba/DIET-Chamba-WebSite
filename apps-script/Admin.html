@@ -225,16 +225,12 @@
       <h3>Everyone (<span id="peopleCount">0</span>)</h3>
       <div class="field" style="max-width:420px"><input id="peopleFilter" type="search" placeholder="Search name, email, group…" aria-label="Search people"></div>
       <div class="tablewrap">
-        <table>
+        <table class="stack">
           <thead><tr><th>Name</th><th>Email</th><th>Access</th><th>Block</th><th>Action</th></tr></thead>
           <tbody id="memberRows"></tbody>
         </table>
       </div>
       <p class="note"><strong>Staff</strong> group: opens the Restricted documents ticked for Staff, and their letters; cannot upload. <strong>DEOs, BPOs, BEEOs, GSSS, GHS, GMS, GPS</strong>: open the Restricted documents ticked for their group. <strong>Uploader</strong>: also uploads (saved as Private Drafts). <strong>Publisher</strong>: also publishes and edits documents. <strong>Administrator</strong>: everything, including this page. Managers (Uploader, Publisher, Administrator) get editor access to the website's Drive folder and database.</p>
-      <h3>Education blocks</h3>
-      <p class="note">One block per line. Each DEO enters BEEOs, BPOs and schools only for the block set for them above.</p>
-      <textarea id="blocksText" rows="8" style="width:100%;max-width:420px" aria-label="Education blocks, one per line"></textarea>
-      <p><button class="btn" id="saveBlocksBtn" type="button">Save blocks</button></p>
       <p class="note">DEOs can enter BEEOs, BPOs and schools in the <strong>DEO directory</strong> on their Staff area page. Those people are added here automatically within 15 minutes and are marked "DEO directory". To change or remove them, ask a DEO to edit the directory: changes made here are put back on the next run.</p>
     </section>
 
@@ -766,9 +762,6 @@ var ListTools = (function() {
         blockPick.innerHTML = '<option value="">Choose a block</option>' + blocks.map(b => `<option>${esc(b)}</option>`).join('');
         if (blocks.includes(keepBlock)) blockPick.value = keepBlock;
         document.getElementById('memberBlockField').hidden = pick.value !== 'DEOs';
-        if (document.activeElement !== document.getElementById('blocksText')) {
-          document.getElementById('blocksText').value = blocks.join('\n');
-        }
 
         renderPeople();
       }
@@ -801,20 +794,20 @@ var ListTools = (function() {
         .join(' ').toLowerCase().includes(q));
       document.getElementById('peopleCount').textContent = all.length;
       document.getElementById('memberRows').innerHTML = people.map(m =>
-        `<tr><td>${esc(m.name || '—')}</td>
-          <td>${esc(m.email)}${sourceTag(m)}</td>
-          <td>${m.role ? `<strong>${esc(m.role)}</strong>${m.group ? '<br>' : ''}` : ''}${m.group
+        `<tr><td data-label="Name" class="cellname">${esc(m.name || '—')}</td>
+          <td data-label="Email"><div>${esc(m.email)}${sourceTag(m)}</div></td>
+          <td data-label="Access">${m.role ? `<strong>${esc(m.role)}</strong>${m.group ? '<br>' : ''}` : ''}${m.group
             ? `<select class="grpSelect" data-email="${esc(m.email)}" aria-label="Group">
                 ${groups.map(g => `<option${g === m.group ? ' selected' : ''}>${esc(g)}</option>`).join('')}
               </select>` : ''}</td>
-          <td>${m.group === 'DEOs'
+          <td data-label="Block">${m.group === 'DEOs'
             ? `<select class="blockSelect" data-email="${esc(m.email)}" aria-label="Block">
                 <option value="">No block</option>
                 ${blocks.concat(m.block && !blocks.includes(m.block) ? [m.block] : [])
                   .map(b => `<option${b === m.block ? ' selected' : ''}>${esc(b)}</option>`).join('')}
               </select>`
             : esc(m.block || '')}</td>
-          <td><div class="rowactions">
+          <td data-label="" class="cellactions"><div class="rowactions">
             <button type="button" class="btn gray" data-action="name-staff" data-email="${esc(m.email)}" data-name="${esc(m.name || '')}">Set name</button>
             <button type="button" class="btn red" data-action="remove-person" data-email="${esc(m.email)}" data-coord="${m.source === 'Interventions' ? 1 : ''}" data-role="${esc(m.role || '')}">Remove</button></div></td></tr>`
       ).join('') || `<tr><td colspan="5">${q ? 'Nobody matches.' : 'Nobody yet.'}</td></tr>`;
@@ -1692,19 +1685,6 @@ var ListTools = (function() {
     });
     document.getElementById('addMemberBtn').addEventListener('click', addMemberUi);
     document.getElementById('memberGroup').addEventListener('change', updateAccessHelp);
-    document.getElementById('saveBlocksBtn').addEventListener('click', () => {
-      const button = document.getElementById('saveBlocksBtn');
-      button.disabled = true;
-      staffRun().withSuccessHandler(result => {
-        showOk(result.message);
-        button.disabled = false;
-        document.getElementById('blocksText').blur();
-        init();
-      }).withFailureHandler(error => {
-        showError(error);
-        button.disabled = false;
-      }).setBlocks(document.getElementById('blocksText').value);
-    });
     document.getElementById('addCategoryBtn').addEventListener('click', addCat);
     document.getElementById('ownerTasks').addEventListener('click', handleTableAction);
     document.getElementById('catList').addEventListener('click', handleTableAction);

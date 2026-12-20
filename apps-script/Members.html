@@ -80,7 +80,7 @@
           <select id="dFilter" aria-label="Filter by group"><option value="">All groups</option></select>
         </div>
         <div class="tablewrap">
-          <table>
+          <table class="stack">
             <thead><tr><th>Group</th><th>Name</th><th>School / Office</th><th>Block</th><th>UDISE</th><th>Mobile</th><th>Email</th><th>Access</th><th></th></tr></thead>
             <tbody id="dRows"><tr><td colspan="9">Loading…</td></tr></tbody>
           </table>
@@ -557,10 +557,10 @@ var ListTools = (function() {
         [e.name, e.office, e.block, e.udise, e.mobile, e.email].join(' ').toLowerCase().includes(q));
       document.getElementById('dCount').textContent = list.length + ' of ' + dirEntries.length + ' entr' + (dirEntries.length === 1 ? 'y' : 'ies');
       document.getElementById('dRows').innerHTML = list.map(e => `<tr>
-          <td>${esc(e.group)}</td><td>${esc(e.name)}</td><td>${esc(e.office)}</td><td>${esc(e.block)}</td>
-          <td>${esc(e.udise)}</td><td>${esc(e.mobile)}</td><td>${esc(e.email)}</td>
-          <td><span class="st ${statusClass(e.status)}">${esc(e.status || '')}</span><div class="st">by ${esc(e.enteredBy)}${e.updatedAt ? ', ' + esc(e.updatedAt) : ''}</div></td>
-          <td><button type="button" class="btn secondary" data-edit="${esc(e.id)}">Edit</button>
+          <td data-label="Group">${esc(e.group)}</td><td data-label="Name" class="cellname">${esc(e.name)}</td><td data-label="School / Office">${esc(e.office)}</td><td data-label="Block">${esc(e.block)}</td>
+          <td data-label="UDISE">${esc(e.udise)}</td><td data-label="Mobile">${esc(e.mobile)}</td><td data-label="Email">${esc(e.email)}</td>
+          <td data-label="Access"><span class="st ${statusClass(e.status)}">${esc(e.status || '')}</span><div class="st">by ${esc(e.enteredBy)}${e.updatedAt ? ', ' + esc(e.updatedAt) : ''}</div></td>
+          <td data-label="" class="cellactions"><button type="button" class="btn secondary" data-edit="${esc(e.id)}">Edit</button>
               <button type="button" class="btn red" data-del="${esc(e.id)}">Remove</button></td>
         </tr>`).join('') || '<tr><td colspan="9">No entries yet.</td></tr>';
     }
