@@ -201,23 +201,23 @@ document.addEventListener('DOMContentLoaded', function() {
   // Publishers and Administrators: the despatch register (newest first).
   function renderRegister() {
     const reg = data.register || [];
-    $('ltList').innerHTML = reg.length ? `<div style="overflow-x:auto;grid-column:1/-1"><table class="lt-table"><thead><tr><th>Despatch No.</th><th>Letter</th><th>To</th><th>Priority</th><th>Approved</th><th>Issue</th></tr></thead><tbody>` +
-      reg.map(d => `<tr><td>${d.no ? `<strong class="lt-no">${e(d.no)}</strong>` : '<span class="lt-meta">not issued</span>'}<div class="lt-meta">${e(d.office)}</div></td>
-        <td>${d.url ? `<a href="${e(d.url)}" target="_blank" rel="noopener">${e(d.title)}</a>` : e(d.title)}${d.reference ? `<div class="lt-meta">No. ${e(d.reference)}</div>` : ''}</td>
-        <td>${e(d.to)}</td><td>${e(d.priority)}</td><td>${e(d.allotted)}<div class="lt-meta">${e(d.approvedBy)}</div></td>
-        <td${d.late && !d.issued ? ' style="color:#b42318;font-weight:700"' : ''}>${d.issued ? e(d.issued) + '<div class="lt-meta">' + e(d.mode) + (d.signed ? ', signed copy' : '') + '</div>'
-          : 'Not yet (by ' + e(d.issueBy) + ')<div><button type="button" class="btn small" data-lt="issue-reg" data-doc="' + e(d.docId) + '">📮 Record issue</button></div>'}</td></tr>`).join('') +
+    $('ltList').innerHTML = reg.length ? `<div style="grid-column:1/-1"><table class="lt-table stack"><thead><tr><th>Despatch No.</th><th>Letter</th><th>To</th><th>Priority</th><th>Approved</th><th>Issue</th></tr></thead><tbody>` +
+      reg.map(d => `<tr><td data-label="Despatch No."><div>${d.no ? `<strong class="lt-no">${e(d.no)}</strong>` : '<span class="lt-meta">not issued</span>'}<div class="lt-meta">${e(d.office)}</div></div></td>
+        <td data-label="Letter"><div>${d.url ? `<a href="${e(d.url)}" target="_blank" rel="noopener">${e(d.title)}</a>` : e(d.title)}${d.reference ? `<div class="lt-meta">No. ${e(d.reference)}</div>` : ''}</div></td>
+        <td data-label="To"><div>${e(d.to)}</div></td><td data-label="Priority"><div>${e(d.priority)}</div></td><td data-label="Approved"><div>${e(d.allotted)}<div class="lt-meta">${e(d.approvedBy)}</div></div></td>
+        <td data-label="Issue"${d.late && !d.issued ? ' style="color:#b42318;font-weight:700"' : ''}><div>${d.issued ? e(d.issued) + '<div class="lt-meta">' + e(d.mode) + (d.signed ? ', signed copy' : '') + '</div>'
+          : 'Not yet (by ' + e(d.issueBy) + ')<div><button type="button" class="btn small" data-lt="issue-reg" data-doc="' + e(d.docId) + '">📮 Record issue</button></div>'}</div></td></tr>`).join('') +
       '</tbody></table></div>' : '<div class="lt-empty">No letters approved yet. An approved (Closed) letter appears here; its despatch number is typed when its issue is recorded.</div>';
   }
 
   // Diary register for Publishers and Administrators (newest first).
   function renderDiary() {
     const list = data.diary || [];
-    $('ltList').innerHTML = list.length ? `<div style="overflow-x:auto;grid-column:1/-1"><table class="lt-table"><thead><tr><th>Diary No.</th><th>Received</th><th>Letter</th><th>From</th><th>Marked to</th></tr></thead><tbody>` +
-      list.map(d => `<tr><td>${d.no ? `<strong class="lt-no">${e(d.no)}</strong>` : `<button type="button" class="btn small" data-lt="diaryno-reg" data-doc="${e(d.docId)}">Add diary no.</button>`}<div class="lt-meta">${e(d.register)}</div></td>
-        <td>${e(d.receivedOn)}<div class="lt-meta">${e(d.mode)}</div></td>
-        <td>${d.serial ? '<strong class="lt-no">#' + e(d.serial) + '</strong> ' : ''}${e(d.subject)}${d.letterNo ? `<div class="lt-meta">No. ${e(d.letterNo)}${d.dated ? ' dated ' + e(d.dated) : ''}</div>` : ''}</td>
-        <td>${e(d.from)}</td><td>${e(d.markedTo)}</td></tr>`).join('') +
+    $('ltList').innerHTML = list.length ? `<div style="grid-column:1/-1"><table class="lt-table stack"><thead><tr><th>Diary No.</th><th>Received</th><th>Letter</th><th>From</th><th>Marked to</th></tr></thead><tbody>` +
+      list.map(d => `<tr><td data-label="Diary No."><div>${d.no ? `<strong class="lt-no">${e(d.no)}</strong>` : `<button type="button" class="btn small" data-lt="diaryno-reg" data-doc="${e(d.docId)}">Add diary no.</button>`}<div class="lt-meta">${e(d.register)}</div></div></td>
+        <td data-label="Received"><div>${e(d.receivedOn)}<div class="lt-meta">${e(d.mode)}</div></div></td>
+        <td data-label="Letter"><div>${d.serial ? '<strong class="lt-no">#' + e(d.serial) + '</strong> ' : ''}${e(d.subject)}${d.letterNo ? `<div class="lt-meta">No. ${e(d.letterNo)}${d.dated ? ' dated ' + e(d.dated) : ''}</div>` : ''}</div></td>
+        <td data-label="From"><div>${e(d.from)}</div></td><td data-label="Marked to"><div>${e(d.markedTo)}</div></td></tr>`).join('') +
       '</tbody></table></div>' : '<div class="lt-empty">The diary is empty. A letter is entered, with the diary number you type, when you send it to a coordinator for action.</div>';
   }
 
@@ -312,8 +312,8 @@ document.addEventListener('DOMContentLoaded', function() {
       if (i.overdue) p.late++;
     });
     const rows = Object.entries(people).sort((a, b) => b[1].late - a[1].late || b[1].open - a[1].open);
-    $('ltList').innerHTML = rows.length ? `<div style="overflow-x:auto"><table class="lt-table"><thead><tr><th>Coordinator</th><th>To act</th><th>Overdue</th><th>Waiting for review</th></tr></thead><tbody>` +
-      rows.map(([email, p]) => `<tr><td>${e(p.name || email)}<div class="lt-meta">${e(email)}</div></td><td>${p.open}</td><td${p.late ? ' style="color:#b42318;font-weight:700"' : ''}>${p.late}</td><td>${p.review}</td></tr>`).join('') +
+    $('ltList').innerHTML = rows.length ? `<div><table class="lt-table stack"><thead><tr><th>Coordinator</th><th>To act</th><th>Overdue</th><th>Waiting for review</th></tr></thead><tbody>` +
+      rows.map(([email, p]) => `<tr><td data-label="" class="cellname">${e(p.name || email)}<div class="lt-meta">${e(email)}</div></td><td data-label="To act">${p.open}</td><td data-label="Overdue"${p.late ? ' style="color:#b42318;font-weight:700"' : ''}>${p.late}</td><td data-label="Waiting for review">${p.review}</td></tr>`).join('') +
       '</tbody></table></div>' : '<div class="lt-empty">Nothing pending.</div>';
   }
 

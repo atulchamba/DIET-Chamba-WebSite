@@ -113,7 +113,8 @@ footer{text-align:center;color:var(--n-500);font-size:var(--fs-sm);padding:var(-
 /* ================================================================== */
 /*  5. Navigation tabs (Admin and Staff area)                          */
 /* ================================================================== */
-.tabs{display:flex;flex-wrap:nowrap;gap:2px;margin:0 0 var(--s-5);padding:4px;background:var(--n-0);border:1px solid var(--n-200);border-radius:var(--r-lg);box-shadow:var(--sh-xs);overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+/* Tabs wrap onto a second row: nothing needs scrolling sideways */
+.tabs{display:flex;flex-wrap:wrap;gap:2px;margin:0 0 var(--s-5);padding:4px;background:var(--n-0);border:1px solid var(--n-200);border-radius:var(--r-lg);box-shadow:var(--sh-xs)}
 .tabs::-webkit-scrollbar{display:none}
 .tabs button{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;height:var(--ctl-h-sm);padding:0 var(--s-3);border:0;border-radius:var(--r-md);background:transparent;color:var(--n-600);font-size:var(--fs-base);font-weight:550;white-space:nowrap;cursor:pointer;transition:background var(--t) var(--ease),color var(--t) var(--ease)}
 .tabs button:hover{background:var(--n-100);color:var(--n-900)}
@@ -287,13 +288,18 @@ p.note.full{margin:0}
 .tablewrap{overflow-x:auto;border:1px solid var(--n-200);border-radius:var(--r-lg);background:var(--n-0);margin:var(--s-3) 0 var(--s-4)}
 table{width:100%;border-collapse:separate;border-spacing:0;font-size:var(--fs-sm);background:var(--n-0)}
 .tablewrap table{min-width:650px}
+.tablewrap table.stack{min-width:0}
 th,td{text-align:left;padding:10px var(--s-4);border-bottom:1px solid var(--n-100);vertical-align:middle;overflow-wrap:break-word}
 td.cellname{font-weight:550;color:var(--n-900)}
-/* People and directory lists: every value on one line (the list scrolls sideways if needed) */
-table.stack td{white-space:nowrap}
+/* People, interventions and directory lists fit the width: long values wrap between words,
+   emails anywhere (never letter by letter in a narrow column: below 900 px they become cards) */
+table.stack td{white-space:normal}
+table.stack td[data-label="Email"] div{overflow-wrap:anywhere}
 table.stack td .tag{display:flex;width:max-content}
 td.cellactions{white-space:nowrap}
-td.cellactions .rowactions{flex-wrap:nowrap}
+td.cellactions .rowactions{flex-wrap:wrap}
+table.stack td select{min-width:0;max-width:100%}
+table.stack td .wrapnote{white-space:normal;margin:2px 0 0}
 td .tag{margin:4px 4px 0 0}
 td select{min-width:120px}
 th{position:sticky;top:0;background:var(--n-50);color:var(--n-500);font-size:var(--fs-xs);font-weight:600;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap;border-bottom-color:var(--n-200)}
@@ -458,6 +464,7 @@ fieldset.lt-box{min-width:0}
   .btn,.btn.small,.doc .actions .btn,.rowactions .btn,.lt-acts .btn{font-size:var(--fs-base)}
   .doc .actions select,.rowactions select,.lt-docact select{font-size:16px}
   .tabs{margin-left:calc(-1 * var(--s-3));margin-right:calc(-1 * var(--s-3));border-radius:0;border-left:0;border-right:0}
+  .tabs button{flex:1 1 auto;justify-content:center;padding:0 var(--s-2)}
   .docs{grid-template-columns:minmax(0,1fr);gap:var(--s-3)}
   .doc{padding:var(--s-4);border-radius:var(--r-lg)}
   .doc .actions{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -475,10 +482,9 @@ fieldset.lt-box{min-width:0}
   .datebar input[type=date]{width:100%;height:var(--ctl-h-sm);min-height:var(--ctl-h-sm);font-size:16px}
   .kby,.scope{display:flex;width:100%}
   .kby .kseg,.scope button{flex:1 1 0;padding:0 var(--s-1);height:34px}
-  .ktiles{display:flex;overflow-x:auto;gap:var(--s-2);margin:0 calc(-1 * var(--s-3));padding:2px var(--s-3) var(--s-2);scroll-snap-type:x proximity;scrollbar-width:none}
-  .ktiles::-webkit-scrollbar{display:none}
-  .panel .ktiles{margin:0 calc(-1 * var(--s-4));padding:2px var(--s-4) var(--s-2)}
-  .ktile{flex:0 0 auto;flex-direction:row;align-items:center;gap:6px;height:38px;padding:0 var(--s-3);border-radius:var(--r-full);white-space:nowrap;scroll-snap-align:start}
+  /* Tiles wrap into rows instead of a sideways strip */
+  .ktiles,.panel .ktiles{display:flex;flex-wrap:wrap;gap:var(--s-2);margin:0;padding:2px 0 var(--s-2)}
+  .ktile{flex:1 1 auto;justify-content:center;flex-direction:row;align-items:center;gap:6px;height:38px;padding:0 var(--s-3);border-radius:var(--r-full);white-space:nowrap;scroll-snap-align:start}
   .ktile strong{margin:0;font-size:var(--fs-sm)}
   .ktile small{display:none}
   .sectionhead{align-items:flex-start}
@@ -490,6 +496,10 @@ fieldset.lt-box{min-width:0}
   .formactions .btn{flex:1 1 auto}
   #uploadForm>.btn{width:100%}
   .managebar{justify-content:space-between}
+}
+
+/* Below 900 px, tables marked .stack become one card per row, each value with its heading */
+@media(max-width:900px){
   /* Tables marked .stack become one card per row, each value with its heading */
   .tablewrap:has(> table.stack){border:0;background:transparent;overflow:visible}
   .tablewrap table.stack{min-width:0}
@@ -498,6 +508,8 @@ fieldset.lt-box{min-width:0}
   table.stack tr{margin:0 0 var(--s-3);padding:var(--s-3) var(--s-4);border:1px solid var(--n-200);border-radius:var(--r-lg);background:var(--n-0);box-shadow:var(--sh-xs)}
   table.stack tbody tr:hover>td{background:transparent}
   table.stack td{display:grid;grid-template-columns:100px minmax(0,1fr);gap:var(--s-3);align-items:center;height:auto;padding:6px 0;border:0;white-space:nowrap;overflow:hidden}
+  .lt-table.stack td{white-space:normal;align-items:start}
+  .lt-table.stack{border:0;background:transparent}
   table.stack td>div{min-width:0;overflow:hidden;text-overflow:ellipsis}
   /* Long emails get the card's full width, under their heading */
   table.stack td[data-label="Email"]{display:block;font-size:var(--fs-base)}

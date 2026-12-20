@@ -850,11 +850,16 @@ function ensureStaffNameHeader_(sh) {
   if (!String(head.getValue() || '').trim()) head.setValue('Name');
 }
 
-/** Administrators: set a person's name (shown as "Uploaded by" on their documents). */
-function setStaffName(email, name) {
+/**
+ * Administrators: set a person's name (shown as "Uploaded by" on their documents) and, when
+ * details are given, their designation, mobile, school, UDISE code and block (People.gs).
+ */
+function setStaffName(email, name, details, block) {
   const actor = requireRole_(['Administrator']).email;
   email = normaliseEmail_(email);
   name = clean_(name, 120);
+  const d = details ? cleanPersonDetails_(details, false) : null;
+  if (d && block !== undefined) block = normaliseBlock_(block, true);
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
@@ -866,11 +871,13 @@ function setStaffName(email, name) {
     const cell = sh.getRange(index + 2, 4);
     cell.setNumberFormat('@');
     cell.setValue(name);
-    audit_(actor, 'SET_STAFF_NAME', email, name);
+    if (d) writePersonDetails_(sh, index + 2, d, block);
+    audit_(actor, 'SET_STAFF_NAME', email, name + (d ? ' | ' + [d.designation, d.mobile, d.school, d.udise].join(' | ') : ''));
   } finally {
     lock.releaseLock();
   }
   clearPublicCache_();
+  if (d) return { message: 'Details saved for ' + (name || email) + '.' };
   return { message: name ? email + ' will be shown as "' + name + '".' : 'Name removed for ' + email + '.' };
 }
 
@@ -3674,8 +3681,12 @@ function findIntervention_(name) {
   return getInterventions_().find(x => x.name.toLowerCase() === target) || null;
 }
 
-/** Administrators: add an intervention, or change the coordinator details of an existing one. */
-function saveIntervention(name, coordinator, designation, phone, email) {
+/**
+ * Administrators: add an intervention, or change the coordinator details of an existing one.
+ * The coordinator may be empty: an intervention can be added first and its coordinator chosen
+ * later with Edit. mode 'add' refuses a name that is already in the list.
+ */
+function saveIntervention(name, coordinator, designation, phone, email, mode) {
   const actor = requireRole_(['Administrator']).email;
   name = clean_(name, 150);
   coordinator = clean_(coordinator, 150);
@@ -3683,7 +3694,7 @@ function saveIntervention(name, coordinator, designation, phone, email) {
   phone = clean_(phone, 60);
   email = normaliseEmail_(clean_(email, 150));
   if (!name) throw new Error('Enter the intervention name.');
-  if (!coordinator) throw new Error('Enter the coordinator\'s name.');
+  if (!coordinator && (designation || phone || email)) throw new Error('Choose the coordinator, or leave all the coordinator details empty.');
   if (email && !isValidEmail_(email)) throw new Error('Enter a valid email address for the coordinator, or leave it empty.');
 
   const lock = LockService.getScriptLock();
@@ -3699,11 +3710,14 @@ function saveIntervention(name, coordinator, designation, phone, email) {
 
     let message;
     let linked = [];
+    if (index >= 0 && mode === 'add') {
+      throw new Error('"' + String(rows[index][0]).trim() + '" is already in the list. Use Edit on its row to choose the coordinator.');
+    }
     if (index >= 0) {
       const target = sh.getRange(index + 2, 2, 1, 4);
       target.setNumberFormats([['@', '@', '@', '@']]);
       target.setValues([[coordinator, designation, phone, email]]);
-      audit_(actor, 'UPDATE_INTERVENTION', '', name + ' -> ' + coordinator);
+      audit_(actor, 'UPDATE_INTERVENTION', '', name + ' -> ' + (coordinator || '(no coordinator)'));
       const ivName = String(rows[index][0]).trim();
       // Letters filed under this intervention now name the new coordinator, so that the
       // Staff area and Google Drive search show who is responsible today. A letter where
@@ -3712,13 +3726,13 @@ function saveIntervention(name, coordinator, designation, phone, email) {
       linked = updateLinkedDocuments_(r => String(r[20] || '').trim().toLowerCase() === ivName.toLowerCase() &&
         (!String(r[21] || '').trim() || String(r[21] || '').trim().toLowerCase() === oldCoord),
         { 22: coordinator, 23: designation, 24: phone, 25: email });
-      message = 'Coordinator details updated for "' + ivName + '".' +
+      message = (coordinator ? 'Coordinator details updated for "' + ivName + '".' : '"' + ivName + '" now has no coordinator.') +
         (linked.length ? ' ' + linked.length + ' letter' + (linked.length === 1 ? '' : 's') + ' filed under it now show' +
-          (linked.length === 1 ? 's' : '') + ' ' + coordinator + '.' : '');
+          (linked.length === 1 ? 's' : '') + ' ' + (coordinator || 'no coordinator') + '.' : '');
     } else {
       appendTextRow_(sh, [name, coordinator, designation, phone, email]);
-      audit_(actor, 'ADD_INTERVENTION', '', name + ' -> ' + coordinator);
-      message = 'Intervention added.';
+      audit_(actor, 'ADD_INTERVENTION', '', name + (coordinator ? ' -> ' + coordinator : ''));
+      message = coordinator ? 'Intervention added.' : '"' + name + '" was added. Use Edit on its row to choose its coordinator.';
     }
     const lockWarning = existed ? '' : applySheetLocks_();
     lock.releaseLock();
