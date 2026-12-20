@@ -22,18 +22,21 @@
     </div>
     <div class="badge" id="who">Verifying your account…</div>
     <div class="acct">
+      <div class="menu" id="menu" hidden>
+        <button type="button" class="menubtn" id="menuBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="tabs" title="Documents, letters and other staff work">☰ Menu</button>
+        <div class="menulist" id="tabs" role="menu" hidden>
+          <button type="button" role="menuitem" class="active" data-tab="docsPanel">Documents</button>
+          <button type="button" role="menuitem" data-tab="lettersPanel">My letters</button>
+          <button type="button" role="menuitem" data-tab="lettersPanel" data-newletter>✍ New letter</button>
+          <button type="button" role="menuitem" data-tab="dirPanel" id="dirTab" hidden>DEO directory</button>
+        </div>
+      </div>
       <a href="<?= switchUrl ?>" target="_top" title="Choose another Google account for the staff area. You stay signed in to your other Google apps.">Switch account</a>
       <a class="signout" href="https://atulchamba.github.io/DIET-Chamba-WebSite/" target="_top" title="Leave the staff area and go back to the public website">Exit to website</a>
     </div>
   </header>
 
   <main>
-    <div class="tabs" id="tabs" hidden>
-      <button type="button" class="active" data-tab="docsPanel">Documents</button>
-      <button type="button" data-tab="lettersPanel">My letters</button>
-      <button type="button" data-tab="lettersPanel" data-newletter>✍ New letter</button>
-      <button type="button" data-tab="dirPanel" id="dirTab" hidden>DEO directory</button>
-    </div>
     <section id="dirPanel" hidden>
       <div class="panel">
         <h2 id="dirFormTitle">Add a BEEO, BPO or school</h2>
@@ -420,7 +423,7 @@ var ListTools = (function() {
           allCats = data.categories || [];
           // Start on the Private documents; when there are none, on all of them.
           setScope(allDocs.some(d => !d.isPublic) ? 'restricted' : 'all');
-          document.getElementById('tabs').hidden = false;
+          document.getElementById('menu').hidden = false;
           if (data.canEditDirectory) {
             document.getElementById('dirTab').hidden = false;
             loadDirectory();
@@ -732,8 +735,43 @@ var ListTools = (function() {
 
     document.getElementById('tabs').addEventListener('click', ev => {
       const b = ev.target.closest('button[data-tab]');
-      if (b) showTab(b.dataset.tab);
+      if (b && !b.hidden) { showTab(b.dataset.tab); setMenuOpen(false, true); }
     });
+
+    // The top Menu (next to Switch account) holds the page's sections.
+    function setMenuOpen(open, focusButton) {
+      const list = document.getElementById('tabs'), btn = document.getElementById('menuBtn');
+      list.hidden = !open;
+      btn.setAttribute('aria-expanded', String(open));
+      if (open) (list.querySelector('button.active:not([hidden])') || list.querySelector('button:not([hidden])') || btn).focus();
+      else if (focusButton) btn.focus();
+    }
+    document.getElementById('menuBtn').addEventListener('click', () =>
+      setMenuOpen(document.getElementById('tabs').hidden));
+    document.addEventListener('click', ev => {
+      if (!document.getElementById('tabs').hidden && !ev.target.closest('#menu')) setMenuOpen(false);
+    });
+    document.getElementById('menu').addEventListener('keydown', ev => {
+      const list = document.getElementById('tabs');
+      if (list.hidden) return;
+      if (ev.key === 'Escape') { ev.preventDefault(); setMenuOpen(false, true); return; }
+      if (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp') return;
+      ev.preventDefault();
+      const items = Array.from(list.querySelectorAll('button:not([hidden])'));
+      const i = items.indexOf(document.activeElement);
+      const next = ev.key === 'ArrowDown' ? (i + 1) % items.length : (i - 1 + items.length) % items.length;
+      if (items[next]) items[next].focus();
+    });
+    // A dot on the Menu button when an item shows a count, such as "My letters (3)".
+    function updateMenuDot() {
+      const news = Array.from(document.querySelectorAll('#tabs button:not([hidden])'))
+        .filter(b => /\(\d/.test(b.textContent)).map(b => b.textContent.trim());
+      const btn = document.getElementById('menuBtn');
+      btn.classList.toggle('hasnews', news.length > 0);
+      btn.title = news.length ? 'Waiting: ' + news.join(', ') : 'Documents, letters and other staff work';
+    }
+    new MutationObserver(updateMenuDot).observe(document.getElementById('tabs'),
+      { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden'] });
     document.getElementById('dirForm').addEventListener('submit', saveEntry);
     document.getElementById('dCancel').addEventListener('click', () => { resetDirForm(); dirMessage('', true); });
     document.getElementById('dSearch').addEventListener('input', renderDirectory);
