@@ -298,7 +298,7 @@ function checkAccess(email) {
   const role = getStaffRole_(email);
   const m = memberMap_()[email];
   const access = getAccess_(email);
-  if (role) lines.push('Manager (' + role + '): signs in to the administration area and sees every document.');
+  if (role) lines.push('Role ' + role + ': signs in to the administration area and sees every document.');
   if (m && m.group) {
     lines.push('In the ' + m.group + ' group' + (m.block ? ' (' + m.block + ' block)' : '') + ': ' +
       (m.group === 'Staff' ? 'signs in to the Staff area and sees the Restricted documents ticked for Staff.'

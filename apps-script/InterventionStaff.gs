@@ -61,7 +61,7 @@ function planInterventionStaff_() {
   Object.keys(wanted).forEach(function(email) {
     const m = current[email];
     if (managers[email] && !m) {
-      plan.skipped.push(email + ' is a manager (Staff sheet) and already sees everything');
+      plan.skipped.push(email + ' has a role (Staff sheet) and already sees everything');
       return;
     }
     if (!m) { plan.add.push(email); return; }
