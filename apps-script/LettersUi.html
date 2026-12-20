@@ -1,59 +1,6 @@
 <!-- "My letters": shared by Admin.html and Members.html (included by include_('LettersUi')).
      Needs the page's staffRun() and esc(). Server side: Letters.gs. -->
-<style>
-  .lt-wrap{display:block}
-  .lt-docact{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0 8px}
-  .lt-docact select{min-height:34px;border:1px solid #94a3b8;border-radius:8px;font:inherit;font-size:14px;padding:4px 8px}
-  .lt-bar{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
-  .lt-chip{padding:9px 14px;border:1px solid #cbd5e1;border-radius:999px;background:#fff;color:#174a80;font-weight:600;font-size:14px;cursor:pointer;min-height:40px}
-  .lt-chip.on{background:#1f5a99;color:#fff;border-color:#1f5a99}
-  .lt-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:14px}
-  .lt-card.lt-late{border-left:5px solid #b42318}
-  .lt-meta{color:#64748b;font-size:13px;margin:3px 0;line-height:1.45}
-  .lt-pill{display:inline-block;font-size:12px;font-weight:600;line-height:1.3;padding:3px 9px;border-radius:999px;background:#e8f1fb;color:#174a80}
-  .lt-pill.Assigned{background:#fef3c7;color:#92400e}.lt-pill.Returned{background:#fde2e1;color:#991b1b}
-  .lt-pill.Action{background:#dbeafe;color:#1e40af}.lt-pill.Closed{background:#dcfce7;color:#166534}
-  .lt-pill.No{background:#e5e7eb;color:#374151}.lt-pill.late{background:#b42318;color:#fff}
-  .lt-pill.Not{background:#fde2e1;color:#991b1b}.lt-pill.chk{background:#fff7ed;color:#9a3412;border:1px solid #fdba74}
-  .lt-pill.prio{background:#fff;color:#b42318;border:1.5px solid #b42318;text-transform:uppercase;letter-spacing:.02em}
-  .lt-desp{margin-top:8px;border:1px solid #fde68a;background:#fffbeb;border-radius:8px;padding:8px 10px;font-size:13px;line-height:1.5}
-  .lt-desp.ok{border-color:#bbf7d0;background:#f0fdf4}
-  .lt-desp ul{margin:4px 0 0 18px;padding:0}.lt-desp li{margin:4px 0}
-  .lt-orders{color:#7c2d12}
-  .lt-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
-  .lt-acts .btn{min-height:38px;padding:8px 12px;font-size:14px}
-  .lt-box{background:#f8fafc;border-radius:8px;padding:9px 11px;margin-top:8px;font-size:13px;line-height:1.5}
-  .lt-form{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr))}
-  .lt-form label{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:600}
-  #lettersPanel [hidden], #ltDialog [hidden], .lt-box [hidden], .lt-form [hidden]{display:none!important}
-  .lt-form .lt-full{grid-column:1/-1}
-  .lt-pick{max-width:600px;width:calc(100% - 24px);max-height:88vh;border:0;border-radius:12px;padding:16px 18px;box-shadow:0 12px 40px rgba(0,0,0,.3)}
-  .lt-pick::backdrop{background:rgba(15,23,42,.45)}
-  .lt-pick h3{margin:0 0 10px;font-size:17px}
-  .lt-pickgrid{display:grid;gap:6px;max-height:62vh;overflow:auto;padding:2px}
-  .lt-pickgrid label,.lt-copyrow label{display:flex;flex-direction:row;align-items:center;gap:6px;font-weight:400;font-size:14px}
-  .lt-copyrow{display:flex;flex-wrap:wrap;align-items:center;gap:2px 14px;padding:4px 0;border-bottom:1px solid #eef2f7}
-  .lt-red{color:#b91c1c !important}.lt-red input{accent-color:#b91c1c}
-  .lt-pickbtn{width:100%;justify-content:flex-start;text-align:left}
-  .lt-picksum{font-size:13px;color:#334155;margin:4px 0 0;line-height:1.45}
-  .lt-msg{font-size:14px;margin:10px 0;line-height:1.5;display:block}
-  .lt-msg.ok{color:#166534}.lt-msg.bad{color:#991b1b}
-  .lt-empty{background:#fff;padding:24px;border:1px dashed #cbd5e1;border-radius:12px;color:#64748b;text-align:center}
-  .lt-table{width:100%;border-collapse:collapse;font-size:14px;background:#fff}
-  .lt-table th,.lt-table td{text-align:left;padding:8px;border-bottom:1px solid #e2e8f0}
-  .lt-trail{margin-top:10px}
-  .lt-no{color:#b42318;font-weight:800}
-  .lt-trail summary{cursor:pointer;font-weight:600;color:#174a80;padding:6px 0}
-  .lt-encl{margin:4px 0 0 18px;padding:0}.lt-encl li{margin:3px 0;line-height:1.45}
-  .lt-steps{margin:6px 0 0;padding:0 0 0 4px;list-style:none;border-left:3px solid #cbd5e1}
-  .lt-steps li{position:relative;padding:4px 0 10px 16px;font-size:14px;line-height:1.45}
-  .lt-steps li::before{content:"";position:absolute;left:-8px;top:9px;width:11px;height:11px;border-radius:50%;background:#1f5a99;border:2px solid #fff}
-  .lt-steps li.ret::before{background:#b42318}.lt-steps li.done::before{background:#166534}
-  .lt-steps ul{margin:4px 0 0 18px;padding:0}
-  #ltDialog{border:0;border-radius:14px;padding:20px;width:min(640px,94vw);max-height:90vh;overflow:auto;box-shadow:0 12px 40px rgba(0,0,0,.3)}
-  #ltDialog::backdrop{background:rgba(15,30,50,.5)}
-  #ltDialog h2{font-size:19px;margin:0 0 10px}
-</style>
+<!-- Styles for this part are in Theme.html ("My letters"). -->
 
 <div class="lt-wrap">
   <div class="sectionhead"><h2>My letters</h2><span id="ltCount" class="lt-meta"></span></div>
