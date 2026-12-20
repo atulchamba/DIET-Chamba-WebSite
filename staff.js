@@ -32,8 +32,51 @@ const SIGNIN = {
   // "Switch account" in the staff area comes here with ?switch=1: do not pick the last account.
   const switching = /[?&]switch=1/.test(location.search);
 
+  /*
+   * The staff pages now live on this website (admin.html, staff-area.html), so they open full
+   * screen in the installed app. The token goes to the Apps Script as JSON (websiteApi_ in
+   * apps-script/StaffSignIn.gs), which answers with a sign-in session and the page to open.
+   * If that fails because the server has not been updated yet, the older pages on
+   * script.google.com open instead (postToOldPages).
+   */
+  const STORE = 'dietStaff';
+  const PAGES = { admin: 'admin.html', members: 'staff-area.html' };
+
+  // "Switch account" forgets this device's sign-in; otherwise a live one opens straight away.
+  if (switching) {
+    try { localStorage.removeItem(STORE); } catch (e) { /* nothing saved */ }
+  } else {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(STORE) || 'null'); } catch (e) { saved = null; }
+    if (saved && /^[a-f0-9]{64}$/.test(String(saved.session || '')) && PAGES[saved.page]) {
+      location.replace(PAGES[saved.page]);
+      return;
+    }
+  }
+
   function post(idToken) {
     msg('Opening the staff area…');
+    fetch(SIGNIN.APP_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },   // no CORS preflight
+      body: JSON.stringify({ api: 'signin', id_token: idToken }),
+      credentials: 'omit'
+    }).then(function(res) { return res.text(); }).then(function(text) {
+      let answer = null;
+      try { answer = JSON.parse(text); } catch (e) { answer = null; }
+      if (!answer) { postToOldPages(idToken); return; }   // server not updated yet
+      if (answer.ok !== true) { msg(answer.error || 'Could not sign you in. Please try again.'); return; }
+      try {
+        localStorage.setItem(STORE, JSON.stringify({ session: answer.session, page: answer.page, email: answer.email }));
+      } catch (e) { postToOldPages(idToken); return; }
+      location.replace(PAGES[answer.page] || PAGES.members);
+    }).catch(function() {
+      postToOldPages(idToken);
+    });
+  }
+
+  /** The older staff pages on script.google.com (they open with Chrome's address bar). */
+  function postToOldPages(idToken) {
     const form = document.createElement('form');
     form.method = 'post';
     form.action = SIGNIN.APP_URL;

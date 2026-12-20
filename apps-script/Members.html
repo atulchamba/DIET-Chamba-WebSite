@@ -365,6 +365,8 @@ var ListTools = (function() {
     }
     // Opens another staff page (or signs out) with this sign-in, without putting it in the address.
     function openStaffPage(fields, target) {
+      // On the website (staff-api.js) staff pages are plain website pages.
+      if (window.STAFF_WEB) return window.STAFF_WEB.open(fields, target);
       const form = document.createElement('form');
       form.method = 'post';
       form.action = STAFF_URL;
