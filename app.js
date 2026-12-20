@@ -302,9 +302,9 @@ function applyData(data) {
 }
 
 const PICKERS = [
-  { id: 'fCategory', field: 'category', all: 'All categories', names: function() { return allCats; } },
-  { id: 'fIntervention', field: 'intervention', all: 'All interventions', names: function() { return allInterventions; } },
-  { id: 'fCoordinator', field: 'coordinator', all: 'All coordinators', names: function() { return allCoordinators; } }
+  { id: 'fCategory', field: 'category', all: 'Category', names: function() { return allCats; } },
+  { id: 'fIntervention', field: 'intervention', all: 'Intervention', names: function() { return allInterventions; } },
+  { id: 'fCoordinator', field: 'coordinator', all: 'Coordinator', names: function() { return allCoordinators; } }
 ];
 function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
 function anyPicked() { return !!(picked.category || picked.intervention || picked.coordinator); }
