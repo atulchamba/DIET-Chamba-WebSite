@@ -2572,8 +2572,8 @@ var ListTools = (function() {
     function nameKey(n) {
       return String(n || '').toLowerCase().replace(/\b(sh|shri|smt|dr|ms|mr|mrs|km|kumari)\b\.?/g, ' ').replace(/[^a-z]/g, '');
     }
-    // The coordinator choices: everyone in People with a name, then coordinators already in
-    // the Interventions sheet who are not in People. Same person (mobile or name) only once.
+    // The coordinator choices: everyone in the Staff sheet with a name. Same person (mobile or
+    // name) only once. A current coordinator not in Staff is shown on its own so it is not lost.
     // Not by email: a test or office email can be on the rows of several coordinators.
     function coordinatorChoices() {
       const out = [];
@@ -2588,9 +2588,8 @@ var ListTools = (function() {
         seen[kN] = 1;
         out.push({ name: name, designation: c.designation || '', phone: c.phone || '', email: c.email || '', from: c.from });
       };
+      // Only people in the Staff sheet (user, 20 Dec 2026): their details are kept there.
       (state.signIns || []).forEach(p => add({ name: p.name, designation: p.designation, phone: p.mobile, email: p.email, from: 'people' }));
-      const people = state.people || {};
-      Object.keys(people).forEach(k => add(Object.assign({ from: 'list' }, people[k])));
       return out.sort((a, b) => a.name.localeCompare(b.name));
     }
     let ivChoices = [];
@@ -2613,7 +2612,7 @@ var ListTools = (function() {
       const pick = document.getElementById('ivPick');
       pick.innerHTML = '<option value="">— No coordinator —</option>' +
         (fromPeople ? `<optgroup label="Staff">${fromPeople}</optgroup>` : '') +
-        (fromList ? `<optgroup label="Coordinators already in this list">${fromList}</optgroup>` : '');
+        (fromList ? `<optgroup label="Current coordinator (not in Staff yet)">${fromList}</optgroup>` : '');
       pick.value = at >= 0 ? String(at) : '';
       document.getElementById('ivDlgName').textContent = ivEditing;
       showIvPickDetails();

@@ -485,15 +485,15 @@ function sameName_(a, b) {
 }
 
 /**
- * The People person a row of the Interventions sheet points to: by mobile (D), else by email
- * (E or F) when the names agree. Some emails (test or office accounts) are on rows of several
+ * The Staff person a row of the Interventions sheet points to: by mobile (D), else by email
+ * (E or F), and only when the names agree, so a mistyped number cannot attach the wrong person. Some emails (test or office accounts) are on rows of several
  * different coordinators, so an email alone never decides who the coordinator is.
  */
 function interventionPerson_(r) {
   const ix = peopleIndex_();
-  const byMobile = ix.byMobile[mobileKey_(r[3])];
-  if (byMobile) return byMobile;
   const coord = String(r[1] || '').trim();
+  const byMobile = ix.byMobile[mobileKey_(r[3])];
+  if (byMobile && sameName_(byMobile.name, coord)) return byMobile;
   const e1 = ix.byEmail[normaliseEmail_(r[4])], e2 = ix.byEmail[normaliseEmail_(r[5])];
   if (e1 && sameName_(e1.name, coord)) return e1;
   if (e2 && sameName_(e2.name, coord)) return e2;
