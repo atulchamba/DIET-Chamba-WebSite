@@ -138,12 +138,14 @@ function messagePage_(title, text, linkUrl, linkLabel) {
   return HtmlService.createHtmlOutput(
     '<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light">' +
     '<style>' +
-    'body{margin:0;background:#cfd8e3;font:16px Arial,sans-serif;color:#203040}' +
-    '.back{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:18px;box-sizing:border-box}' +
-    '.box{background:#fff;border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.28);max-width:460px;width:100%;padding:24px;box-sizing:border-box;overflow-wrap:anywhere}' +
-    '.box h2{margin:0 0 10px;font-size:20px}' +
-    '.box p{margin:0 0 20px;line-height:1.5}' +
-    '.ok{display:inline-block;min-width:96px;text-align:center;padding:11px 20px;border-radius:8px;background:#2463a6;color:#fff;text-decoration:none;font-weight:600}' +
+    // Same look as Theme.html and the public site's sign-in page.
+    'body{margin:0;background:#14223f;background:radial-gradient(900px 500px at 80% -10%,rgba(94,129,204,.35),transparent 60%),linear-gradient(160deg,#14223f,#233c7a);font:15px/1.55 Inter,system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",Arial,sans-serif;color:#1c2433;-webkit-font-smoothing:antialiased}' +
+    '.back{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box}' +
+    '.box{background:#fff;border-radius:16px;box-shadow:0 20px 40px -12px rgba(16,24,40,.35);max-width:440px;width:100%;padding:28px 24px;box-sizing:border-box;overflow-wrap:anywhere}' +
+    '.box h2{margin:0 0 8px;font-size:20px;font-weight:650;letter-spacing:-.01em}' +
+    '.box p{margin:0 0 22px;color:#4d5769}' +
+    '.ok{display:inline-flex;align-items:center;justify-content:center;min-width:110px;height:40px;padding:0 18px;border-radius:8px;background:#233c7a;color:#fff;text-decoration:none;font-weight:600;font-size:14px;transition:background .16s}' +
+    '.ok:hover{background:#1c2f60}.ok:focus-visible{outline:2px solid #3a5ba8;outline-offset:2px}' +
     '</style>' +
     '<div class="back"><div class="box" role="alertdialog" aria-labelledby="t" aria-describedby="m">' +
     '<h2 id="t">' + esc(title) + '</h2><p id="m">' + esc(friendlyError_(text)) + '</p>' +
