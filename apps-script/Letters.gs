@@ -816,7 +816,7 @@ function saveLetterFile_(f, meta) {
   try {
     const vis = meta.visibility || 'Private';
     const stat = meta.status || 'Draft';
-    const audience = vis === 'Restricted' ? (meta.audience || []) : [];
+    const audience = isStaffOnly_(vis) ? (meta.audience || []) : [];
     applyDocumentAccess_(file, vis, stat, audience, category);
     describeDriveFile_(file, { title: meta.title, category: category, referenceNumber: meta.referenceNumber,
       issueDate: new Date(), sender: meta.sender, addressedTo: meta.addressedTo, intervention: meta.intervention || '' });
@@ -1518,7 +1518,7 @@ function addEnclosure(payload) {
     no = row ? String(row[SERIAL_COL - 1]) : '';
   } catch (e) { console.warn('Enclosure number not saved yet: ' + e.message); }
   let warning = '';
-  if (parent.visibility === 'Restricted' && parent.status === 'Published') warning = trySyncMembersIndex_() || '';
+  if (isStaffOnly_(parent.visibility) && parent.status === 'Published') warning = trySyncMembersIndex_() || '';
   clearPublicCache_();
   audit_(me.email, 'ADD_ENCLOSURE', saved.id, parent.id + ' | ' + title);
   return { id: saved.id, no: no, message: 'Enclosure added' + (no ? ' as No. ' + no : '') + ' to "' + parent.title +
@@ -1531,7 +1531,7 @@ function canSeeDoc_(me, d) {
   if (me.isManager || normaliseEmail_(d.uploadedBy) === me.email) return true;
   if (d.status !== 'Published') return false;
   if (d.visibility === 'Public') return true;
-  if (d.visibility !== 'Restricted') return false;
+  if (!isStaffOnly_(d.visibility)) return false;
   const groups = (accessFor_(me.email).groups || []);
   return (d.audience || ['Staff']).some(function(g) { return groups.indexOf(g) !== -1; });
 }

@@ -139,7 +139,7 @@ function approveCategoryRequest(requestId, categoryName) {
   } finally {
     lock.releaseLock();
   }
-  const syncWarning = moved.some(r => String(r[9]) === 'Restricted') ? trySyncMembersIndex_() : '';
+  const syncWarning = moved.some(r => isStaffOnly_(String(r[9]))) ? trySyncMembersIndex_() : '';
   return {
     message: (created ? 'Category "' + category + '" added.' : 'Used the existing category "' + category + '".') +
       (moved.length ? ' "' + docTitle + '" moved into it.' : ' The document was not moved (it is no longer under ' + MISC_CATEGORY + ' or was deleted).') +

@@ -60,7 +60,7 @@
               <input id="scanGalleryInput" type="file" accept="image/*" multiple hidden>
             </div>
           </div>
-          <p class="note full">Supported: PDF, Word, Excel, PowerPoint, TXT, CSV, RTF, OpenDocument (ODT/ODS/ODP), JPG/JPEG, PNG, GIF, WebP, ZIP, MP3 and WAV. Video files are not accepted. Several photos can be joined into one PDF with the camera button above. Maximum upload size: 10 MB per file. Public + Published files become viewable by anyone with the link. Restricted + Published files are viewable only by the Staff group and by Uploaders, Publishers and Administrators. Private files are visible to Uploaders, Publishers and Administrators only.</p>
+          <p class="note full">Supported: PDF, Word, Excel, PowerPoint, TXT, CSV, RTF, OpenDocument (ODT/ODS/ODP), JPG/JPEG, PNG, GIF, WebP, ZIP, MP3 and WAV. Video files are not accepted. Several photos can be joined into one PDF with the camera button above. Maximum upload size: 10 MB per file. Public + Published files become viewable by anyone with the link. Private + Published files are viewable only by Staff (and any other ticked group) and by Uploaders, Publishers and Administrators. Drafts are visible to Uploaders, Publishers and Administrators only.</p>
           <div class="field full">
             <label style="display:flex;align-items:flex-start;gap:8px;font-weight:500">
               <input id="aiConsent" type="checkbox" style="margin-top:2px">
@@ -124,10 +124,10 @@
           </div>
           <div class="field" data-publish-only>
             <label for="visibility">Visibility</label>
-            <select id="visibility"><option>Public</option><option>Restricted</option><option>Private</option></select>
+            <select id="visibility"><option>Public</option><option>Private</option></select>
           </div>
           <div class="field full" id="audienceField" hidden>
-            <span class="label">Who may open it (Restricted documents) *</span>
+            <span class="label">Who may open it (Private documents) *</span>
             <div class="groupchecks" id="audienceChecks" role="group" aria-label="Groups that may open this document"></div>
             <span class="note">Only the ticked groups see this document in the Staff area. Uploaders, Publishers and Administrators can always see it.</span>
           </div>
@@ -249,7 +249,7 @@
           <tbody id="memberRows"></tbody>
         </table>
       </div>
-      <p class="note"><strong>Staff</strong> group: opens the Restricted documents ticked for Staff, and their letters; cannot upload. <strong>DEOs, BPOs, BEEOs, GSSS, GHS, GMS, GPS</strong>: open the Restricted documents ticked for their group. <strong>Uploader</strong>: also uploads (saved as Private Drafts). <strong>Publisher</strong>: also publishes and edits documents. <strong>Administrator</strong>: everything, including this page. Anyone with a role (Uploader, Publisher, Administrator) gets editor access to the website's Drive folder and database.</p>
+      <p class="note"><strong>Staff</strong> group: opens the Private documents ticked for Staff, and their letters; cannot upload. <strong>DEOs, BPOs, BEEOs, GSSS, GHS, GMS, GPS</strong>: open the Private documents ticked for their group. <strong>Uploader</strong>: also uploads (saved as Private Drafts). <strong>Publisher</strong>: also publishes and edits documents. <strong>Administrator</strong>: everything, including this page. Anyone with a role (Uploader, Publisher, Administrator) gets editor access to the website's Drive folder and database.</p>
       <p class="note">DEOs can enter BEEOs, BPOs and schools in the <strong>DEO directory</strong> on their Staff area page. They are added here automatically within 15 minutes and are marked "DEO directory". To change or remove them, ask a DEO to edit the directory: changes made here are put back on the next run.</p>
     </section>
 
@@ -427,7 +427,7 @@
         </div>
         <p class="note full">Times are in Indian Standard Time. Clear both to show the document for as long as it is Published.</p>
         <div class="field full">
-          <span class="label">Who may open it (when Restricted)</span>
+          <span class="label">Who may open it (when Private)</span>
           <div class="groupchecks" id="editAudienceChecks" role="group" aria-label="Groups that may open this document"></div>
           <span class="note" id="editAudienceNote"></span>
         </div>
@@ -824,8 +824,8 @@ var ListTools = (function() {
     // "Staff" tab: one row per person of the Staff sheet (managers and groups together).
     const ACCESS_HELP = {
       '': 'Kept in the list (for example as a coordinator) but cannot sign in. You can give access later by adding them again with a group.',
-      Staff: 'Opens the Restricted documents ticked for Staff, and their letters. Cannot upload.',
-      DEOs: 'Block-level: opens the Restricted documents ticked for DEOs and enters BEEOs, BPOs and schools of their block in the DEO directory.',
+      Staff: 'Opens the Private documents ticked for Staff, and their letters. Cannot upload.',
+      DEOs: 'Block-level: opens the Private documents ticked for DEOs and enters BEEOs, BPOs and schools of their block in the DEO directory.',
       Uploader: 'Uploads documents (saved as Private Drafts) and sees every document.',
       Publisher: 'Uploads, publishes and edits documents.',
       Administrator: 'Everything, including this page.'
@@ -833,7 +833,7 @@ var ListTools = (function() {
     function updateAccessHelp() {
       const v = val('memberGroup');
       document.getElementById('memberBlockReq').textContent = v === 'DEOs' ? '* (DEOs)' : '';
-      document.getElementById('accessHelp').textContent = ACCESS_HELP[v] || ('Opens the Restricted documents ticked for ' + v + '.');
+      document.getElementById('accessHelp').textContent = ACCESS_HELP[v] || ('Opens the Private documents ticked for ' + v + '.');
     }
     function sourceTag(p) {
       if (p.source === 'Interventions') return ' <span class="tag" title="Kept in step with the Interventions sheet">Coordinator · automatic</span>';
@@ -1053,7 +1053,7 @@ var ListTools = (function() {
 
     function updateAudienceField() {
       const p = state.permissions || {};
-      document.getElementById('audienceField').hidden = !(p.publish && val('visibility') === 'Restricted');
+      document.getElementById('audienceField').hidden = !(p.publish && val('visibility') === 'Private');
     }
 
     // Document cards use the same layout as "Latest documents" on the public website.
@@ -1073,7 +1073,7 @@ var ListTools = (function() {
         fact('Ref. no.', d.referenceNumber) +
         fact('From', d.sender) +
         fact('To', d.addressedTo) +
-        (d.visibility === 'Restricted' ? fact('For', (d.audience || ['Staff']).join(', ')) : '') +
+        (d.visibility === 'Private' ? fact('For', (d.audience || ['Staff']).join(', ')) : '') +
         fact('File', d.fileName);
     }
     // "Uploaded by Name (email) · 18 Dec 2026 14:11" (CardKit, same on every list)
@@ -1256,7 +1256,7 @@ var ListTools = (function() {
         ${(p.publish || p.editMetadata || p.deleteDocuments) ? `<div class="lt-docact">
           ${p.editMetadata ? `<button type="button" class="btn secondary small" data-action="edit" data-id="${esc(x.id)}" aria-label="Edit ${esc(x.title)}">Edit</button>` : ''}
           ${p.publish ? `<select class="visSelect" data-id="${esc(x.id)}" data-status="${esc(x.status)}" aria-label="Visibility of ${esc(x.title)}">
-            ${['Public','Restricted','Private'].map(v => `<option${v === x.visibility ? ' selected' : ''}>${v}</option>`).join('')}</select>
+            ${['Public','Private'].map(v => `<option${v === x.visibility ? ' selected' : ''}>${v}</option>`).join('')}</select>
             <button type="button" class="btn secondary small" data-action="status" data-id="${esc(x.id)}" data-value="${esc(x.visibility)}" data-status="${x.status === 'Published' ? 'Draft' : 'Published'}">${x.status === 'Published' ? 'Unpublish' : 'Publish'}</button>` : ''}
           ${p.deleteDocuments ? `<button type="button" class="btn red small" data-action="delete-document" data-id="${esc(x.id)}" aria-label="Delete ${esc(x.title)}">Delete</button>` : ''}
         </div>` : ''}</li>`).join('');
@@ -1302,8 +1302,8 @@ var ListTools = (function() {
       document.getElementById('docRows').innerHTML = slice.map(d => {
         const actions = [
           `<a class="btn" href="${esc(d.viewUrl)}" target="_blank" rel="noopener noreferrer" aria-label="View ${esc(d.title)} (opens in a new tab)">View</a>`,
-          // Restricted documents must not be passed on: no Share (and so no Download) for them.
-          d.visibility === 'Restricted' ? '' :
+          // Private documents must not be passed on: no Share (and so no Download) for them.
+          d.visibility === 'Private' ? '' :
           `<button type="button" class="btn secondary" data-action="share" data-id="${esc(d.id)}" aria-label="Share ${esc(d.title)}">Share</button>`
         ].filter(Boolean);
         if (p.editMetadata) {
@@ -1314,7 +1314,7 @@ var ListTools = (function() {
         }
         if (p.publish) {
           actions.push(`<select class="visSelect" data-id="${esc(d.id)}" data-status="${esc(d.status)}" aria-label="Visibility of ${esc(d.title)}">
-            ${['Public','Restricted','Private'].map(v => `<option${v === d.visibility ? ' selected' : ''}>${v}</option>`).join('')}
+            ${['Public','Private'].map(v => `<option${v === d.visibility ? ' selected' : ''}>${v}</option>`).join('')}
           </select>`);
           actions.push(`<button type="button" class="btn secondary" data-action="status" data-id="${esc(d.id)}" data-value="${esc(d.visibility)}" data-status="${d.status === 'Published' ? 'Draft' : 'Published'}">${d.status === 'Published' ? 'Unpublish' : 'Publish'}</button>`);
         }
@@ -1668,8 +1668,8 @@ var ListTools = (function() {
       document.getElementById('editFrom').value = d.visibleFromInput || '';
       document.getElementById('editUntil').value = d.visibleUntilInput || '';
       document.getElementById('editAudienceChecks').innerHTML = groupChecks('editAud', d.audience || ['Staff']);
-      document.getElementById('editAudienceNote').textContent = d.visibility !== 'Restricted'
-        ? 'This document is ' + d.visibility + ' now. The ticked groups are used if you make it Restricted.'
+      document.getElementById('editAudienceNote').textContent = d.visibility !== 'Private'
+        ? 'This document is ' + d.visibility + ' now. The ticked groups are used if you make it Private.'
         : d.status !== 'Published'
           ? 'Tick at least one group. Not visible yet: this document is a ' + (d.status || 'Draft') +
             '. Publish it so the ticked groups can see it.'
@@ -2306,7 +2306,7 @@ var ListTools = (function() {
     }
     function openShare(id) {
       const d = (state.documents || []).find(x => x.id === id);
-      if (!d || d.visibility === 'Restricted') return;
+      if (!d || d.visibility === 'Private') return;
       shareState.id = id;
       const text = d.title + '\n' + d.viewUrl;
       document.getElementById('shareTitle').textContent = d.title;

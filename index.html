@@ -20,8 +20,8 @@
   <meta name="apple-mobile-web-app-title" content="DIET Chamba">
   <link rel="preconnect" href="https://script.google.com">
   <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
-  <link rel="stylesheet" href="styles.css?v=21">
-  <script src="app.js?v=21" defer></script>
+  <link rel="stylesheet" href="styles.css?v=22">
+  <script src="app.js?v=22" defer></script>
 </head>
 <body>
   <a class="skip" href="#documents">Skip to documents</a>
@@ -66,14 +66,12 @@
     <section id="browse" aria-labelledby="browseTitle">
       <div class="sectionhead">
         <h2 id="browseTitle">Browse</h2>
-        <div class="browseby" role="group" aria-label="Browse documents by">
-          <button type="button" class="seg" data-mode="category" aria-pressed="true">Category</button>
-          <button type="button" class="seg" data-mode="intervention" aria-pressed="false">Intervention</button>
-          <button type="button" class="seg" data-mode="coordinator" aria-pressed="false">Coordinator</button>
-        </div>
       </div>
-      <div id="categories" class="categories" role="group" aria-labelledby="browseTitle"></div>
-      <button type="button" id="moreTiles" class="linkbtn" hidden></button>
+      <div class="browsepick">
+        <label><span>Category</span><select id="fCategory" data-field="category"><option value="">All categories</option></select></label>
+        <label><span>Intervention</span><select id="fIntervention" data-field="intervention"><option value="">All interventions</option></select></label>
+        <label><span>Coordinator</span><select id="fCoordinator" data-field="coordinator"><option value="">All coordinators</option></select></label>
+      </div>
     </section>
 
     <section aria-labelledby="documents">
