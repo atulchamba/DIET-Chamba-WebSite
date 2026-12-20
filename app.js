@@ -490,9 +490,10 @@ function buildFooterLinks() {
   const host = $('footerLinks');
   const links = [];
   const staff = /^[\w-]+\.html$/.test(CONFIG.STAFF_URL) ? CONFIG.STAFF_URL : httpsLink(CONFIG.STAFF_URL);
-  // Google sign-in cannot run inside the installed app, so the link opens in the browser
-  // (on Android an in-app browser tab, on iPhone Safari) and the user returns with Back.
-  if (staff) links.push('<a href="' + esc(staff) + '" target="_blank" rel="noopener noreferrer">Staff login</a>');
+  // Staff login opens in the same window, so in the installed app the staff pages (on this
+  // website: admin.html, staff-area.html) open full screen, Back returns to the website and
+  // the sign-in stays on the device. Before, it opened a separate browser tab that Back closed.
+  if (staff) links.push('<a href="' + esc(staff) + '">Staff login</a>');
   if (httpsLink(CONFIG.MEMBERS_URL)) links.push('<a href="' + esc(CONFIG.MEMBERS_URL) + '" target="_blank" rel="noopener noreferrer">Members area</a>');
   host.innerHTML = links.join('');
 
