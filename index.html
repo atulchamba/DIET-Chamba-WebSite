@@ -20,8 +20,8 @@
   <meta name="apple-mobile-web-app-title" content="DIET Chamba">
   <link rel="preconnect" href="https://script.google.com">
   <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
-  <link rel="stylesheet" href="styles.css?v=22">
-  <script src="app.js?v=22" defer></script>
+  <link rel="stylesheet" href="styles.css?v=23">
+  <script src="app.js?v=23" defer></script>
 </head>
 <body>
   <a class="skip" href="#documents">Skip to documents</a>
@@ -68,9 +68,9 @@
         <h2 id="browseTitle">Browse</h2>
       </div>
       <div class="browsepick">
-        <label><span>Category</span><select id="fCategory" data-field="category"><option value="">All categories</option></select></label>
-        <label><span>Intervention</span><select id="fIntervention" data-field="intervention"><option value="">All interventions</option></select></label>
-        <label><span>Coordinator</span><select id="fCoordinator" data-field="coordinator"><option value="">All coordinators</option></select></label>
+        <select id="fCategory" data-field="category" aria-label="Category"><option value="">Category</option></select>
+        <select id="fIntervention" data-field="intervention" aria-label="Intervention"><option value="">Intervention</option></select>
+        <select id="fCoordinator" data-field="coordinator" aria-label="Coordinator"><option value="">Coordinator</option></select>
       </div>
     </section>
 

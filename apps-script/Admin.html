@@ -1255,8 +1255,7 @@ var ListTools = (function() {
         <span class="lt-meta">(${esc(x.visibility)}, ${esc(x.status)})</span>
         ${(p.publish || p.editMetadata || p.deleteDocuments) ? `<div class="lt-docact">
           ${p.editMetadata ? `<button type="button" class="btn secondary small" data-action="edit" data-id="${esc(x.id)}" aria-label="Edit ${esc(x.title)}">Edit</button>` : ''}
-          ${p.publish ? `<select class="visSelect" data-id="${esc(x.id)}" data-status="${esc(x.status)}" aria-label="Visibility of ${esc(x.title)}">
-            ${['Public','Private'].map(v => `<option${v === x.visibility ? ' selected' : ''}>${v}</option>`).join('')}</select>
+          ${p.publish ? `${visToggle(x, ' small')}
             <button type="button" class="btn secondary small" data-action="status" data-id="${esc(x.id)}" data-value="${esc(x.visibility)}" data-status="${x.status === 'Published' ? 'Draft' : 'Published'}">${x.status === 'Published' ? 'Unpublish' : 'Publish'}</button>` : ''}
           ${p.deleteDocuments ? `<button type="button" class="btn red small" data-action="delete-document" data-id="${esc(x.id)}" aria-label="Delete ${esc(x.title)}">Delete</button>` : ''}
         </div>` : ''}</li>`).join('');
@@ -1291,6 +1290,12 @@ var ListTools = (function() {
           d.description, d.issueDate, d.uploadedBy, d.uploadedByName].join(' '));
     }
 
+    // Public/Private is one button that switches to the other, like Publish/Unpublish.
+    function visToggle(d, size) {
+      const next = d.visibility === 'Public' ? 'Private' : 'Public';
+      return `<button type="button" class="btn secondary${size}" data-action="status" data-id="${esc(d.id)}" data-value="${next}" data-status="${esc(d.status)}" aria-label="Make ${esc(d.title)} ${next}">Make ${next}</button>`;
+    }
+
     function renderManage() {
       const p = state.permissions || {};
       const docs = filteredDocs();   // sorted by the Sort box (newest first by default)
@@ -1300,26 +1305,27 @@ var ListTools = (function() {
       const slice = docs.slice((managePage - 1) * PAGE_SIZE, managePage * PAGE_SIZE);
 
       document.getElementById('docRows').innerHTML = slice.map(d => {
+        // Order agreed with the user (20 Dec 2026): View, Edit, Public/Private, Publish/Unpublish,
+        // Share, Delete, Needs action.
         const actions = [
-          `<a class="btn" href="${esc(d.viewUrl)}" target="_blank" rel="noopener noreferrer" aria-label="View ${esc(d.title)} (opens in a new tab)">View</a>`,
-          // Private documents must not be passed on: no Share (and so no Download) for them.
-          d.visibility === 'Private' ? '' :
-          `<button type="button" class="btn secondary" data-action="share" data-id="${esc(d.id)}" aria-label="Share ${esc(d.title)}">Share</button>`
-        ].filter(Boolean);
+          `<a class="btn" href="${esc(d.viewUrl)}" target="_blank" rel="noopener noreferrer" aria-label="View ${esc(d.title)} (opens in a new tab)">View</a>`
+        ];
         if (p.editMetadata) {
           actions.push(`<button type="button" class="btn secondary" data-action="edit" data-id="${esc(d.id)}" aria-label="Edit ${esc(d.title)}">Edit</button>`);
         }
         if (p.publish) {
-          actions.push(`<button type="button" class="btn secondary" data-action="track" data-id="${esc(d.id)}" aria-label="Send ${esc(d.title)} to a coordinator for action">Needs action</button>`);
-        }
-        if (p.publish) {
-          actions.push(`<select class="visSelect" data-id="${esc(d.id)}" data-status="${esc(d.status)}" aria-label="Visibility of ${esc(d.title)}">
-            ${['Public','Private'].map(v => `<option${v === d.visibility ? ' selected' : ''}>${v}</option>`).join('')}
-          </select>`);
+          actions.push(visToggle(d, ''));
           actions.push(`<button type="button" class="btn secondary" data-action="status" data-id="${esc(d.id)}" data-value="${esc(d.visibility)}" data-status="${d.status === 'Published' ? 'Draft' : 'Published'}">${d.status === 'Published' ? 'Unpublish' : 'Publish'}</button>`);
+        }
+        // Private documents must not be passed on: no Share (and so no Download) for them.
+        if (d.visibility !== 'Private') {
+          actions.push(`<button type="button" class="btn secondary" data-action="share" data-id="${esc(d.id)}" aria-label="Share ${esc(d.title)}">Share</button>`);
         }
         if (p.deleteDocuments) {
           actions.push(`<button type="button" class="btn red" data-action="delete-document" data-id="${esc(d.id)}" aria-label="Delete ${esc(d.title)}">Delete</button>`);
+        }
+        if (p.publish) {
+          actions.push(`<button type="button" class="btn secondary" data-action="track" data-id="${esc(d.id)}" aria-label="Send ${esc(d.title)} to a coordinator for action">Needs action</button>`);
         }
         return `<article class="doc">
           ${CardKit.serialHtml(d)}
@@ -1533,10 +1539,11 @@ var ListTools = (function() {
       const action = button.dataset.action;
 
       if (action === 'status') {
+        button.disabled = true;
         staffRun().withSuccessHandler(result => {
           showOk(result.message);
           init();
-        }).withFailureHandler(showError)
+        }).withFailureHandler(error => { button.disabled = false; showError(error); })
           .updateDocumentStatus(button.dataset.id, button.dataset.value, button.dataset.status);
       } else if (action === 'share') {
         openShare(button.dataset.id);
