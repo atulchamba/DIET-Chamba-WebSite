@@ -587,7 +587,11 @@ var CardKit = (function() {
             var url = /^https:\/\/drive\.google\.com\//i.test(String(l.url || '')) ? l.url : '';
             return '<li>' + (l.no ? '<strong class="lt-no">' + h(l.no) + '</strong> ' : '') +
               (url ? '<a href="' + h(url) + '" target="_blank" rel="noopener noreferrer">' + h(l.title) + '</a>' : h(l.title)) +
-              (l.to ? ' <span class="lt-meta">· to ' + h(l.to) + '</span>' : '') + '</li>';
+              (l.to ? ' <span class="lt-meta">· to ' + h(l.to) + '</span>' : '') +
+              // Issued: its despatch number, and the soft copy kept beside the final letter.
+              (l.despatchNo ? ' <span class="lt-meta">· Despatch No. ' + h(l.despatchNo) + '</span>' : '') +
+              (/^https:\/\/drive\.google\.com\//i.test(String(l.softUrl || '')) ? ' <span class="lt-meta">· <a href="' + h(l.softUrl) +
+                '" target="_blank" rel="noopener noreferrer">Soft copy</a></span>' : '') + '</li>';
           }).join('') +
           ((st.linked || []).length ? '<li><span class="lt-meta">Documents attached:</span> ' +
             st.linked.map(docLink).join(', ') + '</li>' : '') + '</ul></li>';

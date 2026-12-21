@@ -25,6 +25,8 @@ const OWNER_TASKS = [
     note: 'Each intervention finds its coordinator in the Staff sheet by WhatsApp number. Lists coordinators still found by email (not in the Staff sheet, or no WhatsApp number there). Also runs by itself every 15 minutes. Safe to run again.' },
   { fn: 'mergeRestrictedIntoPrivate', label: 'Turn Restricted documents into Private',
     note: 'Run once: documents are only Public or Private now, and Private means all Staff. Renames Restricted to Private and gives every Private document the Staff sharing. Safe to run again.' },
+  { fn: 'shareSoftCopies', label: 'Keep soft copies with their final letters',
+    note: 'Run once: letters issued before 21 Dec 2026 had their soft copy made private. This shares each soft copy like its final letter, so it opens from View action history. Safe to run again.' },
   { fn: 'rebuildMembersIndex', label: 'Rebuild the Staff area list',
     note: 'Rewrites the list of Private documents that the Staff area shows.' },
   { fn: 'setupGroups', label: 'Set up user groups',
