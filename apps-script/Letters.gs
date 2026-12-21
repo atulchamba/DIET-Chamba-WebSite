@@ -255,8 +255,16 @@ function documentsById_() {
  *            receivedMode (DIARY.MODES), isDo (a D.O. letter) }
  * The letter is entered in the diary register once (Diary.gs).
  */
+/**
+ * Set only by saveDocument for the letter it tracks at upload (never from the page):
+ * { attach: [blob], clerkAsked: true when the Diary Clerk was already emailed }.
+ */
+let ASSIGN_FROM_UPLOAD_ = null;
+
 function assignLetter(payload) {
   const ctx = requireRole_(['Publisher', 'Administrator']);
+  const fromUpload = ASSIGN_FROM_UPLOAD_ || {};
+  ASSIGN_FROM_UPLOAD_ = null;
   payload = payload || {};
   const docs = documentsById_();
   const doc = docs[String(payload.documentId || '')];
@@ -305,11 +313,12 @@ function assignLetter(payload) {
     'A letter has been assigned to you for action.\n\n' + letterSummary_(doc, r) +
     (String(payload.note || '').trim() ? '\nNote from ' + ctx.email + ': ' + clean_(payload.note, 1000) + '\n' : '') +
     '\nOpen "My letters" to report the action taken and upload the letter(s) you wrote: ' +
-    'your reply to the sender and/or letters to block or school officials.');
+    'your reply to the sender and/or letters to block or school officials.' +
+    (fromUpload.attach && fromUpload.attach.length ? '\n\nThe letter is attached.' : ''), fromUpload.attach);
   markNotified_(r[LC['ID']], sent);
   refreshAccessListQuietly_();
   const clerks = diaryClerkEmails_().filter(function(e) { return e !== ctx.email; });
-  if (!diaryNo && clerks.length) {
+  if (!diaryNo && clerks.length && !fromUpload.clerkAsked) {
     sendLetterMail_(clerks.join(','), 'Diary number needed: ' + doc.title,
       'This letter was sent to ' + person.name + ' for action without its diary number.\n\n' + letterSummary_(doc, r) +
       '\nOpen "My letters" > Diary register and press "Add diary no." to type the number from the office diary.');
@@ -907,15 +916,17 @@ function lettersLink_() {
 }
 
 /** Sends one email if the day's quota allows; returns true when sent. Never throws. */
-function sendLetterMail_(to, subject, body) {
+function sendLetterMail_(to, subject, body, attachments) {
   try {
     if (!to) return false;
     // The same message is offered on WhatsApp to whoever did the action (WhatsApp.gs).
     whatsAppNote_(to, subject, body + '\n\nStaff area: ' + lettersLink_());
     if (MailApp.getRemainingDailyQuota() < 5) return false;
+    const options = { name: 'DIET Chamba WebSite' };
+    if (attachments && attachments.length) options.attachments = attachments;
     MailApp.sendEmail(to, '[DIET Chamba] ' + subject,
       body + '\n\nSign in to the staff area: ' + lettersLink_() +
-      '\n\nThis is an automatic message from the DIET Chamba website.');
+      '\n\nThis is an automatic message from the DIET Chamba website.', options);
     return true;
   } catch (e) {
     console.warn('Letter email to ' + to + ' not sent: ' + e.message);

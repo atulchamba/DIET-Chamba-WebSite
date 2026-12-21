@@ -424,17 +424,35 @@ function saveDocument(payload) {
       lock.releaseLock();
     }
 
-    // Email the document to its coordinator when the person uploading left the box ticked.
-    const mailNote = payload.emailCoordinator === true ? emailDocumentToCoordinator_(actor, coordinatorName, coordinatorEmail, blob, {
-      id: id, title: clean_(payload.title, 500), category: category, referenceNumber: clean_(payload.referenceNumber, 100),
-      issueDate: issueDate, sender: sender, intervention: interventionName, status: status, visibility: visibility
-    }) : '';
-
     // Received letter: enter it in the diary register and ask the Diary Clerk for its number (Diary.gs).
     const diaryNote = payload.emailDiaryClerk === true ? askDiaryNumber_(actor, {
       id: id, title: clean_(payload.title, 500), referenceNumber: clean_(payload.referenceNumber, 100),
       issueDate: issueDate, sender: sender
     }, blob) : '';
+
+    // Email the document to its coordinator when the person uploading left the box ticked. A
+    // Publisher or Administrator also sends it to them for action (user, 21 Dec 2026), so it shows
+    // in "My letters": the coordinator's To do and the uploader's Assigned by me (Letters.gs).
+    let mailNote = '';
+    if (payload.emailCoordinator === true && actorRole !== 'Uploader' && coordinatorName &&
+        isValidEmail_(normaliseEmail_(coordinatorEmail)) && normaliseEmail_(coordinatorEmail) !== normaliseEmail_(actor)) {
+      try {
+        const attach = blob.getBytes().length <= COORDINATOR_MAIL_MAX_ATTACHMENT ? [blob] : [];
+        ASSIGN_FROM_UPLOAD_ = { attach: attach, clerkAsked: payload.emailDiaryClerk === true };
+        const res = assignLetter({ documentId: id, coordinator: coordinatorName, dueDate: payload.dueDate,
+          priority: payload.priority, receivedOn: Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd') });
+        mailNote = ' Sent for action: ' + res.message;
+      } catch (e) {
+        ASSIGN_FROM_UPLOAD_ = null;
+        mailNote = ' It was not sent for action (' + e.message + '); use "Track a letter" in My letters.';
+      }
+    }
+    if (!mailNote && payload.emailCoordinator === true) {
+      mailNote = emailDocumentToCoordinator_(actor, coordinatorName, coordinatorEmail, blob, {
+        id: id, title: clean_(payload.title, 500), category: category, referenceNumber: clean_(payload.referenceNumber, 100),
+        issueDate: issueDate, sender: sender, intervention: interventionName, status: status, visibility: visibility
+      });
+    }
 
     clearPublicCache_();
     const hiddenNote = (status === 'Published' && !access.live)
