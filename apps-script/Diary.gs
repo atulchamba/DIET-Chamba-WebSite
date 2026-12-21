@@ -291,7 +291,7 @@ function remarkLetter(itemId, coordinator, note) {
   const due = toDate_(r[LC['Due Date']]);
   const sent = sendLetterMail_(email, 'Action needed' + (due ? ' by ' + formatDay_(due) : '') + ': ' + (doc.title || 'letter'),
     'A letter has been marked to you for action.\n\n' + letterSummary_(doc, r) + (note ? '\nNote from ' + me.email + ': ' + note + '\n' : '') +
-    '\nOpen "My letters" to report the action taken and upload the letter(s) you wrote.');
+    '\nOpen "My letters" and press "Report ATR" to report the action taken and upload the letter(s) you wrote.');
   markNotified_(r[LC['ID']], sent);
   refreshAccessListQuietly_();
   return { message: 'Marked to ' + person.name + '.' + share };

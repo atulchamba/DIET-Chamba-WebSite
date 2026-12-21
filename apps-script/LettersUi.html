@@ -177,7 +177,7 @@ document.addEventListener('DOMContentLoaded', function() {
   function card(i) {
     const acts = [];
     if (i.docUrl) acts.push(`<a class="btn secondary" href="${e(i.docUrl)}" target="_blank" rel="noopener">View letter</a>`);
-    if (i.canAct && i.mine) acts.push(`<button type="button" class="btn" data-lt="act" data-id="${e(i.id)}">${i.isNew ? 'Send the corrected letter' : 'Report action taken'}</button>`);
+    if (i.canAct && i.mine) acts.push(`<button type="button" class="btn" data-lt="act" data-id="${e(i.id)}">${i.isNew ? 'Send the corrected letter' : 'Report ATR'}</button>`);
     if (i.canAct && i.mine && !i.isNew) acts.push(`<button type="button" class="btn secondary" data-lt="problem" data-id="${e(i.id)}">⚠ Problem on receipt</button>`);
     if ((data.isManager || data.isClerk) && i.diary && !i.diary.no) acts.push(`<button type="button" class="btn secondary" data-lt="diaryno" data-id="${e(i.id)}">Add diary no.</button>`);
     if (i.canRemark) acts.push(`<button type="button" class="btn" data-lt="remark" data-id="${e(i.id)}">Mark to a coordinator</button>`);
@@ -470,7 +470,7 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 
   function actDialog(i) {
-    openDialog(`<h2>${i.isNew ? "Send the corrected letter" : "Report action taken"}</h2>
+    openDialog(`<h2>${i.isNew ? "Send the corrected letter" : "Report ATR (action taken report)"}</h2>
       <p class="lt-meta">${e(i.title)}${i.due ? ' · due ' + e(i.due) : ''}</p>
       ${i.docUrl ? `<p><a class="btn secondary" href="${e(i.docUrl)}" target="_blank" rel="noopener">📄 Open the letter</a> <span class="lt-meta">opens in a new tab, this form stays here</span></p>` : ''}
       ${i.status === 'Returned' && i.reviewComment ? `<p class="lt-box"><strong>Returned:</strong> ${e(i.reviewComment)}</p>` : ''}

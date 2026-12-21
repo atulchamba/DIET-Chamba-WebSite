@@ -9,7 +9,7 @@
  *   Closed       -> finished
  *
  * The uploaded letters are ordinary Documents rows (Private drafts, linked to the original letter
- * by the item), filed in the letter's category folder. A Publisher can publish them as usual.
+ * by the item), filed in the letter's intervention folder. A Publisher can publish them as usual.
  *
  * Later (paused by the user on 2026-12-18): letters to block officers and schools may become
  * tracked items of their own. The sheet already has "Parent ID" and "Root ID" for that tree.
@@ -312,7 +312,7 @@ function assignLetter(payload) {
     (pr !== LETTERS.DEFAULT_PRIORITY ? pr.toUpperCase() + ' - ' : '') + 'Action needed by ' + formatDay_(due) + ': ' + doc.title,
     'A letter has been assigned to you for action.\n\n' + letterSummary_(doc, r) +
     (String(payload.note || '').trim() ? '\nNote from ' + ctx.email + ': ' + clean_(payload.note, 1000) + '\n' : '') +
-    '\nOpen "My letters" to report the action taken and upload the letter(s) you wrote: ' +
+    '\nOpen "My letters" and press "Report ATR" to report the action taken and upload the letter(s) you wrote: ' +
     'your reply to the sender and/or letters to block or school officials.' +
     (fromUpload.attach && fromUpload.attach.length ? '\n\nThe letter is attached.' : ''), fromUpload.attach);
   markNotified_(r[LC['ID']], sent);
@@ -377,7 +377,7 @@ function getMyLetters() {
     diaryModes: DIARY.MODES,
     receiptProblems: DIARY.PROBLEMS,
     isClerk: isDiaryClerk_(me.email),
-    despatchClerks: clerks_().despatch,   // for "Email the Dispatch Clerk" in Report action taken
+    despatchClerks: clerks_().despatch,   // for "Email the Dispatch Clerk" in Report ATR
     diary: me.isManager || isDiaryClerk_(me.email) ? diaryRegisterForClient_() : [],
     despatchModes: DESPATCH.MODES,
     register: me.isManager || isDiaryClerk_(me.email) ? despatchRegisterForClient_(docs, me) : [],
@@ -849,7 +849,7 @@ function saveLetterFile_(f, meta) {
     const vis = meta.visibility || 'Private';
     const stat = meta.status || 'Draft';
     const audience = isStaffOnly_(vis) ? (meta.audience || []) : [];
-    applyDocumentAccess_(file, vis, stat, audience, category);
+    applyDocumentAccess_(file, vis, stat, audience, { intervention: meta.intervention || '' });
     describeDriveFile_(file, { title: meta.title, category: category, referenceNumber: meta.referenceNumber,
       issueDate: new Date(), sender: meta.sender, addressedTo: meta.addressedTo, intervention: meta.intervention || '' });
     const id = Utilities.getUuid();
@@ -1569,6 +1569,7 @@ function canSeeDoc_(me, d) {
   if (d.status !== 'Published') return false;
   if (d.visibility === 'Public') return true;
   if (!isStaffOnly_(d.visibility)) return false;
+  if (isConcernedCoordinator_(me.email, d)) return true;
   const groups = (accessFor_(me.email).groups || []);
   return (d.audience || ['Staff']).some(function(g) { return groups.indexOf(g) !== -1; });
 }

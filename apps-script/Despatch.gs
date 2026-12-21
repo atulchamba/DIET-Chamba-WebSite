@@ -255,7 +255,7 @@ function recordLetterIssue(payload) {
     const file = DriveApp.getFolderById(prop_('ROOT_FOLDER_ID')).createFile(Utilities.newBlob(signed.bytes, signed.mime, storedName));
     try {
       const access = windowAccess_(String(r[10]), toDate_(r[14]), toDate_(r[15]), Date.now());
-      applyDocumentAccess_(file, String(r[9]), access.effectiveStatus, r[25], String(r[2] || ''));
+      applyDocumentAccess_(file, String(r[9]), access.effectiveStatus, r[25], docPlace_(r));
       const described = r.slice();
       described[3] = ref;
       described[4] = issuedOn;

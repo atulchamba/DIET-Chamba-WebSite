@@ -425,7 +425,7 @@ function processInboxFile_(file, retries, log, inbox) {
   try {
     copy = DriveApp.getFolderById(prop_('ROOT_FOLDER_ID'))
       .createFile(Utilities.newBlob(bytes, mime, storedName));
-    applyDocumentAccess_(copy, 'Private', 'Draft', '', category);
+    applyDocumentAccess_(copy, 'Private', 'Draft', '', { intervention: letterHit ? letterHit.name : '' });
     describeDriveFile_(copy, {
       title: subject, category: category, referenceNumber: clean_(meta ? meta.referenceNumber : '', 100),
       issueDate: issueDate, sender: clean_(meta ? meta.sender : '', 300), addressedTo: clean_(meta ? meta.addressedTo : '', 300),

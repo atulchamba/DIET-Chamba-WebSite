@@ -125,7 +125,7 @@ function approveCategoryRequest(requestId, categoryName) {
       try {
         const access = windowAccess_(String(r[10]), toDate_(r[14]), toDate_(r[15]), Date.now());
         folderWarning += applyDocumentAccess_(DriveApp.getFileById(String(r[8])), String(r[9]),
-          access.effectiveStatus, parseAudience_(r[25]).join(', '), category);
+          access.effectiveStatus, parseAudience_(r[25]).join(', '), docPlace_(r));
       } catch (e) {
         folderWarning += ' WARNING: the Google Drive file could not be moved to the new folder (' + e.message + '). Run organiseDriveFolders().';
       }
