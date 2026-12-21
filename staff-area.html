@@ -275,8 +275,8 @@ p.note.full{margin:0}
 /* ================================================================== */
 .docs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr));gap:var(--s-4);margin-top:var(--s-2)}
 .docs>*{min-width:0}
-.doc{position:relative;display:flex;flex-direction:column;min-width:0;padding:var(--s-5);background:var(--n-0);border:1px solid var(--n-200);border-radius:var(--r-xl);box-shadow:var(--sh-xs);overflow-wrap:anywhere;transition:box-shadow .2s var(--ease),border-color .2s var(--ease)}
-.doc:hover{border-color:var(--n-300);box-shadow:var(--sh-md)}
+.doc{position:relative;display:flex;flex-direction:column;min-width:0;padding:var(--s-5);background:var(--n-0);border:1.5px solid var(--n-400);border-radius:var(--r-xl);box-shadow:var(--sh-xs);overflow-wrap:anywhere;transition:box-shadow .2s var(--ease),border-color .2s var(--ease)}
+.doc:hover{border-color:var(--n-500);box-shadow:var(--sh-md)}
 .doc h3{margin:var(--s-2) 0 var(--s-2);padding:0;border:0;font-size:var(--fs-md);font-weight:650;line-height:1.4;color:var(--n-900)}
 .doc .serial{display:flex;align-items:center;justify-content:center;align-self:center;min-width:40px;height:40px;margin:0 auto var(--s-3);padding:0 8px;border:1.5px solid var(--danger-600);border-radius:var(--r-full);background:var(--danger-50);color:var(--danger-600);font-size:var(--fs-md);font-weight:700;font-variant-numeric:tabular-nums;line-height:1}
 .tags{display:flex;flex-wrap:wrap;gap:6px}
@@ -697,6 +697,33 @@ fieldset.lt-box{min-width:0}
 <dialog id="ltDialog"><div id="ltDialogBody"></div></dialog>
 
 <script>
+// Keeps the staff pages up to date without Reload (user, 21 Dec 2026: a letter sent for action did
+// not show in the coordinator's "My letters" until they refreshed). Every 30 seconds while the page
+// is in view it asks the server one quick question, "when was anything last saved?" (changeStamp,
+// Fresh.gs), and each list that is older than that reads itself again. Shared by Admin and Members.
+window.StaffFresh = window.StaffFresh || (function() {
+  const watchers = [];
+  let asking = false;
+  let last = 0;
+  function check() {
+    if (asking || document.hidden || !watchers.length || typeof staffRun !== 'function') return;
+    asking = true;
+    last = Date.now();
+    staffRun()
+      .withSuccessHandler(stamp => {
+        asking = false;
+        watchers.forEach(w => { try { w(String(stamp || '')); } catch (e) { console.error(e); } });
+      })
+      .withFailureHandler(() => { asking = false; })   // quiet: the next check comes soon
+      .changeStamp();
+  }
+  setInterval(check, 30000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && Date.now() - last > 10000) check();
+  });
+  return { watch: fn => { watchers.push(fn); }, check: check };
+})();
+
 // The history of one assigned letter, step by step. Also used by Manage documents (Admin.html),
 // which passes publish: true (visibility list + Publish) and edit: true (Edit) for the letters written.
 function renderLetterTrail(steps, opts) {
@@ -861,11 +888,51 @@ document.addEventListener('DOMContentLoaded', function() {
   }
   function errText(err) { return err && err.message ? err.message : String(err); }
 
-  function load(after) {
-    staffRun().withSuccessHandler(d => { data = d; render(); if (after) after(); })
-      .withFailureHandler(err => { $('ltList').innerHTML = '<div class="lt-empty">' + e(errText(err)) + '</div>'; })
+  let loading = false;
+  // quiet: a re-read because something changed elsewhere (StaffFresh). It keeps the open
+  // "View action history" boxes open and never interrupts a dialog or a form being filled in.
+  function load(after, quiet) {
+    loading = true;
+    staffRun().withSuccessHandler(d => {
+      loading = false;
+      if (quiet && busy()) return;   // the person started something meanwhile: the next check reads again
+      const open = quiet ? openBoxes() : null;
+      data = d;
+      render();
+      if (open) reopenBoxes(open);
+      if (after) after();
+    })
+      .withFailureHandler(err => {
+        loading = false;
+        if (quiet) return;
+        $('ltList').innerHTML = '<div class="lt-empty">' + e(errText(err)) + '</div>';
+      })
       .getMyLetters();
   }
+
+  function busy() {
+    const a = document.activeElement;
+    return $('ltDialog').open ||
+      !!(a && a.closest && a.closest('.lt-wrap') && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+  }
+  const boxKey = d => {
+    const card = d.closest('article');
+    const h = card && card.querySelector('h3');
+    const sum = d.querySelector('summary');
+    return (h ? h.textContent : '') + '|' + (sum ? sum.textContent.split('(')[0].trim() : '');
+  };
+  function openBoxes() {
+    return new Set(Array.from($('ltList').querySelectorAll('details[open]')).map(boxKey));
+  }
+  function reopenBoxes(keys) {
+    $('ltList').querySelectorAll('details').forEach(d => { if (keys.has(boxKey(d))) d.open = true; });
+  }
+
+  // Letters sent to me, and changes others make, appear by themselves (StaffFresh above).
+  StaffFresh.watch(stamp => {
+    if (!data || loading || stamp === String(data.stamp || '') || busy()) return;
+    load(null, true);
+  });
 
   function byId(id) { return (data.items || []).find(i => i.id === id); }
 
@@ -948,7 +1015,7 @@ document.addEventListener('DOMContentLoaded', function() {
   function card(i) {
     const acts = [];
     if (i.docUrl) acts.push(`<a class="btn secondary" href="${e(i.docUrl)}" target="_blank" rel="noopener">View letter</a>`);
-    if (i.canAct && i.mine) acts.push(`<button type="button" class="btn" data-lt="act" data-id="${e(i.id)}">${i.isNew ? 'Send the corrected letter' : 'Report action taken'}</button>`);
+    if (i.canAct && i.mine) acts.push(`<button type="button" class="btn" data-lt="act" data-id="${e(i.id)}">${i.isNew ? 'Send the corrected letter' : 'Report ATR'}</button>`);
     if (i.canAct && i.mine && !i.isNew) acts.push(`<button type="button" class="btn secondary" data-lt="problem" data-id="${e(i.id)}">⚠ Problem on receipt</button>`);
     if ((data.isManager || data.isClerk) && i.diary && !i.diary.no) acts.push(`<button type="button" class="btn secondary" data-lt="diaryno" data-id="${e(i.id)}">Add diary no.</button>`);
     if (i.canRemark) acts.push(`<button type="button" class="btn" data-lt="remark" data-id="${e(i.id)}">Mark to a coordinator</button>`);
@@ -1049,8 +1116,18 @@ document.addEventListener('DOMContentLoaded', function() {
     $('ltDyForm').addEventListener('submit', ev => {
       ev.preventDefault();
       $('ltDyBtn').disabled = true;
-      staffRun().withSuccessHandler(res => { closeDialog(); msg(res.message, true); load(); })
-        .withFailureHandler(err => { $('ltDyBtn').disabled = false; dlgMsg(errText(err), false); })
+      $('ltDyBtn').textContent = 'Saving…';
+      const no = $('ltDyNo').value.trim();
+      staffRun().withSuccessHandler(res => {
+        closeDialog();
+        msg(res.message, true);
+        // Show the number at once; the full list is read again behind it.
+        (data.diary || []).forEach(d => { if (d.docId === i.docId) d.no = no; });
+        (data.items || []).forEach(x => { if (x.docId === i.docId && x.diary) x.diary.no = no; });
+        render();
+        load();
+      })
+        .withFailureHandler(err => { $('ltDyBtn').disabled = false; $('ltDyBtn').textContent = 'Save'; dlgMsg(errText(err), false); })
         .setDiaryNumber(i.docId, $('ltDyNo').value);
     });
   }
@@ -1285,7 +1362,7 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 
   function actDialog(i) {
-    openDialog(`<h2>${i.isNew ? "Send the corrected letter" : "Report action taken"}</h2>
+    openDialog(`<h2>${i.isNew ? "Send the corrected letter" : "Report ATR (action taken report)"}</h2>
       <p class="lt-meta">${e(i.title)}${i.due ? ' · due ' + e(i.due) : ''}</p>
       ${i.docUrl ? `<p><a class="btn secondary" href="${e(i.docUrl)}" target="_blank" rel="noopener">📄 Open the letter</a> <span class="lt-meta">opens in a new tab, this form stays here</span></p>` : ''}
       ${i.status === 'Returned' && i.reviewComment ? `<p class="lt-box"><strong>Returned:</strong> ${e(i.reviewComment)}</p>` : ''}
@@ -2060,11 +2137,13 @@ var ListTools = (function() {
 
     let firstLoadDone = false;
     let lastLoad = 0;
+    let lastStamp = '';   // when the server last saved a change, as of the last read (Fresh.gs)
 
     function load(quiet) {
       lastLoad = Date.now();
       staffRun()
         .withSuccessHandler(data => {
+          lastStamp = String(data.stamp || '');
           if (quiet) {
             // A quiet re-read (see keepFresh): only the list changes, nothing the person is doing.
             allDocs = data.documents || [];
@@ -2446,9 +2525,17 @@ var ListTools = (function() {
       if (STAFF_SESSION && google.script.history) google.script.history.replace(null, { page: 'members', s: STAFF_SESSION });
     } catch (e) { /* the page still works; Reload just asks to resubmit */ }
 
-    // Documents shared, published or made public by staff show up without Reload: the list
-    // is read again every minute while the page is in view, and when the person comes back to it.
-    setInterval(() => { if (firstLoadDone && !document.hidden) load(true); }, 60000);
+    // Documents shared, published or made public by staff show up without Reload: the list is
+    // read again when the server says something was saved (StaffFresh, asked every 30 seconds,
+    // LettersUi.html), at least every 10 minutes while the page is in view, and when the person
+    // comes back to it.
+    if (window.StaffFresh) {
+      StaffFresh.watch(stamp => {
+        if (firstLoadDone && Date.now() - lastLoad > 25000 && (stamp !== lastStamp || Date.now() - lastLoad > 10 * 60000)) load(true);
+      });
+    } else {
+      setInterval(() => { if (firstLoadDone && !document.hidden) load(true); }, 60000);
+    }
     document.addEventListener('visibilitychange', () => {
       if (firstLoadDone && !document.hidden && Date.now() - lastLoad > 15000) load(true);
     });

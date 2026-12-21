@@ -75,7 +75,8 @@ function staffApi_() {
     recordLetterIssue: recordLetterIssue, reportReceiptProblem: reportReceiptProblem, remarkLetter: remarkLetter,
     setDiaryNumber: setDiaryNumber, getLetterSoftCopy: getLetterSoftCopy, uploadFinalLetter: uploadFinalLetter,
     addPerson: addPerson, removePerson: removePerson, checkAccess: checkAccess,
-    changePersonEmail: changePersonEmail
+    changePersonEmail: changePersonEmail,
+    changeStamp: changeStamp   // asked every 30 seconds by the staff pages (Fresh.gs)
   };
 }
 
@@ -86,10 +87,12 @@ function staffCall(session, fn, args) {
   if (!Object.prototype.hasOwnProperty.call(api, String(fn))) throw new Error('Unknown action.');
   CURRENT_USER_ = email;
   whatsAppReset_();
+  beginStaffCall_();   // a saved change is announced to the other staff pages when this ends (Fresh.gs)
   try {
     // Messages the action emailed are offered on WhatsApp too (WhatsApp.gs).
     return withWhatsApp_(api[fn].apply(null, Array.isArray(args) ? args : []));
   } finally {
+    endStaffCall_();
     CURRENT_USER_ = '';
   }
 }

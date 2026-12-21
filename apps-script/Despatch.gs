@@ -267,7 +267,7 @@ function saveFinalLetterFile_(r, signed, ref, issuedOn) {
   const file = DriveApp.getFolderById(prop_('ROOT_FOLDER_ID')).createFile(Utilities.newBlob(signed.bytes, signed.mime, storedName));
   try {
     const access = windowAccess_(String(r[10]), toDate_(r[14]), toDate_(r[15]), Date.now());
-    applyDocumentAccess_(file, String(r[9]), access.effectiveStatus, r[25], String(r[2] || ''));
+    applyDocumentAccess_(file, String(r[9]), access.effectiveStatus, r[25], docPlace_(r));
     const described = r.slice();
     described[3] = ref;
     described[4] = issuedOn;
@@ -293,7 +293,7 @@ function keepSoftCopy_(softFileId, finalFileId, r) {
     const name = soft.getName().replace(/^\[Unsigned draft\]\s*/, '');
     if (name.indexOf('Soft copy - ') !== 0) soft.setName('Soft copy - ' + name);
     const access = windowAccess_(String(r[10]), toDate_(r[14]), toDate_(r[15]), Date.now());
-    return applyDocumentAccess_(soft, String(r[9]), access.effectiveStatus, r[25], String(r[2] || '')) || '';
+    return applyDocumentAccess_(soft, String(r[9]), access.effectiveStatus, r[25], docPlace_(r)) || '';
   } catch (e) {
     console.warn('Soft copy not shared like its letter: ' + e.message);
     return ' The soft copy could not be shared like the letter (' + e.message + ').';
@@ -307,14 +307,14 @@ const SOFT_COPY_PREFIX = 'SOFT_COPY_';
  * same access as the final letter. Never throws. Returns a warning or ''.
  */
 let SOFT_COPY_BUSY_ = false;
-function applySoftCopyAccess_(file, visibility, status, audience, category) {
+function applySoftCopyAccess_(file, visibility, status, audience, place) {
   if (SOFT_COPY_BUSY_) return '';   // never a soft copy of a soft copy
   let softId = '';
   try { softId = PropertiesService.getScriptProperties().getProperty(SOFT_COPY_PREFIX + file.getId()) || ''; } catch (e) { return ''; }
   if (!softId || softId === file.getId()) return '';
   SOFT_COPY_BUSY_ = true;
   try {
-    return applyDocumentAccess_(DriveApp.getFileById(softId), visibility, status, audience, category) || '';
+    return applyDocumentAccess_(DriveApp.getFileById(softId), visibility, status, audience, place) || '';
   } catch (e) {
     return ' WARNING: the soft copy kept with this letter could not be given the same access (' + e.message + ').';
   } finally {

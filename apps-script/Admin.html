@@ -144,7 +144,7 @@
           <div class="field full" id="audienceField" hidden>
             <span class="label">Who may open it (Private documents) *</span>
             <div class="groupchecks" id="audienceChecks" role="group" aria-label="Groups that may open this document"></div>
-            <span class="note">Only the ticked groups see this document in the Staff area. Uploaders, Publishers and Administrators can always see it.</span>
+            <span class="note">Only the ticked groups see this document in the Staff area. "Concerned Coordinator" is the coordinator chosen above. Uploaders, Publishers and Administrators can always see it.</span>
           </div>
           <div class="field" data-publish-only>
             <label for="status">Publication status</label>
@@ -160,7 +160,10 @@
           </div>
           <p class="note full" data-publish-only>Times are in Indian Standard Time. Leave both empty to show the document for as long as it is Published. Outside this period the document is hidden from the website and its Google Drive link is switched off (within about 15 minutes).</p>
         </div>
-        <button class="btn" id="uploadBtn" type="submit">Upload document</button>
+        <div class="formactions">
+          <button class="btn" id="uploadBtn" type="submit">Upload document</button>
+          <button class="btn gray" id="uploadCancel" type="button">Cancel</button>
+        </div>
       </form>
     </section>
 
@@ -830,7 +833,7 @@ var ListTools = (function() {
         (state.interventions || []).map(i => i.coordinator).filter(Boolean));
       renderManage();
       const upChecks = document.getElementById('audienceChecks');
-      if (!upChecks.children.length) upChecks.innerHTML = groupChecks('aud', ['Staff']);
+      if (!upChecks.children.length) upChecks.innerHTML = groupChecks('aud', ['Staff'], true);
 
       const p = state.permissions || {};
       if (p.manageMembers) {
@@ -1090,8 +1093,11 @@ var ListTools = (function() {
       }
     }
 
-    function groupChecks(name, selected) {
-      return (state.groups || ['Staff']).map(g =>
+    // forAudience: "Who may open it" lists the groups and then "Concerned Coordinator" (the
+    // coordinator named on the document, even when the Staff group is not ticked).
+    function groupChecks(name, selected, forAudience) {
+      const options = forAudience ? (state.audienceOptions || state.groups || ['Staff']) : (state.groups || ['Staff']);
+      return options.map(g =>
         `<label class="checkline"><input type="checkbox" name="${name}" value="${esc(g)}"${selected.includes(g) ? ' checked' : ''}> ${esc(g)}</label>`
       ).join('');
     }
@@ -1554,16 +1560,7 @@ var ListTools = (function() {
             if (enclosureFiles.length && result.id) {
               uploadEnclosures(result.id, enclosureFiles, notes => { showOk(result.message + ' ' + notes.join(' ')); init(); });
             }
-            document.getElementById('uploadForm').reset();
-            updateAudienceField();
-            updateNewCategoryField();
-            document.getElementById('coordDetails').textContent = '';
-            updateEmailCoord();
-            updateEmailDiary();
-            document.getElementById('fileInfo').textContent = '';
-            manuallyEditedFields.clear();
-            aiRequestNumber++;
-            setAiStatus('Select a PDF, DOCX, JPG or PNG file and tick the consent box to request AI/OCR metadata suggestions. Other supported formats can be uploaded with manual metadata.');
+            resetUploadForm();
             button.disabled = false;
             button.textContent = 'Upload document';
             init();
@@ -1581,6 +1578,20 @@ var ListTools = (function() {
         button.textContent = 'Upload document';
       };
       reader.readAsDataURL(file);
+    }
+
+    // Empties the upload form (after an upload, or on Cancel).
+    function resetUploadForm() {
+      document.getElementById('uploadForm').reset();
+      updateAudienceField();
+      updateNewCategoryField();
+      document.getElementById('coordDetails').textContent = '';
+      updateEmailCoord();
+      updateEmailDiary();
+      document.getElementById('fileInfo').textContent = '';
+      manuallyEditedFields.clear();
+      aiRequestNumber++;   // an AI reply still on its way is ignored
+      setAiStatus('Select a PDF, DOCX, JPG or PNG file and tick the consent box to request AI/OCR metadata suggestions. Other supported formats can be uploaded with manual metadata.');
     }
 
     function mimeFromName(name) {
@@ -1742,7 +1753,7 @@ var ListTools = (function() {
       document.getElementById('editFileName').value = String(d.fileName || '').replace(/\.[^.]+$/, '');
       document.getElementById('editFrom').value = d.visibleFromInput || '';
       document.getElementById('editUntil').value = d.visibleUntilInput || '';
-      document.getElementById('editAudienceChecks').innerHTML = groupChecks('editAud', d.audience || ['Staff']);
+      document.getElementById('editAudienceChecks').innerHTML = groupChecks('editAud', d.audience || ['Staff'], true);
       document.getElementById('editAudienceNote').textContent = d.visibility !== 'Private'
         ? 'This document is ' + d.visibility + ' now. The ticked groups are used if you make it Private.'
         : d.status !== 'Published'
@@ -2397,6 +2408,16 @@ var ListTools = (function() {
       renderScanner();
     });
     document.getElementById('scanCancel').addEventListener('click', closeScanner);
+    // Cancel on "Upload a new document": nothing is uploaded; the form is emptied and
+    // Manage documents (or My letters) opens instead.
+    document.getElementById('uploadCancel').addEventListener('click', () => {
+      if (document.getElementById('uploadBtn').disabled) return;   // an upload is already on its way
+      closeScanner();
+      resetUploadForm();
+      const manage = document.querySelector('[data-tab="manage"]');
+      activateTab(manage && !manage.hidden ? 'manage' : 'letters');
+      window.scrollTo(0, 0);
+    });
     document.getElementById('scanMake').addEventListener('click', makeScanPdf);
 
     // ---- Share (WhatsApp, Email, Print, Download, Like) ----
@@ -2484,9 +2505,11 @@ var ListTools = (function() {
 
     /**
      * Changes made by other staff (sharing, publishing, new uploads) show up without Reload:
-     * the lists are read again every minute while the page is in view, when the person comes
-     * back to the page, and when they open a tab other than Upload. Never while they are
-     * typing, editing or uploading, so nothing they are doing is lost.
+     * the lists are read again when the server says something was saved (StaffFresh, asked
+     * every 30 seconds, LettersUi.html), at least every 10 minutes while the page is in view,
+     * when the person comes back to the page, and when they open a tab other than Upload.
+     * Never while they are typing, editing or uploading, so nothing they are doing is lost.
+     * (Before 21 Dec 2026 every open page read every list every minute, which slowed the server.)
      */
     function keepFresh() {
       let lastLoad = Date.now();
@@ -2511,7 +2534,13 @@ var ListTools = (function() {
           .withFailureHandler(() => { loading = false; })   // quiet: the next try comes soon
           .getAdminData();
       };
-      setInterval(reload, 60000);
+      if (window.StaffFresh) {
+        StaffFresh.watch(stamp => {
+          if (stamp !== String((state && state.stamp) || '') || Date.now() - lastLoad > 10 * 60000) reload();
+        });
+      } else {
+        setInterval(reload, 60000);
+      }
       document.addEventListener('visibilitychange', () => {
         if (!document.hidden && Date.now() - lastLoad > 15000) reload();
       });
