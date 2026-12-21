@@ -73,7 +73,7 @@ function staffApi_() {
     draftLetterWithAi: draftLetterWithAi, makeLetterPdf: makeLetterPdf,
     addEnclosure: addEnclosure, lookupDocumentsBySerial: lookupDocumentsBySerial, createNewLetter: createNewLetter,
     recordLetterIssue: recordLetterIssue, reportReceiptProblem: reportReceiptProblem, remarkLetter: remarkLetter,
-    setDiaryNumber: setDiaryNumber,
+    setDiaryNumber: setDiaryNumber, getLetterSoftCopy: getLetterSoftCopy, uploadFinalLetter: uploadFinalLetter,
     addPerson: addPerson, removePerson: removePerson, checkAccess: checkAccess,
     changePersonEmail: changePersonEmail
   };

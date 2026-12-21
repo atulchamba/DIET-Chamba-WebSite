@@ -796,7 +796,7 @@ function renderLetterTrail(steps, opts) {
     const letters = (st.letters || []).map(l => '<li>' + (l.no ? '<strong class="lt-no">' + esc(l.no) + '</strong> ' : l.serial ? '<strong class="lt-no">No. ' + esc(l.serial) + '</strong> ' : '') +
       (l.url ? '<a href="' + esc(l.url) + '" target="_blank" rel="noopener">' + esc(l.title) + '</a>' : esc(l.title)) +
       (l.to ? ' · to ' + esc(l.to) : '') + ' <span class="lt-meta">(' + esc(l.visibility) + ', ' + esc(l.status) +
-      (l.by ? ', uploaded by ' + esc(l.by) : '') + ')</span>' +
+      (l.by ? ', uploaded by ' + esc(l.by) : '') + ')</span>' + despatchLine(l.despatch) +
       ((opts.publish || opts.edit) && l.id ? '<div class="lt-docact">' +
         (opts.edit ? '<button type="button" class="btn secondary small" data-action="edit" data-id="' + esc(l.id) + '" aria-label="Edit ' + esc(l.title) + '">Edit</button>' : '') +
         (opts.publish ? '<select class="visSelect" data-id="' + esc(l.id) + '" data-status="' + esc(l.status) + '" aria-label="Visibility of ' + esc(l.title) + '">' +
@@ -814,6 +814,112 @@ function renderLetterTrail(steps, opts) {
         (l.url ? '<a href="' + esc(l.url) + '" target="_blank" rel="noopener">' + esc(l.title) + '</a>' : esc(l.title))).join(', ') + '</div>' : '') + '</li>';
   }).join('') + '</ol>';
 }
+
+// An issued letter in "View action history": its despatch number, and the soft copy (with that
+// number on it) kept beside the final letter. The letter's own link opens the final letter.
+function despatchLine(dp) {
+  if (!dp || !dp.no) return '';
+  return '<div class="lt-meta">📮 <strong>Despatch No. ' + esc(dp.no) + '</strong>' + (dp.issued ? ', issued ' + esc(dp.issued) : '') +
+    (dp.final ? ' · the letter\'s link opens the final, signed letter' : ' · final letter not uploaded yet') +
+    (dp.softUrl ? ' · <a href="' + esc(dp.softUrl) + '" target="_blank" rel="noopener">Soft copy</a>' : '') + '</div>';
+}
+
+// "Record issue" prints the despatch number on the soft copy in the browser, top right of its
+// first page: PDF (pdf-lib), JPEG / PNG / WebP (canvas) or Word .docx (a first line, JSZip).
+// The libraries are fetched only then, pinned to one version and checked (integrity).
+const SoftCopyStamp = (function() {
+  const LIBS = {
+    pdf: { src: 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js', sri: 'sha384-weMABwrltA6jWR8DDe9Jp5blk+tZQh7ugpCsF3JwSA53WZM9/14PjS5LAJNHNjAI', ready: () => window.PDFLib },
+    docx: { src: 'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js', sri: 'sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG', ready: () => window.JSZip }
+  };
+  function load(kind) {
+    const lib = LIBS[kind];
+    if (lib.ready()) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const tag = document.createElement('script');
+      tag.src = lib.src;
+      tag.integrity = lib.sri;
+      tag.crossOrigin = 'anonymous';
+      tag.onload = () => lib.ready() ? resolve() : reject(new Error('the stamping tool did not load'));
+      tag.onerror = () => reject(new Error('the stamping tool could not be loaded; check the internet connection'));
+      document.head.appendChild(tag);
+    });
+  }
+  function fromB64(b64) {
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  function toB64(bytes) {
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(bin);
+  }
+  async function pdf(b64, lines) {
+    await load('pdf');
+    const { PDFDocument, StandardFonts, rgb } = window.PDFLib;
+    const doc = await PDFDocument.load(fromB64(b64));
+    const page = doc.getPages()[0];
+    if (!page) throw new Error('the PDF has no pages');
+    const font = await doc.embedFont(StandardFonts.HelveticaBold);
+    const size = 10, gap = 3, pad = 4;
+    const box = page.getCropBox ? page.getCropBox() : Object.assign({ x: 0, y: 0 }, page.getSize());
+    const w = Math.max.apply(null, lines.map(t => font.widthOfTextAtSize(t, size))) + pad * 2;
+    const h = lines.length * size + (lines.length - 1) * gap + pad * 2;
+    const x = box.x + box.width - w - 24, y = box.y + box.height - h - 14;
+    page.drawRectangle({ x: x, y: y, width: w, height: h, color: rgb(1, 1, 1), borderColor: rgb(0.1, 0.1, 0.1), borderWidth: 0.8 });
+    lines.forEach((t, n) => page.drawText(t, { x: x + pad, y: y + h - pad - size * (n + 1) - gap * n + 2, size: size, font: font, color: rgb(0, 0, 0) }));
+    return toB64(await doc.save());
+  }
+  function image(b64, mime, lines) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => {
+        const c = document.createElement('canvas');
+        c.width = img.naturalWidth; c.height = img.naturalHeight;
+        const g = c.getContext('2d');
+        g.drawImage(img, 0, 0);
+        const size = Math.max(14, Math.round(c.width / 55)), pad = Math.round(size / 2.5);
+        g.font = 'bold ' + size + 'px Arial, sans-serif';
+        const w = Math.max.apply(null, lines.map(t => g.measureText(t).width)) + pad * 2;
+        const h = lines.length * size * 1.3 + pad * 2;
+        const x = c.width - w - size * 1.5, y = size;
+        g.fillStyle = '#fff'; g.fillRect(x, y, w, h);
+        g.strokeStyle = '#111'; g.lineWidth = Math.max(1, size / 12); g.strokeRect(x, y, w, h);
+        g.fillStyle = '#000'; g.textBaseline = 'top';
+        lines.forEach((t, n) => g.fillText(t, x + pad, y + pad + n * size * 1.3));
+        const url = c.toDataURL(mime, 0.92);
+        if (url.indexOf('data:' + mime) !== 0) { reject(new Error('this browser cannot save that kind of picture')); return; }
+        resolve(url.split(',')[1]);
+      };
+      img.onerror = () => reject(new Error('the picture could not be read'));
+      img.src = 'data:' + mime + ';base64,' + b64;
+    });
+  }
+  async function docx(b64, lines) {
+    await load('docx');
+    const zip = await window.JSZip.loadAsync(fromB64(b64));
+    const part = zip.file('word/document.xml');
+    if (!part) throw new Error('the Word file has no text part');
+    const xml = await part.async('string');
+    const x = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const para = '<w:p><w:pPr><w:jc w:val="right"/></w:pPr><w:r><w:rPr><w:b/></w:rPr>' +
+      lines.map((t, n) => (n ? '<w:br/>' : '') + '<w:t xml:space="preserve">' + x(t) + '</w:t>').join('') + '</w:r></w:p>';
+    const at = xml.search(/<w:body>/);
+    if (at < 0) throw new Error('the Word file could not be read');
+    zip.file('word/document.xml', xml.slice(0, at + 8) + para + xml.slice(at + 8));
+    return toB64(await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' }));
+  }
+  // Returns the stamped file as base64.
+  function stamp(copy, lines) {
+    if (copy.kind === 'pdf') return pdf(copy.data, lines);
+    if (copy.kind === 'image') return image(copy.data, copy.mimeType, lines);
+    if (copy.kind === 'docx') return docx(copy.data, lines);
+    return Promise.reject(new Error('this kind of file cannot take the number'));
+  }
+  return { stamp: stamp };
+})();
 
 // Runs once the page's own script (staffRun, esc) has loaded.
 document.addEventListener('DOMContentLoaded', function() {
@@ -971,7 +1077,8 @@ document.addEventListener('DOMContentLoaded', function() {
     const open = list.filter(d => !d.issued).length;
     return `<div class="lt-desp${open ? '' : ' ok'}"><strong>${open ? '📮 To issue' : '✅ Issued'}</strong><ul>${list.map(d => `<li>
       ${d.no ? `<strong class="lt-no">Despatch No. ${e(d.no)}</strong> ` : ''}<span class="lt-meta">(${e(d.office)})</span> · ${d.url ? `<a href="${e(d.url)}" target="_blank" rel="noopener">${e(d.title)}</a>` : e(d.title)}
-      ${d.issued ? `<div class="lt-meta">Issued ${e(d.issued)} · ${e(d.mode)}${d.reference ? ' · No. ' + e(d.reference) : ''}${d.signed ? ' · signed copy on file' : ''}${d.late ? ' · <span style="color:#b42318">late</span>' : ''}</div>`
+      ${d.issued ? `<div class="lt-meta">Issued ${e(d.issued)} · ${e(d.mode)}${d.reference ? ' · No. ' + e(d.reference) : ''}${d.signed ? ' · final letter on file' : ''}${d.softUrl ? ` · <a href="${e(d.softUrl)}" target="_blank" rel="noopener">Soft copy</a>` : ''}${d.late ? ' · <span style="color:#b42318">late</span>' : ''}</div>
+          ${!d.signed && canIssue ? `<button type="button" class="btn small" data-lt="final" data-doc="${e(d.docId)}">📎 Upload final letter</button>` : ''}`
         : `<div class="lt-meta${d.late ? '" style="color:#b42318;font-weight:700' : ''}">Issue by ${e(d.issueBy)}${d.late ? ' (late)' : ''}. Get it signed, take its despatch number from the office register and issue it.</div>
           ${canIssue ? `<button type="button" class="btn small" data-lt="issue" data-id="${e(i.id)}" data-doc="${e(d.docId)}">📮 Record issue</button>` : ''}`}
     </li>`).join('')}</ul></div>`;
@@ -984,7 +1091,9 @@ document.addEventListener('DOMContentLoaded', function() {
       reg.map(d => `<tr><td data-label="Despatch No."><div>${d.no ? `<strong class="lt-no">${e(d.no)}</strong>` : '<span class="lt-meta">not issued</span>'}<div class="lt-meta">${e(d.office)}</div></div></td>
         <td data-label="Letter"><div>${d.url ? `<a href="${e(d.url)}" target="_blank" rel="noopener">${e(d.title)}</a>` : e(d.title)}${d.reference ? `<div class="lt-meta">No. ${e(d.reference)}</div>` : ''}</div></td>
         <td data-label="To"><div>${e(d.to)}</div></td><td data-label="Priority"><div>${e(d.priority)}</div></td><td data-label="Approved"><div>${e(d.allotted)}<div class="lt-meta">${e(d.approvedBy || 'not yet approved')}</div></div></td>
-        <td data-label="Issue"${d.late && !d.issued ? ' style="color:#b42318;font-weight:700"' : ''}><div>${d.issued ? e(d.issued) + '<div class="lt-meta">' + e(d.mode) + (d.signed ? ', signed copy' : '') + '</div>'
+        <td data-label="Issue"${d.late && !d.issued ? ' style="color:#b42318;font-weight:700"' : ''}><div>${d.issued ? e(d.issued) + '<div class="lt-meta">' + e(d.mode) + (d.signed ? ', final letter' : '') +
+            (d.softUrl ? ' · <a href="' + e(d.softUrl) + '" target="_blank" rel="noopener">Soft copy</a>' : '') + '</div>' +
+            (d.signed ? '' : '<div><button type="button" class="btn small" data-lt="final" data-doc="' + e(d.docId) + '">📎 Upload final letter</button></div>')
           : 'Not yet (by ' + e(d.issueBy) + ')<div><button type="button" class="btn small" data-lt="issue-reg" data-doc="' + e(d.docId) + '">📮 Record issue</button></div>'}</div></td></tr>`).join('') +
       '</tbody></table></div>' : '<div class="lt-empty">No letters to issue yet. A letter appears here when its action is reported with “Email the Dispatch Clerk” ticked, or when it is approved (Closed); its dispatch number is typed when its issue is recorded.</div>';
   }
@@ -1065,8 +1174,9 @@ document.addEventListener('DOMContentLoaded', function() {
         <label class="lt-full">Letter number, as written on the signed letter *<input id="ltIssueRef" required maxlength="100" value="${e(d.reference.replace(/_{3,}/, ''))}"></label>
         <label>Issued on *<input id="ltIssueDay" type="date" required max="${today()}" value="${today()}"></label>
         <label>Sent by *<select id="ltIssueMode">${(data.despatchModes || ['Email', 'By hand', 'Post']).map(m => `<option>${e(m)}</option>`).join('')}</select></label>
-        <label class="lt-full">Signed copy (scan or photo of the signed letter; recommended)<input id="ltIssueFile" type="file" accept="${FILE_ACCEPT}"></label>
-        <p class="lt-full lt-meta" style="margin:0">The signed copy replaces the unsigned draft as the letter on the website (same visibility); the draft is kept privately.</p>
+        <label class="lt-full">Final letter (scan or photo of the signed letter as sent; you can also upload it later)<input id="ltIssueFile" type="file" accept="${FILE_ACCEPT}"></label>
+        <p class="lt-full lt-meta" style="margin:0">The despatch number and letter number are printed at the top right of the soft copy's first page (PDF, picture or Word file).
+          The final letter becomes the letter on the website; the soft copy is kept beside it, and both open from View action history.</p>
         <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltIssueBtn">Record issue</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div>
       </form><p id="ltDlgMsg" class="lt-msg"></p>`);
     $('ltIssueForm').addEventListener('submit', async ev => {
@@ -1074,11 +1184,51 @@ document.addEventListener('DOMContentLoaded', function() {
       let file = null;
       const f = $('ltIssueFile').files[0];
       try { if (f) file = await readFile(f); } catch (err) { dlgMsg(errText(err), false); return; }
-      $('ltIssueBtn').disabled = true; dlgMsg('Saving…', true);
-      staffRun().withSuccessHandler(res => { closeDialog(); msg(res.message, true); load(); })
+      const no = $('ltIssueNo').value.trim(), day = $('ltIssueDay').value, ref = $('ltIssueRef').value.trim();
+      if (!no || !day || !ref) { dlgMsg('Fill in the despatch number, the letter number and the date.', false); return; }
+      $('ltIssueBtn').disabled = true;
+      // 1. The soft copy with the despatch number on it (made here, saved by recordLetterIssue).
+      let softCopy = null, stampNote = '';
+      dlgMsg('Putting the despatch number on the soft copy…', true);
+      try {
+        const copy = await new Promise((ok, bad) => staffRun().withSuccessHandler(ok).withFailureHandler(bad).getLetterSoftCopy(docId));
+        if (copy && copy.kind && copy.data) {
+          const dated = day.split('-').reverse().join('-');
+          softCopy = { data: await SoftCopyStamp.stamp(copy, ['Despatch No. ' + no + '   Dated ' + dated, 'Letter No. ' + ref]) };
+        } else stampNote = ' The soft copy is a kind of file that cannot take the number, so it was left as it is.';
+      } catch (err) {
+        stampNote = ' The despatch number could not be put on the soft copy (' + errText(err) + '); the rest was saved.';
+      }
+      // 2. The issue itself.
+      dlgMsg('Saving…', true);
+      staffRun().withSuccessHandler(res => { closeDialog(); msg(res.message + stampNote, true); load(); })
         .withFailureHandler(err => { $('ltIssueBtn').disabled = false; dlgMsg(errText(err), false); })
-        .recordLetterIssue({ documentId: docId, despatchNo: $('ltIssueNo').value, issuedOn: $('ltIssueDay').value, mode: $('ltIssueMode').value,
-          referenceNumber: $('ltIssueRef').value, file: file });
+        .recordLetterIssue({ documentId: docId, despatchNo: no, issuedOn: day, mode: $('ltIssueMode').value,
+          referenceNumber: ref, file: file, softCopy: softCopy });
+    });
+  }
+
+  // "Upload final letter": the signed letter as sent, after the issue was recorded without it.
+  function finalDialog(docId) {
+    const d = (data.items || []).reduce((all, i) => all.concat(i.despatch || []), []).concat(data.register || []).find(x => x.docId === docId);
+    if (!d) return;
+    openDialog(`<h2>📎 Upload final letter</h2>
+      <p class="lt-meta">${e(d.title)} · Despatch No. ${e(d.no)} · issued ${e(d.issued)}</p>
+      <form id="ltFinalForm" class="lt-form">
+        <label class="lt-full">Final letter (scan or photo of the signed letter as sent) *<input id="ltFinalFile" type="file" required accept="${FILE_ACCEPT}"></label>
+        <p class="lt-full lt-meta" style="margin:0">It becomes the letter on the website. The soft copy, with the despatch number on it, is kept beside it in View action history.</p>
+        <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltFinalBtn">Upload</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div>
+      </form><p id="ltDlgMsg" class="lt-msg"></p>`);
+    $('ltFinalForm').addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const f = $('ltFinalFile').files[0];
+      if (!f) { dlgMsg('Choose the final letter.', false); return; }
+      let file;
+      try { file = await readFile(f); } catch (err) { dlgMsg(errText(err), false); return; }
+      $('ltFinalBtn').disabled = true; dlgMsg('Uploading…', true);
+      staffRun().withSuccessHandler(res => { closeDialog(); msg(res.message, true); load(); })
+        .withFailureHandler(err => { $('ltFinalBtn').disabled = false; dlgMsg(errText(err), false); })
+        .uploadFinalLetter({ documentId: docId, file: file });
     });
   }
 
@@ -1652,6 +1802,7 @@ The Principal, GSSS Tissa"></textarea></label>
     if (!b) return;
     if (b.dataset.lt === 'cancel') { closeDialog(); return; }
     if (b.dataset.lt === 'issue-reg') { msg(''); issueDialog(null, b.dataset.doc); return; }
+    if (b.dataset.lt === 'final') { msg(''); finalDialog(b.dataset.doc); return; }
     if (b.dataset.lt === 'diaryno-reg') { const d = (data.diary || []).find(x => x.docId === b.dataset.doc); if (d) { msg(''); diaryNoDialog(d); } return; }
     const i = byId(b.dataset.id);
     if (!i) return;
@@ -2070,7 +2221,11 @@ var CardKit = (function() {
             var url = /^https:\/\/drive\.google\.com\//i.test(String(l.url || '')) ? l.url : '';
             return '<li>' + (l.no ? '<strong class="lt-no">' + h(l.no) + '</strong> ' : '') +
               (url ? '<a href="' + h(url) + '" target="_blank" rel="noopener noreferrer">' + h(l.title) + '</a>' : h(l.title)) +
-              (l.to ? ' <span class="lt-meta">· to ' + h(l.to) + '</span>' : '') + '</li>';
+              (l.to ? ' <span class="lt-meta">· to ' + h(l.to) + '</span>' : '') +
+              // Issued: its despatch number, and the soft copy kept beside the final letter.
+              (l.despatchNo ? ' <span class="lt-meta">· Despatch No. ' + h(l.despatchNo) + '</span>' : '') +
+              (/^https:\/\/drive\.google\.com\//i.test(String(l.softUrl || '')) ? ' <span class="lt-meta">· <a href="' + h(l.softUrl) +
+                '" target="_blank" rel="noopener noreferrer">Soft copy</a></span>' : '') + '</li>';
           }).join('') +
           ((st.linked || []).length ? '<li><span class="lt-meta">Documents attached:</span> ' +
             st.linked.map(docLink).join(', ') + '</li>' : '') + '</ul></li>';

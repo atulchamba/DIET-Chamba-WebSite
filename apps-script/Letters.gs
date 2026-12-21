@@ -556,6 +556,8 @@ function trailSteps_(r, docs, viewerEmail) {
           by: d.uploadedByName || d.uploadedBy || '',
           serial: d.serial || 0,
           no: numbers[d.id] || '',
+          // Once issued: its despatch number and, beside the final letter, the soft copy (Despatch.gs).
+          despatch: despatchForTrail_(d.id, viewerEmail),
           url: d.fileId ? 'https://drive.google.com/file/d/' + encodeURIComponent(d.fileId) + '/view' +
             (viewerEmail ? '?authuser=' + encodeURIComponent(viewerEmail) : '') : '' };
       })
@@ -621,7 +623,12 @@ function readerTrails_(docs, canSee, viewerEmail) {
       const original = String(x.r[LC['Document ID']]);
       trailSteps_(x.r, docs, viewerEmail).forEach(function(st) {
         const letters = st.letters.filter(function(l) { return docs[l.id] && canSee(docs[l.id]); })
-          .map(function(l) { uploads[l.id] = original; return { id: l.id, no: l.no, title: l.title, to: l.to, url: l.url }; });
+          .map(function(l) {
+            uploads[l.id] = original;
+            const dp = l.despatch;
+            return { id: l.id, no: l.no, title: l.title, to: l.to, url: l.url,
+              despatchNo: dp ? dp.no : '', softUrl: dp ? dp.softUrl : '' };
+          });
         const linked = (st.linked || []).filter(function(l) { return docs[l.id] && canSee(docs[l.id]); })
           .map(function(l) { return { no: l.no, title: l.title, url: l.url }; });
         if (!letters.length && !linked.length) return;

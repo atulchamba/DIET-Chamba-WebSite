@@ -1291,11 +1291,14 @@ function applyDocumentAccess_(file, visibility, status, audience, category) {
   setViewerDownloads_(file.getId(), !isStaffOnly_(visibility));
 
   // 5. Share with (or stop sharing with) the users of the other ticked groups.
+  let warning = '';
   try {
-    return syncGroupShares_(file, published && isStaffOnly_(visibility) ? groups : []);
+    warning = syncGroupShares_(file, published && isStaffOnly_(visibility) ? groups : []);
   } catch (e) {
-    return ' WARNING: sharing with the ticked groups could not be updated (' + e.message + ').';
+    warning = ' WARNING: sharing with the ticked groups could not be updated (' + e.message + ').';
   }
+  // 6. A final letter's soft copy (kept beside it, Despatch.gs) gets the same access.
+  return (warning || '') + applySoftCopyAccess_(file, visibility, status, audience, category);
 }
 
 /**
@@ -3603,6 +3606,7 @@ function trashDriveFile_(fileId) {
   }
   try {
     file.setTrashed(true);
+    trashSoftCopyOf_(fileId);   // a final letter's soft copy goes with it (Despatch.gs)
     return '';
   } catch (e) {
     let ownerEmail = 'its owner';
