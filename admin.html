@@ -860,6 +860,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
   function render() {
     const L = lists();
+    const jobs = clerkJobs();
     const tabs = [['todo', 'To do'], ['review', 'To review'], ['assigned', 'Assigned by me'], ['done', 'Done']];
     if (L.issue.length) tabs.push(['issue', 'To issue']);
     if (data.isManager) tabs.push(['all', 'All letters'], ['overdue', 'Overdue'], ['people', 'Pending by coordinator']);
@@ -870,13 +871,12 @@ document.addEventListener('DOMContentLoaded', function() {
       tabs.push(['diary', 'Diary register' + (noDy ? ' (' + noDy + ' without no.)' : '')], ['register', 'Despatch register' + (toIssue ? ' (' + toIssue + ' to issue)' : '')]);
     }
     $('ltBar').innerHTML = tabs.map(([k, label]) =>
-      `<button type="button" class="lt-chip${view === k ? ' on' : ''}" data-ltview="${k}">${label}${k === 'people' || k === 'register' || k === 'diary' ? '' : ' (' + L[k].length + ')'}</button>`).join('');
-    $('ltCount').textContent = L.todo.length ? L.todo.length + ' waiting for your action' : '';
-    const clerkJobs = data.isClerk ? (data.diary || []).filter(d => !d.no).length + (data.register || []).filter(d => !d.issued).length : 0;
-    const pending = L.todo.length + L.review.length + L.issue.filter(i => i.mine).length + clerkJobs;
+      `<button type="button" class="lt-chip${view === k ? ' on' : ''}" data-ltview="${k}">${label}${k === 'people' || k === 'register' || k === 'diary' ? '' : ' (' + (L[k].length + (k === 'todo' ? jobs.length : 0)) + ')'}</button>`).join('');
+    $('ltCount').textContent = L.todo.length + jobs.length ? (L.todo.length + jobs.length) + ' waiting for your action' : '';
+    const pending = L.todo.length + L.review.length + L.issue.filter(i => i.mine).length + jobs.length;
     document.querySelectorAll('[data-tab="letters"]:not([data-newletter]), [data-tab="lettersPanel"]:not([data-newletter])').forEach(b => {
       b.textContent = 'My letters' + (pending ? ' (' + pending + ')' : '');
-      b.title = pending ? L.todo.length + ' to act on, ' + L.review.length + ' to review, ' + L.issue.filter(i => i.mine).length + ' to issue' : '';
+      b.title = pending ? (L.todo.length + jobs.length) + ' to act on, ' + L.review.length + ' to review, ' + L.issue.filter(i => i.mine).length + ' to issue' : '';
     });
     $('ltTrack').hidden = !data.isManager;
     if (data.isManager) fillAssignForm();
@@ -884,9 +884,33 @@ document.addEventListener('DOMContentLoaded', function() {
     if (view === 'register') { renderRegister(); return; }
     if (view === 'diary') { renderDiary(); return; }
     const list = (L[view] || []).slice().sort((a, b) => (b.overdue - a.overdue) || (rank(a) - rank(b)) || String(a.dueIso).localeCompare(String(b.dueIso)));
-    $('ltList').innerHTML = list.length ? list.map(card).join('')
+    const extra = view === 'todo' ? jobs.map(clerkCard).join('') : '';
+    $('ltList').innerHTML = list.length || extra ? extra + list.map(card).join('')
       : '<div class="lt-empty">' + ({ todo: 'Nothing waiting for your action.', review: 'Nothing waiting for your review.',
         assigned: 'You have not assigned any letters.', done: 'Nothing here yet.', issue: 'Nothing waiting to be issued.' }[view] || 'Nothing here.') + '</div>';
+  }
+
+  // The Diary / Dispatch Clerk's work, shown in To do: letters waiting for a diary number and
+  // letters waiting for their dispatch number (issue). Both registers keep them too.
+  function clerkJobs() {
+    if (!data.isClerk) return [];
+    return (data.diary || []).filter(d => !d.no).map(d => Object.assign({ job: 'diary' }, d))
+      .concat((data.register || []).filter(d => !d.issued).map(d => Object.assign({ job: 'despatch' }, d)));
+  }
+
+  function clerkCard(d) {
+    const fact = (label, value) => value ? `<div><dt>${label}</dt><dd>${e(value)}</dd></div>` : '';
+    const dy = d.job === 'diary';
+    return `<article class="doc lt-card${!dy && d.late ? ' lt-late' : ''}">
+      <div class="tags"><span class="lt-pill Assigned">${dy ? 'Diary no. needed' : 'Dispatch no. needed'}</span>${!dy && d.late ? '<span class="lt-pill late">Late</span>' : ''}</div>
+      <h3>${dy ? (d.serial ? '#' + e(d.serial) + ' ' : '') + e(d.subject) : e(d.title)}</h3>
+      <dl class="facts">${dy
+        ? fact('Received', d.receivedOn) + fact('Letter no.', d.letterNo) + fact('Dated', d.dated) + fact('From', d.from) + fact('Marked to', d.markedTo)
+        : fact('To', d.to) + fact('Ref. no.', d.reference) + fact('Priority', d.priority) + fact('Issue by', d.issueBy) + fact('Approved', d.approvedBy || 'not yet approved')}</dl>
+      <div class="actions lt-acts">${!dy && d.url ? `<a class="btn secondary" href="${e(d.url)}" target="_blank" rel="noopener">View letter</a>` : ''}${dy
+        ? `<button type="button" class="btn" data-lt="diaryno-reg" data-doc="${e(d.docId)}">Add diary no.</button>`
+        : `<button type="button" class="btn" data-lt="issue-reg" data-doc="${e(d.docId)}">📮 Record issue</button>`}</div>
+    </article>`;
   }
 
   function statusPill(i) {

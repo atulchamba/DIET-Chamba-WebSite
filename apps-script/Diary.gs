@@ -369,6 +369,9 @@ function askDiaryNumber_(actor, d, blob) {
     const options = { name: 'DIET Chamba WebSite' };
     if (attach) options.attachments = [blob];
     MailApp.sendEmail(to.join(','), '[DIET Chamba] Diary number needed: ' + String(d.title).slice(0, 150), lines.join('\n'), options);
+    // The same message is offered on WhatsApp to the person uploading (WhatsApp.gs).
+    whatsAppNote_(to.join(','), 'Diary number needed: ' + String(d.title).slice(0, 150),
+      lines.filter(function(l) { return !/^(The letter is attached|The file is too large|This is an automatic)/.test(l); }).join('\n'));
     audit_(actor, 'EMAIL_DIARY_CLERK', d.id, to.join(', '));
     return ' The Diary Clerk (' + clerkNames_(clerks.filter(function(p) { return to.indexOf(p.email) !== -1; })) + ') has been emailed for its diary number.';
   } catch (e) {
