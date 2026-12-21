@@ -9,8 +9,8 @@
 
 /** Maintenance tasks the owner may run from Admin. Only functions that exist are offered. */
 const OWNER_TASKS = [
-  { fn: 'organiseDriveFolders', label: 'Sort Drive files into category folders',
-    note: 'Moves every file into its category folder and refreshes its Drive details. Safe to run again.' },
+  { fn: 'organiseDriveFolders', label: 'Sort Drive files into intervention folders',
+    note: 'Moves every file into the folder of its intervention ("General (no intervention)" when it has none) and refreshes its Drive details. Safe to run again.' },
   { fn: 'adoptUploadedFilesNow', label: 'Make the website own every uploaded file',
     note: 'Copies files that staff uploaded before the new sign-in (they own those) into your Drive. Also runs by itself every 15 minutes.' },
   { fn: 'refreshAccessListNow', label: 'Refresh who can sign in',
@@ -180,7 +180,7 @@ function adoptUploadedFiles_(budgetMs) {
     try {
       const copy = original.makeCopy(original.getName(), root);
       const access = windowAccess_(String(r[10]), toDate_(r[14]), toDate_(r[15]), nowMs);
-      applyDocumentAccess_(copy, String(r[9]), access.effectiveStatus, r[25], String(r[2] || ''));
+      applyDocumentAccess_(copy, String(r[9]), access.effectiveStatus, r[25], docPlace_(r));
       describeDriveFileFromRow_(copy, r);
       const cell = sh.getRange(i + 1, 9);
       cell.setNumberFormat('@');
