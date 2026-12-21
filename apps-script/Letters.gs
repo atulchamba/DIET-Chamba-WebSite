@@ -185,6 +185,7 @@ function writeLetterItem_(sh, row, r) {
   const range = sh.getRange(row, 1, 1, LETTERS.HEADERS.length);
   range.setNumberFormats([r.map(function(v) { return v instanceof Date ? 'yyyy-mm-dd hh:mm:ss' : '@'; })]);
   range.setValues([r]);
+  noteChange_();   // "My letters" on the other staff pages reads again (Fresh.gs)
 }
 
 function addHistory_(r, by, what, note, docIds, linkedIds, extra) {
@@ -316,7 +317,7 @@ function assignLetter(payload) {
     'your reply to the sender and/or letters to block or school officials.' +
     (fromUpload.attach && fromUpload.attach.length ? '\n\nThe letter is attached.' : ''), fromUpload.attach);
   markNotified_(r[LC['ID']], sent);
-  refreshAccessListQuietly_();
+  refreshAccessListFor_(email);
   const clerks = diaryClerkEmails_().filter(function(e) { return e !== ctx.email; });
   if (!diaryNo && clerks.length && !fromUpload.clerkAsked) {
     sendLetterMail_(clerks.join(','), 'Diary number needed: ' + doc.title,
@@ -356,6 +357,7 @@ function newItemRow_(id, parentId, rootId, docId, email, name, type, block, udis
  * see every item (for the overdue and pending lists).
  */
 function getMyLetters() {
+  const stamp = changeStamp_();   // read first, so a change made while this runs is seen next time (Fresh.gs)
   const me = letterUser_();
   const docs = documentsById_();
   DESPATCH_BY_DOC_ = null;
@@ -365,6 +367,7 @@ function getMyLetters() {
       normaliseEmail_(r[LC['Assigned By']]) === me.email;
   });
   return {
+    stamp: stamp,
     email: me.email,
     isManager: me.isManager,
     isAdmin: me.isAdmin,

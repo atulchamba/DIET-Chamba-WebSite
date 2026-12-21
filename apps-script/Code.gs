@@ -122,6 +122,8 @@ function friendlyError_(text) {
   if (/do not have permission to access the requested document|you do not have access to|access denied/i.test(s)) {
     return 'Your Google account does not have access to this area. If you think it should, please contact the website administrator.';
   }
+  // Google's "Lock timeout: another process was holding the lock for too long." (Fresh.gs)
+  if (/lock timeout|timed out waiting for (the )?lock|holding the lock/i.test(s)) return BUSY_MESSAGE;
   return s;
 }
 
@@ -245,6 +247,7 @@ function fixSheetFormats() {
 
 /** Returns the signed-in staff member's role and permitted actions. */
 function getAdminData() {
+  const stamp = changeStamp_();   // read first (Fresh.gs)
   const ctx = requireStaff_();
   const role = ctx.role;
   const allDocs = getAllDocuments_();
@@ -252,6 +255,7 @@ function getAdminData() {
   allDocs.forEach(function(d) { docsById[d.id] = d; });
 
   return {
+    stamp: stamp,
     email: ctx.email,
     role: role,
     permissions: {
@@ -420,11 +424,13 @@ function saveDocument(payload) {
       } catch (auditErr) {
         console.error('Audit write failed: ' + auditErr.message);
       }
-      if (isStaffOnly_(visibility) && status === 'Published') syncWarning = trySyncMembersIndex_();
       if (categoryRequest) requestNote = recordCategoryRequest_(actor, categoryRequest, id, clean_(payload.title, 500));
     } finally {
       lock.releaseLock();
     }
+    // The Staff area lists of the ticked groups only, and after the lock is let go: rewriting them
+    // inside it kept everyone else waiting (user, 21 Dec 2026: "Lock timeout", slow uploads).
+    if (isStaffOnly_(visibility) && status === 'Published') syncWarning = trySyncMembersIndex_(parseAudience_(audience));
 
     // Received letter: enter it in the diary register and ask the Diary Clerk for its number (Diary.gs).
     const diaryNote = payload.emailDiaryClerk === true ? askDiaryNumber_(actor, {
@@ -482,6 +488,8 @@ function updateDocumentStatus(id, visibility, status) {
     status === 'Published' ? 'Published' : null;
   if (!vis || !stat) throw new Error('Invalid visibility or publication status.');
 
+  let result = null;
+  let syncGroups = null;
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
@@ -505,20 +513,24 @@ function updateDocumentStatus(id, visibility, status) {
         ensureExtraColumns_(sh);
         setStateCells_(sh, i + 1, access.state, '');   // also marks an inbox document as reviewed
         audit_(actor, 'UPDATE_DOCUMENT_STATUS', id, vis + ' | ' + stat);
-        const warning = (isStaffOnly_(oldVis) || isStaffOnly_(vis)) ? trySyncMembersIndex_() : '';
+        // The Staff area lists are rewritten after the lock is let go (below).
+        if (isStaffOnly_(oldVis) || isStaffOnly_(vis)) syncGroups = parseAudience_(data[i][25]);
         clearPublicCache_();
         const oldStat = String(data[i][10]);
         const hiddenNote = (stat === 'Published' && !access.live)
           ? ' Note: it is outside its visibility period, so it is not visible right now.' : '';
-        return { message: statusChangeMessage_(String(data[i][1] || ''), oldVis, oldStat, vis, stat,
+        result = { message: statusChangeMessage_(String(data[i][1] || ''), oldVis, oldStat, vis, stat,
             parseAudience_(data[i][25])) + hiddenNote +
-          (file ? '' : ' (Note: the Drive file was already missing.)') + shareWarning + warning };
+          (file ? '' : ' (Note: the Drive file was already missing.)') + shareWarning };
+        break;
       }
     }
-    throw new Error('Document not found.');
+    if (!result) throw new Error('Document not found.');
   } finally {
     lock.releaseLock();
   }
+  if (syncGroups) result.message += trySyncMembersIndex_(syncGroups);
+  return result;
 }
 
 /**
@@ -1093,15 +1105,19 @@ function setupMembers() {
  * Rewrites the Staff area lists from the Documents sheet (Restricted + Published + inside its period).
  * Each group has its own list; a document appears in the list of every group ticked on it.
  */
-function syncMembersIndex_() {
+function syncMembersIndex_(onlyGroups) {
   const props = PropertiesService.getScriptProperties();
+  // onlyGroups: rewrite just these groups' lists (one document changed); each list is its own
+  // spreadsheet, so rewriting all eight made every upload of a Private document slow.
+  const groups = Array.isArray(onlyGroups) && onlyGroups.length
+    ? APP.GROUPS.filter(g => onlyGroups.indexOf(g) !== -1) : APP.GROUPS;
   const nowMs = Date.now();
   const live = getAllDocuments_()
     .filter(d => isStaffOnly_(d.visibility) && d.status === 'Published' &&
       (!d.fromMs || nowMs >= d.fromMs) && (!d.untilMs || nowMs <= d.untilMs));
 
   const problems = [];
-  APP.GROUPS.forEach(function(group) {
+  groups.forEach(function(group) {
     const indexId = group === 'Staff' ? props.getProperty('MEMBERS_INDEX_ID') : props.getProperty(groupIndexKey_(group));
     if (!indexId) return;   // not set up yet
     try {
@@ -1132,8 +1148,8 @@ function writeAreaIndex_(indexId, docs) {
 }
 
 /** Refresh the index without letting a failure break the main action. Returns '' or a warning. */
-function trySyncMembersIndex_() {
-  try { syncMembersIndex_(); return ''; }
+function trySyncMembersIndex_(onlyGroups) {
+  try { syncMembersIndex_(onlyGroups); return ''; }
   catch (e) {
     console.error('Members index sync failed: ' + e.message);
     return ' WARNING: the Staff area list could not be refreshed (' + e.message + '). An administrator can run rebuildMembersIndex().';
@@ -2414,6 +2430,7 @@ function addCardDetails_(documents) {
 }
 
 function getMembersPageData() {
+  const stamp = changeStamp_();   // read first (Fresh.gs)
   const email = currentUser_();
   if (!email) {
     throw new Error('Google could not verify your signed-in email. Please open the website, press "Log in" and sign in with the Google account that was registered with the website.');
@@ -2537,13 +2554,13 @@ function getMembersPageData() {
   if (!myGroups.length && !access.role) {
     // Only here for letters to act on: the public documents, and "My letters".
     const publicCats = Array.from(new Set(documents.map(d => d.category).filter(Boolean))).sort();
-    return { email: email, groups: [], categories: publicCats, documents: documents, canEditDirectory: false, lettersOnly: true };
+    return { stamp: stamp, email: email, groups: [], categories: publicCats, documents: documents, canEditDirectory: false, lettersOnly: true };
   }
 
   const categories = Array.from(new Set(documents.map(d => d.category).filter(Boolean))).sort();
   const canEditDirectory = !!PropertiesService.getScriptProperties().getProperty('DIRECTORY_ID') &&
     (access.groups.indexOf('DEOs') !== -1 || !!access.role);
-  return { email: email, groups: myGroups, categories: categories, documents: documents,
+  return { stamp: stamp, email: email, groups: myGroups, categories: categories, documents: documents,
            canEditDirectory: canEditDirectory };
 }
 
@@ -2777,25 +2794,30 @@ function windowAccess_(status, fromD, untilD, nowMs) {
  * document immediately; this makes sure its Drive link stops working too.
  */
 function visibilityTick_() {
-  const lock = LockService.getScriptLock();
-  if (!lock.tryLock(20000)) return;
   const failures = [];
+  // Each step holds the shared lock only for itself and lets go in between, and the slow Google
+  // Drive work runs without it. Before 21 Dec 2026 the whole run held the lock, for minutes when
+  // it had files to copy or share, and staff saving anything then got "Lock timeout".
+  // A step that cannot have the lock within a few seconds is left for the next run.
+  const step = function(name, fn) {
+    try { withScriptLock_(fn, 5000, null); } catch (e) { failures.push(name + ': ' + e.message); }
+  };
+  // Members into the Staff sheet, once (People.gs).
+  step('Staff sheet merge', function() { if (!staffMerged_()) peopleSheet_(); });
+  // Interventions point to their coordinator by mobile (People.gs).
+  step('Interventions by mobile', linkInterventionsByMobile_);
+  // DEO directory entries become group access (and stop it when removed).
+  step('DEO directory', syncDirectory_);
+  // Coordinators in the Interventions sheet are Staff (InterventionStaff.gs; off until turned on).
+  step('Interventions to Staff', function() { syncInterventionStaff_(25); });
+  // Only script properties: needs no lock.
+  try { refreshAccessList_(); } catch (e) { failures.push('Access list: ' + e.message); }
+
   let changed = false;
   let membersChanged = false;
-  try {
-    // Members into the Staff sheet, once (People.gs).
-    try { if (!staffMerged_()) peopleSheet_(); } catch (e) { failures.push('Staff sheet merge: ' + e.message); }
-    // Interventions point to their coordinator by mobile (People.gs).
-    try { linkInterventionsByMobile_(); } catch (e) { failures.push('Interventions by mobile: ' + e.message); }
-    // DEO directory entries become group access (and stop it when removed).
-    try { syncDirectory_(); } catch (e) { failures.push('DEO directory: ' + e.message); }
-    // Coordinators in the Interventions sheet are Staff (InterventionStaff.gs; off until turned on).
-    try { syncInterventionStaff_(25); } catch (e) { failures.push('Interventions to Staff: ' + e.message); }
-    try { refreshAccessList_(); } catch (e) { failures.push('Access list: ' + e.message); }
-
-    const sh = db_().getSheetByName(APP.SHEET);
-    if (!sh || sh.getLastRow() < 2) return;
-    ensureExtraColumns_(sh);
+  const sh = db_().getSheetByName(APP.SHEET);
+  if (sh && sh.getLastRow() >= 2) {
+    step('Document columns', function() { ensureExtraColumns_(sh); });
     const data = sh.getDataRange().getValues();
     const now = Date.now();
     for (let i = 1; i < data.length; i++) {
@@ -2804,25 +2826,23 @@ function visibilityTick_() {
       const access = windowAccess_(String(r[10]), toDate_(r[14]), toDate_(r[15]), now);
       if (String(r[16] || '') === access.state) continue;   // nothing to change (most rows)
       try {
+        // Drive sharing without the lock; then the Access State cell, found again by the ID.
         const file = DriveApp.getFileById(String(r[8]));
         const shareWarning = applyDocumentAccess_(file, String(r[9]), access.effectiveStatus, r[25], docPlace_(r));
         if (shareWarning) failures.push('"' + String(r[1] || '').slice(0, 60) + '":' + shareWarning);
-        const cell = sh.getRange(i + 1, 17);
-        cell.setNumberFormat('@');
-        cell.setValue(access.state);
-        changed = true;
-        if (isStaffOnly_(String(r[9]))) membersChanged = true;
+        if (writeDocumentCellById_(sh, r[0], i + 1, 17, access.state)) {
+          changed = true;
+          if (isStaffOnly_(String(r[9]))) membersChanged = true;
+        }
       } catch (e) {
         failures.push('"' + String(r[1] || '').slice(0, 60) + '": ' + e.message);
       }
     }
-    if (membersChanged) trySyncMembersIndex_();
-    if (changed) clearPublicCache_();
-    // Give the website its own copy of files that staff uploaded (they own the originals).
-    try { adoptUploadedFiles_(90 * 1000); } catch (e) { failures.push('Taking ownership of uploads: ' + e.message); }
-  } finally {
-    lock.releaseLock();
   }
+  if (membersChanged) trySyncMembersIndex_();
+  if (changed) { clearPublicCache_(); noteChange_(); }
+  // Give the website its own copy of files that staff uploaded (they own the originals).
+  try { adoptUploadedFiles_(90 * 1000); } catch (e) { failures.push('Taking ownership of uploads: ' + e.message); }
 
   if (failures.length) {
     // Tell the owner at most once every 6 hours.
@@ -3459,7 +3479,8 @@ function ensureSheet_(ss, name, headers) {
     const rows = Math.max(sh.getMaxRows() - 1, 1);
     sh.getRange(2, 1, rows, headers.length).setNumberFormat('@');
   }
-  sh.setFrozenRows(1);
+  // Only a read when the heading row is already frozen: a write on every call slowed each page.
+  if (sh.getFrozenRows() !== 1) sh.setFrozenRows(1);
   return sh;
 }
 
@@ -3482,6 +3503,7 @@ function audit_(actor, action, targetId, details) {
   let sh = ss.getSheetByName(APP.AUDIT);
   if (!sh) sh = ensureSheet_(ss, APP.AUDIT, ['Timestamp','Actor','Action','Target ID','Details']);
   appendTextRow_(sh, [new Date(), actor, action, String(targetId || ''), clean_(details, 1000)]);
+  noteChange_();   // every saved change writes here: the staff pages read their lists again (Fresh.gs)
 }
 
 /** Removes control characters, trims and limits length. HTML is escaped on output by both pages. */
@@ -4222,6 +4244,16 @@ function refreshAccessList_() {
   });
   next[ACL_UPDATED] = new Date().toISOString();
   props.setProperties(next);   // keeps every other property
+}
+
+/**
+ * After a letter is marked to someone: they need "My letters" access only if they have no role,
+ * group or letter yet. Rebuilding the whole list on every assignment made "Send for action" slow.
+ */
+function refreshAccessListFor_(email) {
+  const a = getAccess_(email);
+  if (a.ready && (a.role || a.groups.length || a.letters)) return;
+  refreshAccessListQuietly_();
 }
 
 function refreshAccessListQuietly_() {

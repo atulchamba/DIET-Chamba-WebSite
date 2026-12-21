@@ -150,7 +150,9 @@ function runOwnerTask(fn, confirmWord) {
  * its own copy, owned by the website owner, and points the document at it. The staff
  * member's original is unshared and taken out of the website's folders (it stays in
  * their own Drive). Runs as the website owner only: from the 15-minute scheduler, or from
- * Owner tools. Call it while holding the script lock. Returns how many files were adopted.
+ * Owner tools. The copying runs without the script lock; only the new file ID is written under it
+ * (writeDocumentCellById_, Fresh.gs), so staff saving at the same time are not kept waiting.
+ * Returns how many files were adopted.
  */
 function adoptUploadedFiles_(budgetMs) {
   const me = normaliseEmail_(Session.getEffectiveUser().getEmail());
@@ -182,9 +184,15 @@ function adoptUploadedFiles_(budgetMs) {
       const access = windowAccess_(String(r[10]), toDate_(r[14]), toDate_(r[15]), nowMs);
       applyDocumentAccess_(copy, String(r[9]), access.effectiveStatus, r[25], docPlace_(r));
       describeDriveFileFromRow_(copy, r);
-      const cell = sh.getRange(i + 1, 9);
-      cell.setNumberFormat('@');
-      cell.setValue(copy.getId());
+      const from = normaliseEmail_(original.getOwner().getEmail());
+      const written = writeDocumentCellById_(sh, r[0], i + 1, 9, copy.getId(), function() {
+        audit_(me, 'ADOPT_FILE', String(r[0]), String(r[1] || '').slice(0, 80) + ' | from ' + from + ' | new file ' + copy.getId());
+      }, String(r[8]));
+      if (!written) {
+        // Busy, or the document was deleted or given another file meanwhile: drop the copy; the next run tries again.
+        try { copy.setTrashed(true); } catch (e) { /* ignore */ }
+        continue;
+      }
       // Stop the original being reachable through the website's sharing and folders.
       try { original.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE); } catch (e) {}
       try { syncGroupShares_(original, []); } catch (e) {}
@@ -193,7 +201,6 @@ function adoptUploadedFiles_(budgetMs) {
         const p = parents.next();
         try { p.removeFile(original); } catch (e) {}
       }
-      audit_(me, 'ADOPT_FILE', String(r[0]), String(r[1] || '').slice(0, 80) + ' | from ' + normaliseEmail_(original.getOwner().getEmail()) + ' | new file ' + copy.getId());
       adopted++;
       if (isStaffOnly_(String(r[9]))) restricted = true;
     } catch (e) {
@@ -210,16 +217,11 @@ function adoptUploadedFiles_(budgetMs) {
 /** Owner tools: give the website its own copy of every staff-owned file now. */
 function adoptUploadedFilesNow() {
   requireOwner_();
-  const lock = LockService.getScriptLock();
-  lock.waitLock(30000);
-  try {
-    const n = adoptUploadedFiles_(4.5 * 60 * 1000);
-    Logger.log(n ? n + ' file(s) are now owned by the website. Staff originals were unshared and removed from the website folders.'
-      : 'Every document file is already owned by the website.');
-    Logger.log('Run "Show who owns the files" to check; run this again if some remain.');
-  } finally {
-    lock.releaseLock();
-  }
+  // No lock around the whole run: adoptUploadedFiles_ takes it for each write.
+  const n = adoptUploadedFiles_(4.5 * 60 * 1000);
+  Logger.log(n ? n + ' file(s) are now owned by the website. Staff originals were unshared and removed from the website folders.'
+    : 'Every document file is already owned by the website.');
+  Logger.log('Run "Show who owns the files" to check; run this again if some remain.');
 }
 
 /* ------------------------------------------------------------------ */

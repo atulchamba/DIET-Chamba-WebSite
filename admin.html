@@ -790,6 +790,33 @@ fieldset.lt-box{min-width:0}
 <dialog id="ltDialog"><div id="ltDialogBody"></div></dialog>
 
 <script>
+// Keeps the staff pages up to date without Reload (user, 21 Dec 2026: a letter sent for action did
+// not show in the coordinator's "My letters" until they refreshed). Every 30 seconds while the page
+// is in view it asks the server one quick question, "when was anything last saved?" (changeStamp,
+// Fresh.gs), and each list that is older than that reads itself again. Shared by Admin and Members.
+window.StaffFresh = window.StaffFresh || (function() {
+  const watchers = [];
+  let asking = false;
+  let last = 0;
+  function check() {
+    if (asking || document.hidden || !watchers.length || typeof staffRun !== 'function') return;
+    asking = true;
+    last = Date.now();
+    staffRun()
+      .withSuccessHandler(stamp => {
+        asking = false;
+        watchers.forEach(w => { try { w(String(stamp || '')); } catch (e) { console.error(e); } });
+      })
+      .withFailureHandler(() => { asking = false; })   // quiet: the next check comes soon
+      .changeStamp();
+  }
+  setInterval(check, 30000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && Date.now() - last > 10000) check();
+  });
+  return { watch: fn => { watchers.push(fn); }, check: check };
+})();
+
 // The history of one assigned letter, step by step. Also used by Manage documents (Admin.html),
 // which passes publish: true (visibility list + Publish) and edit: true (Edit) for the letters written.
 function renderLetterTrail(steps, opts) {
@@ -848,11 +875,51 @@ document.addEventListener('DOMContentLoaded', function() {
   }
   function errText(err) { return err && err.message ? err.message : String(err); }
 
-  function load(after) {
-    staffRun().withSuccessHandler(d => { data = d; render(); if (after) after(); })
-      .withFailureHandler(err => { $('ltList').innerHTML = '<div class="lt-empty">' + e(errText(err)) + '</div>'; })
+  let loading = false;
+  // quiet: a re-read because something changed elsewhere (StaffFresh). It keeps the open
+  // "View action history" boxes open and never interrupts a dialog or a form being filled in.
+  function load(after, quiet) {
+    loading = true;
+    staffRun().withSuccessHandler(d => {
+      loading = false;
+      if (quiet && busy()) return;   // the person started something meanwhile: the next check reads again
+      const open = quiet ? openBoxes() : null;
+      data = d;
+      render();
+      if (open) reopenBoxes(open);
+      if (after) after();
+    })
+      .withFailureHandler(err => {
+        loading = false;
+        if (quiet) return;
+        $('ltList').innerHTML = '<div class="lt-empty">' + e(errText(err)) + '</div>';
+      })
       .getMyLetters();
   }
+
+  function busy() {
+    const a = document.activeElement;
+    return $('ltDialog').open ||
+      !!(a && a.closest && a.closest('.lt-wrap') && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+  }
+  const boxKey = d => {
+    const card = d.closest('article');
+    const h = card && card.querySelector('h3');
+    const sum = d.querySelector('summary');
+    return (h ? h.textContent : '') + '|' + (sum ? sum.textContent.split('(')[0].trim() : '');
+  };
+  function openBoxes() {
+    return new Set(Array.from($('ltList').querySelectorAll('details[open]')).map(boxKey));
+  }
+  function reopenBoxes(keys) {
+    $('ltList').querySelectorAll('details').forEach(d => { if (keys.has(boxKey(d))) d.open = true; });
+  }
+
+  // Letters sent to me, and changes others make, appear by themselves (StaffFresh above).
+  StaffFresh.watch(stamp => {
+    if (!data || loading || stamp === String(data.stamp || '') || busy()) return;
+    load(null, true);
+  });
 
   function byId(id) { return (data.items || []).find(i => i.id === id); }
 
@@ -1033,8 +1100,18 @@ document.addEventListener('DOMContentLoaded', function() {
     $('ltDyForm').addEventListener('submit', ev => {
       ev.preventDefault();
       $('ltDyBtn').disabled = true;
-      staffRun().withSuccessHandler(res => { closeDialog(); msg(res.message, true); load(); })
-        .withFailureHandler(err => { $('ltDyBtn').disabled = false; dlgMsg(errText(err), false); })
+      $('ltDyBtn').textContent = 'Saving…';
+      const no = $('ltDyNo').value.trim();
+      staffRun().withSuccessHandler(res => {
+        closeDialog();
+        msg(res.message, true);
+        // Show the number at once; the full list is read again behind it.
+        (data.diary || []).forEach(d => { if (d.docId === i.docId) d.no = no; });
+        (data.items || []).forEach(x => { if (x.docId === i.docId && x.diary) x.diary.no = no; });
+        render();
+        load();
+      })
+        .withFailureHandler(err => { $('ltDyBtn').disabled = false; $('ltDyBtn').textContent = 'Save'; dlgMsg(errText(err), false); })
         .setDiaryNumber(i.docId, $('ltDyNo').value);
     });
   }
@@ -3987,9 +4064,11 @@ var ListTools = (function() {
 
     /**
      * Changes made by other staff (sharing, publishing, new uploads) show up without Reload:
-     * the lists are read again every minute while the page is in view, when the person comes
-     * back to the page, and when they open a tab other than Upload. Never while they are
-     * typing, editing or uploading, so nothing they are doing is lost.
+     * the lists are read again when the server says something was saved (StaffFresh, asked
+     * every 30 seconds, LettersUi.html), at least every 10 minutes while the page is in view,
+     * when the person comes back to the page, and when they open a tab other than Upload.
+     * Never while they are typing, editing or uploading, so nothing they are doing is lost.
+     * (Before 21 Dec 2026 every open page read every list every minute, which slowed the server.)
      */
     function keepFresh() {
       let lastLoad = Date.now();
@@ -4014,7 +4093,13 @@ var ListTools = (function() {
           .withFailureHandler(() => { loading = false; })   // quiet: the next try comes soon
           .getAdminData();
       };
-      setInterval(reload, 60000);
+      if (window.StaffFresh) {
+        StaffFresh.watch(stamp => {
+          if (stamp !== String((state && state.stamp) || '') || Date.now() - lastLoad > 10 * 60000) reload();
+        });
+      } else {
+        setInterval(reload, 60000);
+      }
       document.addEventListener('visibilitychange', () => {
         if (!document.hidden && Date.now() - lastLoad > 15000) reload();
       });

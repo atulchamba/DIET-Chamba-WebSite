@@ -293,7 +293,7 @@ function remarkLetter(itemId, coordinator, note) {
     'A letter has been marked to you for action.\n\n' + letterSummary_(doc, r) + (note ? '\nNote from ' + me.email + ': ' + note + '\n' : '') +
     '\nOpen "My letters" and press "Report ATR" to report the action taken and upload the letter(s) you wrote.');
   markNotified_(r[LC['ID']], sent);
-  refreshAccessListQuietly_();
+  refreshAccessListFor_(email);
   return { message: 'Marked to ' + person.name + '.' + share };
 }
 
