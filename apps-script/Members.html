@@ -419,11 +419,13 @@ var ListTools = (function() {
 
     let firstLoadDone = false;
     let lastLoad = 0;
+    let lastStamp = '';   // when the server last saved a change, as of the last read (Fresh.gs)
 
     function load(quiet) {
       lastLoad = Date.now();
       staffRun()
         .withSuccessHandler(data => {
+          lastStamp = String(data.stamp || '');
           if (quiet) {
             // A quiet re-read (see keepFresh): only the list changes, nothing the person is doing.
             allDocs = data.documents || [];
@@ -805,9 +807,17 @@ var ListTools = (function() {
       if (STAFF_SESSION && google.script.history) google.script.history.replace(null, { page: 'members', s: STAFF_SESSION });
     } catch (e) { /* the page still works; Reload just asks to resubmit */ }
 
-    // Documents shared, published or made public by staff show up without Reload: the list
-    // is read again every minute while the page is in view, and when the person comes back to it.
-    setInterval(() => { if (firstLoadDone && !document.hidden) load(true); }, 60000);
+    // Documents shared, published or made public by staff show up without Reload: the list is
+    // read again when the server says something was saved (StaffFresh, asked every 30 seconds,
+    // LettersUi.html), at least every 10 minutes while the page is in view, and when the person
+    // comes back to it.
+    if (window.StaffFresh) {
+      StaffFresh.watch(stamp => {
+        if (firstLoadDone && Date.now() - lastLoad > 25000 && (stamp !== lastStamp || Date.now() - lastLoad > 10 * 60000)) load(true);
+      });
+    } else {
+      setInterval(() => { if (firstLoadDone && !document.hidden) load(true); }, 60000);
+    }
     document.addEventListener('visibilitychange', () => {
       if (firstLoadDone && !document.hidden && Date.now() - lastLoad > 15000) load(true);
     });
