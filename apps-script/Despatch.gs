@@ -98,6 +98,7 @@ function approvedLetterIds_(r) {
  * is then '' and is filled in when the letter is Closed.
  */
 function allotDespatchNumbers_(r, approver, ids) {
+  if (isSchoolItem_(r)) return [];   // a school's letters are not issued by the DIET office
   ids = ids || approvedLetterIds_(r);
   if (!ids.length) return [];
   const docs = documentsById_();

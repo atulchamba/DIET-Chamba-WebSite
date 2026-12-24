@@ -253,48 +253,9 @@ function reportReceiptProblem(itemId, problem, note) {
   return { message: 'Recorded: ' + problem.toLowerCase() + '. ' + to + ' has been told.' };
 }
 
-/**
- * Marks a letter that came back as "Not my subject" to a coordinator (the same one again, or
- * another). Only the person who marked it, or an Administrator.
- */
+/** Marks a letter that came back as "Not my subject" to a coordinator (reassignLetter, Assign.gs). */
 function remarkLetter(itemId, coordinator, note) {
-  const me = letterUser_();
-  note = clean_(note, 1000);
-  const person = findCoordinator_(String(coordinator || '').trim());
-  if (!person) throw new Error('Choose the coordinator to mark it to.');
-  const email = normaliseEmail_(person.email);
-  if (!isValidEmail_(email)) throw new Error(person.name + ' has no email address in the Interventions list. Add it there first.');
-  const sh = lettersSheet_();
-  const lock = LockService.getScriptLock();
-  lock.waitLock(30000);
-  let r;
-  try {
-    const found = readLetterItems_().find(function(x) { return String(x.r[LC['ID']]) === String(itemId); });
-    if (!found) throw new Error('That letter is no longer in the list. Reload the page.');
-    r = found.r;
-    if (!(normaliseEmail_(r[LC['Assigned By']]) === me.email || me.isAdmin)) throw new Error('Only the person who marked this letter can mark it again.');
-    if (String(r[LC['Status']]) !== DIARY.NOT_MINE) throw new Error('This letter is not waiting to be marked again.');
-    r[LC['Assignee Email']] = email;
-    r[LC['Assignee Name']] = clean_(person.name, 200);
-    r[LC['Status']] = 'Assigned';
-    r[LC['Notified']] = '';
-    addHistory_(r, me.email, 'Marked to ' + person.name, note);
-    writeLetterItem_(sh, found.row, r);
-    const entry = diaryByDoc_()[String(r[LC['Document ID']])];
-    if (entry) diarySheet_().getRange(entry.row, YC['Marked To'] + 1).setValue(clean_(person.name, 200));
-    audit_(me.email, 'LETTER_REMARKED', String(itemId), person.name);
-  } finally {
-    lock.releaseLock();
-  }
-  const doc = documentsById_()[String(r[LC['Document ID']])] || {};
-  const share = shareDocWith_(doc, [email]);
-  const due = toDate_(r[LC['Due Date']]);
-  const sent = sendLetterMail_(email, 'Action needed' + (due ? ' by ' + formatDay_(due) : '') + ': ' + (doc.title || 'letter'),
-    'A letter has been marked to you for action.\n\n' + letterSummary_(doc, r) + (note ? '\nNote from ' + me.email + ': ' + note + '\n' : '') +
-    '\nOpen "My letters" and press "Report ATR" to report the action taken and upload the letter(s) you wrote.');
-  markNotified_(r[LC['ID']], sent);
-  refreshAccessListFor_(email);
-  return { message: 'Marked to ' + person.name + '.' + share };
+  return reassignLetter({ itemId: itemId, coordinator: coordinator, note: note });
 }
 
 /**

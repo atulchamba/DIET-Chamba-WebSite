@@ -102,6 +102,7 @@
       </div>
       <span id="count" class="meta"></span>
     </div>
+    <p id="docsMsg" class="msg ok" role="status" aria-live="polite"></p>
     <div id="docs" class="docs"><div class="empty">Loading documents…</div></div>
     </section>
   </main>
@@ -260,7 +261,8 @@ var ListTools = (function() {
   var FIELDS = [['category', 'Category'], ['intervention', 'Intervention'], ['coordinator', 'Coordinator']];
   function anyPick() { return !!(picks.category || picks.intervention || picks.coordinator); }
   function pickedMatch(d) { return FIELDS.every(function(f) { return !picks[f[0]] || d[f[0]] === picks[f[0]]; }); }
-  function when(d) { return Date.parse(d.issueDateIso || d.uploadedAtIso || '') || 0; }
+  // Newest first = last uploaded on top (user, 24 Dec 2026), whatever date is on the letter.
+  function when(d) { return Date.parse(d.uploadedAtIso || d.issueDateIso || '') || 0; }
   // The Search button shows or hides the search box, year, sort and dates; it stays coloured
   // while any of them is in use.
   function searchInUse() { return !!(q('q').value.trim() || q('year').value || q('sort').value !== 'new' || CardKit.active()); }
@@ -406,6 +408,7 @@ var ListTools = (function() {
     });
     let allDocs = [];
     let allCats = [];
+    let canAssign = false;   // the DIET Principal, school heads and managers (Assign.gs)
     let scope = 'restricted';   // 'restricted' or 'all'
 
     // "Private" shows the staff-only documents; "All Documents" adds the public ones.
@@ -426,6 +429,7 @@ var ListTools = (function() {
       staffRun()
         .withSuccessHandler(data => {
           lastStamp = String(data.stamp || '');
+          canAssign = !!data.canAssign;
           if (quiet) {
             // A quiet re-read (see keepFresh): only the list changes, nothing the person is doing.
             allDocs = data.documents || [];
@@ -493,9 +497,11 @@ var ListTools = (function() {
           <h3>${esc(d.title)}</h3>
           <dl class="facts">${fact('Dated:', d.issueDate)}${fact('Ref. no.', d.referenceNumber)}${fact('From', d.sender)}${fact('To', d.addressedTo)}</dl>
           ${d.description ? `<p class="desc">${esc(d.description)}</p>` : ''}
+          ${canAssign ? LetterActions.withHtml(d.assigned) : ''}
           ${CardKit.trailHtml(d)}
           <div class="actions">
             <a class="btn" href="${esc(d.viewUrl)}" target="_blank" rel="noopener noreferrer" aria-label="View ${esc(d.title)} (opens in a new tab)">View</a>
+            ${canAssign ? LetterActions.buttons(d, d.assigned).join('') : ''}
           </div>
           ${CardKit.uploaderHtml(d.uploadedBy, d.uploaderEmail, d.uploadedAt)}
         </article>`).join('') :
@@ -512,6 +518,17 @@ var ListTools = (function() {
     document.querySelector('.scope').addEventListener('click', event => {
       const b = event.target.closest('button[data-scope]');
       if (b && b.dataset.scope !== scope) setScope(b.dataset.scope);
+    });
+
+    // Assign, Reassign and Reply on a document (LettersUi.html).
+    document.getElementById('docs').addEventListener('click', event => {
+      const b = event.target.closest('button[data-letter]');
+      const d = b && allDocs.find(x => x.id === b.dataset.id);
+      if (d) LetterActions.open(b.dataset.letter, d, d.assigned, message => {
+        document.getElementById('docsMsg').textContent = message;
+        document.getElementById('docsMsg').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        load(true);
+      });
     });
 
     // ---- DEO directory ----

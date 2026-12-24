@@ -196,7 +196,8 @@ var ListTools = (function() {
   var FIELDS = [['category', 'Category'], ['intervention', 'Intervention'], ['coordinator', 'Coordinator']];
   function anyPick() { return !!(picks.category || picks.intervention || picks.coordinator); }
   function pickedMatch(d) { return FIELDS.every(function(f) { return !picks[f[0]] || d[f[0]] === picks[f[0]]; }); }
-  function when(d) { return Date.parse(d.issueDateIso || d.uploadedAtIso || '') || 0; }
+  // Newest first = last uploaded on top (user, 24 Dec 2026), whatever date is on the letter.
+  function when(d) { return Date.parse(d.uploadedAtIso || d.issueDateIso || '') || 0; }
   // The Search button shows or hides the search box, year, sort and dates; it stays coloured
   // while any of them is in use.
   function searchInUse() { return !!(q('q').value.trim() || q('year').value || q('sort').value !== 'new' || CardKit.active()); }

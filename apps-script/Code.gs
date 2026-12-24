@@ -2554,11 +2554,14 @@ function getMembersPageData_() {
     return { stamp: stamp, email: email, groups: [], categories: publicCats, documents: documents, canEditDirectory: false, lettersOnly: true };
   }
 
+  // Assign, Reassign and Reply on each document, for the DIET Principal, school heads and managers.
+  const canAssign = attachAssignments_(documents);
+
   const categories = Array.from(new Set(documents.map(d => d.category).filter(Boolean))).sort();
   const canEditDirectory = !!PropertiesService.getScriptProperties().getProperty('DIRECTORY_ID') &&
     (access.groups.indexOf('DEOs') !== -1 || !!access.role);
   return { stamp: stamp, email: email, groups: myGroups, categories: categories, documents: documents,
-           canEditDirectory: canEditDirectory };
+           canEditDirectory: canEditDirectory, canAssign: canAssign };
 }
 
 /* ------------------------------------------------------------------ */

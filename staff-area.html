@@ -754,6 +754,16 @@ function renderLetterTrail(steps, opts) {
   }).join('') + '</ol>';
 }
 
+// Assign, Reassign and Reply on the documents of a list (Manage documents, Staff area).
+// LetterActions.open is set below, once the page has loaded.
+window.LetterActions = {
+  // "With <name> · due ..." lines, and the Assign / Reassign / Reply buttons of one document.
+  withHtml: list => (list || []).map(x => `<div class="lt-meta">📌 With <strong>${esc(x.coordinator)}</strong> · ${esc(x.status)} · due ${esc(x.due)}${
+    x.overdue ? ' · <span style="color:#b42318">overdue</span>' : ''}</div>`).join(''),
+  buttons: (d, list) => [['assign', 'Assign']].concat((list || []).some(x => x.canReassign) ? [['reassign', 'Reassign']] : [], [['reply', 'Reply']])
+    .map(([k, label]) => `<button type="button" class="btn secondary" data-letter="${k}" data-id="${esc(d.id)}" aria-label="${label}: ${esc(d.title)}">${label}</button>`)
+};
+
 // Runs once the page's own script (staffRun, esc) has loaded.
 document.addEventListener('DOMContentLoaded', function() {
   let data = null;
@@ -914,7 +924,7 @@ document.addEventListener('DOMContentLoaded', function() {
     if (i.canAct && i.mine) acts.push(`<button type="button" class="btn" data-lt="act" data-id="${e(i.id)}">${i.isNew ? 'Send the corrected letter' : 'Report ATR'}</button>`);
     if (i.canAct && i.mine && !i.isNew) acts.push(`<button type="button" class="btn secondary" data-lt="problem" data-id="${e(i.id)}">⚠ Problem on receipt</button>`);
     if ((data.isManager || data.isClerk) && i.diary && !i.diary.no) acts.push(`<button type="button" class="btn secondary" data-lt="diaryno" data-id="${e(i.id)}">Add diary no.</button>`);
-    if (i.canRemark) acts.push(`<button type="button" class="btn" data-lt="remark" data-id="${e(i.id)}">Mark to a coordinator</button>`);
+    if (i.canReassign) acts.push(`<button type="button" class="btn${i.canRemark ? '' : ' secondary'}" data-lt="remark" data-id="${e(i.id)}">Reassign</button>`);
     if (i.canReview) {
       acts.push(`<button type="button" class="btn" data-lt="close" data-id="${e(i.id)}">Close</button>`);
       acts.push(`<button type="button" class="btn secondary" data-lt="return" data-id="${e(i.id)}">Return with comment</button>`);
@@ -1036,24 +1046,97 @@ document.addEventListener('DOMContentLoaded', function() {
     });
   }
 
-  function remarkDialog(i) {
-    const last = (i.history || []).filter(h => /^Receipt check/.test(h.what)).pop();
-    openDialog(`<h2>Mark to a coordinator</h2><p class="lt-meta">${e(i.title)}</p>
-      ${last ? `<p class="lt-box"><strong>${e(i.assigneeName || i.assigneeEmail)}:</strong> not my subject. ${e(last.note)}</p>` : ''}
-      <form id="ltRemForm" class="lt-form">
-        <label class="lt-full">Coordinator *<select id="ltRemCoord" required><option value="">Choose…</option>${(data.coordinators || []).map(c =>
-          `<option value="${e(c.name)}">${e(c.name)}${c.designation ? ' (' + e(c.designation) + ')' : ''}</option>`).join('')}</select></label>
-        <label class="lt-full">Note (optional)<textarea id="ltRemNote" maxlength="1000"></textarea></label>
-        <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltRemBtn">Mark</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div>
+  /* ---------- Assign / Reassign (also from the document lists) ---------- */
+  const assignPeople = () => (data.assign && data.assign.people) || [];
+  const isSchoolHead = () => !!data.assign && data.assign.mode === 'school';
+  const peopleOptions = () => '<option value="">Choose…</option>' + assignPeople().map(c =>
+    `<option value="${e(c.value)}">${e(c.name)}${c.designation ? ' (' + e(c.designation) + ')' : ''}</option>`).join('');
+  const noPeopleHtml = () => assignPeople().length ? '' : `<p class="lt-msg bad">${isSchoolHead()
+    ? 'Nobody else of your school is in the Staff list yet. Ask the DIET website administrator to add your staff with their email and your school’s UDISE code.'
+    : 'No coordinator with an email was found in the Interventions list.'}</p>`;
+
+  // After a dialog saved something: the document list that opened it shows the message, else My letters.
+  function finished(res, done) {
+    closeDialog();
+    if (done) done(res.message); else msg(res.message, true);
+    load();
+  }
+
+  // d: a document of one of the lists { id, title, coordinator, uploadedAtIso, uploadedBy }.
+  function assignDialog(d, done) {
+    const school = isSchoolHead();
+    openDialog(`<h2>Assign this letter</h2><p class="lt-meta">${e(d.title)}</p>${noPeopleHtml()}
+      <form id="ltAsgForm" class="lt-form">
+        <label class="lt-full">${school ? 'Assign to (your school)' : 'Coordinator'} *<select id="ltAsgWho" required>${peopleOptions()}</select></label>
+        <label>Priority<select id="ltAsgPrio">${prioOptions('Ordinary')}</select></label>
+        <label>Due date *<input id="ltAsgDue" type="date" required min="${today()}"></label>
+        ${school ? '' : `<label>Diary No. <span class="lt-meta">(from the office diary)</span><input id="ltAsgDiary" maxlength="60" placeholder="e.g. 1234"></label>
+        <label>Received on<input id="ltAsgOn" type="date" max="${today()}" value="${e(d.uploadedAtIso || today())}"></label>
+        <label>Received by<select id="ltAsgMode">${(data.diaryModes || []).map(m => `<option>${e(m)}</option>`).join('')}</select></label>
+        <label><input type="checkbox" id="ltAsgDo"> D.O. letter (separate diary)</label>`}
+        <label class="lt-full">Orders / note (optional)<textarea id="ltAsgNote" maxlength="1000"></textarea></label>
+        <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltAsgBtn">Assign</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div>
       </form><p id="ltDlgMsg" class="lt-msg"></p>`);
-    $('ltRemForm').addEventListener('submit', ev => {
+    const own = assignPeople().find(p => p.name === d.coordinator);
+    if (own && !school) $('ltAsgWho').value = own.value;
+    if (!school && d.uploadedBy === 'Drive inbox') $('ltAsgMode').value = 'Drive inbox';
+    const setDue = () => { if ($('ltAsgPrio').value in PRIO_DAYS) $('ltAsgDue').value = addDays(PRIO_DAYS[$('ltAsgPrio').value]); };
+    $('ltAsgPrio').addEventListener('change', setDue);
+    setDue();
+    $('ltAsgForm').addEventListener('submit', ev => {
       ev.preventDefault();
-      $('ltRemBtn').disabled = true;
-      staffRun().withSuccessHandler(res => { closeDialog(); msg(res.message, true); load(); })
-        .withFailureHandler(err => { $('ltRemBtn').disabled = false; dlgMsg(errText(err), false); })
-        .remarkLetter(i.id, $('ltRemCoord').value, $('ltRemNote').value);
+      $('ltAsgBtn').disabled = true; dlgMsg('Saving…', true);
+      staffRun().withSuccessHandler(res => finished(res, done))
+        .withFailureHandler(err => { $('ltAsgBtn').disabled = false; dlgMsg(errText(err), false); })
+        .assignLetter(Object.assign({ documentId: d.id, coordinator: $('ltAsgWho').value, dueDate: $('ltAsgDue').value,
+          priority: $('ltAsgPrio').value, note: $('ltAsgNote').value }, school ? {} : { diaryNo: $('ltAsgDiary').value,
+          receivedOn: $('ltAsgOn').value, receivedMode: $('ltAsgMode').value, isDo: $('ltAsgDo').checked }));
     });
   }
+
+  // list: the letter's items that may be reassigned (one per person it is with).
+  function reassignDialog(title, list, done) {
+    const full = list.map(x => byId(x.id) || x);
+    const last = full.length === 1 && full[0].status === 'Not my subject'
+      ? (full[0].history || []).filter(h => /^Receipt check/.test(h.what)).pop() : null;
+    const nameOf = x => x.assigneeName || x.coordinator || x.assigneeEmail;
+    openDialog(`<h2>Reassign this letter</h2><p class="lt-meta">${e(title)}</p>
+      ${last ? `<p class="lt-box"><strong>${e(nameOf(full[0]))}:</strong> not my subject. ${e(last.note)}</p>` : ''}${noPeopleHtml()}
+      <form id="ltRemForm" class="lt-form">
+        <label class="lt-full">Now with<select id="ltRemItem">${full.map(x => `<option value="${e(x.id)}">${e(nameOf(x))}${x.due ? ' (due ' + e(x.due) + ')' : ''}</option>`).join('')}</select></label>
+        <label class="lt-full">Give it to *<select id="ltRemCoord" required>${peopleOptions()}</select></label>
+        <label>Due date *<input id="ltRemDue" type="date" required min="${today()}"></label>
+        <label class="lt-full">Note (optional)<textarea id="ltRemNote" maxlength="1000"></textarea></label>
+        <p class="lt-full lt-meta">Both people are told by email. The action history stays with the letter.</p>
+        <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltRemBtn">Reassign</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div>
+      </form><p id="ltDlgMsg" class="lt-msg"></p>`);
+    const setDue = () => {
+      const iso = (full.find(x => x.id === $('ltRemItem').value) || {}).dueIso || '';
+      $('ltRemDue').value = iso >= today() ? iso : addDays(PRIO_DAYS.Ordinary);
+    };
+    $('ltRemItem').addEventListener('change', setDue);
+    setDue();
+    $('ltRemForm').addEventListener('submit', ev => {
+      ev.preventDefault();
+      $('ltRemBtn').disabled = true; dlgMsg('Saving…', true);
+      staffRun().withSuccessHandler(res => finished(res, done))
+        .withFailureHandler(err => { $('ltRemBtn').disabled = false; dlgMsg(errText(err), false); })
+        .reassignLetter({ itemId: $('ltRemItem').value, coordinator: $('ltRemCoord').value, dueDate: $('ltRemDue').value, note: $('ltRemNote').value });
+    });
+  }
+
+  // For the document lists (Manage documents, Staff area). done(message) runs after saving.
+  const whenLoaded = fn => { if (data) fn(); else load(fn); };
+  LetterActions.open = (what, d, list, done) => whenLoaded(() => {
+      if (what === 'assign') assignDialog(d, done);
+      else if (what === 'reassign') reassignDialog(d.title, (list || []).filter(x => x.canReassign), done);
+      else {
+        // Their own open item on this letter, or a reply that gets its item when it is sent.
+        const mine = (data.items || []).find(i => i.docId === d.id && i.mine && i.canAct);
+        actDialog(mine || { id: 'doc:' + d.id, isReply: true, isSchool: isSchoolHead(), title: d.title, sender: d.sender || '',
+          reference: d.referenceNumber || '', dated: String(d.issueDateIso || '').split('-').reverse().join('-'), docUrl: d.viewUrl || '' }, done);
+      }
+  });
 
   function issueDialog(i, docId) {
     const d = ((i && i.despatch) || []).concat(data.register || []).find(x => x.docId === docId);
@@ -1202,16 +1285,8 @@ document.addEventListener('DOMContentLoaded', function() {
     }).join('');
   }
 
-  // The "Needs action" button in Manage documents opens this form for one document.
-  window.trackLetter = function(docId) {
-    load(() => {   // reloads, so a letter uploaded a moment ago is in the list
-      const label = Object.keys(docsByLabel).find(k => docsByLabel[k].id === docId);
-      if (!label) return;
-      $('ltDocSearch').value = label;
-      $('ltTrackBox').open = true;
-      $('ltDocSearch').scrollIntoView({ behavior: 'smooth', block: 'center' });
-    });
-  };
+  // The document lists open this dialog too, while the "My letters" section is hidden.
+  document.body.appendChild($('ltDialog'));
 
   $('ltAssignForm').addEventListener('submit', ev => {
     ev.preventDefault();
@@ -1299,26 +1374,28 @@ document.addEventListener('DOMContentLoaded', function() {
       </div></fieldset>`;
   }
 
-  function actDialog(i) {
-    openDialog(`<h2>${i.isNew ? "Send the corrected letter" : "Report ATR (action taken report)"}</h2>
+  function actDialog(i, done) {
+    openDialog(`<h2>${i.isReply ? 'Reply to this letter' : i.isNew ? "Send the corrected letter" : "Report ATR (action taken report)"}</h2>
       <p class="lt-meta">${e(i.title)}${i.due ? ' · due ' + e(i.due) : ''}</p>
       ${i.docUrl ? `<p><a class="btn secondary" href="${e(i.docUrl)}" target="_blank" rel="noopener">📄 Open the letter</a> <span class="lt-meta">opens in a new tab, this form stays here</span></p>` : ''}
       ${i.status === 'Returned' && i.reviewComment ? `<p class="lt-box"><strong>Returned:</strong> ${e(i.reviewComment)}</p>` : ''}
       <form id="ltActForm" class="lt-form">
-        <label class="lt-full">What was done *<textarea id="ltActNote" required maxlength="2000" placeholder="e.g. Reply sent to SPD; all BEEOs asked to send the information by 24 Dec"></textarea></label>
+        <label class="lt-full">${i.isReply ? 'Your reply in short' : 'What was done'} *<textarea id="ltActNote" required maxlength="2000" placeholder="e.g. Reply sent to SPD; all BEEOs asked to send the information by 24 Dec"></textarea></label>
         <label class="lt-full">Verbal orders followed (optional, one line)<input id="ltOrders" maxlength="500" placeholder="e.g. Principal (discussed 19 Dec): ask all BEEOs for the data by 24 Dec"></label>
         ${i.overdue ? `<label class="lt-full" style="color:#b42318">Reason for the delay * <span class="lt-meta">(the letter was due ${e(i.due)})</span><input id="ltDelay" required maxlength="500"></label>` : ''}
         <div class="lt-full" id="ltRows" style="display:grid;gap:10px">${letterRow(1, i)}</div>
         <div class="lt-full lt-acts" style="margin:0">
           <button type="button" class="btn secondary" id="ltAddRow">📎 Upload another letter file</button>
-          ${data.canUseAi ? '<button type="button" class="btn secondary" id="ltAiOpen">✍️ Write a letter with AI</button>' : ''}
+          ${data.canUseAi && !i.isSchool ? '<button type="button" class="btn secondary" id="ltAiOpen">✍️ Write a letter with AI</button>' : ''}
           <label style="flex-direction:row;font-weight:400;align-items:center"><input type="checkbox" id="ltNoFile"> No letter to attach</label>
         </div>
         <div class="lt-full" id="ltAiPanel" hidden></div>
         ${linkerHtml()}
-        <p class="lt-full lt-meta">Each letter is saved on the website as a private draft linked to this letter. A Publisher can publish it if it should be on the website.</p>
-        ${(data.despatchClerks || []).length ? `<label class="lt-full" style="flex-direction:row;font-weight:400;align-items:center;gap:6px"><input type="checkbox" id="ltEmailDespatch" checked> Email the letter(s) I wrote to ${e(data.despatchClerks.map(p => p.name).join(', '))} (Dispatch) for dispatch numbers</label>` : ''}
-        <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltActBtn">Send for review</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div>
+        <p class="lt-full lt-meta">Each letter is saved on the website as a private draft linked to this letter. ${i.isReply
+          ? (i.isSchool ? 'Your reply goes to DIET Chamba, who will accept it or return it with a comment.' : 'Your reply then waits in “My letters” (To review): press Close there to approve it for issue.')
+          : 'A Publisher can publish it if it should be on the website.'}</p>
+        ${(data.despatchClerks || []).length && !i.isSchool ? `<label class="lt-full" style="flex-direction:row;font-weight:400;align-items:center;gap:6px"><input type="checkbox" id="ltEmailDespatch" checked> Email the letter(s) I wrote to ${e(data.despatchClerks.map(p => p.name).join(', '))} (Dispatch) for dispatch numbers</label>` : ''}
+        <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltActBtn">${i.isReply ? 'Send reply' : 'Send for review'}</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div>
       </form><p id="ltDlgMsg" class="lt-msg"></p>`);
     $('ltAddRow').addEventListener('click', () => {
       const n = document.querySelectorAll('.lt-filerow').length + 1;
@@ -1358,7 +1435,7 @@ document.addEventListener('DOMContentLoaded', function() {
         dlgMsg('No letter is attached. Choose a file in a “Letter file” row, write one with AI, or tick “No letter to attach”. Rows you do not need can be removed with ✕ Remove.', false); return;
       }
       $('ltActBtn').disabled = true; dlgMsg('Saving' + (files.length ? ' ' + files.length + ' letter(s)' : '') + '…', true);
-      staffRun().withSuccessHandler(res => { closeDialog(); msg(res.message, true); load(); })
+      staffRun().withSuccessHandler(res => finished(res, done))
         .withFailureHandler(err => { $('ltActBtn').disabled = false; dlgMsg(errText(err), false); })
         .submitLetterAction({ itemId: i.id, note: $('ltActNote').value, files: files, noFile: $('ltNoFile').checked,
           linkedIds: linked.map(d => d.id), orders: $('ltOrders').value, delayReason: $('ltDelay') ? $('ltDelay').value : '',
@@ -1736,7 +1813,7 @@ The Principal, GSSS Tissa"></textarea></label>
     else if (b.dataset.lt === 'close' || b.dataset.lt === 'return') reviewDialog(i, b.dataset.lt);
     else if (b.dataset.lt === 'issue') issueDialog(i, b.dataset.doc);
     else if (b.dataset.lt === 'problem') problemDialog(i);
-    else if (b.dataset.lt === 'remark') remarkDialog(i);
+    else if (b.dataset.lt === 'remark') reassignDialog(i.title, [i]);
     else if (b.dataset.lt === 'diaryno') diaryNoDialog(i);
   });
 
@@ -1754,6 +1831,7 @@ The Principal, GSSS Tissa"></textarea></label>
       </div>
       <span id="count" class="meta"></span>
     </div>
+    <p id="docsMsg" class="msg ok" role="status" aria-live="polite"></p>
     <div id="docs" class="docs"><div class="empty">Loading documents…</div></div>
     </section>
   </main>
@@ -1912,7 +1990,8 @@ var ListTools = (function() {
   var FIELDS = [['category', 'Category'], ['intervention', 'Intervention'], ['coordinator', 'Coordinator']];
   function anyPick() { return !!(picks.category || picks.intervention || picks.coordinator); }
   function pickedMatch(d) { return FIELDS.every(function(f) { return !picks[f[0]] || d[f[0]] === picks[f[0]]; }); }
-  function when(d) { return Date.parse(d.issueDateIso || d.uploadedAtIso || '') || 0; }
+  // Newest first = last uploaded on top (user, 24 Dec 2026), whatever date is on the letter.
+  function when(d) { return Date.parse(d.uploadedAtIso || d.issueDateIso || '') || 0; }
   // The Search button shows or hides the search box, year, sort and dates; it stays coloured
   // while any of them is in use.
   function searchInUse() { return !!(q('q').value.trim() || q('year').value || q('sort').value !== 'new' || CardKit.active()); }
@@ -2058,6 +2137,7 @@ var ListTools = (function() {
     });
     let allDocs = [];
     let allCats = [];
+    let canAssign = false;   // the DIET Principal, school heads and managers (Assign.gs)
     let scope = 'restricted';   // 'restricted' or 'all'
 
     // "Private" shows the staff-only documents; "All Documents" adds the public ones.
@@ -2078,6 +2158,7 @@ var ListTools = (function() {
       staffRun()
         .withSuccessHandler(data => {
           lastStamp = String(data.stamp || '');
+          canAssign = !!data.canAssign;
           if (quiet) {
             // A quiet re-read (see keepFresh): only the list changes, nothing the person is doing.
             allDocs = data.documents || [];
@@ -2145,9 +2226,11 @@ var ListTools = (function() {
           <h3>${esc(d.title)}</h3>
           <dl class="facts">${fact('Dated:', d.issueDate)}${fact('Ref. no.', d.referenceNumber)}${fact('From', d.sender)}${fact('To', d.addressedTo)}</dl>
           ${d.description ? `<p class="desc">${esc(d.description)}</p>` : ''}
+          ${canAssign ? LetterActions.withHtml(d.assigned) : ''}
           ${CardKit.trailHtml(d)}
           <div class="actions">
             <a class="btn" href="${esc(d.viewUrl)}" target="_blank" rel="noopener noreferrer" aria-label="View ${esc(d.title)} (opens in a new tab)">View</a>
+            ${canAssign ? LetterActions.buttons(d, d.assigned).join('') : ''}
           </div>
           ${CardKit.uploaderHtml(d.uploadedBy, d.uploaderEmail, d.uploadedAt)}
         </article>`).join('') :
@@ -2164,6 +2247,17 @@ var ListTools = (function() {
     document.querySelector('.scope').addEventListener('click', event => {
       const b = event.target.closest('button[data-scope]');
       if (b && b.dataset.scope !== scope) setScope(b.dataset.scope);
+    });
+
+    // Assign, Reassign and Reply on a document (LettersUi.html).
+    document.getElementById('docs').addEventListener('click', event => {
+      const b = event.target.closest('button[data-letter]');
+      const d = b && allDocs.find(x => x.id === b.dataset.id);
+      if (d) LetterActions.open(b.dataset.letter, d, d.assigned, message => {
+        document.getElementById('docsMsg').textContent = message;
+        document.getElementById('docsMsg').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        load(true);
+      });
     });
 
     // ---- DEO directory ----
