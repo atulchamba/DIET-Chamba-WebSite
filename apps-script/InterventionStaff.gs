@@ -298,10 +298,8 @@ function removeStaffOnlyCoordinator(coordinator, email) {
 
 /** Rows of the Interventions sheet that have a coordinator but no intervention. */
 function getStaffOnlyCoordinators_() {
-  const sh = db_().getSheetByName(APP.INTERVENTIONS);
-  if (!sh || sh.getLastRow() < 2) return [];
   const t = function(v) { return String(v == null ? '' : v).trim(); };
-  return sh.getRange(2, 1, sh.getLastRow() - 1, Math.min(6, sh.getMaxColumns())).getValues()
+  return interventionRows_()
     .filter(function(r) { return !t(r[0]) && t(r[1]); })
     .map(function(r) {
       const p = interventionPerson_(r) || {};
