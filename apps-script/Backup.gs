@@ -321,13 +321,6 @@ function notifyBackupProblem_(subject, body) {
   }
 }
 
-/** Run to check that alert emails reach you. */
-function testBackupEmail() {
-  requireRole_(['Administrator']);
-  notifyBackupProblem_('Test alert', 'This is a test of the backup alert email. No action is needed.');
-  Logger.log('Test email sent (check your inbox and spam).');
-}
-
 /** Run to see the backup's current status. */
 function backupStatus() {
   requireRole_(['Administrator']);

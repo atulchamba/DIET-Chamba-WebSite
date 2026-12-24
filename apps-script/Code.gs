@@ -229,22 +229,6 @@ function setupPortal() {
   }
 }
 
-/**
- * Run ONCE on an existing database. Sets text columns to Plain text so
- * reference numbers such as 0045 or 12/2024 are no longer converted to
- * numbers or dates. Rows already corrupted must be corrected by hand.
- */
-function fixSheetFormats() {
-  requireRole_(['Administrator']);
-  const sh = db_().getSheetByName(APP.SHEET);
-  if (!sh) throw new Error('Documents sheet not found.');
-  const rows = Math.max(sh.getMaxRows() - 1, 1);
-  [1,2,3,4,6,7,8,9,10,11,12].forEach(c => sh.getRange(2, c, rows, 1).setNumberFormat('@'));
-  sh.getRange(2, 5, rows, 1).setNumberFormat('yyyy-mm-dd hh:mm:ss');
-  sh.getRange(2, 13, rows, 1).setNumberFormat('yyyy-mm-dd hh:mm:ss');
-  Logger.log('Sheet formats updated.');
-}
-
 /** Returns the signed-in staff member's role and permitted actions. */
 /** Read-only page load: each sheet is read once (Snapshot.gs). */
 function getAdminData() {
@@ -1664,14 +1648,6 @@ function normaliseGroup_(value) {
   return hit;
 }
 
-/** Makes sure the Members sheet has its Group column (C). */
-function ensureMemberGroupColumn_(sh) {
-  if (sh.getMaxColumns() < 5) sh.insertColumnsAfter(sh.getMaxColumns(), 5 - sh.getMaxColumns());
-  const head = sh.getRange(1, 3, 1, 3);
-  const v = head.getValues()[0];
-  if (!v[0] || !v[1] || !v[2]) head.setValues([[v[0] || 'Group', v[1] || 'Source', v[2] || 'Block']]);
-}
-
 /**
  * Only Administrators. The person must have a Google account.
  * Staff-group users can open Private documents (Google Drive enforces it). The other groups
@@ -1814,17 +1790,6 @@ function removeMemberImpl_(email) {
   } finally {
     lock.releaseLock();
   }
-}
-
-/** Run once from the editor to rename the existing Drive folder and index file from "Members" to "Staff". */
-function renameMembersToStaff() {
-  requireRole_(['Administrator']);
-  const props = PropertiesService.getScriptProperties();
-  const folderId = props.getProperty('RESTRICTED_FOLDER_ID');
-  const indexId = props.getProperty('MEMBERS_INDEX_ID');
-  if (folderId) { DriveApp.getFolderById(folderId).setName('Restricted (Staff)'); Logger.log('Folder renamed to "Restricted (Staff)".'); }
-  if (indexId) { DriveApp.getFileById(indexId).setName('DIET Chamba WebSite – Staff Area Index'); Logger.log('Index renamed.'); }
-  Logger.log('Done.');
 }
 
 /* ------------------------------------------------------------------ */
@@ -2775,9 +2740,6 @@ function ensureExtraColumns_(sh) {
   });
   if (changed) heads.setValues([next]);
 }
-
-/** Kept so older calls still work. */
-function ensureAlternateColumn_(sh) { ensureExtraColumns_(sh); }
 
 /** Writes the Access State (column Q) and Needs Review (column R) cells of one document row. */
 function setStateCells_(sh, row, state, review) {
@@ -4211,33 +4173,6 @@ function importInterventions() {
   const staffNote = afterInterventionChange_();
   if (staffNote) Logger.log(staffNote.trim());
   Logger.log('Please compare this list with your spreadsheet.');
-}
-
-/** Run once to confirm the configured Gemini model is available to your API key. */
-function checkGeminiModel() {
-  requireRole_(['Administrator']);
-  const props = PropertiesService.getScriptProperties();
-  const apiKey = props.getProperty('GEMINI_API_KEY');
-  if (!apiKey) throw new Error('GEMINI_API_KEY is not set in Script Properties.');
-  const configured = props.getProperty('GEMINI_MODEL') || 'gemini-3.1-flash-lite';
-
-  const res = UrlFetchApp.fetch(
-    'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000',
-    { headers: { 'x-goog-api-key': apiKey }, muteHttpExceptions: true }
-  );
-  if (res.getResponseCode() !== 200) {
-    Logger.log('Could not list models (HTTP ' + res.getResponseCode() + '): ' + res.getContentText());
-    return;
-  }
-  const names = (JSON.parse(res.getContentText()).models || [])
-    .filter(m => (m.supportedGenerationMethods || []).indexOf('generateContent') !== -1)
-    .map(m => String(m.name).replace(/^models\//, ''));
-
-  Logger.log('Configured model: ' + configured);
-  Logger.log(names.indexOf(configured) !== -1
-    ? 'OK: this model is available to your key.'
-    : 'NOT FOUND: set GEMINI_MODEL in Script Properties to one of the names below.');
-  Logger.log('Models available:\n' + names.join('\n'));
 }
 
 /* ------------------------------------------------------------------ */
