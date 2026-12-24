@@ -1,0 +1,2544 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <!-- Made by tools/build-staff-pages.js from apps-script/Members.html. Do not edit: edit that file and run the tool. -->
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https:; connect-src https://script.google.com https://script.googleusercontent.com; frame-src https://drive.google.com https://docs.google.com blob:; form-action 'self' https://script.google.com; base-uri 'none'; object-src 'none'">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#173b5f">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+  <title>DIET Chamba | Staff area</title>
+  <script>window.STAFF_PAGE = "members";</script>
+  <script src="staff-api.js?v=1"></script>
+  <base target="_top">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <!-- DIET Chamba design system for the staff pages (Admin, Members, Index, "My letters").
+     Included in each page's <head> with include_('Theme'). The public website's styles.css uses the
+     same design tokens (the :root block below): change a colour or size in both files together.
+     Presentation only: no class or id here is used by the scripts to decide anything. -->
+<style>@font-face{font-family:"Inter";font-style:normal;font-weight:400 700;font-display:swap;src:url(fonts/inter-latin.woff2) format("woff2")}</style>
+<style>
+/* ================================================================== */
+/*  1. Design tokens                                                   */
+/* ================================================================== */
+:root{
+  color-scheme:light;
+  /* Brand: deep navy-indigo */
+  --primary-50:#eef2fa;--primary-100:#dde5f4;--primary-200:#bccbe8;--primary-300:#93a9d6;
+  --primary-500:#3a5ba8;--primary-600:#2c4a92;--primary-700:#233c7a;--primary-800:#1c2f60;--primary-900:#14223f;
+  /* Accent: refined teal */
+  --accent-50:#e8f6f4;--accent-100:#cdece7;--accent-600:#0f766e;--accent-700:#0b5e58;
+  /* Neutrals: cool slate */
+  --n-0:#ffffff;--n-25:#fbfcfd;--n-50:#f5f7fa;--n-100:#eef1f5;--n-200:#e3e8ef;--n-300:#cfd6e0;
+  --n-400:#98a2b3;--n-500:#6b7588;--n-600:#4d5769;--n-700:#364152;--n-800:#283142;--n-900:#1c2433;
+  /* States */
+  --success-50:#ebf7f0;--success-200:#bfe3cf;--success-700:#157347;
+  --warning-50:#fdf6e7;--warning-200:#f3d9a4;--warning-700:#975a07;
+  --danger-50:#fdefed;--danger-200:#f5c2bc;--danger-600:#b42318;--danger-700:#912018;
+  --info-50:#ecf3fc;--info-200:#c3d8f2;--info-700:#1f5397;
+  /* Type */
+  --font:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans","Noto Sans Devanagari","Mangal",Arial,sans-serif;
+  --fs-xs:12px;--fs-sm:13px;--fs-base:14px;--fs-md:15px;--fs-lg:17px;--fs-xl:20px;--fs-2xl:24px;
+  /* Space (4 px grid) */
+  --s-1:4px;--s-2:8px;--s-3:12px;--s-4:16px;--s-5:20px;--s-6:24px;--s-8:32px;--s-10:40px;
+  /* Shape and depth */
+  --r-sm:6px;--r-md:8px;--r-lg:12px;--r-xl:16px;--r-full:999px;
+  --sh-xs:0 1px 2px rgba(16,24,40,.05);
+  --sh-sm:0 1px 3px rgba(16,24,40,.08),0 1px 2px rgba(16,24,40,.04);
+  --sh-md:0 6px 16px -4px rgba(16,24,40,.10),0 2px 4px -2px rgba(16,24,40,.05);
+  --sh-lg:0 20px 40px -12px rgba(16,24,40,.22);
+  --ring:0 0 0 3px rgba(58,91,168,.22);
+  /* Controls */
+  --ctl-h:40px;--ctl-h-sm:34px;--ctl-fs:14px;
+  --ease:cubic-bezier(.2,.7,.3,1);--t:.16s;
+  --page:1120px;
+  /* Older names, kept so any inline style that uses them still works */
+  --navy:var(--primary-800);--blue:var(--primary-700);--ink:var(--n-900);--muted:var(--n-600);--line:var(--n-200);--bg:var(--n-50);--card:#fff;--radius:var(--r-lg)
+}
+
+/* ================================================================== */
+/*  2. Base                                                            */
+/* ================================================================== */
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+html{background:var(--n-50);-webkit-text-size-adjust:100%}
+body{margin:0;max-width:100%;overflow-x:hidden;background:var(--n-50);color:var(--n-900);font-family:var(--font);font-size:var(--fs-base);line-height:1.5;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;font-feature-settings:"cv11","ss01"}
+h1,h2,h3{color:var(--n-900);letter-spacing:-.01em;line-height:1.3}
+h2{font-size:var(--fs-lg);font-weight:650;margin:0 0 var(--s-4)}
+h3{font-size:var(--fs-md);font-weight:650;margin:var(--s-6) 0 var(--s-3)}
+p{margin:0 0 var(--s-3)}
+a{color:var(--primary-600)}
+strong{font-weight:600}
+::selection{background:var(--primary-100)}
+input,select,textarea,button{font-family:inherit}
+
+/* Keyboard focus: one ring everywhere */
+:focus{outline:none}
+a:focus-visible,button:focus-visible,summary:focus-visible,[tabindex]:focus-visible,.btn:focus-visible{outline:2px solid var(--primary-500);outline-offset:2px;box-shadow:none}
+h2[tabindex="-1"]:focus{outline:none}
+
+/* ================================================================== */
+/*  3. Header (staff pages)                                            */
+/* ================================================================== */
+header{position:relative;background:var(--primary-900);background:radial-gradient(1200px 300px at 85% -60%,rgba(94,129,204,.35),transparent 60%),linear-gradient(135deg,var(--primary-900) 0%,var(--primary-800) 55%,var(--primary-700) 100%);color:#fff;padding:var(--s-5) max(var(--s-5),calc((100% - var(--page))/2));border-bottom:1px solid rgba(255,255,255,.06)}
+header h1{display:flex;align-items:center;gap:var(--s-3);margin:0;color:#fff;font-size:var(--fs-xl);font-weight:650;letter-spacing:-.01em}
+header p{margin:0;color:rgba(226,232,245,.82)}
+header .hlogo{flex:0 0 auto;width:36px;height:36px;margin:0;border-radius:var(--r-md);background:#fff;padding:2px;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.brand{display:flex;align-items:center;gap:var(--s-3)}
+.brand>div{min-width:0}
+.logo{flex:0 0 auto;width:52px;height:52px;border-radius:var(--r-lg);background:#fff;object-fit:contain;padding:2px;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.brand h1{font-size:var(--fs-xl);margin:0 0 2px}
+#who,.badge{display:inline-flex;align-items:center;gap:var(--s-2);margin-top:var(--s-3);font-size:var(--fs-sm);color:rgba(226,232,245,.9)}
+.badge{padding:4px 12px;border-radius:var(--r-full);background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.14)}
+#who::before{content:"";width:8px;height:8px;border-radius:50%;background:#5fd3a3;box-shadow:0 0 0 3px rgba(95,211,163,.2)}
+.acct{display:flex;flex-wrap:wrap;gap:var(--s-2);margin-top:var(--s-3)}
+.acct a{display:inline-flex;align-items:center;gap:6px;height:var(--ctl-h-sm);padding:0 var(--s-3);border-radius:var(--r-md);background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);color:#fff;text-decoration:none;font-weight:550;font-size:var(--fs-sm);transition:background var(--t) var(--ease),border-color var(--t) var(--ease)}
+.acct a:hover{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.3)}
+.acct a.signout{background:#fff;color:var(--primary-800);border-color:#fff}
+.acct a.signout:hover{background:var(--primary-50)}
+.acct a:focus-visible{outline-color:#fff}
+/* Staff page Menu (Admin): sits first in .acct, before Switch account */
+.menu{position:relative}
+.menubtn{display:inline-flex;align-items:center;gap:6px;height:var(--ctl-h-sm);padding:0 var(--s-3);border-radius:var(--r-md);background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);color:#fff;font:inherit;font-weight:600;font-size:var(--fs-sm);cursor:pointer;transition:background var(--t) var(--ease),border-color var(--t) var(--ease)}
+.menubtn:hover,.menubtn[aria-expanded="true"]{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.3)}
+.menubtn:focus-visible{outline-color:#fff}
+.menubtn.hasnews::after{content:"";width:8px;height:8px;border-radius:50%;background:#f59e0b;box-shadow:0 0 0 2px rgba(245,158,11,.3)}
+.menulist{position:absolute;z-index:50;top:calc(100% + 6px);left:0;display:flex;flex-direction:column;gap:2px;width:max-content;min-width:220px;max-width:calc(100vw - 2 * var(--s-4));padding:6px;background:var(--n-0);border:1px solid var(--n-200);border-radius:var(--r-lg);box-shadow:var(--sh-lg)}
+.menulist[hidden]{display:none}
+.menulist button{display:flex;align-items:center;gap:6px;min-height:var(--ctl-h-sm);padding:6px var(--s-3);border:0;border-radius:var(--r-md);background:transparent;color:var(--n-700);font:inherit;font-size:var(--fs-base);font-weight:550;text-align:left;white-space:normal;cursor:pointer}
+.menulist button[hidden]{display:none}
+.menulist button:hover,.menulist button:focus-visible{background:var(--n-100);color:var(--n-900)}
+.menulist button.active{background:var(--primary-50);color:var(--primary-700);font-weight:650}
+.menulist button:focus-visible{outline-offset:-2px}
+@media(min-width:760px){
+  /* Wide screens: title on the left, account on the right */
+  header:has(> .acct){display:grid;grid-template-columns:1fr auto;grid-template-rows:auto auto;column-gap:var(--s-6);align-items:center}
+  header:has(> .acct)>h1,header:has(> .acct)>.brand{grid-column:1;grid-row:1}
+  header:has(> .acct)>#who,header:has(> .acct)>.badge{grid-column:1;grid-row:2;justify-self:start}
+  header:has(> .acct)>.acct{grid-column:2;grid-row:1/3;margin:0}
+  .menulist{left:auto;right:0}
+}
+
+/* ================================================================== */
+/*  4. Page layout                                                     */
+/* ================================================================== */
+.wrap,main{max-width:var(--page);margin:var(--s-6) auto var(--s-10);padding:0 var(--s-5);min-width:0}
+.panel{background:var(--n-0);border:1px solid var(--n-200);border-radius:var(--r-xl);padding:var(--s-6);margin-bottom:var(--s-5);box-shadow:var(--sh-xs);min-width:0}
+.panel>h2:first-child{margin-bottom:var(--s-2)}
+.panel>h2:first-child+.note,.panel>h2:first-child+p.meta{margin-bottom:var(--s-5)}
+.panel h3{padding-top:var(--s-5);border-top:1px solid var(--n-100)}
+.panel>h3:first-child,.panel h2+h3,.subhead{border-top:0;padding-top:0}
+.subhead{font-size:var(--fs-md);margin:var(--s-5) 0 var(--s-2)}
+.sectionhead{display:flex;align-items:center;justify-content:space-between;gap:var(--s-2) var(--s-3);flex-wrap:wrap;margin-bottom:var(--s-4)}
+.sectionhead h2{margin:0}
+footer{text-align:center;color:var(--n-500);font-size:var(--fs-sm);padding:var(--s-6) var(--s-5) var(--s-8);border-top:1px solid var(--n-200);background:var(--n-0)}
+.note,.meta{color:var(--n-600);font-size:var(--fs-sm);line-height:1.55}
+.meta{margin:var(--s-1) 0}
+.note strong,.meta strong{color:var(--n-800)}
+
+/* ================================================================== */
+/*  5. Navigation tabs (Admin and Staff area)                          */
+/* ================================================================== */
+/* Tabs wrap onto a second row: nothing needs scrolling sideways */
+.tabs{display:flex;flex-wrap:wrap;gap:2px;margin:0 0 var(--s-5);padding:4px;background:var(--n-0);border:1px solid var(--n-200);border-radius:var(--r-lg);box-shadow:var(--sh-xs)}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;height:var(--ctl-h-sm);padding:0 var(--s-3);border:0;border-radius:var(--r-md);background:transparent;color:var(--n-600);font-size:var(--fs-base);font-weight:550;white-space:nowrap;cursor:pointer;transition:background var(--t) var(--ease),color var(--t) var(--ease)}
+.tabs button:hover{background:var(--n-100);color:var(--n-900)}
+.tabs button.active{background:var(--primary-50);color:var(--primary-700);font-weight:650;box-shadow:inset 0 0 0 1px var(--primary-100)}
+.tabs button:focus-visible{outline-offset:-2px}
+
+/* ================================================================== */
+/*  6. Buttons                                                         */
+/*  .btn = primary · .secondary / .gray = secondary · .ghost = tertiary */
+/*  .red = destructive · .wa = WhatsApp · .small = compact             */
+/* ================================================================== */
+.btn,button.btn,a.btn,label.btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--s-2);height:var(--ctl-h);min-height:var(--ctl-h);padding:0 var(--s-4);border:1px solid var(--primary-700);border-radius:var(--r-md);background:var(--primary-700);color:#fff;font-size:var(--ctl-fs);font-weight:600;line-height:1;letter-spacing:.005em;text-decoration:none;white-space:nowrap;cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent;box-shadow:var(--sh-xs);transition:background-color var(--t) var(--ease),border-color var(--t) var(--ease),color var(--t) var(--ease),box-shadow var(--t) var(--ease),transform .08s var(--ease);vertical-align:middle}
+.btn:hover{background:var(--primary-800);border-color:var(--primary-800);filter:none}
+.btn:active{transform:translateY(1px);box-shadow:none}
+.btn:focus-visible{outline:2px solid var(--primary-500);outline-offset:2px}
+.btn:disabled,.btn[disabled],.btn[aria-disabled="true"]{opacity:.45;cursor:not-allowed;transform:none;box-shadow:none;pointer-events:none}
+.btn.secondary,.btn.gray{background:var(--n-0);border-color:var(--n-300);color:var(--n-800)}
+.btn.secondary:hover,.btn.gray:hover{background:var(--n-50);border-color:var(--n-400);color:var(--n-900)}
+.btn.ghost{background:transparent;border-color:transparent;box-shadow:none;color:var(--primary-600);text-decoration:none}
+.btn.ghost:hover{background:var(--primary-50);color:var(--primary-700)}
+.btn.red{background:var(--n-0);border-color:var(--danger-200);color:var(--danger-600)}
+.btn.red:hover{background:var(--danger-50);border-color:var(--danger-600);color:var(--danger-700)}
+.btn.liked{background:var(--danger-50);border-color:var(--danger-200);color:var(--danger-600)}
+.btn.wa{background:#1a8a4a;border-color:#1a8a4a;color:#fff}
+.btn.wa:hover{background:#157a40;border-color:#157a40}
+.btn.small,.rowactions .btn,.lt-acts .btn{height:var(--ctl-h-sm);min-height:var(--ctl-h-sm);padding:0 var(--s-3);font-size:var(--fs-sm);border-radius:var(--r-md)}
+.linkbtn,.klink{display:inline-flex;align-items:center;gap:6px;background:none;border:0;padding:var(--s-1) 0;color:var(--primary-600);font:inherit;font-size:var(--fs-sm);font-weight:600;cursor:pointer;text-decoration:underline;text-decoration-color:var(--primary-200);text-underline-offset:3px;transition:color var(--t),text-decoration-color var(--t)}
+.linkbtn:hover,.klink:hover{color:var(--primary-800);text-decoration-color:currentColor}
+/* Button rows */
+.formactions,.dialogactions,.scanactions,.sharegrid,.toollinks,.lt-acts,.dzactions{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2)}
+.formactions{margin-top:var(--s-5)}
+.dialogactions{justify-content:flex-end;margin-top:var(--s-6);padding-top:var(--s-4);border-top:1px solid var(--n-100)}
+p>.btn+.btn{margin-left:var(--s-2)}
+
+/* ================================================================== */
+/*  7. Form controls                                                   */
+/* ================================================================== */
+:where(input:not([type=checkbox],[type=radio],[type=file],[type=range])),:where(select),:where(textarea){width:auto;max-width:100%;height:var(--ctl-h);min-height:var(--ctl-h);padding:0 var(--s-3);border:1px solid var(--n-300);border-radius:var(--r-md);background:var(--n-0);color:var(--n-900);font-size:var(--ctl-fs);line-height:1.4;box-shadow:var(--sh-xs);transition:border-color var(--t) var(--ease),box-shadow var(--t) var(--ease)}
+textarea{height:auto;min-height:96px;padding:10px var(--s-3);resize:vertical}
+select{appearance:none;-webkit-appearance:none;padding-right:34px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%236b7588' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center;background-size:16px;cursor:pointer;text-overflow:ellipsis}
+select[multiple]{height:auto;background-image:none;padding:var(--s-1)}
+input::placeholder,textarea::placeholder{color:var(--n-400)}
+:where(input:not([type=checkbox],[type=radio],[type=file],[type=range])):hover,:where(select):hover,:where(textarea):hover{border-color:var(--n-400)}
+:where(input:not([type=checkbox],[type=radio],[type=file],[type=range])):focus,:where(select,textarea):focus{outline:none;border-color:var(--primary-500);box-shadow:var(--ring)}
+input:disabled,select:disabled,textarea:disabled{background:var(--n-50);color:var(--n-500);cursor:not-allowed}
+input[readonly]{background:var(--n-50)}
+input[type=checkbox],input[type=radio]{width:16px;height:16px;margin:0;accent-color:var(--primary-700);cursor:pointer;flex:0 0 auto}
+input[type=file]{max-width:100%;font-size:var(--fs-sm);color:var(--n-600)}
+input[type=file]::file-selector-button{height:var(--ctl-h-sm);margin-right:var(--s-3);padding:0 var(--s-3);border:1px solid var(--n-300);border-radius:var(--r-md);background:var(--n-0);color:var(--n-800);font:inherit;font-weight:600;cursor:pointer;transition:background var(--t)}
+input[type=file]::file-selector-button:hover{background:var(--n-50)}
+input[type=date],input[type=datetime-local]{font-variant-numeric:tabular-nums}
+input[type=search]::-webkit-search-cancel-button{cursor:pointer}
+label,.label{font-size:var(--fs-sm);font-weight:600;color:var(--n-700)}
+
+/* Form layout: labelled fields in a two-column grid */
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s-4) var(--s-5);margin-bottom:var(--s-5)}
+.field{display:flex;flex-direction:column;gap:6px;min-width:0}
+.field.full,p.note.full{grid-column:1/-1}
+p.note.full{margin:0}
+.field input:not([type=checkbox],[type=radio],[type=file]),.field select,.field textarea{width:100%;min-width:0}
+.field .note{font-size:var(--fs-xs)}
+.field+p,.grid+p{margin-top:var(--s-4)}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:var(--s-4);align-items:end}
+.form label,.lt-form label{display:block;font-size:var(--fs-sm);font-weight:600;min-width:0}
+.form label>:is(input,select,textarea),.lt-form label>:is(input,select,textarea){display:block;margin-top:6px}
+.form label>:is(input,select,textarea)[type=checkbox],.form label>:is(input,select,textarea)[type=radio],.lt-form label>input[type=checkbox],.lt-form label>input[type=radio]{display:inline-block;margin:0 6px 0 0;vertical-align:-3px}
+.form label .meta,.lt-form label .lt-meta{font-weight:400}
+.lt-form label:has(>input[type=checkbox]:first-child),.lt-form label:has(>input[type=radio]:first-child){display:flex;align-items:center;min-height:var(--ctl-h-sm)}
+.lt-form label:has(>input[type=checkbox]:first-child)>input,.lt-form label:has(>input[type=radio]:first-child)>input{margin:0 6px 0 0}
+.form input,.form select,.lt-form input:not([type=checkbox],[type=radio],[type=file]),.lt-form select,.lt-form textarea{width:100%;min-width:0}
+.checkline{display:inline-flex;align-items:center;gap:0;font-size:var(--fs-sm);font-weight:500;color:var(--n-700);cursor:pointer}
+.checkline[hidden]{display:none}
+.checkline>input{margin-right:var(--s-2)}
+.checkline>span{margin-left:0}
+.groupchecks{display:flex;flex-wrap:wrap;gap:var(--s-2) var(--s-5);padding:var(--s-3) var(--s-4);border:1px solid var(--n-200);border-radius:var(--r-md);background:var(--n-25)}
+.linkrow{display:flex;gap:var(--s-2)}
+.linkrow input{flex:1;min-width:0}
+@media(max-width:650px){.grid{grid-template-columns:minmax(0,1fr)}.field.full{grid-column:auto}}
+
+/* Search box with an icon, and the filter row above document lists */
+.ktools,.tools{display:flex;gap:var(--s-2);flex-wrap:wrap;align-items:center;margin:0 0 var(--s-3)}
+.ksearch{flex:1 1 280px;min-width:0;position:relative}
+.ksearch::before{content:"";position:absolute;left:12px;top:50%;width:16px;height:16px;margin-top:-8px;background:var(--n-500);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") center/contain no-repeat;pointer-events:none;border:0;border-radius:0}
+.ksearch::after{content:none}
+.ktools .ksearch input{width:100%;padding-left:38px}
+.ktools select,.tools select{flex:0 0 auto;min-width:140px}
+.tools input{flex:1 1 260px;min-width:0}
+
+/* Date filter: "Uploaded on" chips and From / To */
+.datebar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2);margin:0 0 var(--s-5)}
+.datebar .dblabel{font-size:var(--fs-sm);font-weight:600;color:var(--n-600);margin-right:var(--s-1)}
+.datebar button,.lt-chip{display:inline-flex;align-items:center;height:32px;min-height:32px;padding:0 var(--s-3);border:1px solid var(--n-300);border-radius:var(--r-full);background:var(--n-0);color:var(--n-700);font:inherit;font-size:var(--fs-sm);font-weight:550;white-space:nowrap;cursor:pointer;transition:background var(--t) var(--ease),border-color var(--t) var(--ease),color var(--t) var(--ease)}
+.datebar button:hover,.lt-chip:hover{border-color:var(--n-400);background:var(--n-50);color:var(--n-900)}
+.datebar button.on,.lt-chip.on{background:var(--primary-700);border-color:var(--primary-700);color:#fff}
+.datebar label{display:inline-flex;align-items:center;gap:var(--s-2);font-size:var(--fs-sm);font-weight:600;color:var(--n-600)}
+.datebar label:first-of-type{margin-left:var(--s-2);padding-left:var(--s-3);border-left:1px solid var(--n-200)}
+.datebar input[type=date]{height:32px;min-height:32px;padding:0 var(--s-2);font-size:var(--fs-sm);width:150px}
+
+/* Segmented switches: Private / All */
+.kby,.scope,.browseby{display:inline-flex;gap:2px;padding:3px;border:1px solid var(--n-200);border-radius:var(--r-md);background:var(--n-100);overflow:visible}
+.kseg,.scope button,.browseby .seg{height:30px;min-height:30px;padding:0 var(--s-3);border:0;border-radius:var(--r-sm);background:transparent;color:var(--n-600);font:inherit;font-size:var(--fs-sm);font-weight:600;white-space:nowrap;cursor:pointer;transition:background var(--t) var(--ease),color var(--t) var(--ease),box-shadow var(--t) var(--ease)}
+.kseg+.kseg,.scope button+button{border-left:0}
+.kseg:hover,.scope button:hover{color:var(--n-900)}
+.kseg[aria-pressed="true"],.scope button[aria-pressed="true"]{background:var(--n-0);color:var(--primary-700);box-shadow:var(--sh-sm)}
+
+/* Browse tiles */
+.kbrowse{margin:var(--s-2) 0 var(--s-5)}
+.khead{display:flex;align-items:center;justify-content:space-between;gap:var(--s-2) var(--s-3);flex-wrap:wrap;margin-bottom:var(--s-3)}
+.khead h3{margin:0;padding:0;border:0;font-size:var(--fs-md)}
+.ktiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:var(--s-2)}
+.ktile{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;padding:var(--s-3) var(--s-4);border:1px solid var(--n-200);border-radius:var(--r-lg);background:var(--n-0);color:inherit;font:inherit;text-align:left;cursor:pointer;transition:border-color var(--t) var(--ease),box-shadow var(--t) var(--ease),background var(--t) var(--ease)}
+.ktile:hover{border-color:var(--primary-200);box-shadow:var(--sh-sm)}
+.ktile.active{border-color:var(--primary-500);background:var(--primary-50);box-shadow:inset 0 0 0 1px var(--primary-500)}
+.ktile strong{font-size:var(--fs-base);font-weight:600;line-height:1.35;margin-top:2px;overflow-wrap:anywhere}
+.ktile small{color:var(--n-500);font-size:var(--fs-xs)}
+.ktile.none{opacity:.6}
+.kbrowse>.klink{margin-top:var(--s-2)}
+/* Search button: shows or hides the search box, year, sort and dates (like the public website) */
+.searchtoggle{display:inline-flex;align-items:center;gap:6px;height:34px;min-height:34px;padding:0 var(--s-4);border:1px solid var(--n-300);border-radius:var(--r-full);background:var(--n-0);color:var(--n-700);font:inherit;font-size:var(--fs-sm);font-weight:600;cursor:pointer;transition:background var(--t) var(--ease),border-color var(--t) var(--ease),color var(--t) var(--ease)}
+.searchtoggle:hover{border-color:var(--n-400);color:var(--n-900)}
+.searchtoggle[aria-expanded="true"],.searchtoggle.on{background:var(--primary-700);border-color:var(--primary-700);color:#fff}
+.kspanel[hidden]{display:none}
+/* Browse dropdowns (Category / Intervention / Coordinator) in one row, like the public website */
+.kpick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s-2)}
+.kpick select{width:100%;min-width:0;text-overflow:ellipsis}
+.kpick select.on{border-color:var(--primary-500);background-color:var(--primary-50);color:var(--primary-800);font-weight:600}
+
+/* ================================================================== */
+/*  8. Document cards                                                  */
+/* ================================================================== */
+.docs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr));gap:var(--s-4);margin-top:var(--s-2)}
+.docs>*{min-width:0}
+.doc{position:relative;display:flex;flex-direction:column;min-width:0;padding:var(--s-5);background:var(--n-0);border:1.5px solid var(--n-400);border-radius:var(--r-xl);box-shadow:var(--sh-xs);overflow-wrap:anywhere;transition:box-shadow .2s var(--ease),border-color .2s var(--ease)}
+.doc:hover{border-color:var(--n-500);box-shadow:var(--sh-md)}
+.doc h3{margin:var(--s-2) 0 var(--s-2);padding:0;border:0;font-size:var(--fs-md);font-weight:650;line-height:1.4;color:var(--n-900)}
+.doc .serial{display:flex;align-items:center;justify-content:center;align-self:center;min-width:40px;height:40px;margin:0 auto var(--s-3);padding:0 8px;border:1.5px solid var(--danger-600);border-radius:var(--r-full);background:var(--danger-50);color:var(--danger-600);font-size:var(--fs-md);font-weight:700;font-variant-numeric:tabular-nums;line-height:1}
+.tags{display:flex;flex-wrap:wrap;gap:6px}
+.tag{display:inline-flex;align-items:center;height:22px;padding:0 var(--s-2);border-radius:var(--r-sm);background:var(--primary-50);color:var(--primary-700);font-size:var(--fs-xs);font-weight:600;line-height:1;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.tag.soft,.tag.draft{background:var(--n-100);color:var(--n-600)}
+.tag.new,.tag.review{background:var(--warning-50);color:var(--warning-700);box-shadow:inset 0 0 0 1px var(--warning-200);margin-left:0}
+.tag.live{background:var(--success-50);color:var(--success-700)}
+.tag.vis{background:var(--n-0);color:var(--n-700);box-shadow:inset 0 0 0 1px var(--n-300)}
+.tag.sched{background:var(--info-50);color:var(--info-700)}
+.tag.expired{background:var(--danger-50);color:var(--danger-700)}
+.facts{display:flex;flex-wrap:wrap;gap:2px var(--s-4);margin:0 0 var(--s-2);font-size:var(--fs-sm)}
+.facts div{display:flex;gap:6px;min-width:0;max-width:100%}
+.facts dt{color:var(--n-500);white-space:nowrap;flex:none}
+.facts dd{margin:0;font-weight:550;color:var(--n-800);overflow-wrap:anywhere}
+.desc{font-size:var(--fs-base);line-height:1.55;color:var(--n-600);margin:var(--s-1) 0 0;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.doc .note{margin-top:var(--s-2);font-size:var(--fs-xs)}
+/* Long text on cards: 2 lines, tap to see all */
+.doc h3{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer}
+.doc .desc{-webkit-line-clamp:2;cursor:pointer;min-height:0}
+.doc .facts dd{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.doc .shown{display:block;-webkit-line-clamp:unset;overflow:visible;white-space:normal}
+/* Card buttons: an even grid, every button the same width and height */
+.doc .actions{display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:var(--s-2);margin-top:auto;padding-top:var(--s-4)}
+.doc .actions>*{width:100%;min-width:0;margin:0}
+.doc .actions .btn{height:var(--ctl-h-sm);min-height:var(--ctl-h-sm);padding:0 var(--s-2);font-size:var(--fs-sm)}
+.doc .actions select{height:var(--ctl-h-sm);min-height:var(--ctl-h-sm);font-size:var(--fs-sm);padding-left:var(--s-2)}
+.doc .actions .btn.ghost{grid-column:1/-1}
+.doc .uploader{margin:var(--s-4) 0 0;padding-top:var(--s-3);border-top:1px solid var(--n-100);font-size:var(--fs-xs);color:var(--n-500);overflow-wrap:anywhere}
+.empty,.lt-empty{grid-column:1/-1;padding:var(--s-10) var(--s-6);border:1px dashed var(--n-300);border-radius:var(--r-xl);background:var(--n-0);color:var(--n-500);text-align:center;line-height:1.6;overflow-wrap:anywhere}
+.empty .btn,.empty .linkbtn{margin-top:var(--s-3)}
+.empty.error{border-color:var(--danger-200);background:var(--danger-50);color:var(--danger-700)}
+.pager{display:flex;gap:var(--s-3);align-items:center;justify-content:flex-end;margin-top:var(--s-5)}
+.managebar{display:flex;gap:var(--s-3);align-items:center;flex-wrap:wrap;margin:var(--s-2) 0 var(--s-3)}
+.managebar input{flex:1 1 200px;min-width:0}
+.managebar .combo{min-width:230px}
+.managebar .checkline{white-space:nowrap}
+
+/* Skeleton while loading */
+.skeleton{min-height:170px;gap:var(--s-3)}
+.skeleton i{display:block;height:12px;border-radius:var(--r-sm);background:linear-gradient(90deg,var(--n-100) 25%,var(--n-200) 50%,var(--n-100) 75%);background-size:200% 100%;animation:shimmer 1.3s infinite linear}
+@keyframes shimmer{to{background-position:-200% 0}}
+
+/* ================================================================== */
+/*  9. Tables                                                          */
+/* ================================================================== */
+.tablewrap{overflow-x:auto;border:1px solid var(--n-200);border-radius:var(--r-lg);background:var(--n-0);margin:var(--s-3) 0 var(--s-4)}
+table{width:100%;border-collapse:separate;border-spacing:0;font-size:var(--fs-sm);background:var(--n-0)}
+.tablewrap table{min-width:650px}
+.tablewrap table.stack{min-width:0}
+th,td{text-align:left;padding:10px var(--s-4);border-bottom:1px solid var(--n-100);vertical-align:middle;overflow-wrap:break-word}
+td.cellname{font-weight:550;color:var(--n-900)}
+/* People, interventions and directory lists fit the width: long values wrap between words,
+   emails anywhere (never letter by letter in a narrow column: below 900 px they become cards) */
+table.stack td{white-space:normal}
+table.stack td[data-label="Email"] div{overflow-wrap:anywhere}
+table.stack td .tag{display:flex;width:max-content}
+td.cellactions{white-space:nowrap}
+td.cellactions .rowactions{flex-wrap:wrap}
+table.stack td select{min-width:0;max-width:100%}
+table.stack td .wrapnote{white-space:normal;margin:2px 0 0}
+td .tag{margin:4px 4px 0 0}
+td select{min-width:120px}
+th{position:sticky;top:0;background:var(--n-50);color:var(--n-500);font-size:var(--fs-xs);font-weight:600;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap;border-bottom-color:var(--n-200)}
+tbody tr{transition:background var(--t)}
+tbody td{height:52px}
+.ivtable td{height:auto}
+tbody tr:hover>td{background:var(--n-25)}
+tbody tr:last-child>td{border-bottom:0}
+.rowactions{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.rowactions select{height:var(--ctl-h-sm);min-height:var(--ctl-h-sm);font-size:var(--fs-sm)}
+.ivtable .ivrow td{border-bottom:0;padding-bottom:var(--s-1)}
+.ivtable .ivact td{padding-top:0;padding-bottom:var(--s-3)}
+.ivtable .ivact:hover>td,.ivtable .ivrow:hover>td{background:transparent}
+tr.docrow td{border-bottom:0;padding-bottom:6px}
+tr.actionrow td{padding-top:var(--s-1);padding-bottom:var(--s-3);background:var(--n-50);border-bottom:1px solid var(--n-200)}
+.st{font-size:var(--fs-xs);font-weight:600;color:var(--n-500)}
+.st.on{color:var(--success-700)}.st.no{color:var(--danger-600)}
+
+/* Simple lists (categories) and task rows */
+#catList,#catRequestRows{list-style:none;padding:0;margin:0 0 var(--s-4);border:1px solid var(--n-200);border-radius:var(--r-lg);overflow:hidden}
+#catList:empty,#catRequestRows:empty{display:none}
+.catrow{display:flex;align-items:center;justify-content:space-between;gap:var(--s-3);min-height:52px;padding:var(--s-2) var(--s-4);border-bottom:1px solid var(--n-100);background:var(--n-0);transition:background var(--t)}
+.catrow:last-child{border-bottom:0}
+.catrow:hover{background:var(--n-25)}
+#catRequestRows .catrow{flex-wrap:wrap;padding:var(--s-3) var(--s-4)}
+.tasklist{display:grid;gap:var(--s-2)}
+.taskrow{display:flex;align-items:center;justify-content:space-between;gap:var(--s-4);padding:var(--s-3) var(--s-4);border:1px solid var(--n-200);border-radius:var(--r-lg);background:var(--n-0)}
+.taskrow .note{margin-top:2px}
+.tasklog{margin-top:var(--s-3);padding:var(--s-4);background:var(--n-900);color:var(--n-100);border-radius:var(--r-lg);font:12.5px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;max-height:360px;overflow:auto}
+
+/* ================================================================== */
+/*  10. Alerts and status messages                                     */
+/* ================================================================== */
+.msg,.ai-status,.warnnote,.status{padding:10px var(--s-4);border-radius:var(--r-md);border:1px solid var(--info-200);background:var(--info-50);color:var(--info-700);font-size:var(--fs-sm);line-height:1.5}
+.ai-status{margin:var(--s-2) 0 0}
+.ok,.msg.ok,.ai-status.success{border-color:var(--success-200);background:var(--success-50);color:var(--success-700)}
+.err,.msg.bad,.ai-status.error,.empty.error{border-color:var(--danger-200);background:var(--danger-50);color:var(--danger-700)}
+.warnnote,.status.warn{border-color:var(--warning-200);background:var(--warning-50);color:var(--warning-700)}
+.msg:empty,.lt-msg:empty{display:none}
+.lt-msg{display:block;margin:var(--s-3) 0;font-size:var(--fs-sm);line-height:1.5}
+.lt-msg.ok,.lt-msg.bad{padding:10px var(--s-4);border-radius:var(--r-md);border:1px solid}
+.lt-msg.ok{border-color:var(--success-200);background:var(--success-50);color:var(--success-700)}
+.lt-msg.bad{border-color:var(--danger-200);background:var(--danger-50);color:var(--danger-700)}
+ul.msg{padding-left:var(--s-8)}
+
+/* ================================================================== */
+/*  11. Dialogs                                                        */
+/* ================================================================== */
+dialog{border:1px solid var(--n-200);border-radius:var(--r-xl);padding:var(--s-6);width:min(640px,94vw);max-height:90vh;overflow:auto;color:var(--n-900);background:var(--n-0);box-shadow:var(--sh-lg)}
+dialog[open]{animation:dlg-in .2s var(--ease)}
+dialog::backdrop{background:rgba(20,34,63,.45);backdrop-filter:blur(1px);-webkit-backdrop-filter:blur(1px)}
+dialog h2{font-size:var(--fs-lg);margin:0 0 var(--s-3)}
+dialog .dlgtitle{display:flex;align-items:center;gap:var(--s-3);margin:0 0 var(--s-3)}
+dialog .dlgtitle h2{margin:0}
+dialog .dlgtitle .serial{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:40px;height:40px;padding:0 8px;border:1.5px solid var(--danger-600);border-radius:var(--r-full);background:var(--danger-50);color:var(--danger-600);font-size:var(--fs-md);font-weight:700;font-variant-numeric:tabular-nums;line-height:1;text-decoration:none}
+dialog .dlgtitle a.serial[href]:hover,dialog .dlgtitle a.serial[href]:focus-visible{background:var(--danger-600);color:#fff}
+dialog .dlgtitle .serial[hidden]{display:none}
+dialog p{line-height:1.55;overflow-wrap:anywhere}
+dialog.msgbox,#errorDialog{width:min(460px,92vw)}
+dialog.msgbox p,#errorDialog p{margin:0 0 var(--s-4)}
+@keyframes dlg-in{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}
+.sharegrid{margin:var(--s-4) 0}
+.sharegrid .btn{flex:1 1 120px}
+
+/* ================================================================== */
+/*  12. Upload form                                                    */
+/* ================================================================== */
+.dropzone{padding:var(--s-6);border:1.5px dashed var(--n-300);border-radius:var(--r-lg);background:var(--n-25);text-align:center;transition:background var(--t) var(--ease),border-color var(--t) var(--ease)}
+.dropzone:hover{border-color:var(--primary-300)}
+.dropzone.over{border-color:var(--primary-500);background:var(--primary-50)}
+.dropzone .dzhint{margin:0 0 var(--s-3);color:var(--n-600)}
+.dropzone .note{margin:var(--s-2) 0 0}
+.dzactions{justify-content:center;margin-top:var(--s-4)}
+.dzactions .btn,.scanactions .btn{max-width:100%;height:auto;min-height:var(--ctl-h);padding-top:6px;padding-bottom:6px;line-height:1.3;white-space:normal;text-align:center}
+.scanpanel{margin-top:var(--s-3);padding:var(--s-4);border:1px solid var(--n-200);border-radius:var(--r-lg);background:var(--n-0)}
+.scanactions{margin-top:var(--s-3)}
+.thumbs{display:flex;flex-wrap:wrap;gap:var(--s-3);margin-top:var(--s-2)}
+.thumb{width:96px}
+.thumb img{display:block;width:100%;height:120px;object-fit:cover;border:1px solid var(--n-200);border-radius:var(--r-md)}
+.thumbbar{display:flex;align-items:center;justify-content:space-between;gap:2px;margin-top:var(--s-1);font-size:var(--fs-xs)}
+.thumbbar button{height:26px;padding:0 7px;border:1px solid var(--n-200);border-radius:var(--r-sm);background:var(--n-0);font-size:var(--fs-xs);cursor:pointer}
+.thumbbar button:hover{background:var(--n-50)}
+.thumbbar button:disabled{opacity:.35;cursor:default}
+#uploadForm>.btn{min-width:180px}
+
+/* Type-ahead list (coordinator picker) */
+.combo{position:relative}
+.combo .comboInput{width:100%}
+.comboList{position:absolute;z-index:60;left:0;right:0;top:100%;max-height:260px;overflow:auto;margin:var(--s-1) 0 0;padding:var(--s-1);list-style:none;background:var(--n-0);border:1px solid var(--n-200);border-radius:var(--r-md);box-shadow:var(--sh-md);animation:dlg-in .14s var(--ease)}
+.comboList li{padding:var(--s-2) 10px;border-radius:var(--r-sm);cursor:pointer;font-size:var(--fs-sm);line-height:1.35}
+.comboList li.active,.comboList li:hover{background:var(--primary-50);color:var(--primary-800)}
+.comboList li.sel{font-weight:650}
+.comboList li.none{color:var(--n-500);cursor:default;background:transparent}
+
+/* ================================================================== */
+/*  13. "My letters" (LettersUi)                                       */
+/* ================================================================== */
+.lt-wrap{display:block}
+.lt-wrap>.sectionhead{margin-bottom:var(--s-1)}
+.lt-wrap>p.lt-meta{margin:0 0 var(--s-5)}
+.lt-bar{display:flex;flex-wrap:wrap;gap:var(--s-2);margin:0 0 var(--s-4)}
+.lt-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:var(--s-4)}
+.lt-card.lt-late{border-left:3px solid var(--danger-600)}
+.lt-meta{color:var(--n-500);font-size:var(--fs-sm);margin:3px 0;line-height:1.5}
+.lt-pill{display:inline-flex;align-items:center;height:22px;padding:0 var(--s-2);border-radius:var(--r-sm);background:var(--primary-50);color:var(--primary-700);font-size:var(--fs-xs);font-weight:600;line-height:1;white-space:nowrap}
+.lt-pill.Assigned,.lt-pill.chk{background:var(--warning-50);color:var(--warning-700)}
+.lt-pill.Returned,.lt-pill.Not{background:var(--danger-50);color:var(--danger-700)}
+.lt-pill.Action{background:var(--info-50);color:var(--info-700)}
+.lt-pill.Closed{background:var(--success-50);color:var(--success-700)}
+.lt-pill.No{background:var(--n-100);color:var(--n-600)}
+.lt-pill.late{background:var(--danger-600);color:#fff}
+.lt-pill.chk{box-shadow:inset 0 0 0 1px var(--warning-200)}
+.lt-pill.prio{background:var(--n-0);color:var(--danger-600);box-shadow:inset 0 0 0 1px var(--danger-200);text-transform:uppercase;letter-spacing:.03em}
+.lt-desp{margin-top:var(--s-2);padding:var(--s-2) var(--s-3);border:1px solid var(--warning-200);border-radius:var(--r-md);background:var(--warning-50);font-size:var(--fs-sm);line-height:1.5}
+.lt-desp.ok{border-color:var(--success-200);background:var(--success-50);color:inherit;padding:var(--s-2) var(--s-3)}
+.lt-desp ul{margin:var(--s-1) 0 0 18px;padding:0}.lt-desp li{margin:var(--s-1) 0}
+.lt-orders{color:var(--warning-700)}
+.lt-acts{margin-top:var(--s-3)}
+.lt-box{margin-top:var(--s-2);padding:var(--s-3) var(--s-4);border-radius:var(--r-lg);background:var(--n-50);font-size:var(--fs-sm);line-height:1.5}
+.lt-box>summary{cursor:pointer;color:var(--n-800)}
+details.lt-box{border:1px solid var(--n-200);background:var(--n-0);margin-bottom:var(--s-4)}
+details.lt-box[open]>summary{margin-bottom:var(--s-2)}
+fieldset.lt-box{min-width:0}
+.lt-form{display:grid;gap:var(--s-3) var(--s-4);grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));align-items:end}
+.lt-form .lt-full{grid-column:1/-1}
+.lt-form h3{margin:0;padding:0;border:0;font-size:var(--fs-sm)}
+#lettersPanel [hidden],#ltDialog [hidden],.lt-box [hidden],.lt-form [hidden]{display:none!important}
+.lt-pick{max-width:600px;width:calc(100% - 24px);max-height:88vh;padding:var(--s-5)}
+.lt-pick h3{margin:0 0 var(--s-3);padding:0;border:0;font-size:var(--fs-md)}
+.lt-pickgrid{display:grid;gap:var(--s-1);max-height:62vh;overflow:auto;padding:2px}
+.lt-pickgrid label,.lt-copyrow label{display:flex;flex-direction:row;align-items:center;gap:var(--s-2);font-weight:400;font-size:var(--fs-base);color:var(--n-800)}
+.lt-copyrow{display:flex;flex-wrap:wrap;align-items:center;gap:2px var(--s-4);padding:6px 0;border-bottom:1px solid var(--n-100)}
+.lt-red{color:var(--danger-600)!important}.lt-red input{accent-color:var(--danger-600)}
+.btn.lt-pickbtn{width:100%;justify-content:flex-start;text-align:left;overflow:hidden;text-overflow:ellipsis}
+.lt-picksum{font-size:var(--fs-sm);color:var(--n-700);margin:var(--s-1) 0 0;line-height:1.45}
+.lt-table{width:100%;font-size:var(--fs-sm);background:var(--n-0);border:1px solid var(--n-200);border-radius:var(--r-lg);overflow:hidden}
+.lt-table th,.lt-table td{padding:10px var(--s-3)}
+.lt-docact{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:var(--s-1) 0 var(--s-2)}
+.lt-docact select{height:var(--ctl-h-sm);min-height:var(--ctl-h-sm);font-size:var(--fs-sm)}
+#ltDialog{width:min(680px,94vw)}
+#ltDialog h2{font-size:var(--fs-lg);margin:0 0 var(--s-3)}
+
+/* Letter history (shared with the public website) */
+.lt-trail{margin:var(--s-3) 0 var(--s-1)}
+.lt-trail summary{cursor:pointer;font-size:var(--fs-sm);font-weight:600;color:var(--primary-700);padding:6px 0}
+.lt-trail summary:hover{color:var(--primary-800)}
+.lt-no{color:var(--danger-600);font-weight:700}
+.lt-encl{margin:var(--s-1) 0 0 18px;padding:0}.lt-encl li{margin:3px 0;line-height:1.45}
+.lt-steps{margin:6px 0 0 5px;padding:0;list-style:none;border-left:2px solid var(--n-200)}
+.lt-steps>li,.lt-steps li{position:relative;padding:3px 0 var(--s-3) var(--s-4);font-size:var(--fs-sm);line-height:1.5}
+.lt-steps>li::before,.lt-steps li::before{content:"";position:absolute;left:-6px;top:8px;width:10px;height:10px;border-radius:50%;background:var(--primary-600);box-shadow:0 0 0 3px var(--n-0)}
+.lt-steps li.ret::before{background:var(--danger-600)}.lt-steps li.done::before{background:var(--success-700)}
+.lt-steps ul{margin:var(--s-1) 0 0 18px;padding:0}
+.lt-steps ul li{padding:0;font-size:inherit}.lt-steps ul li::before{content:none}
+
+/* ================================================================== */
+/*  14. Phones and tablets                                             */
+/* ================================================================== */
+@media(max-width:760px){
+  header{padding:var(--s-4)}
+  header h1{font-size:var(--fs-lg)}
+  .wrap,main{margin-top:var(--s-4);padding:0 var(--s-3)}
+  .panel{padding:var(--s-4);border-radius:var(--r-lg)}
+  .dropzone{padding:var(--s-4) var(--s-3)}
+}
+@media(max-width:600px){
+  /* 16 px text in boxes stops iPhones zooming in; slightly taller for fingers */
+  :root{--ctl-h:44px;--ctl-h-sm:38px;--ctl-fs:16px}
+  .btn,.btn.small,.doc .actions .btn,.rowactions .btn,.lt-acts .btn{font-size:var(--fs-base)}
+  .doc .actions select,.rowactions select,.lt-docact select{font-size:16px}
+  .tabs{margin-left:calc(-1 * var(--s-3));margin-right:calc(-1 * var(--s-3));border-radius:0;border-left:0;border-right:0}
+  .tabs button{flex:1 1 auto;justify-content:center;padding:0 var(--s-2)}
+  .docs{grid-template-columns:minmax(0,1fr);gap:var(--s-3)}
+  .doc{padding:var(--s-4);border-radius:var(--r-lg)}
+  .doc .actions{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .doc .actions>:last-child:nth-child(odd){grid-column:1/-1}
+  .ktools{gap:var(--s-2)}
+  .ksearch{flex:1 1 100%}
+  .ktools select{flex:1 1 0;min-width:0}
+  /* Date filter: chips scroll in one row, From and To side by side */
+  .datebar{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:var(--s-2)}
+  .datebar .dblabel{grid-column:1/-1;margin:0}
+  .datebar button{grid-column:span 2;justify-content:center;padding:0 var(--s-1)}
+  .datebar button:nth-of-type(1),.datebar button:nth-of-type(2){grid-column:span 3}
+  .datebar label{grid-column:span 3}
+  .datebar label,.datebar label:first-of-type{display:flex;flex-direction:column;align-items:stretch;gap:4px;margin:0;padding:0;border:0;font-size:var(--fs-xs)}
+  .datebar input[type=date]{width:100%;height:var(--ctl-h-sm);min-height:var(--ctl-h-sm);font-size:16px}
+  .kby,.scope{display:flex;width:100%}
+  .kpick select{padding-left:var(--s-2);padding-right:22px;font-size:13px;background-position:right 6px center}
+  .kby .kseg,.scope button{flex:1 1 0;padding:0 var(--s-1);height:34px}
+  /* Tiles wrap into rows instead of a sideways strip */
+  .ktiles,.panel .ktiles{display:flex;flex-wrap:wrap;gap:var(--s-2);margin:0;padding:2px 0 var(--s-2)}
+  .ktile{flex:1 1 auto;justify-content:center;flex-direction:row;align-items:center;gap:6px;height:38px;padding:0 var(--s-3);border-radius:var(--r-full);white-space:nowrap;scroll-snap-align:start}
+  .ktile strong{margin:0;font-size:var(--fs-sm)}
+  .ktile small{display:none}
+  .sectionhead{align-items:flex-start}
+  .pager{justify-content:space-between}
+  .taskrow{flex-direction:column;align-items:stretch}
+  dialog{padding:var(--s-5)}
+  .dialogactions{flex-wrap:nowrap}
+  .dialogactions .btn{flex:1 1 0}
+  .formactions .btn{flex:1 1 auto}
+  #uploadForm>.btn{width:100%}
+  .managebar{justify-content:space-between}
+}
+
+/* Below 900 px, tables marked .stack become one card per row, each value with its heading */
+@media(max-width:900px){
+  /* Tables marked .stack become one card per row, each value with its heading */
+  .tablewrap:has(> table.stack){border:0;background:transparent;overflow:visible}
+  .tablewrap table.stack{min-width:0}
+  table.stack,table.stack tbody,table.stack tr,table.stack td{display:block;width:100%}
+  table.stack thead{display:none}
+  table.stack tr{margin:0 0 var(--s-3);padding:var(--s-3) var(--s-4);border:1px solid var(--n-200);border-radius:var(--r-lg);background:var(--n-0);box-shadow:var(--sh-xs)}
+  table.stack tbody tr:hover>td{background:transparent}
+  table.stack td{display:grid;grid-template-columns:100px minmax(0,1fr);gap:var(--s-3);align-items:center;height:auto;padding:6px 0;border:0;white-space:nowrap;overflow:hidden}
+  .lt-table.stack td{white-space:normal;align-items:start}
+  .lt-table.stack{border:0;background:transparent}
+  table.stack td>div{min-width:0;overflow:hidden;text-overflow:ellipsis}
+  /* Long emails get the card's full width, under their heading */
+  table.stack td[data-label="Email"]{display:block;font-size:var(--fs-base)}
+  table.stack td[data-label="Email"]::before{display:block;margin-bottom:2px}
+  table.stack td.cellname{overflow:hidden;text-overflow:ellipsis}
+  table.stack td::before{content:attr(data-label);color:var(--n-500);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+  table.stack td:empty,table.stack td[data-label="Block"]:empty{display:none}
+  table.stack td[colspan]{display:block;text-align:center;color:var(--n-500)}
+  table.stack td[colspan]::before{content:none}
+  table.stack td.cellname{display:block;padding:0 0 var(--s-2);margin-bottom:var(--s-1);border-bottom:1px solid var(--n-100);font-size:var(--fs-md)}
+  table.stack td.cellname::before{content:none}
+  table.stack td select{width:100%;min-width:0}
+  table.stack td.cellactions{display:flex;gap:var(--s-2);padding-top:var(--s-3);white-space:normal}
+  table.stack td.cellactions::before{content:none}
+  table.stack td.cellactions .rowactions{width:100%;flex-wrap:wrap}
+  table.stack td.cellactions .btn{flex:1 1 0}
+}
+
+/* People who prefer less motion */
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+</style>
+
+  <style>
+    /* Page-specific additions to Theme.html */
+    .msg{margin:var(--s-3) 0 0}
+    #dImportErrors:empty{display:none}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <img class="logo" src="./icons/logo-192.png" alt="DIET Chamba logo" width="64" height="64">
+      <div>
+        <h1>DIET CHAMBA</h1>
+        <p>Staff area</p>
+      </div>
+    </div>
+    <div class="badge" id="who">Verifying your account…</div>
+    <div class="acct">
+      <div class="menu" id="menu" hidden>
+        <button type="button" class="menubtn" id="menuBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="tabs" title="Documents, letters and other staff work">☰ Menu</button>
+        <div class="menulist" id="tabs" role="menu" hidden>
+          <button type="button" role="menuitem" class="active" data-tab="docsPanel">Documents</button>
+          <button type="button" role="menuitem" data-tab="lettersPanel">My letters</button>
+          <button type="button" role="menuitem" data-tab="lettersPanel" data-newletter>✍ New letter</button>
+          <button type="button" role="menuitem" data-tab="dirPanel" id="dirTab" hidden>DEO directory</button>
+        </div>
+      </div>
+      <a href="staff.html?switch=1" target="_top" title="Choose another Google account for the staff area. You stay signed in to your other Google apps.">Switch account</a>
+      <a class="signout" href="./" target="_top" title="Leave the staff area and go back to the public website">Exit to website</a>
+    </div>
+  </header>
+
+  <main>
+    <section id="dirPanel" hidden>
+      <div class="panel">
+        <h2 id="dirFormTitle">Add a BEEO, BPO or school</h2>
+        <p class="meta">Documents are shared with the email you enter, for the group you choose, within 15 minutes. Use the person's or school's Google account (for example a Gmail address).</p>
+        <form id="dirForm" class="form" autocomplete="off">
+          <label>Group *<select id="dGroup" required></select></label>
+          <label>Name *<input id="dName" required maxlength="150" placeholder="Officer or school name"></label>
+          <label>School / Office<input id="dOffice" maxlength="200" placeholder="e.g. GHS Sarol"></label>
+          <label>Block *<select id="dBlock" required></select></label>
+          <label>UDISE code <span class="meta" id="dUdiseHint">(11 digits, required for schools)</span><input id="dUdise" inputmode="numeric" maxlength="11" pattern="\d{11}" placeholder="e.g. 02010100101"></label>
+          <label>WhatsApp number<input id="dMobile" type="tel" maxlength="15" placeholder="10-digit number"></label>
+          <label>Email *<input id="dEmail" type="email" required maxlength="200" placeholder="name@gmail.com"></label>
+        </form>
+        <div class="formactions">
+          <button type="submit" form="dirForm" class="btn" id="dSave">Add entry</button>
+          <button type="button" class="btn secondary" id="dCancel" hidden>Cancel editing</button>
+        </div>
+        <p id="dMsg" class="msg" role="status" aria-live="polite"></p>
+      </div>
+      <div class="panel">
+        <h2>Add many from an Excel sheet</h2>
+        <p class="meta">Use one row per person or school, with these column headings in the first row:
+          <strong>Group, Name, School / Office, Block, UDISE Code, WhatsApp Number, Email</strong>.
+          Group is one of BEEOs, BPOs, GSSS, GHS, GMS or GPS. Schools need their 11-digit UDISE code.
+          <span id="dBlockNote"></span>
+          A row whose email is already in the directory is updated.</p>
+        <div class="formactions">
+          <button type="button" class="btn secondary" id="dTemplate">Download a blank sheet</button>
+          <label class="btn secondary" for="dFile" style="cursor:pointer">Choose Excel file…</label>
+          <input id="dFile" type="file" accept=".xlsx,.xls,.csv" hidden>
+          <button type="button" class="btn" id="dImport" disabled>Upload</button>
+        </div>
+        <p id="dFileInfo" class="meta"></p>
+        <p id="dImportMsg" class="msg" role="status" aria-live="polite"></p>
+        <ul id="dImportErrors" class="msg bad"></ul>
+      </div>
+      <div class="panel">
+        <div class="sectionhead">
+          <h2>Directory</h2>
+          <span id="dCount" class="meta"></span>
+        </div>
+        <div class="tools">
+          <input id="dSearch" type="search" placeholder="Search name, school, block, WhatsApp number or email..." aria-label="Search the directory">
+          <select id="dFilter" aria-label="Filter by group"><option value="">All groups</option></select>
+        </div>
+        <div class="tablewrap">
+          <table class="stack">
+            <thead><tr><th>Group</th><th>Name</th><th>School / Office</th><th>Block</th><th>UDISE</th><th>WhatsApp number</th><th>Email</th><th>Access</th><th></th></tr></thead>
+            <tbody id="dRows"><tr><td colspan="9">Loading…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+    <section id="lettersPanel" hidden>
+      <!-- "My letters": shared by Admin.html and Members.html (included by include_('LettersUi')).
+     Needs the page's staffRun() and esc(). Server side: Letters.gs. -->
+<!-- Styles for this part are in Theme.html ("My letters"). -->
+
+<div class="lt-wrap">
+  <div class="sectionhead"><h2>My letters</h2><span id="ltCount" class="lt-meta"></span></div>
+  <p class="lt-meta">Letters assigned to you for action, and letters you assigned that wait for your review. Report what was done and upload the letter(s) you wrote: your reply to the sender and/or letters to block or school officials.</p>
+  <div id="ltTrack" hidden>
+    <details class="lt-box" id="ltTrackBox">
+      <summary><strong>Track a letter: send it to a coordinator for action</strong></summary>
+      <form id="ltAssignForm" class="lt-form" style="margin-top:10px">
+        <label class="lt-full">Letter *<input id="ltDocSearch" list="ltDocList" placeholder="Type to find the letter by subject or reference" required></label>
+        <datalist id="ltDocList"></datalist>
+        <label>Coordinator *<select id="ltCoord" required></select></label>
+        <label>Diary No. <span class="lt-meta">(from the office diary)</span><input id="ltDiaryNo" maxlength="60" placeholder="e.g. 1234"></label>
+        <label>Received on<input id="ltRecvOn" type="date"></label>
+        <label>Received by<select id="ltRecvMode"></select></label>
+        <label style="flex-direction:row;font-weight:400;align-items:center;gap:6px;align-self:end"><input type="checkbox" id="ltIsDo"> D.O. letter (separate diary)</label>
+        <label>Priority<select id="ltPriority"></select></label>
+        <label>Due date *<input id="ltDue" type="date" required></label>
+        <p class="lt-full lt-meta" style="margin:0" id="ltPrioHint"></p>
+        <label class="lt-full">Orders / note for the coordinator<textarea id="ltNote" maxlength="1000" placeholder="Optional. Verbal orders can be written here in one line, e.g. “Principal: send the data to SPD by 24 Dec.”"></textarea></label>
+        <div class="lt-full"><button class="btn" type="submit" id="ltAssignBtn">Send for action</button></div>
+      </form>
+    </details>
+  </div>
+  <div class="lt-bar" id="ltBar"></div>
+  <p id="ltMsg" class="lt-msg" role="status" aria-live="polite"></p>
+  <div id="ltList" class="lt-list"><div class="lt-empty">Loading letters…</div></div>
+</div>
+
+<dialog id="ltDialog"><div id="ltDialogBody"></div></dialog>
+
+<script>
+// Keeps the staff pages up to date without Reload (user, 21 Dec 2026: a letter sent for action did
+// not show in the coordinator's "My letters" until they refreshed). Every 30 seconds while the page
+// is in view it asks the server one quick question, "when was anything last saved?" (changeStamp,
+// Fresh.gs), and each list that is older than that reads itself again. Shared by Admin and Members.
+window.StaffFresh = window.StaffFresh || (function() {
+  const watchers = [];
+  let asking = false;
+  let last = 0;
+  function check() {
+    if (asking || document.hidden || !watchers.length || typeof staffRun !== 'function') return;
+    asking = true;
+    last = Date.now();
+    staffRun()
+      .withSuccessHandler(stamp => {
+        asking = false;
+        watchers.forEach(w => { try { w(String(stamp || '')); } catch (e) { console.error(e); } });
+      })
+      .withFailureHandler(() => { asking = false; })   // quiet: the next check comes soon
+      .changeStamp();
+  }
+  setInterval(check, 30000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && Date.now() - last > 10000) check();
+  });
+  return { watch: fn => { watchers.push(fn); }, check: check };
+})();
+
+// The history of one assigned letter, step by step. Also used by Manage documents (Admin.html),
+// which passes publish: true (visibility list + Publish) and edit: true (Edit) for the letters written.
+function renderLetterTrail(steps, opts) {
+  opts = opts || {};
+  return '<ol class="lt-steps">' + (steps || []).map((st, n) => {
+    const cls = /^Returned/.test(st.what) ? 'ret' : /^Closed/.test(st.what) ? 'done' : '';
+    const letters = (st.letters || []).map(l => '<li>' + (l.no ? '<strong class="lt-no">' + esc(l.no) + '</strong> ' : l.serial ? '<strong class="lt-no">No. ' + esc(l.serial) + '</strong> ' : '') +
+      (l.url ? '<a href="' + esc(l.url) + '" target="_blank" rel="noopener">' + esc(l.title) + '</a>' : esc(l.title)) +
+      (l.to ? ' · to ' + esc(l.to) : '') + ' <span class="lt-meta">(' + esc(l.visibility) + ', ' + esc(l.status) +
+      (l.by ? ', uploaded by ' + esc(l.by) : '') + ')</span>' +
+      ((opts.publish || opts.edit) && l.id ? '<div class="lt-docact">' +
+        (opts.edit ? '<button type="button" class="btn secondary small" data-action="edit" data-id="' + esc(l.id) + '" aria-label="Edit ' + esc(l.title) + '">Edit</button>' : '') +
+        (opts.publish ? '<select class="visSelect" data-id="' + esc(l.id) + '" data-status="' + esc(l.status) + '" aria-label="Visibility of ' + esc(l.title) + '">' +
+          ['Public', 'Private'].map(v => '<option' + (v === l.visibility ? ' selected' : '') + '>' + v + '</option>').join('') + '</select>' +
+          '<button type="button" class="btn secondary small" data-action="status" data-id="' + esc(l.id) +
+          '" data-value="' + esc(l.visibility) + '" data-status="' + (l.status === 'Published' ? 'Draft' : 'Published') + '">' +
+          (l.status === 'Published' ? 'Unpublish' : 'Publish') + '</button>' : '') + '</div>' : '') + '</li>').join('');
+    return '<li class="' + cls + '"><strong>' + (n + 1) + '. ' + esc(st.what) + '</strong> <span class="lt-meta">' +
+      esc(st.when) + (st.by ? ' · ' + esc(st.by) : '') + '</span>' +
+      (st.note ? '<div>' + esc(st.note) + '</div>' : '') +
+      (st.orders ? '<div class="lt-orders"><strong>Verbal orders:</strong> ' + esc(st.orders) + '</div>' : '') +
+      (st.delay ? '<div class="lt-orders"><strong>Reason for the delay:</strong> ' + esc(st.delay) + '</div>' : '') +
+      (letters ? '<div class="lt-meta">Letters written:</div><ul>' + letters + '</ul>' : '') +
+      ((st.files || []).length ? '<div class="lt-meta">Copies kept at issue:</div><ul>' + st.files.map(f => '<li>' + (f.kind === 'signed' ? '✍ ' : '📄 ') +
+        '<a href="' + esc(f.url) + '" target="_blank" rel="noopener">' + esc(f.title) + '</a></li>').join('') + '</ul>' : '') +
+      ((st.linked || []).length ? '<div class="lt-meta">Documents attached: ' + st.linked.map(l => '<strong class="lt-no">' + esc(l.no) + '</strong> ' +
+        (l.url ? '<a href="' + esc(l.url) + '" target="_blank" rel="noopener">' + esc(l.title) + '</a>' : esc(l.title))).join(', ') + '</div>' : '') + '</li>';
+  }).join('') + '</ol>';
+}
+
+// Runs once the page's own script (staffRun, esc) has loaded.
+document.addEventListener('DOMContentLoaded', function() {
+  let data = null;
+  let view = 'todo';
+  let docsByLabel = {};
+  const $ = id => document.getElementById(id);
+  const e = v => esc(v);
+  const today = () => new Date().toISOString().slice(0, 10);
+  const PRIORITIES = ['Most Immediate', 'Immediate', 'Urgent', 'Time-bound', 'Ordinary'];
+  const rank = i => { const n = PRIORITIES.indexOf(i.priority); return n < 0 ? PRIORITIES.length : n; };
+  // Suggested time for action (HP Office Manual 11.4 and 11.6: draft in 2 days, 1 if urgent;
+  // issue the same day if immediate, the next day if urgent, within 72 hours if ordinary).
+  const PRIO_DAYS = { 'Most Immediate': 0, 'Immediate': 1, 'Urgent': 2, 'Ordinary': 5 };
+  const PRIO_HINT = {
+    'Most Immediate': 'Most Immediate: act and issue today.',
+    'Immediate': 'Immediate: draft today; once approved before 3 PM it is issued the same day.',
+    'Urgent': 'Urgent: draft within a day; issued by the end of the next day after approval.',
+    'Time-bound': 'Time-bound: choose the date by which it must be done.',
+    'Ordinary': 'Ordinary: about 2 days to draft and 3 days to issue after approval (Office Manual).'
+  };
+  const addDays = n => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+  const prioOptions = sel => (data.priorities || PRIORITIES).map(x => `<option${x === (sel || 'Ordinary') ? ' selected' : ''}>${e(x)}</option>`).join('');
+
+  function msg(text, ok) {
+    const el = $('ltMsg');
+    el.textContent = text || '';
+    el.className = 'lt-msg' + (text ? (ok ? ' ok' : ' bad') : '');
+  }
+  function errText(err) { return err && err.message ? err.message : String(err); }
+
+  let loading = false;
+  // quiet: a re-read because something changed elsewhere (StaffFresh). It keeps the open
+  // "View action history" boxes open and never interrupts a dialog or a form being filled in.
+  function load(after, quiet) {
+    loading = true;
+    staffRun().withSuccessHandler(d => {
+      loading = false;
+      if (quiet && busy()) return;   // the person started something meanwhile: the next check reads again
+      const open = quiet ? openBoxes() : null;
+      data = d;
+      render();
+      if (open) reopenBoxes(open);
+      if (after) after();
+    })
+      .withFailureHandler(err => {
+        loading = false;
+        if (quiet) return;
+        $('ltList').innerHTML = '<div class="lt-empty">' + e(errText(err)) + '</div>';
+      })
+      .getMyLetters();
+  }
+
+  function busy() {
+    const a = document.activeElement;
+    return $('ltDialog').open ||
+      !!(a && a.closest && a.closest('.lt-wrap') && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+  }
+  const boxKey = d => {
+    const card = d.closest('article');
+    const h = card && card.querySelector('h3');
+    const sum = d.querySelector('summary');
+    return (h ? h.textContent : '') + '|' + (sum ? sum.textContent.split('(')[0].trim() : '');
+  };
+  function openBoxes() {
+    return new Set(Array.from($('ltList').querySelectorAll('details[open]')).map(boxKey));
+  }
+  function reopenBoxes(keys) {
+    $('ltList').querySelectorAll('details').forEach(d => { if (keys.has(boxKey(d))) d.open = true; });
+  }
+
+  // Letters sent to me, and changes others make, appear by themselves (StaffFresh above).
+  StaffFresh.watch(stamp => {
+    if (!data || loading || stamp === String(data.stamp || '') || busy()) return;
+    load(null, true);
+  });
+
+  function byId(id) { return (data.items || []).find(i => i.id === id); }
+
+  function lists() {
+    const items = data.items || [];
+    const open = i => i.status === 'Assigned' || i.status === 'Returned';
+    return {
+      todo: items.filter(i => i.mine && open(i)),
+      review: items.filter(i => i.canReview || i.canRemark),
+      assigned: items.filter(i => i.assignedBy === data.email && !i.mine),
+      done: items.filter(i => i.mine && !open(i)),
+      issue: items.filter(i => (i.mine || data.isManager) && (i.despatch || []).some(d => !d.issued)),
+      all: items,
+      overdue: items.filter(i => i.overdue)
+    };
+  }
+
+  function render() {
+    const L = lists();
+    const jobs = clerkJobs();
+    const tabs = [['todo', 'To do'], ['review', 'To review'], ['assigned', 'Assigned by me'], ['done', 'Done']];
+    if (L.issue.length) tabs.push(['issue', 'To issue']);
+    if (data.isManager) tabs.push(['all', 'All letters'], ['overdue', 'Overdue'], ['people', 'Pending by coordinator']);
+    // The diary and despatch coordinator (and Publishers / Administrators) keep the two registers.
+    if (data.isManager || data.isClerk) {
+      const noDy = (data.diary || []).filter(d => !d.no).length;
+      const toIssue = (data.register || []).filter(d => !d.issued).length;
+      tabs.push(['diary', 'Diary register' + (noDy ? ' (' + noDy + ' without no.)' : '')], ['register', 'Despatch register' + (toIssue ? ' (' + toIssue + ' to issue)' : '')]);
+    }
+    $('ltBar').innerHTML = tabs.map(([k, label]) =>
+      `<button type="button" class="lt-chip${view === k ? ' on' : ''}" data-ltview="${k}">${label}${k === 'people' || k === 'register' || k === 'diary' ? '' : ' (' + (L[k].length + (k === 'todo' ? jobs.length : 0)) + ')'}</button>`).join('');
+    $('ltCount').textContent = L.todo.length + jobs.length ? (L.todo.length + jobs.length) + ' waiting for your action' : '';
+    const pending = L.todo.length + L.review.length + L.issue.filter(i => i.mine).length + jobs.length;
+    document.querySelectorAll('[data-tab="letters"]:not([data-newletter]), [data-tab="lettersPanel"]:not([data-newletter])').forEach(b => {
+      b.textContent = 'My letters' + (pending ? ' (' + pending + ')' : '');
+      b.title = pending ? (L.todo.length + jobs.length) + ' to act on, ' + L.review.length + ' to review, ' + L.issue.filter(i => i.mine).length + ' to issue' : '';
+    });
+    $('ltTrack').hidden = !data.isManager;
+    if (data.isManager) fillAssignForm();
+    if (view === 'people') { renderPeople(); return; }
+    if (view === 'register') { renderRegister(); return; }
+    if (view === 'diary') { renderDiary(); return; }
+    const list = (L[view] || []).slice().sort((a, b) => (b.overdue - a.overdue) || (rank(a) - rank(b)) || String(a.dueIso).localeCompare(String(b.dueIso)));
+    const extra = view === 'todo' ? jobs.map(clerkCard).join('') : '';
+    $('ltList').innerHTML = list.length || extra ? extra + list.map(card).join('')
+      : '<div class="lt-empty">' + ({ todo: 'Nothing waiting for your action.', review: 'Nothing waiting for your review.',
+        assigned: 'You have not assigned any letters.', done: 'Nothing here yet.', issue: 'Nothing waiting to be issued.' }[view] || 'Nothing here.') + '</div>';
+  }
+
+  // The Diary / Dispatch Clerk's work, shown in To do: letters waiting for a diary number and
+  // letters waiting for their dispatch number (issue). Both registers keep them too.
+  function clerkJobs() {
+    if (!data.isClerk) return [];
+    return (data.diary || []).filter(d => !d.no).map(d => Object.assign({ job: 'diary' }, d))
+      .concat((data.register || []).filter(d => !d.issued).map(d => Object.assign({ job: 'despatch' }, d)));
+  }
+
+  function clerkCard(d) {
+    const fact = (label, value) => value ? `<div><dt>${label}</dt><dd>${e(value)}</dd></div>` : '';
+    const dy = d.job === 'diary';
+    return `<article class="doc lt-card${!dy && d.late ? ' lt-late' : ''}">
+      <div class="tags"><span class="lt-pill Assigned">${dy ? 'Diary no. needed' : 'Dispatch no. needed'}</span>${!dy && d.late ? '<span class="lt-pill late">Late</span>' : ''}</div>
+      <h3>${dy ? (d.serial ? '#' + e(d.serial) + ' ' : '') + e(d.subject) : e(d.title)}</h3>
+      <dl class="facts">${dy
+        ? fact('Received', d.receivedOn) + fact('Letter no.', d.letterNo) + fact('Dated', d.dated) + fact('From', d.from) + fact('Marked to', d.markedTo)
+        : fact('To', d.to) + fact('Ref. no.', d.reference) + fact('Priority', d.priority) + fact('Issue by', d.issueBy) + fact('Approved', d.approvedBy || 'not yet approved')}</dl>
+      <div class="actions lt-acts">${!dy && d.url ? `<a class="btn secondary" href="${e(d.url)}" target="_blank" rel="noopener">View letter</a>` : ''}${dy
+        ? `<button type="button" class="btn" data-lt="diaryno-reg" data-doc="${e(d.docId)}">Add diary no.</button>`
+        : `<button type="button" class="btn" data-lt="issue-reg" data-doc="${e(d.docId)}">📮 Record issue</button>`}</div>
+    </article>`;
+  }
+
+  function statusPill(i) {
+    const cls = String(i.status).split(' ')[0];
+    return (i.priority && i.priority !== 'Ordinary' ? `<span class="lt-pill prio">${e(i.priority)}</span>` : '') +
+      `<span class="lt-pill ${e(cls)}">${e(i.status)}</span>` + (i.overdue ? '<span class="lt-pill late">Overdue</span>' : '') +
+      (i.receiptIssue ? String(i.receiptIssue).split(/;\s*/).filter(Boolean).map(x => `<span class="lt-pill chk">⚠ ${e(x)}</span>`).join('') : '');
+  }
+
+  function card(i) {
+    const acts = [];
+    if (i.docUrl) acts.push(`<a class="btn secondary" href="${e(i.docUrl)}" target="_blank" rel="noopener">View letter</a>`);
+    if (i.canAct && i.mine) acts.push(`<button type="button" class="btn" data-lt="act" data-id="${e(i.id)}">${i.isNew ? 'Send the corrected letter' : 'Report ATR'}</button>`);
+    if (i.canAct && i.mine && !i.isNew) acts.push(`<button type="button" class="btn secondary" data-lt="problem" data-id="${e(i.id)}">⚠ Problem on receipt</button>`);
+    if ((data.isManager || data.isClerk) && i.diary && !i.diary.no) acts.push(`<button type="button" class="btn secondary" data-lt="diaryno" data-id="${e(i.id)}">Add diary no.</button>`);
+    if (i.canRemark) acts.push(`<button type="button" class="btn" data-lt="remark" data-id="${e(i.id)}">Mark to a coordinator</button>`);
+    if (i.canReview) {
+      acts.push(`<button type="button" class="btn" data-lt="close" data-id="${e(i.id)}">Close</button>`);
+      acts.push(`<button type="button" class="btn secondary" data-lt="return" data-id="${e(i.id)}">Return with comment</button>`);
+    }
+    const steps = i.history || [];
+    const lettersCount = steps.reduce((n, st) => n + (st.letters || []).length, 0);
+    const latest = steps.length ? steps[steps.length - 1] : null;
+    const fact = (label, value) => value ? `<div><dt>${label}</dt><dd>${e(value)}</dd></div>` : '';
+    return `<article class="doc lt-card${i.overdue ? ' lt-late' : ''}">
+      ${typeof CardKit !== 'undefined' ? CardKit.serialHtml(i) : ''}
+      <div class="tags">${statusPill(i)}${i.isNew ? '<span class="tag">New letter</span>' : ''}${i.category ? `<span class="tag">${e(i.category)}</span>` : ''}</div>
+      <h3>${e(i.title)}</h3>
+      <dl class="facts">${i.isNew
+        ? fact('Ref. no.', i.reference) + fact('Written by', i.assigneeName || i.assigneeEmail) + fact('Review by', i.assignedBy) + fact('On', i.assignedAt)
+        : fact('Diary No.', i.diary ? (i.diary.no || 'not given') + ' · ' + i.diary.receivedOn + (i.diary.mode ? ' (' + i.diary.mode + ')' : '') : '') +
+          fact('Ref. no.', i.reference) + fact('From', i.sender) + fact('Assigned to', i.assigneeName || i.assigneeEmail) + fact('By', i.assignedBy) + fact('On', i.assignedAt) + fact('Due', i.due)}</dl>
+      ${(i.enclosures || []).length ? `<details class="lt-trail"><summary>Enclosures (${i.enclosures.length})</summary><ul class="lt-encl">${i.enclosures.map(x =>
+        `<li><strong class="lt-no">${e(x.no)}</strong> <a href="${e(x.url)}" target="_blank" rel="noopener">${e(x.title)}</a> <span class="lt-meta">(${e(x.visibility)})</span></li>`).join('')}</ul></details>` : ''}
+      ${i.status === 'Returned' && i.reviewComment ? `<div class="lt-box"><strong>Returned:</strong> ${e(i.reviewComment)}</div>` : ''}
+      ${despatchHtml(i)}
+      ${latest && i.status !== 'Returned' && steps.length > 1 ? `<div class="lt-meta">Latest: ${e(latest.what)}, ${e(latest.when)}</div>` : ''}
+      ${steps.length ? `<details class="lt-trail"${i.canReview ? " open" : ""}><summary>View action history (${steps.length} step${steps.length === 1 ? '' : 's'}${lettersCount ? ', ' + lettersCount + ' letter' + (lettersCount === 1 ? '' : 's') : ''})</summary>${renderLetterTrail(steps)}</details>` : ''}
+      <div class="actions lt-acts">${acts.join('')}</div>
+      ${typeof CardKit !== 'undefined' ? CardKit.uploaderHtml(i.uploadedBy, i.uploaderEmail, i.uploadedAt) : ''}
+    </article>`;
+  }
+
+  // Approved letters: despatch number, issue by, and "Record issue" until it is issued.
+  function despatchHtml(i) {
+    const list = i.despatch || [];
+    if (!list.length) return '';
+    const canIssue = i.mine || data.isManager || data.isClerk;
+    const open = list.filter(d => !d.issued).length;
+    return `<div class="lt-desp${open ? '' : ' ok'}"><strong>${open ? '📮 To issue' : '✅ Issued'}</strong><ul>${list.map(d => `<li>
+      ${d.no ? `<strong class="lt-no">Despatch No. ${e(d.no)}</strong> ` : ''}<span class="lt-meta">(${e(d.office)})</span> · ${d.url ? `<a href="${e(d.url)}" target="_blank" rel="noopener">${e(d.title)}</a>` : e(d.title)}
+      ${d.issued ? `<div class="lt-meta">Issued ${e(d.issued)} · ${e(d.mode)}${d.reference ? ' · No. ' + e(d.reference) : ''}${d.late ? ' · <span style="color:#b42318">late</span>' : ''}</div>
+          ${issuedCopiesHtml(d)}${canIssue && !d.signed ? `<button type="button" class="btn small" data-lt="final" data-doc="${e(d.docId)}">✍ Upload final letter</button>` : ''}`
+        : `<div class="lt-meta${d.late ? '" style="color:#b42318;font-weight:700' : ''}">Issue by ${e(d.issueBy)}${d.late ? ' (late)' : ''}. Get it signed, take its despatch number from the office register and issue it.</div>
+          ${canIssue ? `<button type="button" class="btn small" data-lt="issue" data-id="${e(i.id)}" data-doc="${e(d.docId)}">📮 Record issue</button>` : ''}`}
+    </li>`).join('')}</ul></div>`;
+  }
+
+  // The two copies kept at issue: the soft copy with the despatch number, and the letter as sent.
+  function issuedCopiesHtml(d) {
+    const links = [];
+    if (d.softUrl) links.push(`📄 <a href="${e(d.softUrl)}" target="_blank" rel="noopener">Soft copy with despatch No.</a>`);
+    if (d.signedUrl) links.push(`✍ <a href="${e(d.signedUrl)}" target="_blank" rel="noopener">Final letter as sent</a>`);
+    else links.push('<span class="lt-meta">Final letter as sent: not uploaded yet</span>');
+    return '<div class="lt-meta">' + links.join(' · ') + '</div>';
+  }
+
+  // Publishers and Administrators: the despatch register (newest first).
+  function renderRegister() {
+    const reg = data.register || [];
+    $('ltList').innerHTML = reg.length ? `<div style="grid-column:1/-1"><table class="lt-table stack"><thead><tr><th>Despatch No.</th><th>Letter</th><th>To</th><th>Priority</th><th>Approved</th><th>Issue</th></tr></thead><tbody>` +
+      reg.map(d => `<tr><td data-label="Despatch No."><div>${d.no ? `<strong class="lt-no">${e(d.no)}</strong>` : '<span class="lt-meta">not issued</span>'}<div class="lt-meta">${e(d.office)}</div></div></td>
+        <td data-label="Letter"><div>${d.url ? `<a href="${e(d.url)}" target="_blank" rel="noopener">${e(d.title)}</a>` : e(d.title)}${d.reference ? `<div class="lt-meta">No. ${e(d.reference)}</div>` : ''}</div></td>
+        <td data-label="To"><div>${e(d.to)}</div></td><td data-label="Priority"><div>${e(d.priority)}</div></td><td data-label="Approved"><div>${e(d.allotted)}<div class="lt-meta">${e(d.approvedBy || 'not yet approved')}</div></div></td>
+        <td data-label="Issue"${d.late && !d.issued ? ' style="color:#b42318;font-weight:700"' : ''}><div>${d.issued ? e(d.issued) + '<div class="lt-meta">' + e(d.mode) + '</div>' + issuedCopiesHtml(d) +
+            (d.signed ? '' : '<div><button type="button" class="btn small" data-lt="final" data-doc="' + e(d.docId) + '">✍ Upload final letter</button></div>')
+          : 'Not yet (by ' + e(d.issueBy) + ')<div><button type="button" class="btn small" data-lt="issue-reg" data-doc="' + e(d.docId) + '">📮 Record issue</button></div>'}</div></td></tr>`).join('') +
+      '</tbody></table></div>' : '<div class="lt-empty">No letters to issue yet. A letter appears here when its action is reported with “Email the Dispatch Clerk” ticked, or when it is approved (Closed); its dispatch number is typed when its issue is recorded.</div>';
+  }
+
+  // Diary register for Publishers and Administrators (newest first).
+  function renderDiary() {
+    const list = data.diary || [];
+    $('ltList').innerHTML = list.length ? `<div style="grid-column:1/-1"><table class="lt-table stack"><thead><tr><th>Diary No.</th><th>Received</th><th>Letter</th><th>From</th><th>Marked to</th></tr></thead><tbody>` +
+      list.map(d => `<tr><td data-label="Diary No."><div>${d.no ? `<strong class="lt-no">${e(d.no)}</strong>` : `<button type="button" class="btn small" data-lt="diaryno-reg" data-doc="${e(d.docId)}">Add diary no.</button>`}<div class="lt-meta">${e(d.register)}</div></div></td>
+        <td data-label="Received"><div>${e(d.receivedOn)}<div class="lt-meta">${e(d.mode)}</div></div></td>
+        <td data-label="Letter"><div>${d.serial ? '<strong class="lt-no">#' + e(d.serial) + '</strong> ' : ''}${e(d.subject)}${d.letterNo ? `<div class="lt-meta">No. ${e(d.letterNo)}${d.dated ? ' dated ' + e(d.dated) : ''}</div>` : ''}</div></td>
+        <td data-label="From"><div>${e(d.from)}</div></td><td data-label="Marked to"><div>${e(d.markedTo)}</div></td></tr>`).join('') +
+      '</tbody></table></div>' : '<div class="lt-empty">The diary is empty. A letter is entered when it is uploaded with “Email the Diary Clerk” ticked, or when it is sent to a coordinator for action.</div>';
+  }
+
+  // Receipt checks (Office Manual 11.2.2): wrong seat, enclosure missing, unsigned, illegible.
+  function problemDialog(i) {
+    const probs = data.receiptProblems || ['Not my subject', 'Enclosure missing', 'Not signed', 'Not legible'];
+    openDialog(`<h2>⚠ Problem on receipt</h2><p class="lt-meta">${e(i.title)}</p>
+      <form id="ltProbForm" class="lt-form">
+        <div class="lt-full">${probs.map((p, n) => `<label style="flex-direction:row;font-weight:400;align-items:center;gap:6px"><input type="radio" name="ltProb" value="${e(p)}"${n ? '' : ' checked'}> ${e(p)}${n ? '' : ' <span class="lt-meta">(it goes back to ' + e(i.assignedBy) + ' to mark to someone else)</span>'}</label>`).join('')}</div>
+        <label class="lt-full">Note<textarea id="ltProbNote" maxlength="500" placeholder="e.g. This is about scholarships: Sh. X's subject. / Annexure B is not attached."></textarea></label>
+        <p class="lt-full lt-meta" style="margin:0">For a missing enclosure, a missing signature or an illegible page, the letter stays with you and ${e(i.assignedBy)} is told, so the sender can be asked for it.</p>
+        <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltProbBtn">Report</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div>
+      </form><p id="ltDlgMsg" class="lt-msg"></p>`);
+    $('ltProbForm').addEventListener('submit', ev => {
+      ev.preventDefault();
+      const prob = (document.querySelector('input[name=ltProb]:checked') || {}).value;
+      $('ltProbBtn').disabled = true;
+      staffRun().withSuccessHandler(res => { closeDialog(); msg(res.message, true); load(); })
+        .withFailureHandler(err => { $('ltProbBtn').disabled = false; dlgMsg(errText(err), false); })
+        .reportReceiptProblem(i.id, prob, $('ltProbNote').value);
+    });
+  }
+
+  // i: a letter item, or an entry of the diary register ({ docId, subject, receivedOn }).
+  function diaryNoDialog(i) {
+    const dy = i.diary || i;
+    openDialog(`<h2>Add diary no.</h2><p class="lt-meta">${e(i.title || i.subject)} · received ${e(dy.receivedOn)}${dy.from ? ' · from ' + e(dy.from) : ''}</p>
+      <form id="ltDyForm" class="lt-form"><label class="lt-full">Diary No. (from the office diary) *<input id="ltDyNo" required maxlength="60"></label>
+      <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltDyBtn">Save</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div></form>
+      <p id="ltDlgMsg" class="lt-msg"></p>`);
+    $('ltDyForm').addEventListener('submit', ev => {
+      ev.preventDefault();
+      $('ltDyBtn').disabled = true;
+      $('ltDyBtn').textContent = 'Saving…';
+      const no = $('ltDyNo').value.trim();
+      staffRun().withSuccessHandler(res => {
+        closeDialog();
+        msg(res.message, true);
+        // Show the number at once; the full list is read again behind it.
+        (data.diary || []).forEach(d => { if (d.docId === i.docId) d.no = no; });
+        (data.items || []).forEach(x => { if (x.docId === i.docId && x.diary) x.diary.no = no; });
+        render();
+        load();
+      })
+        .withFailureHandler(err => { $('ltDyBtn').disabled = false; $('ltDyBtn').textContent = 'Save'; dlgMsg(errText(err), false); })
+        .setDiaryNumber(i.docId, $('ltDyNo').value);
+    });
+  }
+
+  function remarkDialog(i) {
+    const last = (i.history || []).filter(h => /^Receipt check/.test(h.what)).pop();
+    openDialog(`<h2>Mark to a coordinator</h2><p class="lt-meta">${e(i.title)}</p>
+      ${last ? `<p class="lt-box"><strong>${e(i.assigneeName || i.assigneeEmail)}:</strong> not my subject. ${e(last.note)}</p>` : ''}
+      <form id="ltRemForm" class="lt-form">
+        <label class="lt-full">Coordinator *<select id="ltRemCoord" required><option value="">Choose…</option>${(data.coordinators || []).map(c =>
+          `<option value="${e(c.name)}">${e(c.name)}${c.designation ? ' (' + e(c.designation) + ')' : ''}</option>`).join('')}</select></label>
+        <label class="lt-full">Note (optional)<textarea id="ltRemNote" maxlength="1000"></textarea></label>
+        <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltRemBtn">Mark</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div>
+      </form><p id="ltDlgMsg" class="lt-msg"></p>`);
+    $('ltRemForm').addEventListener('submit', ev => {
+      ev.preventDefault();
+      $('ltRemBtn').disabled = true;
+      staffRun().withSuccessHandler(res => { closeDialog(); msg(res.message, true); load(); })
+        .withFailureHandler(err => { $('ltRemBtn').disabled = false; dlgMsg(errText(err), false); })
+        .remarkLetter(i.id, $('ltRemCoord').value, $('ltRemNote').value);
+    });
+  }
+
+  function issueDialog(i, docId) {
+    const d = ((i && i.despatch) || []).concat(data.register || []).find(x => x.docId === docId);
+    if (!d) return;
+    const base = d.reference.replace(/_{3,}/, '');
+    const softNote = d.soft === 'remake' ? 'The letter is made again with this letter number and the date of issue on it (the soft copy).'
+      : d.soft === 'stamp' ? 'The despatch number and date are stamped at the top of the PDF (the soft copy).'
+      : 'This letter is not a PDF, so the soft copy cannot carry the number: upload the final letter.';
+    openDialog(`<h2>📮 Record issue</h2>
+      <p class="lt-meta">${e(d.title)} · to ${e(d.to)} <span class="lt-meta">(${e(d.office)})</span></p>
+      <form id="ltIssueForm" class="lt-form">
+        <label>Despatch No. * <span class="lt-meta">(from the office despatch register)</span><input id="ltIssueNo" required maxlength="60"></label>
+        <label class="lt-full">Letter number, as written on the signed letter *<input id="ltIssueRef" required maxlength="100" value="${e(base)}"></label>
+        <label>Issued on *<input id="ltIssueDay" type="date" required max="${today()}" value="${today()}"></label>
+        <label>Sent by *<select id="ltIssueMode">${(data.despatchModes || ['Email', 'By hand', 'Post']).map(m => `<option>${e(m)}</option>`).join('')}</select></label>
+        <label class="lt-full">Final letter as sent (scan or photo of the signed letter; you can also upload it later)<input id="ltIssueFile" type="file" accept="${FILE_ACCEPT}"></label>
+        <p class="lt-full lt-meta" style="margin:0">${e(softNote)} Both the soft copy and the final letter are kept in View action history; the final letter becomes the letter on the website (same visibility).</p>
+        <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltIssueBtn">Record issue</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div>
+      </form><p id="ltDlgMsg" class="lt-msg"></p>`);
+    // The despatch number goes at the end of the letter number, until the letter number is typed by hand.
+    let refTyped = false;
+    $('ltIssueRef').addEventListener('input', () => { refTyped = true; });
+    $('ltIssueNo').addEventListener('input', () => {
+      if (!refTyped && /[-\/]$/.test(base)) $('ltIssueRef').value = base + $('ltIssueNo').value.trim();
+    });
+    $('ltIssueForm').addEventListener('submit', async ev => {
+      ev.preventDefault();
+      let file = null;
+      let stampedCopy = null;
+      const f = $('ltIssueFile').files[0];
+      try { if (f) file = await readFile(f); } catch (err) { dlgMsg(errText(err), false); return; }
+      $('ltIssueBtn').disabled = true;
+      if (d.soft === 'stamp') {
+        dlgMsg('Putting the despatch number on the soft copy…', true);
+        try {
+          const day = $('ltIssueDay').value.split('-').reverse().join('-');
+          stampedCopy = await stampDespatchNo(docId, 'Despatch No. ' + $('ltIssueNo').value.trim() + '   Dated: ' + day + '   Letter No. ' + $('ltIssueRef').value.trim());
+        } catch (err) { console.warn('Soft copy not stamped', err); }
+      }
+      dlgMsg('Saving…', true);
+      staffRun().withSuccessHandler(res => { closeDialog(); msg(res.message, true); load(); })
+        .withFailureHandler(err => { $('ltIssueBtn').disabled = false; dlgMsg(errText(err), false); })
+        .recordLetterIssue({ documentId: docId, despatchNo: $('ltIssueNo').value, issuedOn: $('ltIssueDay').value, mode: $('ltIssueMode').value,
+          referenceNumber: $('ltIssueRef').value, file: file, stampedCopy: stampedCopy });
+    });
+  }
+
+  // A PDF letter not made here: its file is stamped with the despatch number in the browser
+  // (pdf-lib), at the top right of the first page. Returns { data } or null.
+  function loadPdfLib() {
+    if (window.PDFLib) return Promise.resolve(window.PDFLib);
+    return new Promise((resolve, reject) => {
+      const sc = document.createElement('script');
+      sc.src = 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js';
+      sc.onload = () => window.PDFLib ? resolve(window.PDFLib) : reject(new Error('pdf-lib not loaded'));
+      sc.onerror = () => reject(new Error('pdf-lib not loaded'));
+      document.head.appendChild(sc);
+    });
+  }
+  function stampDespatchNo(docId, text) {
+    return new Promise((resolve, reject) => {
+      staffRun().withSuccessHandler(res => resolve(res)).withFailureHandler(reject).letterDraftForStamp(docId);
+    }).then(async res => {
+      if (!res || !res.data) return null;
+      const lib = await loadPdfLib();
+      const pdf = await lib.PDFDocument.load(Uint8Array.from(atob(res.data), c => c.charCodeAt(0)), { ignoreEncryption: true });
+      const page = pdf.getPages()[0];
+      const font = await pdf.embedFont(lib.StandardFonts.HelveticaBold);
+      const size = 9;
+      const w = font.widthOfTextAtSize(text, size);
+      const { width, height } = page.getSize();
+      const x = Math.max(8, width - w - 24), y = height - 20;
+      page.drawRectangle({ x: x - 4, y: y - 3, width: w + 8, height: size + 6, color: lib.rgb(1, 1, 1), borderColor: lib.rgb(0.7, 0.1, 0.1), borderWidth: 0.8 });
+      page.drawText(text, { x: x, y: y, size: size, font: font, color: lib.rgb(0.7, 0.1, 0.1) });
+      const bytes = await pdf.save();
+      let bin = '';
+      for (let k = 0; k < bytes.length; k += 8192) bin += String.fromCharCode.apply(null, bytes.subarray(k, k + 8192));
+      return { data: btoa(bin) };
+    });
+  }
+
+  // "Upload final letter": the signed letter as sent, after its issue was recorded.
+  function finalDialog(docId) {
+    const d = (data.register || []).concat(...(data.items || []).map(x => x.despatch || [])).find(x => x.docId === docId);
+    if (!d) return;
+    openDialog(`<h2>✍ Upload final letter</h2>
+      <p class="lt-meta">${e(d.title)} · Despatch No. ${e(d.no)} · issued ${e(d.issued)}</p>
+      <form id="ltFinalForm" class="lt-form">
+        <label class="lt-full">Final letter as sent (scan or photo of the signed letter) *<input id="ltFinalFile" type="file" required accept="${FILE_ACCEPT}"></label>
+        <p class="lt-full lt-meta" style="margin:0">It becomes the letter on the website (same visibility). The soft copy with the despatch number stays with it in View action history.</p>
+        <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltFinalBtn">Upload</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div>
+      </form><p id="ltDlgMsg" class="lt-msg"></p>`);
+    $('ltFinalForm').addEventListener('submit', async ev => {
+      ev.preventDefault();
+      let file = null;
+      try { file = await readFile($('ltFinalFile').files[0]); } catch (err) { dlgMsg(errText(err), false); return; }
+      $('ltFinalBtn').disabled = true; dlgMsg('Uploading…', true);
+      staffRun().withSuccessHandler(res => { closeDialog(); msg(res.message, true); load(); })
+        .withFailureHandler(err => { $('ltFinalBtn').disabled = false; dlgMsg(errText(err), false); })
+        .uploadFinalLetter({ documentId: docId, file: file });
+    });
+  }
+
+  function renderPeople() {
+    const people = {};
+    (data.items || []).forEach(i => {
+      if (i.status === 'Closed') return;
+      const p = people[i.assigneeEmail] = people[i.assigneeEmail] || { name: i.assigneeName, open: 0, late: 0, review: 0 };
+      if (i.status === 'Action taken') p.review++; else p.open++;
+      if (i.overdue) p.late++;
+    });
+    const rows = Object.entries(people).sort((a, b) => b[1].late - a[1].late || b[1].open - a[1].open);
+    $('ltList').innerHTML = rows.length ? `<div><table class="lt-table stack"><thead><tr><th>Coordinator</th><th>To act</th><th>Overdue</th><th>Waiting for review</th></tr></thead><tbody>` +
+      rows.map(([email, p]) => `<tr><td data-label="" class="cellname">${e(p.name || email)}<div class="lt-meta">${e(email)}</div></td><td data-label="To act">${p.open}</td><td data-label="Overdue"${p.late ? ' style="color:#b42318;font-weight:700"' : ''}>${p.late}</td><td data-label="Waiting for review">${p.review}</td></tr>`).join('') +
+      '</tbody></table></div>' : '<div class="lt-empty">Nothing pending.</div>';
+  }
+
+  function fillAssignForm() {
+    if (!$('ltCoord').options.length) {
+      $('ltCoord').innerHTML = '<option value="">The letter\'s own coordinator</option>' +
+        (data.coordinators || []).map(c => `<option value="${e(c.name)}">${e(c.name)}${c.designation ? ' (' + e(c.designation) + ')' : ''}</option>`).join('');
+      $('ltDue').min = today();
+      $('ltPriority').innerHTML = prioOptions('Ordinary');
+      $('ltRecvMode').innerHTML = (data.diaryModes || ['Email', 'Post', 'By hand']).map(m => `<option>${e(m)}</option>`).join('');
+      $('ltRecvOn').max = today(); $('ltRecvOn').value = today();
+      // Choosing the letter fills in when it came: its upload date, and "Drive inbox" for inbox letters.
+      $('ltDocSearch').addEventListener('change', () => {
+        const d = docsByLabel[$('ltDocSearch').value];
+        if (!d) return;
+        if (d.uploadedIso) $('ltRecvOn').value = d.uploadedIso;
+        if (d.fromInbox) $('ltRecvMode').value = 'Drive inbox';
+      });
+      const setDue = () => {
+        const pr = $('ltPriority').value;
+        if (pr in PRIO_DAYS) $('ltDue').value = addDays(PRIO_DAYS[pr]);
+        $('ltPrioHint').textContent = PRIO_HINT[pr] || '';
+      };
+      $('ltPriority').addEventListener('change', setDue);
+      setDue();
+    }
+    docsByLabel = {};
+    $('ltDocList').innerHTML = (data.trackable || []).map(d => {
+      const label = d.title + (d.reference ? ' [' + d.reference + ']' : '') + (d.issueDate ? ' · ' + d.issueDate : '');
+      docsByLabel[label] = d;
+      return `<option value="${e(label)}"></option>`;
+    }).join('');
+  }
+
+  // The "Needs action" button in Manage documents opens this form for one document.
+  window.trackLetter = function(docId) {
+    load(() => {   // reloads, so a letter uploaded a moment ago is in the list
+      const label = Object.keys(docsByLabel).find(k => docsByLabel[k].id === docId);
+      if (!label) return;
+      $('ltDocSearch').value = label;
+      $('ltTrackBox').open = true;
+      $('ltDocSearch').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+  };
+
+  $('ltAssignForm').addEventListener('submit', ev => {
+    ev.preventDefault();
+    const d = docsByLabel[$('ltDocSearch').value];
+    if (!d) { msg('Choose the letter from the list that appears while you type.', false); return; }
+    $('ltAssignBtn').disabled = true;
+    msg('Sending…', true);
+    staffRun().withSuccessHandler(res => {
+      $('ltAssignBtn').disabled = false;
+      $('ltDocSearch').value = ''; $('ltNote').value = ''; $('ltPriority').value = 'Ordinary'; $('ltPriority').dispatchEvent(new Event('change'));
+      $('ltIsDo').checked = false; $('ltRecvOn').value = today(); $('ltDiaryNo').value = '';
+      msg(res.message, true); view = 'all'; load();
+    }).withFailureHandler(err => { $('ltAssignBtn').disabled = false; msg(errText(err), false); })
+      .assignLetter({ documentId: d.id, coordinator: $('ltCoord').value, dueDate: $('ltDue').value, note: $('ltNote').value,
+        priority: $('ltPriority').value, receivedOn: $('ltRecvOn').value, receivedMode: $('ltRecvMode').value, isDo: $('ltIsDo').checked,
+        diaryNo: $('ltDiaryNo').value });
+  });
+
+  /* ---------- dialogs ---------- */
+  function openDialog(html) {
+    $('ltDialogBody').innerHTML = html;
+    if (!$('ltDialog').open) $('ltDialog').showModal();
+  }
+  function closeDialog() { $('ltDialog').close(); }
+  function dlgMsg(text, ok) { const el = $('ltDlgMsg'); if (el) { el.textContent = text; el.className = 'lt-msg ' + (ok ? 'ok' : 'bad'); } }
+
+  function readFile(f) {
+    return new Promise((resolve, reject) => {
+      if (f.size > 10 * 1024 * 1024) { reject(new Error(f.name + ' is larger than 10 MB.')); return; }
+      const r = new FileReader();
+      r.onload = () => resolve({ data: String(r.result).split(',')[1], fileName: f.name, mimeType: f.type });
+      r.onerror = () => reject(new Error(f.name + ' could not be read.'));
+      r.readAsDataURL(f);
+    });
+  }
+
+  const FILE_ACCEPT = '.pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.odt,.ods,.zip';
+
+  /* "Attach documents already on the website": #4, #7, #8-#11 -> checked list of documents. */
+  function linkerHtml() {
+    return `<div class="lt-full"><label>Attach documents already on the website (optional)
+        <input id="ltLinkText" maxlength="300" placeholder="Their numbers, e.g. #4, #7, #8-#11 (for 8, 9, 10 and 11)"></label>
+      <div class="lt-acts" style="margin-top:4px"><button type="button" class="btn secondary small" id="ltLinkCheck">Check the numbers</button></div>
+      <div id="ltLinkList" class="lt-meta"></div></div>`;
+  }
+  // Returns { get(): Promise of the checked documents (rejects with a message when a number is wrong) }.
+  function bindLinker(onChange) {
+    let checkedText = '';
+    let docs = [];
+    const show = res => {
+      const bad = [];
+      if (res.missing.length) bad.push('No document has the number ' + res.missing.join(', ') + '.');
+      if (res.hidden.length) bad.push('You cannot open ' + res.hidden.join(', ') + ', so ' + (res.hidden.length === 1 ? 'it' : 'they') + ' cannot be attached.');
+      $('ltLinkList').innerHTML = (res.found.length ? '<ul class="lt-encl">' + res.found.map(d =>
+        `<li><strong class="lt-no">${e(d.no)}</strong> ${d.url ? `<a href="${e(d.url)}" target="_blank" rel="noopener">${e(d.title)}</a>` : e(d.title)}${d.reference ? ' · ' + e(d.reference) : ''}${d.dated ? ' · ' + e(d.dated) : ''}</li>`).join('') + '</ul>' : '') +
+        (bad.length ? `<div class="lt-msg bad" style="margin:4px 0">${e(bad.join(' '))}</div>` : '');
+      return bad;
+    };
+    const check = () => new Promise((resolve, reject) => {
+      const text = $('ltLinkText').value.trim();
+      if (!text) { docs = []; checkedText = ''; $('ltLinkList').innerHTML = ''; if (onChange) onChange(docs); resolve(docs); return; }
+      if (text === checkedText) { resolve(docs); return; }
+      $('ltLinkList').textContent = 'Checking…';
+      staffRun().withSuccessHandler(res => {
+        const bad = show(res);
+        docs = res.found; checkedText = text;
+        if (onChange) onChange(docs);
+        if (bad.length) { checkedText = ''; reject(new Error(bad.join(' ') + ' Correct the numbers, or remove them.')); } else resolve(docs);
+      }).withFailureHandler(err => { $('ltLinkList').innerHTML = `<div class="lt-msg bad">${e(errText(err))}</div>`; reject(err); })
+        .lookupDocumentsBySerial(text);
+    });
+    $('ltLinkCheck').addEventListener('click', () => check().catch(() => {}));
+    return { get: check, docs: () => docs };
+  }
+
+  function letterRow(n, i) {
+    const kinds = data.kinds || [];
+    return `<fieldset class="lt-box lt-filerow" style="border:1px solid #e2e8f0;margin:0">
+      <legend class="lt-meta">Letter file ${n} <button type="button" class="btn secondary small ltRemoveRow" title="Remove this row">✕ Remove</button></legend>
+      <div class="lt-form">
+        <label>What is it *<select class="ltKind">${kinds.map(k => `<option>${e(k)}</option>`).join('')}</select></label>
+        <label>Addressed to *<input class="ltTo" maxlength="300" value="${n === 1 ? e(i.sender) : ''}" placeholder="e.g. SPD Samagra Shiksha / all BEEOs / GHS Sarol"></label>
+        <label>Reference number<input class="ltRef" maxlength="100"></label>
+        <label>File *<input class="ltFile" type="file" accept="${FILE_ACCEPT}"></label>
+      </div></fieldset>`;
+  }
+
+  function actDialog(i) {
+    openDialog(`<h2>${i.isNew ? "Send the corrected letter" : "Report ATR (action taken report)"}</h2>
+      <p class="lt-meta">${e(i.title)}${i.due ? ' · due ' + e(i.due) : ''}</p>
+      ${i.docUrl ? `<p><a class="btn secondary" href="${e(i.docUrl)}" target="_blank" rel="noopener">📄 Open the letter</a> <span class="lt-meta">opens in a new tab, this form stays here</span></p>` : ''}
+      ${i.status === 'Returned' && i.reviewComment ? `<p class="lt-box"><strong>Returned:</strong> ${e(i.reviewComment)}</p>` : ''}
+      <form id="ltActForm" class="lt-form">
+        <label class="lt-full">What was done *<textarea id="ltActNote" required maxlength="2000" placeholder="e.g. Reply sent to SPD; all BEEOs asked to send the information by 24 Dec"></textarea></label>
+        <label class="lt-full">Verbal orders followed (optional, one line)<input id="ltOrders" maxlength="500" placeholder="e.g. Principal (discussed 19 Dec): ask all BEEOs for the data by 24 Dec"></label>
+        ${i.overdue ? `<label class="lt-full" style="color:#b42318">Reason for the delay * <span class="lt-meta">(the letter was due ${e(i.due)})</span><input id="ltDelay" required maxlength="500"></label>` : ''}
+        <div class="lt-full" id="ltRows" style="display:grid;gap:10px">${letterRow(1, i)}</div>
+        <div class="lt-full lt-acts" style="margin:0">
+          <button type="button" class="btn secondary" id="ltAddRow">📎 Upload another letter file</button>
+          ${data.canUseAi ? '<button type="button" class="btn secondary" id="ltAiOpen">✍️ Write a letter with AI</button>' : ''}
+          <label style="flex-direction:row;font-weight:400;align-items:center"><input type="checkbox" id="ltNoFile"> No letter to attach</label>
+        </div>
+        <div class="lt-full" id="ltAiPanel" hidden></div>
+        ${linkerHtml()}
+        <p class="lt-full lt-meta">Each letter is saved on the website as a private draft linked to this letter. A Publisher can publish it if it should be on the website.</p>
+        ${(data.despatchClerks || []).length ? `<label class="lt-full" style="flex-direction:row;font-weight:400;align-items:center;gap:6px"><input type="checkbox" id="ltEmailDespatch" checked> Email the letter(s) I wrote to ${e(data.despatchClerks.map(p => p.name).join(', '))} (Dispatch) for dispatch numbers</label>` : ''}
+        <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltActBtn">Send for review</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div>
+      </form><p id="ltDlgMsg" class="lt-msg"></p>`);
+    $('ltAddRow').addEventListener('click', () => {
+      const n = document.querySelectorAll('.lt-filerow').length + 1;
+      if (n > (data.maxFiles || 6)) { dlgMsg('At most ' + (data.maxFiles || 6) + ' letters at a time.', false); return; }
+      $('ltRows').insertAdjacentHTML('beforeend', letterRow(n, i));
+      const rows = document.querySelectorAll('.lt-filerow');
+      rows[rows.length - 1].querySelector('.ltKind').selectedIndex = 1;
+    });
+    // "✕ Remove" on an upload row; the rows left are numbered again.
+    $('ltRows').addEventListener('click', ev => {
+      const b = ev.target.closest('.ltRemoveRow');
+      if (!b) return;
+      b.closest('.lt-filerow').remove();
+      document.querySelectorAll('.lt-filerow legend').forEach((l, n) => { l.firstChild.textContent = 'Letter file ' + (n + 1) + ' '; });
+    });
+    const aiFiles = [];
+    const linker = bindLinker();
+    if ($('ltAiOpen')) $('ltAiOpen').addEventListener('click', () => aiPanel(i, aiFiles, { linked: linker.docs }));
+    $('ltActForm').addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const files = aiFiles.filter(Boolean);
+      try {
+        for (const row of document.querySelectorAll('.lt-filerow')) {
+          const f = row.querySelector('.ltFile').files[0];
+          if (!f) continue;
+          const read = await readFile(f);
+          files.push(Object.assign(read, { kind: row.querySelector('.ltKind').value,
+            addressedTo: row.querySelector('.ltTo').value, referenceNumber: row.querySelector('.ltRef').value }));
+        }
+      } catch (err) { dlgMsg(errText(err), false); return; }
+      let linked = [];
+      try { linked = await linker.get(); } catch (err) { dlgMsg(errText(err), false); return; }
+      if ($('aiDraft') && !$('ltAiPanel').hidden && !$('aiDraft').hidden) {
+        dlgMsg('Your AI letter is not added yet: press “Add this letter (PDF)” under it, or “Close” to drop it.', false); return;
+      }
+      if (!files.length && !linked.length && !$('ltNoFile').checked) {
+        dlgMsg('No letter is attached. Choose a file in a “Letter file” row, write one with AI, or tick “No letter to attach”. Rows you do not need can be removed with ✕ Remove.', false); return;
+      }
+      $('ltActBtn').disabled = true; dlgMsg('Saving' + (files.length ? ' ' + files.length + ' letter(s)' : '') + '…', true);
+      staffRun().withSuccessHandler(res => { closeDialog(); msg(res.message, true); load(); })
+        .withFailureHandler(err => { $('ltActBtn').disabled = false; dlgMsg(errText(err), false); })
+        .submitLetterAction({ itemId: i.id, note: $('ltActNote').value, files: files, noFile: $('ltNoFile').checked,
+          linkedIds: linked.map(d => d.id), orders: $('ltOrders').value, delayReason: $('ltDelay') ? $('ltDelay').value : '',
+          emailDespatchClerk: !!($('ltEmailDespatch') && $('ltEmailDespatch').checked) });
+    });
+  }
+
+  /* ---------- Write a letter with AI: simple words in, formal letter (PDF) out ---------- */
+  // opts: { fresh: true for a new letter (no original letter), linked(): documents attached by
+  //         number (listed as enclosures), onAdd(file): instead of adding the PDF to the report,
+  //         addLabel: that button's text }.
+  function aiPanel(i, aiFiles, opts) {
+    opts = opts || {};
+    const fresh = !!opts.fresh;
+    const p = $('ltAiPanel');
+    p.hidden = false;
+    const kinds = fresh ? (data.newKinds || []) : (data.aiKinds || []);
+    const blocks = data.blocks || [];
+    // One list of offices for "Send to" and "Copy to" (sheet "Addressees"), most senior first.
+    const offices = (data.aiCopyTo || []).map(k => typeof k === 'string' ? { name: k } : k);
+    p.innerHTML = `<fieldset class="lt-box" style="border:1px solid #bfd3ea;margin:0;background:#f5f9fe">
+      <legend><strong>Write a letter with AI</strong></legend>
+      <div class="lt-form">
+        <label>What kind of letter *<select id="aiKind">${kinds.map(k => `<option>${e(k)}</option>`).join('')}</select></label>
+        <label>Letter from (letterhead and signature)<select id="aiSender">${(data.aiSenders || []).map(x => `<option>${e(x.name)}</option>`).join('')}</select></label>
+        <label>Language<select id="aiLang"><option>English</option><option value="Hindi">हिन्दी (Hindi)</option></select></label>
+        <label class="lt-full" id="aiToSender">To *<textarea id="aiTo" rows="2" maxlength="1500">${e(i.sender || '')}</textarea></label>
+        <div class="lt-full" id="aiToField" hidden>
+          <button type="button" class="btn secondary lt-pickbtn" data-pick="aiWhoDlg">📋 Send to * <span class="lt-meta">(tap to choose)</span></button>
+          <div id="aiWhoSum" class="lt-picksum">Nobody chosen yet.</div>
+          <dialog class="lt-pick" id="aiWhoDlg" aria-label="Send to">
+            <h3>Send to <span class="lt-meta">(tick all that apply)</span></h3>
+            <div class="lt-pickgrid">${offices.map(k =>
+              `<label><input type="checkbox" class="aiWho" value="${e(k.name)}" data-block="${k.block ? 1 : ''}"> ${e(k.name)}</label>`).join('')}</div>
+            <p class="lt-meta">The same offices as “Copy for information to”, in order of seniority; administrators change them in the sheet “Addressees”.</p>
+            <div class="lt-acts"><button type="button" class="btn" data-pickdone>Done</button></div>
+          </dialog>
+          <div id="aiBlockPick" hidden>
+          <div class="lt-meta" style="margin:8px 0 4px">Blocks</div>
+          <label style="flex-direction:row;font-weight:600;align-items:center;gap:6px"><input type="checkbox" id="aiAllBlocks" checked> All blocks</label>
+          <div id="aiBlocks" style="display:flex;flex-wrap:wrap;gap:4px 14px" hidden>${blocks.map(b =>
+            `<label style="flex-direction:row;font-weight:400;align-items:center;gap:6px"><input type="checkbox" class="aiBlock" value="${e(b)}"> ${e(b)}</label>`).join('')}</div>
+          </div>
+          <label style="margin-top:8px">Also to (optional, one recipient per line)<textarea id="aiAlso" rows="3" maxlength="1500" placeholder="e.g.
+The Headmaster, GHS Sarol
+The Principal, GSSS Tissa"></textarea></label>
+        </div>
+        <div class="lt-full">
+          <button type="button" class="btn secondary lt-pickbtn" data-pick="aiCopyDlg">📋 Copy for information to <span class="lt-meta">(optional, tap to choose)</span></button>
+          <div id="aiCopySum" class="lt-picksum">No copies.</div>
+          <dialog class="lt-pick" id="aiCopyDlg" aria-label="Copy for information to">
+          <h3>Copy for information to</h3>
+          <div class="lt-pickgrid">${offices
+            .concat(i.sender ? [{ name: i.sender, label: i.sender + ' (sender)' }] : []).map(k =>
+            `<div class="lt-copyrow">
+              <label><input type="checkbox" class="aiCopy" value="${e(k.name)}"> ${e(k.label || k.name)}</label>
+              <label class="lt-red"><input type="checkbox" class="aiCopyAct"${k.action ? ' checked' : ''}> for necessary action please / for n/a please</label>
+            </div>`).join('')}</div>
+          <p class="lt-meta">Tick the office, and the red box where that office must act: it is printed as “for necessary action please”, or “for n/a please” when the full words do not fit on one line. An office the letter is sent to cannot also get a copy. Copies are listed in order of seniority; administrators change the offices, their order and which red box is ticked at first in the sheet “Addressees”.</p>
+          <div class="lt-acts"><button type="button" class="btn" data-pickdone>Done</button></div>
+          </dialog>
+          <label style="margin-top:6px">Other offices for a copy (one per line)<textarea id="aiCopyOther" rows="2" maxlength="600" placeholder="e.g. The Joint Director (Samagra Shiksha), Shimla"></textarea></label>
+        </div>
+        <label class="lt-full" style="flex-direction:row;font-weight:400;align-items:center;gap:6px" id="aiEncloseField"${fresh ? ' hidden' : ''}><input type="checkbox" id="aiEnclose"> Send a copy of the original letter with it (listed under “Encl.” below the signature)</label>
+        <label id="aiByField" hidden>Information needed by<input id="aiBy" type="date" min="${today()}"></label>
+        <label class="lt-full">What should the letter say? (simple words, Hindi or English) *
+          <textarea id="aiPoints" maxlength="3000" rows="5" placeholder="e.g. All BEEOs to send the number of SC/ST students school-wise by 24 Dec. Reply to Deputy Commissioner that the review report has been sent to all blocks."></textarea></label>
+        <p class="lt-full lt-meta" style="margin:0">Tip: on a phone, tap the microphone on your keyboard to speak instead of typing.</p>
+        <div class="lt-full lt-acts" style="margin:0"><button type="button" class="btn" id="aiDraftBtn">Draft with AI</button>
+          <button type="button" class="btn secondary" id="aiClose">Close</button></div>
+        <div class="lt-full" id="aiDraft" hidden>
+          <p class="lt-meta">Check and correct the draft. Nothing is saved until you press “Add this letter”.</p>
+          <div class="lt-form">
+            <label>Letter no. <span class="lt-meta" id="aiPrefix"></span><input id="aiRef" maxlength="100" placeholder="rest of the number, e.g. 2026-27/123"></label>
+            <label>Dated<input id="aiDated" type="date" value="${today()}"></label>
+            <label>Priority mark (top right)<select id="aiPrio">${prioOptions(i.priority)}</select></label>
+            <label class="lt-full">To<textarea id="aiDTo" rows="3" maxlength="1500"></textarea></label>
+            <label class="lt-full">Subject<input id="aiSubject" maxlength="500"></label>
+            <label class="lt-full">Ref. (below the subject; optional)<input id="aiRefLine" maxlength="400" placeholder="e.g. Your letter No. EDN-H(5)2/2026 dated 12-12-2026."></label>
+            <label class="lt-full">Letter<textarea id="aiBody" rows="12" maxlength="12000"></textarea></label>
+            <label class="lt-full">Signature<textarea id="aiSign" rows="3" maxlength="500"></textarea></label>
+            <label>Signing officer's name (printed in brackets above the designation)<input id="aiSignName" maxlength="100"></label>
+            <label>Phone (printed below the designation)<input id="aiSignPhone" maxlength="60" inputmode="tel"></label>
+            <label class="lt-full">Enclosures (one per line; printed as “Encl.:” below the signature)<textarea id="aiEncl" rows="2" maxlength="1500"></textarea></label>
+            <label class="lt-full">Copy forwarded for information to (one office per line; printed below the signature)<textarea id="aiDCopy" rows="3" maxlength="1500"></textarea></label>
+            <label class="lt-full">Earlier letters on this subject (optional, one per line; printed as “In this context also read the earlier communications”)<textarea id="aiEarlier" rows="2" maxlength="1500" placeholder="Ref. No. EDN-CHM-DIET-123/2026 dated 01-10-2026"></textarea></label>
+          </div>
+          <div class="lt-acts"><button type="button" class="btn secondary" id="aiViewBtn">👁 View PDF</button>
+            <button type="button" class="btn" id="aiAddBtn">${e(opts.addLabel || 'Add this letter (PDF)')}</button>
+            <button type="button" class="btn secondary" id="aiAgain">Draft again</button></div>
+          <p id="aiPdfLink" class="lt-meta" hidden></p>
+        </div>
+        <p id="aiMsg" class="lt-msg lt-full"></p>
+      </div></fieldset>`;
+    const aiMsg = (t, ok) => { $('aiMsg').textContent = t; $('aiMsg').className = 'lt-msg lt-full ' + (ok ? 'ok' : 'bad'); };
+    // A reply goes to the sender (typed address); every other letter picks offices from the list.
+    const typedTo = () => !fresh && $('aiKind').value === kinds[0];
+    // Blocks are asked only when a block-level group is ticked; an office sent to gets no copy.
+    const syncTo = () => {
+      const sent = Array.from(document.querySelectorAll('.aiWho:checked'));
+      $('aiBlockPick').hidden = !sent.some(x => x.dataset.block);
+      const names = typedTo() ? [] : sent.map(x => x.value);
+      document.querySelectorAll('.aiCopy').forEach(c => {
+        const off = names.indexOf(c.value) >= 0;
+        if (off) c.checked = false;
+        c.disabled = off;
+        c.closest('.lt-copyrow').style.opacity = off ? .45 : '';
+      });
+    };
+    document.querySelectorAll('.aiWho').forEach(x => x.addEventListener('change', syncTo));
+    // The two lists open as pop-ups; under each button a short line says what is chosen.
+    const pickSummary = () => {
+      const who = Array.from(document.querySelectorAll('.aiWho:checked')).map(x => x.value);
+      $('aiWhoSum').textContent = who.length ? who.join('; ') : 'Nobody chosen yet.';
+      const copies = Array.from(document.querySelectorAll('.aiCopy:checked'))
+        .map(x => x.value + (x.closest('.lt-copyrow').querySelector('.aiCopyAct').checked ? ' (for n/a)' : ''));
+      $('aiCopySum').textContent = copies.length ? copies.join('; ') : 'No copies.';
+    };
+    p.querySelectorAll('[data-pick]').forEach(b => b.addEventListener('click', () => {
+      const d = $(b.dataset.pick);
+      if (d.showModal) d.showModal(); else d.setAttribute('open', '');
+    }));
+    p.querySelectorAll('dialog.lt-pick').forEach(d => {
+      d.querySelector('[data-pickdone]').addEventListener('click', () => { if (d.close) d.close(); else d.removeAttribute('open'); pickSummary(); });
+      d.addEventListener('close', pickSummary);
+    });
+    const field = () => {
+      const k = $('aiKind').value;
+      const toSender = typedTo();
+      $('aiToSender').hidden = !toSender;
+      $('aiToField').hidden = toSender;
+      $('aiByField').hidden = k !== 'Request for information / data';
+      $('aiEnclose').checked = !fresh && !toSender;   // directions / requests usually go with the original letter
+      syncTo();
+    };
+    // "Encl.:" lines: the original letter (when ticked) and the documents attached by number.
+    const enclosureLines = () => (($('aiEnclose').checked && !fresh) ? ['Copy of the letter ' + (i.reference ? 'No. ' + i.reference : '“' + i.title + '”')] : [])
+      .concat((opts.linked ? opts.linked() : []).map(d => d.title + (d.reference ? ' (No. ' + d.reference + ')' : '')));
+    const copyTo = () => Array.from(document.querySelectorAll('.aiCopy:checked'))
+      .map(x => x.value + (x.closest('.lt-copyrow').querySelector('.aiCopyAct').checked ? ' for necessary action please' : ''))
+      .concat($('aiCopyOther').value.split('\n').map(x => x.trim()).filter(Boolean)).join('\n');
+    const recipients = () => {
+      if (typedTo()) return $('aiTo').value.trim();
+      const picked = Array.from(document.querySelectorAll('.aiBlock:checked')).map(x => x.value);
+      const who = Array.from(document.querySelectorAll('.aiWho:checked')).map(x => x.value);
+      const blocks = $('aiAllBlocks').checked || !picked.length ? 'all blocks' : picked.map(b => b + ' block').join(', ');
+      const lines = who.map(w => {
+        const o = offices.find(k => k.name === w) || {};
+        if (!o.block) return w;   // an office: its words from the sheet, as they are
+        return (blocks === 'all blocks' ? 'All ' + w : w + ' (' + blocks + ')') + ', District Chamba';
+      });
+      $('aiAlso').value.split(/\n|;/).map(x => x.trim()).filter(Boolean).forEach(x => lines.push(x));
+      return lines.join('\n');
+    };
+    const senderOf = () => (data.aiSenders || []).find(x => x.name === $('aiSender').value);
+    // The signing officer's name and phone are remembered on this device, for each letterhead.
+    const signerKey = () => 'ltSigner:' + $('aiSender').value;
+    const fillSigner = () => {
+      let v = {};
+      try { v = JSON.parse(localStorage.getItem(signerKey()) || '{}'); } catch (err) { v = {}; }
+      $('aiSignName').value = v.name || ''; $('aiSignPhone').value = v.phone || '';
+    };
+    const saveSigner = () => {
+      try { localStorage.setItem(signerKey(), JSON.stringify({ name: $('aiSignName').value.trim(), phone: $('aiSignPhone').value.trim() })); } catch (err) {}
+    };
+    $('aiSender').addEventListener('change', () => {
+      const snd = senderOf();
+      if (snd && !$('aiDraft').hidden) { $('aiSign').value = snd.signature; $('aiPrefix').textContent = '(' + snd.prefix + '…)'; fillSigner(); }
+    });
+    $('aiKind').addEventListener('change', field);
+    $('aiAllBlocks').addEventListener('change', () => { $('aiBlocks').hidden = $('aiAllBlocks').checked; });
+    $('aiClose').addEventListener('click', () => { p.hidden = true; p.innerHTML = ''; });
+    field();
+    const draft = () => {
+      const to = recipients();
+      if (!$('aiPoints').value.trim()) { aiMsg('Write in simple words what the letter should say.', false); return; }
+      if (!to) { aiMsg('Write whom the letter goes to.', false); return; }
+      $('aiDraftBtn').disabled = true; aiMsg('Writing the draft… (about 10–20 seconds)', true);
+      staffRun().withSuccessHandler(d => {
+        $('aiDraftBtn').disabled = false; aiMsg('', true);
+        $('aiDraft').hidden = false;
+        $('aiDTo').value = d.to; $('aiSubject').value = d.subject; $('aiBody').value = d.body; $('aiSign').value = d.signature;
+        $('aiDCopy').value = d.copyTo || copyTo();
+        $('aiEncl').value = enclosureLines().join('\n');
+        const snd = senderOf();
+        $('aiSign').value = d.signature || (snd ? snd.signature : '');
+        $('aiPrefix').textContent = snd ? '(' + snd.prefix + '…)' : '';
+        fillSigner();
+        // The original letter's number and date go on the "Ref." line (Office Manual 11.4 (x)).
+        if (!fresh && i.reference && !$('aiRefLine').value) {
+          $('aiRefLine').value = (typedTo() ? 'Your letter No. ' : 'Letter No. ') + i.reference + (i.dated ? ' dated ' + i.dated : '') +
+            (typedTo() || !i.sender ? '' : ' of the ' + i.sender.replace(/^the\s+/i, '')) + '.';
+        }
+        $('aiDraft').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }).withFailureHandler(err => { $('aiDraftBtn').disabled = false; aiMsg(errText(err), false); })
+        .draftLetterWithAi({ itemId: i.id, kind: $('aiKind').value, points: $('aiPoints').value, to: to,
+          language: $('aiLang').value, replyBy: $('aiBy').value, copyTo: copyTo(), enclose: $('aiEnclose').checked && !fresh,
+          enclosures: enclosureLines().join('\n') });
+    };
+    $('aiDraftBtn').addEventListener('click', draft);
+    $('aiAgain').addEventListener('click', draft);
+    // The PDF is made on the server; "View PDF" shows it before it is added to the report.
+    // A PDF already made for exactly these words is reused by "Add this letter".
+    const pdfPayload = () => ({ itemId: i.id, kind: $('aiKind').value, to: $('aiDTo').value, subject: $('aiSubject').value,
+      body: $('aiBody').value, signature: $('aiSign').value, copyTo: $('aiDCopy').value, enclosures: $('aiEncl').value,
+      sender: $('aiSender').value, language: $('aiLang').value, referenceNumber: $('aiRef').value, dated: $('aiDated').value,
+      priority: $('aiPrio').value, refLine: $('aiRefLine').value, earlier: $('aiEarlier').value,
+      signerName: (saveSigner(), $('aiSignName').value), signerPhone: $('aiSignPhone').value });
+    let made = null;   // { key, file }
+    const pdfUrl = file => {
+      const bin = atob(file.data);
+      const bytes = new Uint8Array(bin.length);
+      for (let k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k);
+      return URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+    };
+    const viewLinks = file => {
+      const url = pdfUrl(file);
+      return `<a href="${url}" target="_blank" rel="noopener">Open the PDF</a> · <a href="${url}" download="${e(file.fileName)}">Download</a>`;
+    };
+    const makePdf = (busyBtn, done) => {
+      const payload = pdfPayload();
+      const key = JSON.stringify(payload);
+      if (made && made.key === key) { done(made.file); return; }
+      busyBtn.disabled = true; aiMsg('Making the PDF… (fitting it to the pages can take up to half a minute)', true);
+      staffRun().withSuccessHandler(file => {
+        busyBtn.disabled = false; aiMsg('', true);
+        made = { key: key, file: file };
+        done(file);
+      }).withFailureHandler(err => { busyBtn.disabled = false; aiMsg(errText(err), false); })
+        .makeLetterPdf(payload);
+    };
+    $('aiViewBtn').addEventListener('click', () => makePdf($('aiViewBtn'), file => {
+      $('aiPdfLink').hidden = false;
+      $('aiPdfLink').innerHTML = '📄 ' + viewLinks(file) + ' — if it needs a change, correct the text above and press “View PDF” again.';
+    }));
+    $('aiAddBtn').addEventListener('click', () => {
+      if (opts.onAdd) { makePdf($('aiAddBtn'), file => opts.onAdd(file, { subject: $('aiSubject').value, ref: $('aiRef').value })); return; }
+      const chosen = Array.from(document.querySelectorAll('.lt-filerow .ltFile')).filter(x => x.files.length).length;
+      if (aiFiles.filter(Boolean).length + chosen >= (data.maxFiles || 6)) { aiMsg('At most ' + (data.maxFiles || 6) + ' letters at a time.', false); return; }
+      makePdf($('aiAddBtn'), file => {
+        aiFiles.push(file);
+        const n = aiFiles.filter(Boolean).length;
+        $('ltRows').insertAdjacentHTML('beforeend', `<div class="lt-box lt-airow" style="border:1px solid #bbf7d0;background:#f0fdf4;margin:0">
+          <strong>Letter written with AI ${n}:</strong> ${e(file.kind)} · to ${e(file.addressedTo)}<div class="lt-meta">${e(file.fileName)} · ${viewLinks(file)}</div>
+          <div class="lt-meta">Press “Write a letter with AI” again for another letter (e.g. a reply and a request for data).</div>
+          <button type="button" class="btn secondary small" data-airemove="${aiFiles.length - 1}">Remove</button></div>`);
+        if (!$('ltActNote').value.trim()) $('ltActNote').value = file.kind + ': ' + $('aiSubject').value;
+        p.hidden = true; p.innerHTML = '';
+        msg('');
+      });
+    });
+    if ($('ltRows')) $('ltRows').onclick = ev => {
+      const b = ev.target.closest('[data-airemove]');
+      if (!b) return;
+      aiFiles[Number(b.dataset.airemove)] = null;
+      b.closest('.lt-airow').remove();
+    };
+    p.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function reviewDialog(i, decision) {
+    const w = decision === 'close' ? ['Close this letter', 'Close', 'Comment (optional)'] : ['Return for more action', 'Return', 'What more is needed *'];
+    openDialog(`<h2>${w[0]}</h2><p class="lt-meta">${e(i.title)} · ${e(i.assigneeName)}</p>
+      <form id="ltRevForm" class="lt-form"><label class="lt-full">${w[2]}<textarea id="ltRevNote" maxlength="1000"${decision === 'return' ? ' required' : ''}></textarea></label>
+      <label class="lt-full">Verbal orders (optional, one line)<input id="ltRevOrders" maxlength="500" placeholder="e.g. Principal: issue by email today"></label>
+      ${decision === 'close' ? '<p class="lt-full lt-meta" style="margin:0">Closing approves the letter(s): they then wait under “To issue” until their issue (with the despatch number) is recorded.</p>' : ''}
+      <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltRevBtn">${w[1]}</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div></form>
+      <p id="ltDlgMsg" class="lt-msg"></p>`);
+    $('ltRevForm').addEventListener('submit', ev => {
+      ev.preventDefault();
+      $('ltRevBtn').disabled = true;
+      staffRun().withSuccessHandler(res => { closeDialog(); msg(res.message, true); load(); })
+        .withFailureHandler(err => { $('ltRevBtn').disabled = false; dlgMsg(errText(err), false); })
+        .reviewLetterAction(i.id, decision, $('ltRevNote').value, $('ltRevOrders').value);
+    });
+  }
+
+  /* ---------- New letter: written fresh, not in action on a letter ---------- */
+  function newLetterDialog() {
+    const reviewers = data.reviewers || [];
+    const cats = data.categories || [];
+    openDialog(`<h2>✍ New letter</h2>
+      <p class="lt-meta">Write a new letter (not a reply to a letter on the website). It gets its own document number and goes to the person you choose for review: they Close it (approved) or Return it with a comment.</p>
+      <div class="lt-form">
+        <label>Send for review to *<select id="nlReviewer"><option value="">Choose…</option>${reviewers.map(r =>
+          `<option value="${e(r.email)}">${e(r.name)}${r.role ? ' (' + e(r.role) + ')' : ''}</option>`).join('')}</select></label>
+        <label>Priority<select id="nlPriority">${prioOptions('Ordinary')}</select></label>
+        <label>Category<select id="nlCategory">${cats.map(c => `<option${/^miscellaneous$/i.test(c) ? ' selected' : ''}>${e(c)}</option>`).join('')}</select></label>
+        ${linkerHtml()}
+        <label class="lt-full">Enclosure files (optional: annexures, lists, sheets)<input id="nlEncl" type="file" multiple accept="${FILE_ACCEPT}"></label>
+        <label class="lt-full">Note for the reviewer (optional)<textarea id="nlNote" rows="2" maxlength="2000"></textarea></label>
+        <div class="lt-full lt-acts" style="margin:0">
+          ${data.canUseAi ? '<button type="button" class="btn" id="nlAi">✍️ Write it with AI</button>' : ''}
+          <button type="button" class="btn secondary" id="nlUploadOpen">📎 Upload a letter I wrote</button>
+          <button type="button" class="btn secondary" data-lt="cancel">Cancel</button>
+        </div>
+        <fieldset class="lt-full lt-box" id="nlUpload" hidden style="border:1px solid #e2e8f0;margin:0">
+          <legend class="lt-meta">The letter's file</legend>
+          <div class="lt-form">
+            <label>What is it *<select id="nlKind">${(data.newKinds || []).concat(['Other']).map(k => `<option>${e(k)}</option>`).join('')}</select></label>
+            <label>Subject *<input id="nlSubject" maxlength="400"></label>
+            <label>Addressed to *<input id="nlTo" maxlength="300"></label>
+            <label>Reference number<input id="nlRef" maxlength="100"></label>
+            <label class="lt-full">File *<input id="nlFile" type="file" accept="${FILE_ACCEPT}"></label>
+            <div class="lt-full lt-acts" style="margin:0"><button type="button" class="btn" id="nlSend">Send for review</button></div>
+          </div>
+        </fieldset>
+        <div class="lt-full" id="ltAiPanel" hidden></div>
+      </div>
+      <p id="ltDlgMsg" class="lt-msg"></p>`);
+    const linker = bindLinker();
+    let busy = false;
+    // Saves the letter, then its enclosure files one by one.
+    const send = (file, meta, btn) => {
+      if (busy) return;
+      if (!$('nlReviewer').value) { dlgMsg('Choose who should review the letter.', false); $('nlReviewer').focus(); return; }
+      linker.get().then(linked => {
+        busy = true; if (btn) btn.disabled = true;
+        dlgMsg('Saving the letter…', true);
+        staffRun().withSuccessHandler(res => {
+          const files = Array.from($('nlEncl').files || []);
+          const notes = [res.message];
+          const next = () => {
+            const f = files.shift();
+            if (!f) { closeDialog(); msg(notes.join(' '), true); view = 'done'; load(); return; }
+            dlgMsg('Adding enclosure ' + f.name + '…', true);
+            readFile(f).then(r => staffRun().withSuccessHandler(x => { notes.push(x.message); next(); })
+              .withFailureHandler(err => { notes.push(f.name + ': ' + errText(err)); next(); })
+              .addEnclosure({ parentId: res.docId, data: r.data, fileName: r.fileName, mimeType: r.mimeType, title: f.name.replace(/\.[^.]+$/, '') }))
+              .catch(err => { notes.push(errText(err)); next(); });
+          };
+          next();
+        }).withFailureHandler(err => { busy = false; if (btn) btn.disabled = false; dlgMsg(errText(err), false); })
+          .createNewLetter(Object.assign({ reviewer: $('nlReviewer').value, category: $('nlCategory').value, priority: $('nlPriority').value,
+            note: $('nlNote').value, linkedIds: linked.map(d => d.id) }, meta, { file: file }));
+      }).catch(err => dlgMsg(errText(err), false));
+    };
+    if ($('nlAi')) $('nlAi').addEventListener('click', () => {
+      $('nlUpload').hidden = true;
+      aiPanel({ id: '', sender: '', title: '', reference: '', priority: $('nlPriority').value }, [], { fresh: true, linked: linker.docs,
+        addLabel: 'Save and send for review',
+        onAdd: (file, m) => send({ data: file.data, fileName: file.fileName, mimeType: file.mimeType, source: file.source, sourceSig: file.sourceSig },
+          { kind: file.kind, subject: m.subject, addressedTo: file.addressedTo, referenceNumber: file.referenceNumber }, $('aiAddBtn')) });
+    });
+    $('nlUploadOpen').addEventListener('click', () => { $('nlUpload').hidden = false; $('ltAiPanel').hidden = true; });
+    $('nlSend').addEventListener('click', async () => {
+      const f = $('nlFile').files[0];
+      if (!f) { dlgMsg('Choose the letter\'s file.', false); return; }
+      if (!$('nlSubject').value.trim() || !$('nlTo').value.trim()) { dlgMsg('Write the subject and whom the letter is addressed to.', false); return; }
+      let r;
+      try { r = await readFile(f); } catch (err) { dlgMsg(errText(err), false); return; }
+      send(r, { kind: $('nlKind').value, subject: $('nlSubject').value, addressedTo: $('nlTo').value, referenceNumber: $('nlRef').value }, $('nlSend'));
+    });
+  }
+  // The "✍ New letter" item in the page's top menu.
+  window.openNewLetter = function() {
+    if (data) newLetterDialog(); else load(newLetterDialog);
+  };
+
+  document.addEventListener('click', ev => {
+    const nl = ev.target.closest('[data-newletter]');
+    if (nl) { setTimeout(window.openNewLetter, 0); return; }
+    const chip = ev.target.closest('[data-ltview]');
+    if (chip) { view = chip.dataset.ltview; render(); return; }
+    const b = ev.target.closest('[data-lt]');
+    if (!b) return;
+    if (b.dataset.lt === 'cancel') { closeDialog(); return; }
+    if (b.dataset.lt === 'issue-reg') { msg(''); issueDialog(null, b.dataset.doc); return; }
+    if (b.dataset.lt === 'final') { msg(''); finalDialog(b.dataset.doc); return; }
+    if (b.dataset.lt === 'diaryno-reg') { const d = (data.diary || []).find(x => x.docId === b.dataset.doc); if (d) { msg(''); diaryNoDialog(d); } return; }
+    const i = byId(b.dataset.id);
+    if (!i) return;
+    msg('');
+    if (b.dataset.lt === 'act') actDialog(i);
+    else if (b.dataset.lt === 'close' || b.dataset.lt === 'return') reviewDialog(i, b.dataset.lt);
+    else if (b.dataset.lt === 'issue') issueDialog(i, b.dataset.doc);
+    else if (b.dataset.lt === 'problem') problemDialog(i);
+    else if (b.dataset.lt === 'remark') remarkDialog(i);
+    else if (b.dataset.lt === 'diaryno') diaryNoDialog(i);
+  });
+
+  load();
+});
+</script>
+
+    </section>
+    <section id="docsPanel">
+    <div id="listTools"></div>
+    <div class="sectionhead">
+      <div class="scope" role="group" aria-label="Which documents to show">
+        <button type="button" data-scope="restricted" aria-pressed="true">Private</button>
+        <button type="button" data-scope="all" aria-pressed="false">All Documents</button>
+      </div>
+      <span id="count" class="meta"></span>
+    </div>
+    <div id="docs" class="docs"><div class="empty">Loading documents…</div></div>
+    </section>
+  </main>
+  <dialog id="errorDialog">
+    <h2 id="errorTitle">Access problem</h2>
+    <p id="errorText"></p>
+    <div class="dialogactions"><a class="btn" id="errorOk" target="_top" rel="noopener">OK</a></div>
+  </dialog>
+
+  <footer>© DIET Chamba · These documents are for authorised staff only. Please do not share or download them.</footer>
+
+  <script>
+// ---- Document card kit: serial number, date filter and upload line, the same on every list ----
+var CardKit = (function() {
+  var state = { range: '', from: '', to: '' };
+  var bar = null;
+  var onChange = function() {};
+  function h(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function(c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function day(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function bounds() {
+    var now = new Date(), t = day(now);
+    // Whole calendar periods: this week is Monday to Sunday, this month the 1st to the last day.
+    if (state.range === 'today') return [t, t];
+    if (state.range === 'week') {
+      var m = new Date(now); m.setDate(m.getDate() - ((m.getDay() + 6) % 7));
+      var s = new Date(m); s.setDate(m.getDate() + 6);
+      return [day(m), day(s)];
+    }
+    if (state.range === 'month') return [t.slice(0, 8) + '01', day(new Date(now.getFullYear(), now.getMonth() + 1, 0))];
+    if (state.range === 'year') return [t.slice(0, 5) + '01-01', t.slice(0, 5) + '12-31'];
+    if (state.range === 'custom') return [state.from || '0000-01-01', state.to || '9999-12-31'];
+    return null;
+  }
+  // The date filter uses the day the document was uploaded ("Uploaded on").
+  function passes(d) {
+    var b = bounds();
+    if (!b) return true;
+    if (b[0] > b[1]) b = [b[1], b[0]];   // From and To entered the wrong way round
+    var x = String(d.uploadedAtIso || '').slice(0, 10);
+    return !!x && x >= b[0] && x <= b[1];
+  }
+  function sync() {
+    if (!bar) return;
+    Array.prototype.forEach.call(bar.querySelectorAll('button[data-range]'), function(b) {
+      b.classList.toggle('on', b.getAttribute('data-range') === state.range);
+    });
+    bar.querySelector('[data-df="from"]').value = state.from;
+    bar.querySelector('[data-df="to"]').value = state.to;
+  }
+  function mount(el, callback) {
+    if (!el) return;
+    bar = el;
+    onChange = callback || onChange;
+    el.className = 'datebar';
+    el.setAttribute('role', 'group');
+    el.setAttribute('aria-label', 'Filter by upload date');
+    el.innerHTML = '<span class="dblabel">Uploaded on</span>' + [['', 'All dates'], ['today', 'Today'], ['week', 'This week'], ['month', 'This month'], ['year', 'This year']]
+      .map(function(r) { return '<button type="button" data-range="' + r[0] + '">' + r[1] + '</button>'; }).join('') +
+      '<label>From <input type="date" data-df="from" aria-label="Uploaded from"></label>' +
+      '<label>To <input type="date" data-df="to" aria-label="Uploaded up to"></label>';
+    el.addEventListener('click', function(ev) {
+      var b = ev.target.closest('button[data-range]');
+      if (!b) return;
+      state = { range: b.getAttribute('data-range'), from: '', to: '' };
+      sync(); onChange();
+    });
+    el.addEventListener('change', function(ev) {
+      var k = ev.target.getAttribute('data-df');
+      if (!k) return;
+      state[k] = ev.target.value;
+      state.range = (state.from || state.to) ? 'custom' : '';
+      sync(); onChange();
+    });
+    sync();
+  }
+  function reset() { state = { range: '', from: '', to: '' }; sync(); }
+  // Typing a document number (e.g. 12 or #12) finds that document.
+  function serialQuery(q) {
+    var m = String(q || '').trim().match(/^(?:no\.?\s*|#)?(\d{1,6})$/i);
+    return m ? Number(m[1]) : 0;
+  }
+  // A reply number such as 4.1 finds document 4, whose action history holds that letter.
+  function replyQuery(q) {
+    var m = String(q || '').trim().match(/^(?:no\.?\s*|#)?(\d{1,6}(?:\.\d{1,3})?(?:-[a-z]{1,3})?)$/i);
+    return m && /[.-]/.test(m[1]) ? m[1].toUpperCase() : '';
+  }
+  function hasReply(d, no) {
+    return (d.trail || []).some(function(st) { return (st.letters || []).some(function(l) { return String(l.no) === no; }); }) ||
+      (d.enclosures || []).some(function(x) { return String(x.no) === no; });
+  }
+  function filter(list, q, textMatch) {
+    var n = serialQuery(q), r = replyQuery(q);
+    var exact = n ? list.filter(function(d) { return Number(d.serial) === n; })
+      : r ? list.filter(function(d) { return hasReply(d, r); }) : [];
+    return (exact.length ? exact : list.filter(textMatch)).filter(passes);
+  }
+  function serialHtml(d) {
+    return d && d.serial ? '<div class="serial" title="Document number ' + h(d.serial) + '" aria-label="Document number ' + h(d.serial) + '">' + h(d.serial) + '</div>' : '';
+  }
+  // "Uploaded by Name (email) · 18 Dec 2026 14:11"
+  function uploaderHtml(name, email, when) {
+    var who;
+    if (name === 'Drive inbox' || email === 'Drive inbox') who = 'from the Drive inbox';
+    else if (name && email && name !== email) who = 'by ' + h(name) + ' (' + h(email) + ')';
+    else if (name || email) who = 'by ' + h(name || email);
+    else who = '';
+    if (!who && !when) return '';
+    return '<p class="uploader">Uploaded' + (who ? ' ' + who : '') + (when ? ' · ' + h(when) : '') + '</p>';
+  }
+  // "View action history": the replies / letters written in action on this document, numbered 4.1, 4.2 ...
+  function docLink(x) {
+    var url = /^https:\/\/drive\.google\.com\//i.test(String(x.url || '')) ? x.url : '';
+    return (x.no ? '<strong class="lt-no">' + h(x.no) + '</strong> ' : '') +
+      (url ? '<a href="' + h(url) + '" target="_blank" rel="noopener noreferrer">' + h(x.title) + '</a>' : h(x.title));
+  }
+  // Files that came with the letter (numbered 12-A, 12-B ...).
+  function enclosuresHtml(d) {
+    var list = (d && d.enclosures) || [];
+    if (!list.length) return '';
+    return '<details class="lt-trail"><summary>Enclosures (' + list.length + ')</summary><ul class="lt-encl">' +
+      list.map(function(x) { return '<li>' + docLink(x) + '</li>'; }).join('') + '</ul></details>';
+  }
+  function trailHtml(d) {
+    var steps = (d && d.trail) || [];
+    if (!steps.length) return enclosuresHtml(d);
+    var count = steps.reduce(function(n, st) { return n + (st.letters || []).length; }, 0);
+    return enclosuresHtml(d) + '<details class="lt-trail"><summary>View action history (' + count + (count === 1 ? ' letter' : ' letters') + ')</summary>' +
+      '<ol class="lt-steps">' + steps.map(function(st) {
+        return '<li><strong>' + h(st.what) + '</strong> <span class="lt-meta">' + h(st.when) + '</span><ul>' +
+          (st.letters || []).map(function(l) {
+            var url = /^https:\/\/drive\.google\.com\//i.test(String(l.url || '')) ? l.url : '';
+            return '<li>' + (l.no ? '<strong class="lt-no">' + h(l.no) + '</strong> ' : '') +
+              (url ? '<a href="' + h(url) + '" target="_blank" rel="noopener noreferrer">' + h(l.title) + '</a>' : h(l.title)) +
+              (l.to ? ' <span class="lt-meta">· to ' + h(l.to) + '</span>' : '') + '</li>';
+          }).join('') +
+          ((st.linked || []).length ? '<li><span class="lt-meta">Documents attached:</span> ' +
+            st.linked.map(docLink).join(', ') + '</li>' : '') + '</ul></li>';
+      }).join('') + '</ol></details>';
+  }
+  return { mount: mount, reset: reset, passes: passes, filter: filter, active: function() { return !!state.range; },
+           serialHtml: serialHtml, uploaderHtml: uploaderHtml, trailHtml: trailHtml, enclosuresHtml: enclosuresHtml };
+})();
+// ---- List tools: the same search, year, sort, date and Browse boxes as the public website ----
+var ListTools = (function() {
+  var root = null, onChange = function() {};
+  // The three Browse dropdowns, like the public website: '' = any. They can be combined.
+  var picks = { category: '', intervention: '', coordinator: '' };
+  var docs = [], cats = [], ivs = [], cos = [];
+  function h(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function(c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function q(k) { return root.querySelector('[data-k="' + k + '"]'); }
+  var FIELDS = [['category', 'Category'], ['intervention', 'Intervention'], ['coordinator', 'Coordinator']];
+  function anyPick() { return !!(picks.category || picks.intervention || picks.coordinator); }
+  function pickedMatch(d) { return FIELDS.every(function(f) { return !picks[f[0]] || d[f[0]] === picks[f[0]]; }); }
+  function when(d) { return Date.parse(d.issueDateIso || d.uploadedAtIso || '') || 0; }
+  // The Search button shows or hides the search box, year, sort and dates; it stays coloured
+  // while any of them is in use.
+  function searchInUse() { return !!(q('q').value.trim() || q('year').value || q('sort').value !== 'new' || CardKit.active()); }
+  function changed() { if (root) q('stoggle').classList.toggle('on', searchInUse()); onChange(); }
+  function mount(el, callback) {
+    if (!el) return;
+    root = el;
+    onChange = callback || onChange;
+    el.innerHTML =
+      '<div class="khead"><h3>Browse</h3><button type="button" class="searchtoggle" data-k="stoggle" aria-expanded="false">' +
+        '<span aria-hidden="true">🔍</span> Search</button></div>' +
+      '<div class="kspanel" data-k="spanel" hidden>' +
+      '<div class="ktools" role="search">' +
+        '<div class="ksearch"><input data-k="q" type="search" placeholder="Search document no., title, reference or keyword" aria-label="Search documents" autocomplete="off" enterkeyhint="search"></div>' +
+        '<select data-k="year" aria-label="Filter by year"><option value="">All years</option></select>' +
+        '<select data-k="sort" aria-label="Sort documents"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="az">Title A–Z</option></select>' +
+      '</div>' +
+      '<div data-k="dates"></div>' +
+      '</div>' +
+      '<div class="kbrowse kpick">' +
+        FIELDS.map(function(f) {
+          return '<select data-k="' + f[0] + '" aria-label="' + f[1] + '"><option value="">' + f[1] + '</option></select>';
+        }).join('') +
+      '</div>';
+    q('q').addEventListener('input', changed);
+    q('year').addEventListener('change', changed);
+    q('sort').addEventListener('change', changed);
+    CardKit.mount(q('dates'), changed);
+    q('stoggle').addEventListener('click', function() {
+      var open = q('spanel').hidden;
+      q('spanel').hidden = !open;
+      this.setAttribute('aria-expanded', String(open));
+      if (open) q('q').focus();
+    });
+    FIELDS.forEach(function(f) {
+      q(f[0]).addEventListener('change', function() { picks[f[0]] = this.value; tiles(); changed(); });
+    });
+  }
+  // The documents in view, with the category, intervention and coordinator names to offer as tiles.
+  function setData(list, categories, interventions, coordinators) {
+    docs = list || [];
+    cats = (categories && categories.length ? categories : docs.map(function(d) { return d.category; })).filter(Boolean);
+    ivs = (interventions && interventions.length ? interventions : docs.map(function(d) { return d.intervention; })).filter(Boolean);
+    cats = cats.filter(function(c, i) { return cats.indexOf(c) === i; });
+    ivs = ivs.filter(function(c, i) { return ivs.indexOf(c) === i; });
+    cos = (coordinators || []).concat(docs.map(function(d) { return d.coordinator; })).filter(Boolean);
+    cos = cos.filter(function(c, i) { return cos.indexOf(c) === i; }).sort(function(a, b) { return a.localeCompare(b); });
+    if (!root) return;
+    var y = q('year'), keep = y.value;
+    var years = docs.map(function(d) { return String(d.issueDateIso || '').slice(0, 4); }).filter(function(v) { return /^\d{4}$/.test(v); });
+    years = years.filter(function(v, i) { return years.indexOf(v) === i; }).sort().reverse();
+    y.innerHTML = '<option value="">All years</option>' + years.map(function(v) { return '<option>' + v + '</option>'; }).join('');
+    y.value = years.indexOf(keep) !== -1 ? keep : '';
+    tiles();
+  }
+  // Fills each dropdown with the names that have documents (and the chosen one), with counts.
+  function tiles() {
+    if (!root) return;
+    var lists = { category: cats, intervention: ivs, coordinator: cos };
+    FIELDS.forEach(function(f) {
+      var field = f[0], counts = {};
+      docs.forEach(function(d) { var g = d[field]; if (g) counts[g] = (counts[g] || 0) + 1; });
+      var names = lists[field].filter(function(c) { return counts[c] || c === picks[field]; });
+      if (picks[field] && names.indexOf(picks[field]) === -1) names.push(picks[field]);
+      var sel = q(field);
+      sel.innerHTML = '<option value="">' + f[1] + '</option>' + names.map(function(c) {
+        return '<option value="' + h(c) + '">' + h(c) + ' (' + (counts[c] || 0) + ')</option>';
+      }).join('');
+      sel.value = picks[field];
+      sel.classList.toggle('on', !!picks[field]);
+    });
+  }
+  // Search (every word, or a document number), year, Browse pick, dates, then sort.
+  function apply(list, textOf) {
+    if (!root) return list;
+    var text = q('q').value, year = q('year').value, sort = q('sort').value;
+    var words = text.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    var out = CardKit.filter(list.filter(function(d) {
+      return (!year || String(d.issueDateIso || '').slice(0, 4) === year) && pickedMatch(d);
+    }), text, function(d) {
+      var hay = String(textOf ? textOf(d) : [d.title, d.category, d.intervention, d.coordinator, d.referenceNumber, d.description].join(' ')).toLowerCase();
+      return words.every(function(w) { return hay.indexOf(w) !== -1; });
+    });
+    return out.slice().sort(function(a, b) {
+      if (sort === 'az') return String(a.title || '').localeCompare(String(b.title || ''));
+      var diff = sort === 'old' ? when(a) - when(b) : when(b) - when(a);
+      return diff || (sort === 'old' ? 1 : -1) * ((Number(a.serial) || 0) - (Number(b.serial) || 0));
+    });
+  }
+  function active() { return !!(root && (q('q').value.trim() || q('year').value || q('sort').value !== 'new' || anyPick() || CardKit.active())); }
+  function reset() {
+    if (!root) return;
+    q('q').value = ''; q('year').value = ''; q('sort').value = 'new'; picks.category = picks.intervention = picks.coordinator = ''; CardKit.reset(); tiles(); q('stoggle').classList.remove('on');
+  }
+  return { mount: mount, setData: setData, apply: apply, active: active, reset: reset };
+})();
+
+    // Every call to the server carries this page's sign-in session (StaffSignIn.gs), so the
+    // server knows who is using the page. staffRun() works like google.script.run.
+    const STAFF_SESSION = (window.STAFF_WEB ? window.STAFF_WEB.session() : '');
+    const STAFF_URL = 'website';
+    function staffRun() {
+      const make = (ok, fail, user) => new Proxy({}, {
+        get: (target, name) => {
+          if (name === 'withSuccessHandler') return f => make(f, fail, user);
+          if (name === 'withFailureHandler') return f => make(ok, f, user);
+          if (name === 'withUserObject') return u => make(ok, fail, u);
+          return (...args) => {
+            let run = google.script.run;
+            // An action that emailed someone also offers the message on WhatsApp (WhatsAppUi.html).
+            if (ok) run = run.withSuccessHandler((r, u) => { ok(r, u); if (typeof showWhatsApp === 'function') showWhatsApp(r); });
+            else run = run.withSuccessHandler(r => { if (typeof showWhatsApp === 'function') showWhatsApp(r); });
+            if (fail) run = run.withFailureHandler(fail);
+            if (user !== undefined) run = run.withUserObject(user);
+            run.staffCall(STAFF_SESSION, String(name), args);
+          };
+        }
+      });
+      return make(null, null, undefined);
+    }
+    // Opens another staff page (or signs out) with this sign-in, without putting it in the address.
+    function openStaffPage(fields, target) {
+      // On the website (staff-api.js) staff pages are plain website pages.
+      if (window.STAFF_WEB) return window.STAFF_WEB.open(fields, target);
+      const form = document.createElement('form');
+      form.method = 'post';
+      form.action = STAFF_URL;
+      form.target = target || '_top';
+      Object.entries(Object.assign({ session: STAFF_SESSION }, fields || {})).forEach(([k, v]) => {
+        const input = document.createElement('input');
+        input.type = 'hidden'; input.name = k; input.value = v;
+        form.appendChild(input);
+      });
+      document.body.appendChild(form);
+      form.submit();
+      form.remove();
+    }
+    document.addEventListener('click', event => {
+      const link = event.target.closest && event.target.closest('a.signout');
+      if (!link || !STAFF_SESSION || !STAFF_URL) return;
+      event.preventDefault();
+      openStaffPage({ signout: '1' });
+    });
+    let allDocs = [];
+    let allCats = [];
+    let scope = 'restricted';   // 'restricted' or 'all'
+
+    // "Private" shows the staff-only documents; "All Documents" adds the public ones.
+    function scopedDocs() { return scope === 'all' ? allDocs : allDocs.filter(d => !d.isPublic); }
+    function setScope(next) {
+      scope = next === 'all' ? 'all' : 'restricted';
+      document.querySelectorAll('.scope button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.scope === scope)));
+      ListTools.setData(scopedDocs(), allCats, []);
+      renderDocs();
+    }
+
+    let firstLoadDone = false;
+    let lastLoad = 0;
+    let lastStamp = '';   // when the server last saved a change, as of the last read (Fresh.gs)
+
+    function load(quiet) {
+      lastLoad = Date.now();
+      staffRun()
+        .withSuccessHandler(data => {
+          lastStamp = String(data.stamp || '');
+          if (quiet) {
+            // A quiet re-read (see keepFresh): only the list changes, nothing the person is doing.
+            allDocs = data.documents || [];
+            allCats = data.categories || [];
+            setScope(scope);
+            return;
+          }
+          firstLoadDone = true;
+          allDocs = data.documents || [];
+          document.getElementById('who').textContent = 'Signed in as ' + data.email +
+            ((data.groups || []).length ? ' · ' + data.groups.join(', ') : '');
+          allCats = data.categories || [];
+          // Start on the Private documents; when there are none, on all of them.
+          setScope(allDocs.some(d => !d.isPublic) ? 'restricted' : 'all');
+          document.getElementById('menu').hidden = false;
+          if (data.canEditDirectory) {
+            document.getElementById('dirTab').hidden = false;
+            loadDirectory();
+          }
+          // People who only have letters to act on start on "My letters".
+          if (data.lettersOnly) showTab('lettersPanel');
+        })
+        .withFailureHandler(error => {
+          if (quiet) return;   // the next try comes soon
+          document.getElementById('who').textContent = 'Access not available';
+          document.getElementById('count').textContent = '';
+          document.getElementById('docs').innerHTML = '<div class="empty">No documents to show.</div>';
+          showProblem(error && error.message ? error.message : String(error));
+        })
+        .getMembersPageData();
+    }
+
+    // Where the OK button goes (your public website).
+    const HOME_URL = './';
+
+    function friendlyMessage(text) {
+      const s = String(text || '');
+      return /do not have permission to access the requested document|access denied/i.test(s)
+        ? 'Your Google account does not have access to this area. If you think it should, please contact the website administrator.'
+        : s;
+    }
+
+    function showProblem(text) {
+      document.getElementById('errorText').textContent = friendlyMessage(text);
+      document.getElementById('errorOk').href = HOME_URL;
+      const dialog = document.getElementById('errorDialog');
+      if (!dialog.open) dialog.showModal();
+    }
+
+    function dateValue(iso) {
+      const parsed = Date.parse(iso || '');
+      return Number.isNaN(parsed) ? 0 : parsed;
+    }
+
+    function renderDocs() {
+      const docs = ListTools.apply(scopedDocs(), d =>
+        [d.title, d.category, d.intervention, d.coordinator, d.referenceNumber, d.description, d.sender, d.addressedTo, d.uploadedBy, d.uploaderEmail, d.issueDate].join(' '));
+
+      document.getElementById('count').textContent = docs.length + ' document(s)';
+      const fact = (label, value) => value ? `<div><dt>${label}</dt><dd>${esc(value)}</dd></div>` : '';
+      document.getElementById('docs').innerHTML = docs.length ? docs.map(d => `
+        <article class="doc">
+          ${CardKit.serialHtml(d)}
+          <div class="tags">${d.category ? `<span class="tag">${esc(d.category)}</span>` : ''}${d.intervention ? `<span class="tag soft">${esc(d.intervention)}</span>` : ''}</div>
+          <h3>${esc(d.title)}</h3>
+          <dl class="facts">${fact('Dated:', d.issueDate)}${fact('Ref. no.', d.referenceNumber)}${fact('From', d.sender)}${fact('To', d.addressedTo)}</dl>
+          ${d.description ? `<p class="desc">${esc(d.description)}</p>` : ''}
+          ${CardKit.trailHtml(d)}
+          <div class="actions">
+            <a class="btn" href="${esc(d.viewUrl)}" target="_blank" rel="noopener noreferrer" aria-label="View ${esc(d.title)} (opens in a new tab)">View</a>
+          </div>
+          ${CardKit.uploaderHtml(d.uploadedBy, d.uploaderEmail, d.uploadedAt)}
+        </article>`).join('') :
+        (scope === 'restricted' && !scopedDocs().length ? '<div class="empty">There are no Private documents for you yet. Press All Documents to see the public ones.</div>' : '<div class="empty">No documents to show. Try another keyword, category or date, or check back later.</div>');
+    }
+
+    function esc(value) {
+      return String(value == null ? '' : value).replace(/[&<>"']/g, c => ({
+        '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+      }[c]));
+    }
+
+    ListTools.mount(document.getElementById('listTools'), renderDocs);
+    document.querySelector('.scope').addEventListener('click', event => {
+      const b = event.target.closest('button[data-scope]');
+      if (b && b.dataset.scope !== scope) setScope(b.dataset.scope);
+    });
+
+    // ---- DEO directory ----
+    let dirEntries = [];
+    let editingEntry = '';
+    let dirInfo = { blocks: [], myBlock: '', isManager: false, schoolGroups: [] };
+    let importRows = [];
+
+    function showTab(id) {
+      document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === id));
+      document.getElementById('docsPanel').hidden = id !== 'docsPanel';
+      document.getElementById('dirPanel').hidden = id !== 'dirPanel';
+      document.getElementById('lettersPanel').hidden = id !== 'lettersPanel';
+    }
+
+    function dirMessage(text, ok) {
+      const el = document.getElementById('dMsg');
+      el.textContent = text || '';
+      el.className = 'msg ' + (ok ? 'ok' : 'bad');
+    }
+
+    function loadDirectory() {
+      staffRun()
+        .withSuccessHandler(data => {
+          const groups = data.groups || [];
+          document.getElementById('dGroup').innerHTML = groups.map(g => `<option>${esc(g)}</option>`).join('');
+          document.getElementById('dFilter').innerHTML = '<option value="">All groups</option>' +
+            groups.map(g => `<option>${esc(g)}</option>`).join('');
+          dirInfo = data;
+          const blockSel = document.getElementById('dBlock');
+          const blocks = data.isManager ? (data.blocks || []) : (data.myBlock ? [data.myBlock] : []);
+          blockSel.innerHTML = (data.isManager && blocks.length > 1 ? '<option value="">Choose a block</option>' : '') +
+            blocks.map(b => `<option>${esc(b)}</option>`).join('');
+          blockSel.disabled = !data.isManager;
+          document.getElementById('dBlockNote').textContent = data.isManager
+            ? 'Block must be one of: ' + (data.blocks || []).join(', ') + '.'
+            : (data.myBlock ? 'Every row is saved for ' + data.myBlock + ' block.' : '');
+          if (!data.isManager && !data.myBlock) {
+            dirMessage('Your block has not been set yet, so you cannot add entries. Please ask the website administrator to set your block.', false);
+          }
+          dirEntries = data.entries || [];
+          renderDirectory();
+        })
+        .withFailureHandler(error => dirMessage(error && error.message ? error.message : String(error), false))
+        .getDirectoryData();
+    }
+
+    function statusClass(s) {
+      return /^Active/.test(s) ? 'on' : /^Not/.test(s) ? 'no' : '';
+    }
+
+    function renderDirectory() {
+      const q = document.getElementById('dSearch').value.trim().toLowerCase();
+      const g = document.getElementById('dFilter').value;
+      const list = dirEntries.filter(e => (!g || e.group === g) &&
+        [e.name, e.office, e.block, e.udise, e.mobile, e.email].join(' ').toLowerCase().includes(q));
+      document.getElementById('dCount').textContent = list.length + ' of ' + dirEntries.length + ' entr' + (dirEntries.length === 1 ? 'y' : 'ies');
+      document.getElementById('dRows').innerHTML = list.map(e => `<tr>
+          <td data-label="Group">${esc(e.group)}</td><td data-label="Name" class="cellname">${esc(e.name)}</td><td data-label="School / Office">${esc(e.office)}</td><td data-label="Block">${esc(e.block)}</td>
+          <td data-label="UDISE">${esc(e.udise)}</td><td data-label="WhatsApp number">${esc(e.mobile)}${waChip(e.mobile)}</td><td data-label="Email">${esc(e.email)}</td>
+          <td data-label="Access"><span class="st ${statusClass(e.status)}">${esc(e.status || '')}</span><div class="st">by ${esc(e.enteredBy)}${e.updatedAt ? ', ' + esc(e.updatedAt) : ''}</div></td>
+          <td data-label="" class="cellactions"><button type="button" class="btn secondary" data-edit="${esc(e.id)}">Edit</button>
+              <button type="button" class="btn red" data-del="${esc(e.id)}">Remove</button></td>
+        </tr>`).join('') || '<tr><td colspan="9">No entries yet.</td></tr>';
+    }
+
+    function resetDirForm() {
+      editingEntry = '';
+      const blockSel = document.getElementById('dBlock');
+      const keepBlock = blockSel.value;
+      document.getElementById('dirForm').reset();
+      if (!dirInfo.isManager) blockSel.value = keepBlock;
+      document.getElementById('dirFormTitle').textContent = 'Add a BEEO, BPO or school';
+      document.getElementById('dSave').textContent = 'Add entry';
+      document.getElementById('dCancel').hidden = true;
+    }
+
+    function startEdit(id) {
+      const e = dirEntries.find(x => x.id === id);
+      if (!e) return;
+      editingEntry = id;
+      document.getElementById('dGroup').value = e.group;
+      document.getElementById('dName').value = e.name;
+      document.getElementById('dOffice').value = e.office;
+      document.getElementById('dBlock').value = e.block;
+      document.getElementById('dUdise').value = e.udise || '';
+      document.getElementById('dMobile').value = e.mobile;
+      document.getElementById('dEmail').value = e.email;
+      document.getElementById('dirFormTitle').textContent = 'Edit entry';
+      document.getElementById('dSave').textContent = 'Save changes';
+      document.getElementById('dCancel').hidden = false;
+      dirMessage('', true);
+      document.getElementById('dirFormTitle').scrollIntoView({behavior: 'smooth'});
+    }
+
+    function saveEntry(event) {
+      event.preventDefault();
+      const button = document.getElementById('dSave');
+      button.disabled = true;
+      staffRun()
+        .withSuccessHandler(result => {
+          button.disabled = false;
+          dirEntries = result.entries || [];
+          resetDirForm();
+          renderDirectory();
+          dirMessage(result.message, true);
+        })
+        .withFailureHandler(error => {
+          button.disabled = false;
+          dirMessage(error && error.message ? error.message : String(error), false);
+        })
+        .saveDirectoryEntry({
+          id: editingEntry,
+          group: document.getElementById('dGroup').value,
+          name: document.getElementById('dName').value,
+          office: document.getElementById('dOffice').value,
+          block: document.getElementById('dBlock').value,
+          udise: document.getElementById('dUdise').value,
+          mobile: document.getElementById('dMobile').value,
+          email: document.getElementById('dEmail').value
+        });
+    }
+
+    function removeEntry(id) {
+      const e = dirEntries.find(x => x.id === id);
+      if (!e || !confirm('Remove ' + e.name + ' (' + e.email + ')? They will stop getting documents.')) return;
+      staffRun()
+        .withSuccessHandler(result => {
+          dirEntries = result.entries || [];
+          if (editingEntry === id) resetDirForm();
+          renderDirectory();
+          dirMessage(result.message, true);
+        })
+        .withFailureHandler(error => dirMessage(error && error.message ? error.message : String(error), false))
+        .deleteDirectoryEntry(id);
+    }
+
+    // ---- Excel upload ----
+    const IMPORT_HEADINGS = ['Group', 'Name', 'School / Office', 'Block', 'UDISE Code', 'WhatsApp Number', 'Email'];
+    const HEADING_KEYS = {
+      group: /^group/, name: /^name/, office: /school|office/, block: /^block/,
+      udise: /udise/, mobile: /whatsapp|mobile|phone/, email: /mail/
+    };
+
+    function importMessage(text, ok) {
+      const el = document.getElementById('dImportMsg');
+      el.textContent = text || '';
+      el.className = 'msg ' + (ok ? 'ok' : 'bad');
+    }
+
+    function downloadTemplate() {
+      const block = dirInfo.isManager ? '' : (dirInfo.myBlock || '');
+      const lines = [IMPORT_HEADINGS.join(','),
+        ['GHS', 'Head Teacher', 'GHS Example', block, '02010100101', '9876543210', 'school@gmail.com'].join(',')];
+      const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'DEO directory.csv';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+
+    function loadSheetLibrary() {
+      if (window.XLSX) return Promise.resolve();
+      return new Promise((resolve, reject) => {
+        const tag = document.createElement('script');
+        tag.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+        tag.onload = () => resolve();
+        tag.onerror = () => reject(new Error('Could not load the Excel reader. Check the internet connection and try again.'));
+        document.head.appendChild(tag);
+      });
+    }
+
+    function readImportFile(file) {
+      importRows = [];
+      document.getElementById('dImport').disabled = true;
+      document.getElementById('dImportErrors').innerHTML = '';
+      importMessage('', true);
+      if (!file) { document.getElementById('dFileInfo').textContent = ''; return; }
+      document.getElementById('dFileInfo').textContent = 'Reading ' + file.name + '…';
+      loadSheetLibrary()
+        .then(() => file.arrayBuffer())
+        .then(buffer => {
+          const book = XLSX.read(buffer, { type: 'array' });
+          const sheet = book.Sheets[book.SheetNames[0]];
+          const grid = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: false, defval: '' });
+          if (!grid.length) throw new Error('The sheet is empty.');
+          const head = grid[0].map(h => String(h || '').trim().toLowerCase());
+          const col = {};
+          Object.keys(HEADING_KEYS).forEach(k => { col[k] = head.findIndex(h => HEADING_KEYS[k].test(h)); });
+          const missing = ['group', 'name', 'email'].filter(k => col[k] === -1);
+          if (missing.length) throw new Error('The first row must have the headings ' + IMPORT_HEADINGS.join(', ') + '.');
+          grid.slice(1).forEach((r, i) => {
+            const get = k => col[k] === -1 ? '' : String(r[col[k]] == null ? '' : r[col[k]]).trim();
+            if (!get('name') && !get('email') && !get('udise')) return;   // empty row
+            importRows.push({ sheetRow: i + 2, group: get('group'), name: get('name'), office: get('office'),
+              block: get('block'), udise: get('udise'), mobile: get('mobile'), email: get('email') });
+          });
+          if (!importRows.length) throw new Error('No rows found under the headings.');
+          if (importRows.length > 1000) throw new Error('At most 1000 rows at a time. Please split the sheet.');
+          document.getElementById('dFileInfo').textContent = file.name + ': ' + importRows.length + ' row' + (importRows.length === 1 ? '' : 's') + ' ready.';
+          document.getElementById('dImport').disabled = false;
+        })
+        .catch(error => {
+          importRows = [];
+          document.getElementById('dFileInfo').textContent = '';
+          importMessage(error && error.message ? error.message : String(error), false);
+        });
+    }
+
+    function uploadImport() {
+      if (!importRows.length) return;
+      const button = document.getElementById('dImport');
+      button.disabled = true;
+      importMessage('Uploading ' + importRows.length + ' rows…', true);
+      staffRun()
+        .withSuccessHandler(result => {
+          dirEntries = result.entries || [];
+          renderDirectory();
+          importMessage(result.message, !(result.errors || []).length);
+          document.getElementById('dImportErrors').innerHTML = (result.errors || [])
+            .map(e => `<li>Row ${esc(e.row)}: ${esc(e.message)}</li>`).join('');
+          importRows = [];
+          document.getElementById('dFile').value = '';
+          document.getElementById('dFileInfo').textContent = '';
+        })
+        .withFailureHandler(error => {
+          button.disabled = false;
+          importMessage(error && error.message ? error.message : String(error), false);
+        })
+        .importDirectoryEntries(importRows);
+    }
+
+    document.getElementById('dTemplate').addEventListener('click', downloadTemplate);
+    document.getElementById('dFile').addEventListener('change', ev => readImportFile(ev.target.files[0]));
+    document.getElementById('dImport').addEventListener('click', uploadImport);
+
+    document.getElementById('tabs').addEventListener('click', ev => {
+      const b = ev.target.closest('button[data-tab]');
+      if (b && !b.hidden) { showTab(b.dataset.tab); setMenuOpen(false, true); }
+    });
+
+    // The top Menu (next to Switch account) holds the page's sections.
+    function setMenuOpen(open, focusButton) {
+      const list = document.getElementById('tabs'), btn = document.getElementById('menuBtn');
+      list.hidden = !open;
+      btn.setAttribute('aria-expanded', String(open));
+      if (open) (list.querySelector('button.active:not([hidden])') || list.querySelector('button:not([hidden])') || btn).focus();
+      else if (focusButton) btn.focus();
+    }
+    document.getElementById('menuBtn').addEventListener('click', () =>
+      setMenuOpen(document.getElementById('tabs').hidden));
+    document.addEventListener('click', ev => {
+      if (!document.getElementById('tabs').hidden && !ev.target.closest('#menu')) setMenuOpen(false);
+    });
+    document.getElementById('menu').addEventListener('keydown', ev => {
+      const list = document.getElementById('tabs');
+      if (list.hidden) return;
+      if (ev.key === 'Escape') { ev.preventDefault(); setMenuOpen(false, true); return; }
+      if (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp') return;
+      ev.preventDefault();
+      const items = Array.from(list.querySelectorAll('button:not([hidden])'));
+      const i = items.indexOf(document.activeElement);
+      const next = ev.key === 'ArrowDown' ? (i + 1) % items.length : (i - 1 + items.length) % items.length;
+      if (items[next]) items[next].focus();
+    });
+    // A dot on the Menu button when an item shows a count, such as "My letters (3)".
+    function updateMenuDot() {
+      const news = Array.from(document.querySelectorAll('#tabs button:not([hidden])'))
+        .filter(b => /\(\d/.test(b.textContent)).map(b => b.textContent.trim());
+      const btn = document.getElementById('menuBtn');
+      btn.classList.toggle('hasnews', news.length > 0);
+      btn.title = news.length ? 'Waiting: ' + news.join(', ') : 'Documents, letters and other staff work';
+    }
+    new MutationObserver(updateMenuDot).observe(document.getElementById('tabs'),
+      { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden'] });
+    document.getElementById('dirForm').addEventListener('submit', saveEntry);
+    document.getElementById('dCancel').addEventListener('click', () => { resetDirForm(); dirMessage('', true); });
+    document.getElementById('dSearch').addEventListener('input', renderDirectory);
+    document.getElementById('dFilter').addEventListener('change', renderDirectory);
+    document.getElementById('dRows').addEventListener('click', ev => {
+      const ed = ev.target.closest('button[data-edit]');
+      if (ed) { startEdit(ed.dataset.edit); return; }
+      const del = ev.target.closest('button[data-del]');
+      if (del) removeEntry(del.dataset.del);
+    });
+
+    load();
+
+    // Pressing Reload opens this page again instead of asking to "resubmit the form".
+    try {
+      if (STAFF_SESSION && google.script.history) google.script.history.replace(null, { page: 'members', s: STAFF_SESSION });
+    } catch (e) { /* the page still works; Reload just asks to resubmit */ }
+
+    // Documents shared, published or made public by staff show up without Reload: the list is
+    // read again when the server says something was saved (StaffFresh, asked every 30 seconds,
+    // LettersUi.html), at least every 10 minutes while the page is in view, and when the person
+    // comes back to it.
+    if (window.StaffFresh) {
+      StaffFresh.watch(stamp => {
+        if (firstLoadDone && Date.now() - lastLoad > 25000 && (stamp !== lastStamp || Date.now() - lastLoad > 10 * 60000)) load(true);
+      });
+    } else {
+      setInterval(() => { if (firstLoadDone && !document.hidden) load(true); }, 60000);
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (firstLoadDone && !document.hidden && Date.now() - lastLoad > 15000) load(true);
+    });
+  
+// Long subject, From/To and description are cut with "…"; a tap shows all of it.
+document.addEventListener('click', function(ev) {
+  var t = ev.target.closest && ev.target.closest('.doc h3, .doc .desc, .doc .facts dd');
+  if (t && !ev.target.closest('a,button')) t.classList.toggle('shown');
+});
+  </script>
+  <!-- "Send on WhatsApp": shared by Admin.html and Members.html (included by include_('WhatsAppUi')).
+     When a staff action emails someone, the server adds the same message as result.whatsapp
+     (WhatsApp.gs); the page's staffRun() calls showWhatsApp(result). Each button opens WhatsApp
+     with the message typed in; the sender presses Send there. Nothing is sent by itself. -->
+<dialog id="waDialog">
+  <h2>Also send on WhatsApp</h2>
+  <p class="note">The email has gone. To send the same message on WhatsApp, press the button for each person: WhatsApp opens with the message typed in, and you press Send there.</p>
+  <div id="waList"></div>
+  <div class="dialogactions">
+    <button type="button" class="btn gray" id="waClose">Done</button>
+  </div>
+</dialog>
+<style>
+  #waList { display: grid; gap: 10px; margin: 12px 0; }
+  .wa-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+    border: 1px solid var(--line, #d0d5dd); border-radius: 10px; padding: 10px 12px; }
+  .wa-row .wa-who { min-width: 0; overflow-wrap: anywhere; }
+  .wa-btn { display: inline-flex; align-items: center; gap: 6px; background: #128c4a; color: #fff !important;
+    border-radius: 8px; padding: 8px 14px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+  .wa-btn:hover, .wa-btn:focus-visible { background: #0b6e39; }
+  .wa-btn.sent { background: #667085; }
+  .wa-link { color: #128c4a; font-weight: 600; text-decoration: none; white-space: nowrap; }
+  .wa-link:hover { text-decoration: underline; }
+</style>
+<script>
+  // A WhatsApp chat link for a 10-digit Indian number (+91, 91 or 0 in front is dropped), or ''.
+  function waNumber(v) {
+    let d = String(v == null ? '' : v).replace(/\D/g, '');
+    if (d.length === 11 && d.charAt(0) === '0') d = d.slice(1);
+    if (d.length === 12 && d.slice(0, 2) === '91') d = d.slice(2);
+    return /^\d{10}$/.test(d) ? '91' + d : '';
+  }
+  function waLink(number, text) {
+    const n = waNumber(number);
+    return n ? 'https://wa.me/' + n + (text ? '?text=' + encodeURIComponent(text) : '') : '';
+  }
+  // A small "WhatsApp" link after a number in a list ('' when the number is not a mobile).
+  function waChip(number) {
+    const href = waLink(number);
+    return href ? ` <a class="wa-link" href="${href}" target="_blank" rel="noopener noreferrer" title="Open a WhatsApp chat">WhatsApp</a>` : '';
+  }
+  function showWhatsApp(result) {
+    const list = result && Array.isArray(result.whatsapp) ? result.whatsapp : [];
+    if (!list.length) return;
+    const e = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    document.getElementById('waList').innerHTML = list.map(p => {
+      const href = p.number ? waLink(p.number, p.text) : '';
+      return `<div class="wa-row"><div class="wa-who"><strong>${e(p.name)}</strong><div class="note">${p.number ? '+' + e(p.number) : 'No WhatsApp number in the Staff tab'}</div></div>` +
+        (href ? `<a class="wa-btn" href="${e(href)}" target="_blank" rel="noopener noreferrer">Send on WhatsApp</a>` : '') + '</div>';
+    }).join('');
+    document.getElementById('waList').querySelectorAll('.wa-btn').forEach(a => a.addEventListener('click', () => {
+      a.classList.add('sent');
+      a.textContent = 'Opened in WhatsApp';
+    }));
+    const dlg = document.getElementById('waDialog');
+    if (!dlg.open) dlg.showModal();
+  }
+  document.getElementById('waClose').addEventListener('click', () => document.getElementById('waDialog').close());
+</script>
+
+</body>
+</html>

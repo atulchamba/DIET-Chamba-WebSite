@@ -151,7 +151,6 @@ const CONFIG = {
   MEMBERS_URL: '',
 
   STORAGE_KEY: 'diet-chamba-public-v1',
-  MODE_KEY: 'diet-chamba-browse-mode',
   TIMEOUT_MS: 25000
 };
 
@@ -159,8 +158,8 @@ let allDocs = [];
 let allCats = [];
 let allInterventions = [];
 let allCoordinators = [];
-let browseMode = 'category';   // 'category', 'intervention' or 'coordinator'
-let activeCat = '';            // the chosen category or intervention ('' = all)
+// The three Browse dropdowns: '' = all. They can be combined.
+const picked = { category: '', intervention: '', coordinator: '' };
 let installPrompt = null;
 
 /* ------------------------------------------------------------------ */
@@ -271,7 +270,6 @@ async function load() {
 /*  Rendering                                                          */
 /* ------------------------------------------------------------------ */
 const NEW_DAYS = 14;              // documents issued in the last 14 days get a "New" badge
-let showEmptyTiles = false;       // categories/interventions with no documents are folded away
 let docFromLink = '';             // ?doc=<id> from a shared link: show just that document
 
 function applyData(data) {
@@ -303,84 +301,42 @@ function applyData(data) {
   renderDocs();
 }
 
-const MODES = {
-  category: { field: 'category', word: 'category', many: 'categories', icon: '📁' },
-  intervention: { field: 'intervention', word: 'intervention', many: 'interventions', icon: '🎯' },
-  coordinator: { field: 'coordinator', word: 'coordinator', many: 'coordinators', icon: '👤' }
-};
-function modeInfo() { return MODES[browseMode] || MODES.category; }
-function modeNames() { return browseMode === 'intervention' ? allInterventions : browseMode === 'coordinator' ? allCoordinators : allCats; }
-function docGroup(d) { return d[modeInfo().field]; }
-function groupWord() { return modeInfo().word; }
+const PICKERS = [
+  { id: 'fCategory', field: 'category', all: 'Category', names: function() { return allCats; } },
+  { id: 'fIntervention', field: 'intervention', all: 'Intervention', names: function() { return allInterventions; } },
+  { id: 'fCoordinator', field: 'coordinator', all: 'Coordinator', names: function() { return allCoordinators; } }
+];
 function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+function anyPicked() { return !!(picked.category || picked.intervention || picked.coordinator); }
+function pickedMatch(d) {
+  return PICKERS.every(function(p) { return !picked[p.field] || d[p.field] === picked[p.field]; });
+}
 
+// Fills each dropdown with the names that have documents (and the chosen one), with counts.
 function renderTiles() {
-  const names = modeNames();
-  const icon = modeInfo().icon;
-  const counts = {};
-  allDocs.forEach(function(d) { const g = docGroup(d); if (g) counts[g] = (counts[g] || 0) + 1; });
-
-  if (activeCat && names.indexOf(activeCat) === -1) activeCat = '';
-  const more = $('moreTiles');
-
-  if (!names.length) {
-    more.hidden = true;
-    if (!allDocs.length) { $('categories').innerHTML = ''; return; }   // nothing loaded yet
-    $('categories').innerHTML = '<div class="empty">No ' + modeInfo().many + ' have been listed yet.</div>';
-    return;
-  }
-
-  // Show the ones that have documents (and the chosen one); fold the empty ones away,
-  // otherwise a long list of "No documents yet" tiles pushes the documents off the screen.
-  const withDocs = names.filter(function(c) { return counts[c] || c === activeCat; });
-  const emptyCount = names.length - withDocs.length;
-  const shown = (showEmptyTiles || !withDocs.length) ? names : withDocs;
-
-  $('categories').innerHTML = shown.map(function(c) {
-    const n = counts[c] || 0;
-    return '<button type="button" class="cat' + (c === activeCat ? ' active' : '') + (n ? '' : ' none') + '" aria-pressed="' + (c === activeCat) + '" data-category="' + esc(c) + '">' +
-      '<span class="caticon" aria-hidden="true">' + icon + '</span><strong>' + esc(c) + '</strong>' +
-      '<small>' + (n ? plural(n, 'document', 'documents') : 'No documents yet') + '</small></button>';
-  }).join('');
-
-  if (emptyCount && withDocs.length) {
-    more.hidden = false;
-    more.textContent = showEmptyTiles
-      ? 'Show only those with documents'
-      : 'Show all ' + names.length + ' ' + modeInfo().many + ' (' + emptyCount + ' with no documents yet)';
-    more.setAttribute('aria-expanded', String(showEmptyTiles));
-  } else {
-    more.hidden = true;
-  }
-}
-
-function setMode(mode, quiet) {
-  if (!MODES[mode]) mode = 'category';
-  if (mode !== browseMode) activeCat = '';
-  browseMode = mode;
-  showEmptyTiles = false;
-  try { localStorage.setItem(CONFIG.MODE_KEY, mode); } catch (e) { /* not essential */ }
-  document.querySelectorAll('.seg').forEach(function(button) {
-    button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
+  PICKERS.forEach(function(p) {
+    const counts = {};
+    allDocs.forEach(function(d) { const g = d[p.field]; if (g) counts[g] = (counts[g] || 0) + 1; });
+    const names = p.names().filter(function(c) { return counts[c] || c === picked[p.field]; });
+    if (picked[p.field] && names.indexOf(picked[p.field]) === -1) names.push(picked[p.field]);
+    const select = $(p.id);
+    select.innerHTML = '<option value="">' + esc(p.all) + '</option>' + names.map(function(c) {
+      return '<option value="' + esc(c) + '">' + esc(c) + ' (' + (counts[c] || 0) + ')</option>';
+    }).join('');
+    select.value = picked[p.field];
+    select.classList.toggle('on', !!picked[p.field]);
   });
-  if (quiet) return;
-  renderTiles();
-  renderDocs();
 }
 
-function chooseCat(category) {
-  activeCat = activeCat === category ? '' : category;
+function choosePick(field, value) {
+  picked[field] = value || '';
   docFromLink = '';
   renderTiles();
   renderDocs();
-  // On a phone the documents are below the fold: bring them into view.
-  if (activeCat && window.matchMedia('(max-width: 600px)').matches) {
-    $('documents').scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
 }
 
 function clearFilters() {
-  activeCat = '';
+  picked.category = picked.intervention = picked.coordinator = '';
   docFromLink = '';
   $('q').value = '';
   $('year').value = '';
@@ -404,17 +360,30 @@ function isNew(d) {
 }
 
 function filtersActive() {
-  return !!(activeCat || docFromLink || $('q').value.trim() || $('year').value || $('sort').value !== 'new' || CardKit.active());
+  return !!(anyPicked() || docFromLink || $('q').value.trim() || $('year').value || $('sort').value !== 'new' || CardKit.active());
 }
 
+// The Search button shows or hides the search box, year, sort and dates. It stays coloured
+// while any of those is in use, so a hidden search is never forgotten.
+function searchInUse() {
+  return !!($('q').value.trim() || $('year').value || $('sort').value !== 'new' || CardKit.active());
+}
+function setSearchOpen(open) {
+  $('searchPanel').hidden = !open;
+  $('searchToggle').setAttribute('aria-expanded', String(open));
+  if (open) $('q').focus();
+}
+function markSearchToggle() { $('searchToggle').classList.toggle('on', searchInUse()); }
+
 function renderDocs() {
+  markSearchToggle();
   const words = $('q').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const year = $('year').value;
   const sort = $('sort').value;
 
   let docs = CardKit.filter(allDocs.filter(function(d) {
     return (!docFromLink || String(d.id) === docFromLink) &&
-      (!activeCat || docGroup(d) === activeCat) &&
+      pickedMatch(d) &&
       (!year || String(d.issueDateIso || '').slice(0, 4) === year);
   }), $('q').value, function(d) { return matches(d, words); });
 
@@ -427,7 +396,7 @@ function renderDocs() {
 
   let heading = 'Latest documents';
   if (docFromLink) heading = 'Shared document';
-  else if (activeCat) heading = activeCat;
+  else if (anyPicked()) heading = [picked.category, picked.intervention, picked.coordinator].filter(Boolean).join(' · ');
   else if (words.length || year) heading = 'Search results';
   $('documents').textContent = heading;
   $('count').textContent = plural(docs.length, 'document', 'documents');
@@ -439,8 +408,8 @@ function renderDocs() {
     let msg;
     if (docFromLink) msg = 'This document is no longer published. It may have been replaced or withdrawn.';
     else if (!allDocs.length) msg = 'No documents have been published yet. Please check again soon.';
-    else if (activeCat && !words.length && !year) msg = 'Nothing has been published under ' + esc(activeCat) + ' yet.';
-    else msg = 'No documents match your search. Try fewer words, or another ' + groupWord() + ' or year.';
+    else if (anyPicked() && !words.length && !year) msg = 'Nothing has been published under this choice yet.';
+    else msg = 'No documents match your search. Try fewer words, or another choice or year.';
     $('docs').innerHTML = '<div class="empty">' + msg +
       (filtersActive() ? '<br><button type="button" class="linkbtn" data-act="clear">Show all documents</button>' : '') + '</div>';
     return;
@@ -450,12 +419,11 @@ function renderDocs() {
     const view = driveLink(d.viewUrl);
     const download = driveLink(d.downloadUrl);
     const alt = httpsLink(d.altUrl);
-    const otherGroup = browseMode === 'intervention' ? d.category : d.intervention;
     return '<article class="doc">' + CardKit.serialHtml(d) +
       '<div class="tags">' +
         (isNew(d) ? '<span class="tag new">New</span>' : '') +
-        (docGroup(d) ? '<span class="tag">' + esc(docGroup(d)) + '</span>' : '') +
-        (otherGroup ? '<span class="tag soft">' + esc(otherGroup) + '</span>' : '') +
+        (d.category ? '<span class="tag">' + esc(d.category) + '</span>' : '') +
+        (d.intervention ? '<span class="tag soft">' + esc(d.intervention) + '</span>' : '') +
       '</div>' +
       '<h3>' + esc(d.title) + '</h3>' +
       '<dl class="facts">' +
@@ -486,7 +454,7 @@ function saveUrlState() {
   if (docFromLink) p.set('doc', docFromLink);
   else {
     if ($('q').value.trim()) p.set('q', $('q').value.trim());
-    if (activeCat) { p.set(modeInfo().field, activeCat); }
+    PICKERS.forEach(function(x) { if (picked[x.field]) p.set(x.field, picked[x.field]); });
     if ($('year').value) p.set('year', $('year').value);
   }
   const qs = p.toString();
@@ -497,9 +465,7 @@ function saveUrlState() {
 function readUrlState() {
   const p = new URLSearchParams(location.search);
   docFromLink = p.get('doc') || '';
-  if (p.get('coordinator')) { setMode('coordinator', true); activeCat = p.get('coordinator'); }
-  else if (p.get('intervention')) { setMode('intervention', true); activeCat = p.get('intervention'); }
-  else if (p.get('category')) { setMode('category', true); activeCat = p.get('category'); }
+  PICKERS.forEach(function(x) { picked[x.field] = p.get(x.field) || ''; });
   if (p.get('q')) $('q').value = p.get('q');
   if (p.get('year')) $('year').dataset.wanted = p.get('year');
 }
@@ -524,9 +490,10 @@ function buildFooterLinks() {
   const host = $('footerLinks');
   const links = [];
   const staff = /^[\w-]+\.html$/.test(CONFIG.STAFF_URL) ? CONFIG.STAFF_URL : httpsLink(CONFIG.STAFF_URL);
-  // Google sign-in cannot run inside the installed app, so the link opens in the browser
-  // (on Android an in-app browser tab, on iPhone Safari) and the user returns with Back.
-  if (staff) links.push('<a href="' + esc(staff) + '" target="_blank" rel="noopener noreferrer">Staff login</a>');
+  // Staff login opens in the same window, so in the installed app the staff pages (on this
+  // website: admin.html, staff-area.html) open full screen, Back returns to the website and
+  // the sign-in stays on the device. Before, it opened a separate browser tab that Back closed.
+  if (staff) links.push('<a href="' + esc(staff) + '">Staff login</a>');
   if (httpsLink(CONFIG.MEMBERS_URL)) links.push('<a href="' + esc(CONFIG.MEMBERS_URL) + '" target="_blank" rel="noopener noreferrer">Members area</a>');
   host.innerHTML = links.join('');
 
@@ -563,9 +530,8 @@ if ('serviceWorker' in navigator) {
 /*  Start                                                              */
 /* ------------------------------------------------------------------ */
 document.addEventListener('DOMContentLoaded', function() {
-  $('categories').addEventListener('click', function(event) {
-    const button = event.target.closest('button[data-category]');
-    if (button) chooseCat(button.dataset.category);
+  PICKERS.forEach(function(x) {
+    $(x.id).addEventListener('change', function() { choosePick(x.field, this.value); });
   });
   $('docs').addEventListener('click', function(event) {
     const button = event.target.closest('button[data-act]');
@@ -573,11 +539,8 @@ document.addEventListener('DOMContentLoaded', function() {
     if (button.dataset.act === 'share') shareDoc(button.dataset.id);
     if (button.dataset.act === 'clear') clearFilters();
   });
-  document.querySelectorAll('.seg').forEach(function(button) {
-    button.addEventListener('click', function() { docFromLink = ''; setMode(button.dataset.mode); });
-  });
-  $('moreTiles').addEventListener('click', function() { showEmptyTiles = !showEmptyTiles; renderTiles(); });
   $('clearBtn').addEventListener('click', clearFilters);
+  $('searchToggle').addEventListener('click', function() { setSearchOpen($('searchPanel').hidden); });
   CardKit.mount($('dateBar'), function() { docFromLink = ''; renderDocs(); });
 
   let typing;
@@ -605,8 +568,8 @@ document.addEventListener('DOMContentLoaded', function() {
   });
   $('yearNow').textContent = String(new Date().getFullYear());
 
-  try { setMode(localStorage.getItem(CONFIG.MODE_KEY) || 'category', true); } catch (e) { setMode('category', true); }
   readUrlState();
+  if ($('q').value || $('year').dataset.wanted) { $('searchPanel').hidden = false; $('searchToggle').setAttribute('aria-expanded', 'true'); }
   buildFooterLinks();
   load();
 });

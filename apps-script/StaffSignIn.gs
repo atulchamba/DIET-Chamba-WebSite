@@ -72,9 +72,11 @@ function staffApi_() {
     reviewLetterAction: reviewLetterAction,
     draftLetterWithAi: draftLetterWithAi, makeLetterPdf: makeLetterPdf,
     addEnclosure: addEnclosure, lookupDocumentsBySerial: lookupDocumentsBySerial, createNewLetter: createNewLetter,
-    recordLetterIssue: recordLetterIssue, reportReceiptProblem: reportReceiptProblem, remarkLetter: remarkLetter,
+    recordLetterIssue: recordLetterIssue, uploadFinalLetter: uploadFinalLetter, letterDraftForStamp: letterDraftForStamp, reportReceiptProblem: reportReceiptProblem, remarkLetter: remarkLetter,
     setDiaryNumber: setDiaryNumber,
-    addPerson: addPerson, removePerson: removePerson, checkAccess: checkAccess
+    addPerson: addPerson, removePerson: removePerson, checkAccess: checkAccess,
+    changePersonEmail: changePersonEmail,
+    changeStamp: changeStamp   // asked every 30 seconds by the staff pages (Fresh.gs)
   };
 }
 
@@ -84,9 +86,13 @@ function staffCall(session, fn, args) {
   const api = staffApi_();
   if (!Object.prototype.hasOwnProperty.call(api, String(fn))) throw new Error('Unknown action.');
   CURRENT_USER_ = email;
+  whatsAppReset_();
+  beginStaffCall_();   // a saved change is announced to the other staff pages when this ends (Fresh.gs)
   try {
-    return api[fn].apply(null, Array.isArray(args) ? args : []);
+    // Messages the action emailed are offered on WhatsApp too (WhatsApp.gs).
+    return withWhatsApp_(api[fn].apply(null, Array.isArray(args) ? args : []));
   } finally {
+    endStaffCall_();
     CURRENT_USER_ = '';
   }
 }
@@ -213,6 +219,9 @@ function signInPage_() {
  * Runs as the website owner.
  */
 function doPost(e) {
+  // The staff pages on the website (admin.html, staff-area.html) send JSON here (see websiteApi_).
+  const api = websiteApiRequest_(e);
+  if (api) return websiteApi_(api);
   try {
     const p = (e && e.parameter) || {};
     let email, session;
@@ -234,6 +243,70 @@ function doPost(e) {
     console.error('Staff sign-in failed: ' + message);
     return messagePage_('Could not sign you in', message);
   }
+}
+
+/* ---------------- the website's staff pages ---------------- */
+
+/*
+ * The staff pages also live on the website (GitHub Pages), so that they open full screen in the
+ * installed app instead of on script.google.com with Chrome's address bar. Those pages send
+ * JSON as text/plain (no CORS preflight; Google answers with Access-Control-Allow-Origin: *):
+ *   { api: 'signin',  id_token }        -> { session, page, email }
+ *   { api: 'call',    session, fn, args } -> { result }   (same door as staffCall())
+ *   { api: 'signout', session }         -> {}
+ * Every answer is { ok: true, ... } or { ok: false, error }.
+ */
+
+/** The request when it is one of the website's JSON calls, else null. */
+function websiteApiRequest_(e) {
+  const body = e && e.postData && typeof e.postData.contents === 'string' ? e.postData.contents : '';
+  if (!body || body.charAt(0) !== '{') return null;
+  try {
+    const req = JSON.parse(body);
+    return req && typeof req.api === 'string' ? req : null;
+  } catch (err) {
+    return null;
+  }
+}
+
+function websiteApi_(req) {
+  let out;
+  try {
+    if (req.api === 'signin') {
+      const email = verifyIdToken_(req.id_token, '');
+      const page = staffPageName_(email);
+      if (!page) {
+        throw new Error('Your Google account (' + email + ') is not registered for the staff area. ' +
+          'If you think it should be, please contact the website administrator.');
+      }
+      out = { session: startSession_(email), page: page, email: email };
+    } else if (req.api === 'call') {
+      out = { result: staffCall(req.session, req.fn, req.args) };
+    } else if (req.api === 'signout') {
+      endSession_(req.session);
+      out = {};
+    } else {
+      throw new Error('Unknown request.');
+    }
+    out.ok = true;
+  } catch (err) {
+    out = { ok: false, error: friendlyError_(String(err && err.message ? err.message : err)) };
+  }
+  let text;
+  try {
+    text = JSON.stringify(out);
+  } catch (err) {
+    text = JSON.stringify({ ok: false, error: 'The answer could not be sent: ' + err.message });
+  }
+  return ContentService.createTextOutput(text).setMimeType(ContentService.MimeType.JSON);
+}
+
+/** 'admin' for staff with a role, 'members' for the Staff area, '' for no access (as staffPageFor_). */
+function staffPageName_(email) {
+  const access = accessFor_(email);
+  if (access.role) return 'admin';
+  if (access.groups.length || access.letters) return 'members';
+  return '';
 }
 
 /** Administration for staff with a role; the Staff area for group members (or when asked for). */

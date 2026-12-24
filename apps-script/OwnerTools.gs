@@ -9,8 +9,8 @@
 
 /** Maintenance tasks the owner may run from Admin. Only functions that exist are offered. */
 const OWNER_TASKS = [
-  { fn: 'organiseDriveFolders', label: 'Sort Drive files into category folders',
-    note: 'Moves every file into its category folder and refreshes its Drive details. Safe to run again.' },
+  { fn: 'organiseDriveFolders', label: 'Sort Drive files into intervention folders',
+    note: 'Moves every file into the folder of its intervention ("General (no intervention)" when it has none) and refreshes its Drive details. Safe to run again.' },
   { fn: 'adoptUploadedFilesNow', label: 'Make the website own every uploaded file',
     note: 'Copies files that staff uploaded before the new sign-in (they own those) into your Drive. Also runs by itself every 15 minutes.' },
   { fn: 'refreshAccessListNow', label: 'Refresh who can sign in',
@@ -21,8 +21,12 @@ const OWNER_TASKS = [
     note: 'Copies current Staff members into the Interventions sheet, then keeps the Staff group equal to the emails in that sheet. Run the preview first.' },
   { fn: 'stopInterventionStaffSync', label: 'Stop syncing coordinators into Staff',
     note: 'The Interventions sheet stops changing the Staff group. Nobody loses access.' },
+  { fn: 'linkInterventionsByMobile', label: 'Link interventions to coordinators by WhatsApp number',
+    note: 'Each intervention finds its coordinator in the Staff sheet by WhatsApp number. Lists coordinators still found by email (not in the Staff sheet, or no WhatsApp number there). Also runs by itself every 15 minutes. Safe to run again.' },
+  { fn: 'mergeRestrictedIntoPrivate', label: 'Turn Restricted documents into Private',
+    note: 'Run once: documents are only Public or Private now, and Private means all Staff. Renames Restricted to Private and gives every Private document the Staff sharing. Safe to run again.' },
   { fn: 'rebuildMembersIndex', label: 'Rebuild the Staff area list',
-    note: 'Rewrites the list of Restricted documents that the Staff area shows.' },
+    note: 'Rewrites the list of Private documents that the Staff area shows.' },
   { fn: 'setupGroups', label: 'Set up user groups',
     note: 'Creates any missing group lists. Safe to run again.' },
   { fn: 'checkMissingFiles', label: 'Check for missing files',
@@ -37,14 +41,14 @@ const OWNER_TASKS = [
     note: 'Every morning: reminds coordinators of overdue letters (every 3 days while overdue). Safe to run again.' },
   { fn: 'installWebsiteBackup', label: 'Install the nightly backup',
     note: 'Sets up the daily Drive backup. Safe to run again.' },
-  { fn: 'blockRestrictedDownloads', label: 'Block downloads of Restricted files',
-    note: 'Turns off Download, Print and Copy in Drive for people who can only view Restricted files. New and edited documents get this automatically. Safe to run again.' },
+  { fn: 'blockRestrictedDownloads', label: 'Block downloads of Private files',
+    note: 'Turns off Download, Print and Copy in Drive for people who can only view Private files. New and edited documents get this automatically. Safe to run again.' },
   { fn: 'resetStaffSignIn', label: 'Reset the staff sign-in',
     note: 'Forgets which sign-in page the website trusts. Staff cannot sign in until you open the sign-in link once yourself.' },
   { fn: 'startAfresh', label: 'Start afresh: delete ALL documents and letter actions', confirm: 'DELETE ALL',
     note: 'Deletes every document (its Drive file goes to the Bin for 30 days), all letter actions, replies and enclosures, ' +
       'the Diary and Despatch registers, likes and category requests, and starts the document numbers again from 1. ' +
-      'Keeps Interventions, Staff, the DEO directory, categories, "Letter Copy To" and the audit log. ' +
+      'Keeps Interventions, Staff, the DEO directory, categories, "Addressees" and the audit log. ' +
       'A copy of the database spreadsheet is saved first. Cannot be undone.' },
   { fn: 'clearLogs', label: 'Clear the Inbox Log and Audit Log', confirm: 'DELETE ALL',
     note: 'Empties the Inbox Log and the Audit Log and moves old originals in the inbox\'s "Processed" folder to the Bin. ' +
@@ -146,7 +150,9 @@ function runOwnerTask(fn, confirmWord) {
  * its own copy, owned by the website owner, and points the document at it. The staff
  * member's original is unshared and taken out of the website's folders (it stays in
  * their own Drive). Runs as the website owner only: from the 15-minute scheduler, or from
- * Owner tools. Call it while holding the script lock. Returns how many files were adopted.
+ * Owner tools. The copying runs without the script lock; only the new file ID is written under it
+ * (writeDocumentCellById_, Fresh.gs), so staff saving at the same time are not kept waiting.
+ * Returns how many files were adopted.
  */
 function adoptUploadedFiles_(budgetMs) {
   const me = normaliseEmail_(Session.getEffectiveUser().getEmail());
@@ -176,11 +182,17 @@ function adoptUploadedFiles_(budgetMs) {
     try {
       const copy = original.makeCopy(original.getName(), root);
       const access = windowAccess_(String(r[10]), toDate_(r[14]), toDate_(r[15]), nowMs);
-      applyDocumentAccess_(copy, String(r[9]), access.effectiveStatus, r[25], String(r[2] || ''));
+      applyDocumentAccess_(copy, String(r[9]), access.effectiveStatus, r[25], docPlace_(r));
       describeDriveFileFromRow_(copy, r);
-      const cell = sh.getRange(i + 1, 9);
-      cell.setNumberFormat('@');
-      cell.setValue(copy.getId());
+      const from = normaliseEmail_(original.getOwner().getEmail());
+      const written = writeDocumentCellById_(sh, r[0], i + 1, 9, copy.getId(), function() {
+        audit_(me, 'ADOPT_FILE', String(r[0]), String(r[1] || '').slice(0, 80) + ' | from ' + from + ' | new file ' + copy.getId());
+      }, String(r[8]));
+      if (!written) {
+        // Busy, or the document was deleted or given another file meanwhile: drop the copy; the next run tries again.
+        try { copy.setTrashed(true); } catch (e) { /* ignore */ }
+        continue;
+      }
       // Stop the original being reachable through the website's sharing and folders.
       try { original.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE); } catch (e) {}
       try { syncGroupShares_(original, []); } catch (e) {}
@@ -189,9 +201,8 @@ function adoptUploadedFiles_(budgetMs) {
         const p = parents.next();
         try { p.removeFile(original); } catch (e) {}
       }
-      audit_(me, 'ADOPT_FILE', String(r[0]), String(r[1] || '').slice(0, 80) + ' | from ' + normaliseEmail_(original.getOwner().getEmail()) + ' | new file ' + copy.getId());
       adopted++;
-      if (String(r[9]) === 'Restricted') restricted = true;
+      if (isStaffOnly_(String(r[9]))) restricted = true;
     } catch (e) {
       console.error('Could not adopt "' + r[1] + '": ' + e.message);
     }
@@ -206,16 +217,11 @@ function adoptUploadedFiles_(budgetMs) {
 /** Owner tools: give the website its own copy of every staff-owned file now. */
 function adoptUploadedFilesNow() {
   requireOwner_();
-  const lock = LockService.getScriptLock();
-  lock.waitLock(30000);
-  try {
-    const n = adoptUploadedFiles_(4.5 * 60 * 1000);
-    Logger.log(n ? n + ' file(s) are now owned by the website. Staff originals were unshared and removed from the website folders.'
-      : 'Every document file is already owned by the website.');
-    Logger.log('Run "Show who owns the files" to check; run this again if some remain.');
-  } finally {
-    lock.releaseLock();
-  }
+  // No lock around the whole run: adoptUploadedFiles_ takes it for each write.
+  const n = adoptUploadedFiles_(4.5 * 60 * 1000);
+  Logger.log(n ? n + ' file(s) are now owned by the website. Staff originals were unshared and removed from the website folders.'
+    : 'Every document file is already owned by the website.');
+  Logger.log('Run "Show who owns the files" to check; run this again if some remain.');
 }
 
 /* ------------------------------------------------------------------ */
@@ -226,7 +232,7 @@ function adoptUploadedFilesNow() {
  * Owner tools only (runOwnerTask asks for the word DELETE ALL). Saves a copy of the database
  * spreadsheet, then deletes every document and its Drive file (to the Bin), every letter action,
  * the Diary and Despatch registers, likes and category requests, and resets the document
- * numbers. People, interventions, the directory, categories, "Letter Copy To", the inbox log
+ * numbers. People, interventions, the directory, categories, "Addressees", the inbox log
  * and the audit log are kept.
  */
 function startAfresh() {

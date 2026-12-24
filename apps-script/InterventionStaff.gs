@@ -20,17 +20,42 @@
 const INTERVENTIONS_SOURCE = 'Interventions';
 const INTERVENTION_STAFF_PROP = 'INTERVENTION_STAFF_SYNC';   // 'on' when the sync is turned on
 
+const SHARE_FAILED_PROP = 'INTERVENTION_STAFF_FAILED';   // { email: ms } adds that failed lately
+const SHARE_RETRY_MS = 24 * 60 * 60 * 1000;
+
+/** email -> time of a failed add in the last day (those are not tried again until then). */
+function recentShareFailures_() {
+  let all = {};
+  try { all = JSON.parse(PropertiesService.getScriptProperties().getProperty(SHARE_FAILED_PROP) || '{}'); } catch (e) { all = {}; }
+  const out = {};
+  const now = Date.now();
+  Object.keys(all).forEach(function(e) { if (now - Number(all[e]) < SHARE_RETRY_MS) out[e] = all[e]; });
+  return out;
+}
+
+/** Gives the email view access to the folder without Google's notification email (Drive API v3). */
+function shareFolderQuietly_(folderId, email) {
+  Drive.Permissions.create({ type: 'user', role: 'reader', emailAddress: email }, folderId,
+    { sendNotificationEmail: false, supportsAllDrives: true, fields: 'id' });
+}
+
 function interventionStaffSyncOn_() {
   return PropertiesService.getScriptProperties().getProperty(INTERVENTION_STAFF_PROP) === 'on';
 }
 
-/** email -> coordinator name, for every valid email in the Interventions sheet (any row). */
+/** The coordinator's email for a row of the Interventions sheet: from People (found by mobile), else column E. */
+function interventionRowEmail_(r) {
+  const p = interventionPerson_(r);
+  return p ? p.email : normaliseEmail_(r[4]);
+}
+
+/** email -> coordinator name, for every coordinator in the Interventions sheet (any row). */
 function interventionEmails_() {
   const out = {};
   const sh = db_().getSheetByName(APP.INTERVENTIONS);
   if (!sh || sh.getLastRow() < 2) return out;
-  sh.getRange(2, 1, sh.getLastRow() - 1, Math.min(5, sh.getMaxColumns())).getValues().forEach(function(r) {
-    const email = normaliseEmail_(r[4]);
+  sh.getRange(2, 1, sh.getLastRow() - 1, Math.min(6, sh.getMaxColumns())).getValues().forEach(function(r) {
+    const email = interventionRowEmail_(r);
     if (!isValidEmail_(email)) return;
     if (!out[email]) out[email] = String(r[1] || '').trim();
   });
@@ -55,7 +80,7 @@ function planInterventionStaff_() {
   Object.keys(wanted).forEach(function(email) {
     const m = current[email];
     if (managers[email] && !m) {
-      plan.skipped.push(email + ' is a manager (Staff sheet) and already sees everything');
+      plan.skipped.push(email + ' has a role (Staff sheet) and already sees everything');
       return;
     }
     if (!m) { plan.add.push(email); return; }
@@ -100,19 +125,8 @@ function syncInterventionStaff_(budget) {
   });
   if (plan.adopt.length) log.push(plan.adopt.length + ' already in Staff now follow the Interventions sheet');
 
-  plan.add.forEach(function(email) {
-    if (budget <= 0) { waiting++; return; }
-    budget--;
-    try {
-      folder.addViewer(email);
-      putMemberRow_(msh, email, 'Staff', INTERVENTIONS_SOURCE, '', names[email] || '');
-      log.push(email + ' added to Staff');
-    } catch (e) {
-      failed.push(email + ': ' + String(e.message).slice(0, 100));
-    }
-  });
-
-  // Coordinators no longer in the sheet leave the Staff group (bottom rows first).
+  // Coordinators no longer in the sheet leave the Staff group first (bottom rows first), so
+  // adds that keep failing can never use up the budget and leave old access in place.
   plan.remove.sort(function(a, b) { return b.row - a.row; }).forEach(function(r) {
     if (budget <= 0) { waiting++; return; }
     budget--;
@@ -120,6 +134,28 @@ function syncInterventionStaff_(budget) {
     dropMemberRow_(msh, r.row);
     log.push(r.email + ' removed from Staff');
   });
+
+  // New coordinators join, shared without Google's "shared with you" email (user, 20 Dec 2026:
+  // no emails to coordinators while the site is being built). An email that is not a Google
+  // account (for example a placeholder) fails; it is tried again only once a day and a failure
+  // does not use up the budget.
+  const failedBefore = recentShareFailures_();
+  const failedNow = {};
+  let skipped = 0;
+  plan.add.forEach(function(email) {
+    if (failedBefore[email]) { failedNow[email] = failedBefore[email]; skipped++; return; }
+    if (budget <= 0) { waiting++; return; }
+    try {
+      shareFolderQuietly_(folder.getId(), email);
+      putMemberRow_(msh, email, 'Staff', INTERVENTIONS_SOURCE, '', names[email] || '');
+      log.push(email + ' added to Staff');
+      budget--;
+    } catch (e) {
+      failedNow[email] = Date.now();
+      failed.push(email + ': ' + String(e.message).slice(0, 100));
+    }
+  });
+  PropertiesService.getScriptProperties().setProperty(SHARE_FAILED_PROP, JSON.stringify(failedNow));
 
   if (log.length || failed.length) {
     audit_('Interventions sheet', 'INTERVENTION_STAFF_SYNC', '',
@@ -129,6 +165,7 @@ function syncInterventionStaff_(budget) {
   return [
     log.length ? log.join('; ') + '.' : '',
     waiting ? waiting + ' more will follow within 15 minutes.' : '',
+    skipped ? skipped + ' email(s) that are not Google accounts are tried again tomorrow.' : '',
     failed.length ? 'Could not add to Staff: ' + failed.join('; ') + '.' : ''
   ].filter(Boolean).join(' ');
 }
@@ -163,7 +200,7 @@ function previewInterventionStaff() {
   Logger.log('Staff members to copy into the Interventions sheet when you start (' + missing.length + '):');
   missing.forEach(function(e) { Logger.log('  + ' + e); });
   Logger.log('');
-  Logger.log('Would ADD to the Staff group (' + plan.add.length + '): they get the Restricted documents ticked for Staff:');
+  Logger.log('Would ADD to the Staff group (' + plan.add.length + '): they get the Private documents ticked for Staff:');
   plan.add.forEach(function(e) { Logger.log('  + ' + e); });
   Logger.log('Already in Staff, will follow the sheet from now on (' + plan.adopt.length + '):');
   plan.adopt.forEach(function(a) { Logger.log('  = ' + a.email); });
@@ -243,11 +280,11 @@ function removeStaffOnlyCoordinator(coordinator, email) {
   try {
     const sh = db_().getSheetByName(APP.INTERVENTIONS);
     if (!sh || sh.getLastRow() < 2) throw new Error('Not found.');
-    const rows = sh.getRange(2, 1, sh.getLastRow() - 1, 5).getValues();
+    const rows = sh.getRange(2, 1, sh.getLastRow() - 1, Math.min(6, sh.getMaxColumns())).getValues();
     for (let i = rows.length - 1; i >= 0; i--) {
       const r = rows[i];
       if (String(r[0] || '').trim()) continue;
-      if (String(r[1] || '').trim().toLowerCase() !== name || normaliseEmail_(r[4]) !== mail) continue;
+      if (String(r[1] || '').trim().toLowerCase() !== name || interventionRowEmail_(r) !== mail) continue;
       sh.deleteRow(i + 2);
       removed++;
     }
@@ -261,10 +298,11 @@ function removeStaffOnlyCoordinator(coordinator, email) {
 
 /** Rows of the Interventions sheet that have a coordinator but no intervention. */
 function getStaffOnlyCoordinators_() {
-  const sh = db_().getSheetByName(APP.INTERVENTIONS);
-  if (!sh || sh.getLastRow() < 2) return [];
   const t = function(v) { return String(v == null ? '' : v).trim(); };
-  return sh.getRange(2, 1, sh.getLastRow() - 1, Math.min(5, sh.getMaxColumns())).getValues()
+  return interventionRows_()
     .filter(function(r) { return !t(r[0]) && t(r[1]); })
-    .map(function(r) { return { coordinator: t(r[1]), designation: t(r[2]), phone: t(r[3]), email: t(r[4]) }; });
+    .map(function(r) {
+      const p = interventionPerson_(r) || {};
+      return { coordinator: t(r[1]), designation: p.designation || t(r[2]), phone: p.mobile || t(r[3]), email: p.email || t(r[4]) };
+    });
 }

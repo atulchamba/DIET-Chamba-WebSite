@@ -20,8 +20,8 @@
   <meta name="apple-mobile-web-app-title" content="DIET Chamba">
   <link rel="preconnect" href="https://script.google.com">
   <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
-  <link rel="stylesheet" href="styles.css?v=19">
-  <script src="app.js?v=19" defer></script>
+  <link rel="stylesheet" href="styles.css?v=26">
+  <script src="app.js?v=26" defer></script>
 </head>
 <body>
   <a class="skip" href="#documents">Skip to documents</a>
@@ -44,36 +44,37 @@
     <a href="#browse">Browse</a>
     <a href="#documents">Documents</a>
     <a href="#help" class="navhelp">Help</a>
-    <a href="#" id="staffLink" class="navright" target="_blank" rel="noopener noreferrer" hidden>Staff login</a>
+    <a href="#" id="staffLink" class="navright" hidden>Staff login</a>
   </nav>
 
   <main id="main">
     <div id="status" class="status" role="status" aria-live="polite" hidden></div>
 
-    <div class="tools" role="search">
-      <div class="searchbox">
-        <input id="q" type="search" placeholder="Search document no., title, reference or keyword" aria-label="Search documents" autocomplete="off" enterkeyhint="search">
-      </div>
-      <select id="year" aria-label="Filter by year"><option value="">All years</option></select>
-      <select id="sort" aria-label="Sort documents">
-        <option value="new">Newest first</option>
-        <option value="old">Oldest first</option>
-        <option value="az">Title A–Z</option>
-      </select>
-    </div>
-    <div id="dateBar"></div>
 
     <section id="browse" aria-labelledby="browseTitle">
       <div class="sectionhead">
         <h2 id="browseTitle">Browse</h2>
-        <div class="browseby" role="group" aria-label="Browse documents by">
-          <button type="button" class="seg" data-mode="category" aria-pressed="true">Category</button>
-          <button type="button" class="seg" data-mode="intervention" aria-pressed="false">Intervention</button>
-          <button type="button" class="seg" data-mode="coordinator" aria-pressed="false">Coordinator</button>
-        </div>
+        <button type="button" id="searchToggle" class="searchtoggle" aria-expanded="false" aria-controls="searchPanel"><span aria-hidden="true">🔍</span> Search</button>
       </div>
-      <div id="categories" class="categories" role="group" aria-labelledby="browseTitle"></div>
-      <button type="button" id="moreTiles" class="linkbtn" hidden></button>
+      <div id="searchPanel" class="searchpanel" hidden>
+      <div class="tools" role="search">
+        <div class="searchbox">
+          <input id="q" type="search" placeholder="Search document no., title, reference or keyword" aria-label="Search documents" autocomplete="off" enterkeyhint="search">
+        </div>
+        <select id="year" aria-label="Filter by year"><option value="">All years</option></select>
+        <select id="sort" aria-label="Sort documents">
+          <option value="new">Newest first</option>
+          <option value="old">Oldest first</option>
+          <option value="az">Title A–Z</option>
+        </select>
+      </div>
+      <div id="dateBar"></div>
+      </div>
+      <div class="browsepick">
+        <select id="fCategory" data-field="category" aria-label="Category"><option value="">Category</option></select>
+        <select id="fIntervention" data-field="intervention" aria-label="Intervention"><option value="">Intervention</option></select>
+        <select id="fCoordinator" data-field="coordinator" aria-label="Coordinator"><option value="">Coordinator</option></select>
+      </div>
     </section>
 
     <section aria-labelledby="documents">

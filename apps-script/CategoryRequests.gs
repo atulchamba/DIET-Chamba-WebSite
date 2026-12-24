@@ -125,7 +125,7 @@ function approveCategoryRequest(requestId, categoryName) {
       try {
         const access = windowAccess_(String(r[10]), toDate_(r[14]), toDate_(r[15]), Date.now());
         folderWarning += applyDocumentAccess_(DriveApp.getFileById(String(r[8])), String(r[9]),
-          access.effectiveStatus, parseAudience_(r[25]).join(', '), category);
+          access.effectiveStatus, parseAudience_(r[25]).join(', '), docPlace_(r));
       } catch (e) {
         folderWarning += ' WARNING: the Google Drive file could not be moved to the new folder (' + e.message + '). Run organiseDriveFolders().';
       }
@@ -139,7 +139,7 @@ function approveCategoryRequest(requestId, categoryName) {
   } finally {
     lock.releaseLock();
   }
-  const syncWarning = moved.some(r => String(r[9]) === 'Restricted') ? trySyncMembersIndex_() : '';
+  const syncWarning = moved.some(r => isStaffOnly_(String(r[9]))) ? trySyncMembersIndex_() : '';
   return {
     message: (created ? 'Category "' + category + '" added.' : 'Used the existing category "' + category + '".') +
       (moved.length ? ' "' + docTitle + '" moved into it.' : ' The document was not moved (it is no longer under ' + MISC_CATEGORY + ' or was deleted).') +
@@ -175,11 +175,11 @@ function declineCategoryRequest(requestId) {
  */
 function getCoordinators_() {
   const people = {};
-  const sh = db_().getSheetByName(APP.INTERVENTIONS);
-  if (!sh || sh.getLastRow() < 2) return [];
   const t = v => String(v == null ? '' : v).trim();
-  sh.getRange(2, 1, sh.getLastRow() - 1, Math.min(5, sh.getMaxColumns())).getValues().forEach(function(r) {
-    const i = { coordinator: t(r[1]), designation: t(r[2]), phone: t(r[3]), email: t(r[4]) };
+  // People (Staff sheet) details win: they are kept there. Found by mobile, or email + same name.
+  interventionRows_().forEach(function(r) {
+    const p = interventionPerson_(r) || {};
+    const i = { coordinator: t(r[1]), designation: p.designation || t(r[2]), phone: p.mobile || t(r[3]), email: p.email || t(r[4]) };
     const key = i.coordinator.toLowerCase();
     if (!key) return;
     const score = [i.designation, i.phone, i.email].filter(Boolean).length;
@@ -220,6 +220,12 @@ function emailDocumentToCoordinator_(actor, name, email, blob, d) {
   if (email === normaliseEmail_(actor)) {
     return skip('uploader is the coordinator', ' No email was sent: you are the coordinator (' + email + ').');
   }
+  // The same message is offered on WhatsApp to the person uploading (WhatsApp.gs).
+  whatsAppNote_(email, d.title.slice(0, 150),
+    'A document concerning you has been uploaded to the DIET Chamba website by ' + actor + '.' +
+    (d.category ? '\nCategory: ' + d.category : '') + (d.intervention ? '\nIntervention: ' + d.intervention : '') +
+    (d.referenceNumber ? '\nReference number: ' + d.referenceNumber : '') +
+    '\n\nStaff area: ' + staffSignInLink_());
   try {
     const left = MailApp.getRemainingDailyQuota();
     if (left < 5) {

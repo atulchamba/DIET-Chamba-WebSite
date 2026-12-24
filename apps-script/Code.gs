@@ -10,7 +10,9 @@ const APP = {
   LIKES: 'Likes',
   // User groups. "Staff" is the group that was called "Members" before.
   GROUPS: ['Staff', 'DEOs', 'BPOs', 'BEEOs', 'GSSS', 'GHS', 'GMS', 'GPS'],
-  VISIBILITIES: ['Public', 'Private', 'Restricted'],
+  // Public = on the website. Private = signed-in Staff (and any other ticked group).
+  // "Restricted" was merged into Private on 20 Dec 2026; old rows saying Restricted read as Private.
+  VISIBILITIES: ['Public', 'Private'],
   MAX_FILE_BYTES: 10 * 1024 * 1024,
   AI_DOCX_MAX_BYTES: 3 * 1024 * 1024,   // DOCX is unzipped in memory; keep it small
   ROLES: ['Uploader', 'Publisher', 'Administrator'],
@@ -120,6 +122,8 @@ function friendlyError_(text) {
   if (/do not have permission to access the requested document|you do not have access to|access denied/i.test(s)) {
     return 'Your Google account does not have access to this area. If you think it should, please contact the website administrator.';
   }
+  // Google's "Lock timeout: another process was holding the lock for too long." (Fresh.gs)
+  if (/lock timeout|timed out waiting for (the )?lock|holding the lock/i.test(s)) return BUSY_MESSAGE;
   return s;
 }
 
@@ -138,12 +142,14 @@ function messagePage_(title, text, linkUrl, linkLabel) {
   return HtmlService.createHtmlOutput(
     '<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light">' +
     '<style>' +
-    'body{margin:0;background:#cfd8e3;font:16px Arial,sans-serif;color:#203040}' +
-    '.back{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:18px;box-sizing:border-box}' +
-    '.box{background:#fff;border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.28);max-width:460px;width:100%;padding:24px;box-sizing:border-box;overflow-wrap:anywhere}' +
-    '.box h2{margin:0 0 10px;font-size:20px}' +
-    '.box p{margin:0 0 20px;line-height:1.5}' +
-    '.ok{display:inline-block;min-width:96px;text-align:center;padding:11px 20px;border-radius:8px;background:#2463a6;color:#fff;text-decoration:none;font-weight:600}' +
+    // Same look as Theme.html and the public site's sign-in page.
+    'body{margin:0;background:#14223f;background:radial-gradient(900px 500px at 80% -10%,rgba(94,129,204,.35),transparent 60%),linear-gradient(160deg,#14223f,#233c7a);font:15px/1.55 Inter,system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",Arial,sans-serif;color:#1c2433;-webkit-font-smoothing:antialiased}' +
+    '.back{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box}' +
+    '.box{background:#fff;border-radius:16px;box-shadow:0 20px 40px -12px rgba(16,24,40,.35);max-width:440px;width:100%;padding:28px 24px;box-sizing:border-box;overflow-wrap:anywhere}' +
+    '.box h2{margin:0 0 8px;font-size:20px;font-weight:650;letter-spacing:-.01em}' +
+    '.box p{margin:0 0 22px;color:#4d5769}' +
+    '.ok{display:inline-flex;align-items:center;justify-content:center;min-width:110px;height:40px;padding:0 18px;border-radius:8px;background:#233c7a;color:#fff;text-decoration:none;font-weight:600;font-size:14px;transition:background .16s}' +
+    '.ok:hover{background:#1c2f60}.ok:focus-visible{outline:2px solid #3a5ba8;outline-offset:2px}' +
     '</style>' +
     '<div class="back"><div class="box" role="alertdialog" aria-labelledby="t" aria-describedby="m">' +
     '<h2 id="t">' + esc(title) + '</h2><p id="m">' + esc(friendlyError_(text)) + '</p>' +
@@ -224,7 +230,13 @@ function setupPortal() {
 }
 
 /** Returns the signed-in staff member's role and permitted actions. */
+/** Read-only page load: each sheet is read once (Snapshot.gs). */
 function getAdminData() {
+  return withSnapshot_(getAdminData_);
+}
+
+function getAdminData_() {
+  const stamp = changeStamp_();   // read first (Fresh.gs)
   const ctx = requireStaff_();
   const role = ctx.role;
   const allDocs = getAllDocuments_();
@@ -232,6 +244,7 @@ function getAdminData() {
   allDocs.forEach(function(d) { docsById[d.id] = d; });
 
   return {
+    stamp: stamp,
     email: ctx.email,
     role: role,
     permissions: {
@@ -252,10 +265,12 @@ function getAdminData() {
     members: role === 'Administrator' ? getMembersList_() : [],
     signIns: role === 'Administrator' ? getPeople_() : [],   // everyone who can sign in (People.gs)
     groups: APP.GROUPS,
+    audienceOptions: audienceOptions_(),   // "Who may open it": the groups and Concerned Coordinator
     blocks: getBlocks_(),
     likes: getLikesSummary_(ctx.email),
     interventions: getInterventions_(),
     coordinators: getCoordinators_(),
+    clerks: clerks_(),   // Diary Clerk(s) and Dispatch Clerk(s), from Staff designations (Diary.gs)
     staffOnlyCoordinators: role === 'Administrator' ? getStaffOnlyCoordinators_() : [],
     interventionStaffSync: interventionStaffSyncOn_(),
     categoryRequests: role === 'Administrator' ? getCategoryRequests_() : [],
@@ -310,8 +325,8 @@ function saveDocument(payload) {
   checkWindowOrder_(fromD, untilD);
   const access = windowAccess_(status, fromD, untilD, Date.now());
 
-  // Which user groups may open it (only used for Restricted documents).
-  const audience = visibility === 'Restricted' ? audienceFromInput_(payload.audience) : [];
+  // Which user groups may open it (only used for Private documents; none ticked means Staff).
+  const audience = isStaffOnly_(visibility) ? audienceFromInput_(payload.audience, true) : [];
 
   // Letter details. The coordinator comes from the intervention unless another coordinator
   // from the list was chosen; the details are always looked up on the server.
@@ -350,7 +365,8 @@ function saveDocument(payload) {
     const blob = Utilities.newBlob(bytes, mime, storedName);
     const folder = DriveApp.getFolderById(prop_('ROOT_FOLDER_ID'));
     file = folder.createFile(blob);
-    const shareWarning = applyDocumentAccess_(file, visibility, access.effectiveStatus, audience, category);
+    const shareWarning = applyDocumentAccess_(file, visibility, access.effectiveStatus, audience,
+      { intervention: interventionName, coordinatorEmail: coordinatorEmail });
     describeDriveFile_(file, {
       title: clean_(payload.title, 500), category: category, referenceNumber: clean_(payload.referenceNumber, 100),
       issueDate: issueDate, sender: sender, addressedTo: addressedTo, intervention: interventionName,
@@ -397,22 +413,48 @@ function saveDocument(payload) {
       } catch (auditErr) {
         console.error('Audit write failed: ' + auditErr.message);
       }
-      if (visibility === 'Restricted' && status === 'Published') syncWarning = trySyncMembersIndex_();
       if (categoryRequest) requestNote = recordCategoryRequest_(actor, categoryRequest, id, clean_(payload.title, 500));
     } finally {
       lock.releaseLock();
     }
+    // The Staff area lists of the ticked groups only, and after the lock is let go: rewriting them
+    // inside it kept everyone else waiting (user, 21 Dec 2026: "Lock timeout", slow uploads).
+    if (isStaffOnly_(visibility) && status === 'Published') syncWarning = trySyncMembersIndex_(parseAudience_(audience));
 
-    // Email the document to its coordinator when the person uploading left the box ticked.
-    const mailNote = payload.emailCoordinator === true ? emailDocumentToCoordinator_(actor, coordinatorName, coordinatorEmail, blob, {
-      id: id, title: clean_(payload.title, 500), category: category, referenceNumber: clean_(payload.referenceNumber, 100),
-      issueDate: issueDate, sender: sender, intervention: interventionName, status: status, visibility: visibility
-    }) : '';
+    // Received letter: enter it in the diary register and ask the Diary Clerk for its number (Diary.gs).
+    const diaryNote = payload.emailDiaryClerk === true ? askDiaryNumber_(actor, {
+      id: id, title: clean_(payload.title, 500), referenceNumber: clean_(payload.referenceNumber, 100),
+      issueDate: issueDate, sender: sender
+    }, blob) : '';
+
+    // Email the document to its coordinator when the person uploading left the box ticked. A
+    // Publisher or Administrator also sends it to them for action (user, 21 Dec 2026), so it shows
+    // in "My letters": the coordinator's To do and the uploader's Assigned by me (Letters.gs).
+    let mailNote = '';
+    if (payload.emailCoordinator === true && actorRole !== 'Uploader' && coordinatorName &&
+        isValidEmail_(normaliseEmail_(coordinatorEmail)) && normaliseEmail_(coordinatorEmail) !== normaliseEmail_(actor)) {
+      try {
+        const attach = blob.getBytes().length <= COORDINATOR_MAIL_MAX_ATTACHMENT ? [blob] : [];
+        ASSIGN_FROM_UPLOAD_ = { attach: attach, clerkAsked: payload.emailDiaryClerk === true };
+        const res = assignLetter({ documentId: id, coordinator: coordinatorName, dueDate: payload.dueDate,
+          priority: payload.priority, receivedOn: Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd') });
+        mailNote = ' Sent for action: ' + res.message;
+      } catch (e) {
+        ASSIGN_FROM_UPLOAD_ = null;
+        mailNote = ' It was not sent for action (' + e.message + '); use "Track a letter" in My letters.';
+      }
+    }
+    if (!mailNote && payload.emailCoordinator === true) {
+      mailNote = emailDocumentToCoordinator_(actor, coordinatorName, coordinatorEmail, blob, {
+        id: id, title: clean_(payload.title, 500), category: category, referenceNumber: clean_(payload.referenceNumber, 100),
+        issueDate: issueDate, sender: sender, intervention: interventionName, status: status, visibility: visibility
+      });
+    }
 
     clearPublicCache_();
     const hiddenNote = (status === 'Published' && !access.live)
       ? ' It is outside the visibility period you set, so it is not visible right now.' : '';
-    return { message: 'Document uploaded successfully.' + mailNote + requestNote + hiddenNote + shareWarning + syncWarning, id: id };
+    return { message: 'Document uploaded successfully.' + mailNote + diaryNote + requestNote + hiddenNote + shareWarning + syncWarning, id: id };
   } catch (err) {
     // Prevent an orphaned Drive file if saving the database row fails.
     if (file && !rowSaved) {
@@ -435,6 +477,8 @@ function updateDocumentStatus(id, visibility, status) {
     status === 'Published' ? 'Published' : null;
   if (!vis || !stat) throw new Error('Invalid visibility or publication status.');
 
+  let result = null;
+  let syncGroups = null;
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
@@ -445,33 +489,37 @@ function updateDocumentStatus(id, visibility, status) {
       if (String(data[i][0]) === id) {
         const oldVis = String(data[i][9]);
         const access = windowAccess_(stat, toDate_(data[i][14]), toDate_(data[i][15]), Date.now());
-        const needsFile = access.effectiveStatus === 'Published' && vis !== 'Private';
+        const needsFile = access.effectiveStatus === 'Published';
         let file = null;
         try { file = DriveApp.getFileById(String(data[i][8])); } catch (e) { file = null; }
 
         if (!file && needsFile) {
           throw new Error('The Drive file for this document is missing, so it cannot be published. Delete the record and upload it again.');
         }
-        const shareWarning = file ? applyDocumentAccess_(file, vis, access.effectiveStatus, data[i][25], String(data[i][2] || '')) : '';
+        const shareWarning = file ? applyDocumentAccess_(file, vis, access.effectiveStatus, data[i][25], docPlace_(data[i])) : '';
 
         sh.getRange(i + 1, 10, 1, 2).setValues([[vis, stat]]);
         ensureExtraColumns_(sh);
         setStateCells_(sh, i + 1, access.state, '');   // also marks an inbox document as reviewed
         audit_(actor, 'UPDATE_DOCUMENT_STATUS', id, vis + ' | ' + stat);
-        const warning = (oldVis === 'Restricted' || vis === 'Restricted') ? trySyncMembersIndex_() : '';
+        // The Staff area lists are rewritten after the lock is let go (below).
+        if (isStaffOnly_(oldVis) || isStaffOnly_(vis)) syncGroups = parseAudience_(data[i][25]);
         clearPublicCache_();
         const oldStat = String(data[i][10]);
         const hiddenNote = (stat === 'Published' && !access.live)
           ? ' Note: it is outside its visibility period, so it is not visible right now.' : '';
-        return { message: statusChangeMessage_(String(data[i][1] || ''), oldVis, oldStat, vis, stat,
+        result = { message: statusChangeMessage_(String(data[i][1] || ''), oldVis, oldStat, vis, stat,
             parseAudience_(data[i][25])) + hiddenNote +
-          (file ? '' : ' (Note: the Drive file was already missing.)') + shareWarning + warning };
+          (file ? '' : ' (Note: the Drive file was already missing.)') + shareWarning };
+        break;
       }
     }
-    throw new Error('Document not found.');
+    if (!result) throw new Error('Document not found.');
   } finally {
     lock.releaseLock();
   }
+  if (syncGroups) result.message += trySyncMembersIndex_(syncGroups);
+  return result;
 }
 
 /**
@@ -493,15 +541,11 @@ function statusChangeMessage_(title, oldVis, oldStat, vis, stat, audience) {
   }
   let who;
   if (stat !== 'Published') {
-    who = vis === 'Private'
-      ? 'It is hidden from the website; only managers can see it.'
-      : 'It is hidden from the website; only managers can see it until it is published as ' + vis + '.';
+    who = 'It is a Draft, so only Uploaders, Publishers and Administrators can see it until it is published as ' + vis + '.';
   } else if (vis === 'Public') {
     who = 'Anyone can see it on the public website.';
-  } else if (vis === 'Restricted') {
-    who = 'Only these groups can open it in the staff area: ' + (audience || ['Staff']).join(', ') + '.';
   } else {
-    who = 'It is Private, so only managers can see it, even though it is published.';
+    who = 'It is Private: only these groups can open it in the staff area: ' + (audience || ['Staff']).join(', ') + '.';
   }
   return first + ' ' + who;
 }
@@ -593,7 +637,7 @@ function updateDocumentMetadata(id, fields) {
         const oldAudience = parseAudience_(data[i][25]).join(', ');
         let newAudience = oldAudience;
         if (hasAudience) {
-          newAudience = String(data[i][9]) === 'Restricted'
+          newAudience = isStaffOnly_(String(data[i][9]))
             ? audienceFromInput_(fields.audience).join(', ')
             : audienceFromInput_(fields.audience, true).join(', ');
         }
@@ -621,14 +665,17 @@ function updateDocumentMetadata(id, fields) {
           wr.setNumberFormats([[fromD ? DATETIME_FORMAT : '@', untilD ? DATETIME_FORMAT : '@']]);
           wr.setValues([[fromD || '', untilD || '']]);
         }
-        const categoryChanged = category !== String(data[i][2] || '');
-        if (hasWindow || audienceChanged || categoryChanged) {
-          // The period, the groups or the category changed, so update the Drive file's
-          // sharing and folder right now.
+        const oldPlace = docPlace_(data[i]);
+        const newPlace = hasLetter ? { intervention: letterName, coordinatorEmail: String(letterContact[2] || '') } : oldPlace;
+        const placeChanged = newPlace.intervention !== oldPlace.intervention ||
+          normaliseEmail_(newPlace.coordinatorEmail) !== normaliseEmail_(oldPlace.coordinatorEmail);
+        if (hasWindow || audienceChanged || placeChanged) {
+          // The period, the groups, the intervention or the coordinator changed, so update the
+          // Drive file's sharing and folder right now.
           const access = windowAccess_(String(data[i][10]), fromD || null, untilD || null, Date.now());
           try {
             const file = DriveApp.getFileById(String(data[i][8]));
-            windowWarning = applyDocumentAccess_(file, String(data[i][9]), access.effectiveStatus, newAudience, category);
+            windowWarning = applyDocumentAccess_(file, String(data[i][9]), access.effectiveStatus, newAudience, newPlace);
             state = access.state;
           } catch (e) {
             state = 'pending';   // the 15-minute scheduler will retry
@@ -704,7 +751,7 @@ function updateDocumentMetadata(id, fields) {
           : '"' + title + '": nothing was changed.';
 
         audit_(actor, 'UPDATE_DOCUMENT_METADATA', id, title + (changed.length ? ' | ' + changed.join(', ') : ''));
-        const restricted = String(data[i][9]) === 'Restricted';
+        const restricted = isStaffOnly_(String(data[i][9]));
         const published = String(data[i][10]) === 'Published';
         let warning = restricted && published ? trySyncMembersIndex_() : '';
         if (restricted && !published) {
@@ -757,8 +804,9 @@ function deleteDocument(id) {
       const did = String(data[i][0]);
       if (!gone[did]) continue;
       const note = trashDriveFile_(String(data[i][8]));
+      issueCompanionFiles_(String(data[i][8])).forEach(function(fid) { trashDriveFile_(fid); });   // its other issued copy
       if (!note) files++;
-      if (String(data[i][9]) === 'Restricted') restricted = true;
+      if (isStaffOnly_(String(data[i][9]))) restricted = true;
       if (did === id) titles = String(data[i][1]);
       sh.deleteRow(i + 1);
       audit_(actor, 'DELETE_DOCUMENT', did, String(data[i][1]).slice(0, 120) + (did === id ? '' : ' | with ' + id));
@@ -794,7 +842,7 @@ function addAuthorisedStaffImpl_(email, role, name) {
   try {
     const ss = db_();
     const staff = peopleSheet_();   // one row per person (People.gs)
-    if (getStaffRole_(email)) throw new Error('This manager is already authorised.');
+    if (getStaffRole_(email)) throw new Error('This person already has a role.');
     const existing = memberMap_()[email];   // already in a group: becomes a manager on the same row
 
     const folder = DriveApp.getFolderById(prop_('ROOT_FOLDER_ID'));
@@ -832,11 +880,17 @@ function ensureStaffNameHeader_(sh) {
   if (!String(head.getValue() || '').trim()) head.setValue('Name');
 }
 
-/** Administrators: set a person's name (shown as "Uploaded by" on their documents). */
-function setStaffName(email, name) {
+/**
+ * Administrators: set a person's name (shown as "Uploaded by" on their documents) and, when
+ * details are given, their designation, mobile, school, UDISE code and block (People.gs).
+ */
+function setStaffName(email, name, details, block) {
   const actor = requireRole_(['Administrator']).email;
   email = normaliseEmail_(email);
   name = clean_(name, 120);
+  const d = details ? cleanPersonDetails_(details, false) : null;
+  if (d && block !== undefined) block = normaliseBlock_(block, true);
+  let alsoNote = '';
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
@@ -848,11 +902,16 @@ function setStaffName(email, name) {
     const cell = sh.getRange(index + 2, 4);
     cell.setNumberFormat('@');
     cell.setValue(name);
-    audit_(actor, 'SET_STAFF_NAME', email, name);
+    if (d) {
+      writePersonDetails_(sh, index + 2, d, block);
+      alsoNote = moveInterventionDetailsToPeople_(email);
+    }
+    audit_(actor, 'SET_STAFF_NAME', email, name + (d ? ' | ' + [d.designation, d.mobile, d.school, d.udise].join(' | ') : ''));
   } finally {
     lock.releaseLock();
   }
   clearPublicCache_();
+  if (d) return { message: 'Details saved for ' + (name || email) + '.' + alsoNote };
   return { message: name ? email + ' will be shown as "' + name + '".' : 'Name removed for ' + email + '.' };
 }
 
@@ -869,14 +928,16 @@ function peopleNames_() {
     });
   } catch (e) { /* no interventions sheet yet */ }
   try {
-    const sh = db_().getSheetByName(APP.STAFF);
-    if (sh && sh.getLastRow() > 1 && sh.getMaxColumns() >= 4) {
-      sh.getRange(2, 1, sh.getLastRow() - 1, 4).getValues().forEach(function(r) {
-        const e = normaliseEmail_(r[0]);
-        const n = String(r[3] || '').trim();
-        if (e && n) names[e] = n;   // the Staff sheet wins
-      });
+    let rows = snapRows_(APP.STAFF, 4);   // Snapshot.gs: read once per page load
+    if (!rows) {
+      const sh = db_().getSheetByName(APP.STAFF);
+      rows = sh && sh.getLastRow() > 1 && sh.getMaxColumns() >= 4 ? sh.getRange(2, 1, sh.getLastRow() - 1, 4).getValues() : [];
     }
+    rows.forEach(function(r) {
+      const e = normaliseEmail_(r[0]);
+      const n = String(r[3] || '').trim();
+      if (e && n) names[e] = n;   // the Staff sheet wins
+    });
   } catch (e) { /* ignore */ }
   return names;
 }
@@ -901,7 +962,7 @@ function removeAuthorisedStaffImpl_(email) {
     const sh = peopleSheet_();
     const data = sh.getDataRange().getValues();
     const rowIndex = data.findIndex((r, i) => i > 0 && normaliseEmail_(r[0]) === email && APP.ROLES.indexOf(String(r[1] || '').trim()) !== -1);
-    if (rowIndex < 1) throw new Error('Manager not found.');
+    if (rowIndex < 1) throw new Error('Nobody with a role has this email.');
 
     const targetRole = String(data[rowIndex][1] || '');
     if (targetRole === 'Administrator') {
@@ -952,7 +1013,7 @@ function addCategory(name) {
   }
 }
 
-/** Administrators: rename a category. Its documents and its Google Drive folders follow. */
+/** Administrators: rename a category. Its documents follow. */
 function renameCategory(oldName, newName) {
   const actor = requireRole_(['Administrator']).email;
   oldName = String(oldName || '').trim();
@@ -979,30 +1040,19 @@ function renameCategory(oldName, newName) {
     cell.setValue(newName);
     linked = updateLinkedDocuments_(r => String(r[2] || '').trim().toLowerCase() === oldName.toLowerCase(), { 3: newName });
 
-    // Rename the category's folders in the main and the Restricted folder.
-    const props = PropertiesService.getScriptProperties();
-    [props.getProperty('ROOT_FOLDER_ID'), props.getProperty('RESTRICTED_FOLDER_ID')].filter(Boolean).forEach(function(id) {
-      try {
-        const parent = DriveApp.getFolderById(id);
-        const it = parent.getFoldersByName(oldName);
-        while (it.hasNext()) it.next().setName(newName);
-      } catch (e) {
-        folderWarning = ' WARNING: a Google Drive folder could not be renamed (' + e.message + '). Run organiseDriveFolders().';
-      }
-    });
     audit_(actor, 'RENAME_CATEGORY', '', oldName + ' -> ' + newName);
     clearPublicCache_();
   } finally {
     lock.releaseLock();
   }
-  const syncWarning = linked.some(r => String(r[9]) === 'Restricted') ? trySyncMembersIndex_() : '';
+  const syncWarning = linked.some(r => isStaffOnly_(String(r[9]))) ? trySyncMembersIndex_() : '';
   return { message: '"' + oldName + '" is now called "' + newName + '".' +
-    (linked.length ? ' ' + linked.length + ' document' + (linked.length === 1 ? '' : 's') + ' and their Drive folder moved to the new name.' : '') +
+    (linked.length ? ' ' + linked.length + ' document' + (linked.length === 1 ? '' : 's') + ' moved to the new name.' : '') +
     folderWarning + syncWarning + refreshDriveDescriptions_(linked) };
 }
 
 /* ------------------------------------------------------------------ */
-/*  MEMBERS (privileged viewers of Restricted documents)               */
+/*  MEMBERS (privileged viewers of Private documents)               */
 /* ------------------------------------------------------------------ */
 
 /** Run ONCE from the editor (Administrator). Safe to run again. */
@@ -1047,15 +1097,19 @@ function setupMembers() {
  * Rewrites the Staff area lists from the Documents sheet (Restricted + Published + inside its period).
  * Each group has its own list; a document appears in the list of every group ticked on it.
  */
-function syncMembersIndex_() {
+function syncMembersIndex_(onlyGroups) {
   const props = PropertiesService.getScriptProperties();
+  // onlyGroups: rewrite just these groups' lists (one document changed); each list is its own
+  // spreadsheet, so rewriting all eight made every upload of a Private document slow.
+  const groups = Array.isArray(onlyGroups) && onlyGroups.length
+    ? APP.GROUPS.filter(g => onlyGroups.indexOf(g) !== -1) : APP.GROUPS;
   const nowMs = Date.now();
   const live = getAllDocuments_()
-    .filter(d => d.visibility === 'Restricted' && d.status === 'Published' &&
+    .filter(d => isStaffOnly_(d.visibility) && d.status === 'Published' &&
       (!d.fromMs || nowMs >= d.fromMs) && (!d.untilMs || nowMs <= d.untilMs));
 
   const problems = [];
-  APP.GROUPS.forEach(function(group) {
+  groups.forEach(function(group) {
     const indexId = group === 'Staff' ? props.getProperty('MEMBERS_INDEX_ID') : props.getProperty(groupIndexKey_(group));
     if (!indexId) return;   // not set up yet
     try {
@@ -1086,8 +1140,8 @@ function writeAreaIndex_(indexId, docs) {
 }
 
 /** Refresh the index without letting a failure break the main action. Returns '' or a warning. */
-function trySyncMembersIndex_() {
-  try { syncMembersIndex_(); return ''; }
+function trySyncMembersIndex_(onlyGroups) {
+  try { syncMembersIndex_(onlyGroups); return ''; }
   catch (e) {
     console.error('Members index sync failed: ' + e.message);
     return ' WARNING: the Staff area list could not be refreshed (' + e.message + '). An administrator can run rebuildMembersIndex().';
@@ -1102,26 +1156,43 @@ function rebuildMembersIndex() {
 }
 
 function normaliseVisibility_(value, fallback) {
-  const v = String(value || '').trim();
+  let v = String(value || '').trim();
+  if (v === 'Restricted') v = 'Private';   // the old name of Private
   return APP.VISIBILITIES.includes(v) ? v : fallback;
 }
 
+/** Private (or the old word Restricted): only signed-in Staff and the other ticked groups may open it. */
+function isStaffOnly_(value) {
+  const v = String(value || '').trim();
+  return v === 'Private' || v === 'Restricted';
+}
+
 /* ------------------------------------------------------------------ */
-/*  DRIVE ORGANISATION: category folders and searchable descriptions   */
+/*  DRIVE ORGANISATION: intervention folders and searchable descriptions */
 /* ------------------------------------------------------------------ */
 
-/** The subfolder named after the category inside parent, created when first needed. */
-function categoryFolder_(parent, category) {
-  const name = String(category || '').trim().slice(0, 150);
-  if (!name) return parent;
+/** Folder for documents that are not filed under any intervention. */
+const NO_INTERVENTION_FOLDER = 'General (no intervention)';
+
+/**
+ * Where a document's file sits and who besides the groups may open it, from a Documents row:
+ * the intervention (its Drive subfolder) and the coordinator's email (for "Concerned Coordinator").
+ */
+function docPlace_(r) {
+  return { intervention: String(r[20] || '').trim(), coordinatorEmail: String(r[24] || '').trim() };
+}
+
+/** The subfolder named after the intervention inside parent, created when first needed. */
+function interventionFolder_(parent, intervention) {
+  const name = (String(intervention || '').trim() || NO_INTERVENTION_FOLDER).slice(0, 150);
   const props = PropertiesService.getScriptProperties();
-  const key = 'CATDIR_' + Utilities.base64EncodeWebSafe(
+  const key = 'IVDIR_' + Utilities.base64EncodeWebSafe(
     Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, parent.getId() + '|' + name.toLowerCase()));
   const known = props.getProperty(key);
   if (known) {
     try {
       const f = DriveApp.getFolderById(known);
-      // A renamed category's folder keeps its old key, so check the name still matches.
+      // A renamed intervention's folder keeps its old key, so check the name still matches.
       if (!f.isTrashed() && f.getName().trim().toLowerCase() === name.toLowerCase()) return f;
     } catch (e) { /* deleted: find or make it again */ }
   }
@@ -1162,7 +1233,9 @@ function describeDriveFileFromRow_(file, r) {
 
 /**
  * Run ONCE from the editor (Administrator), and again if it says it stopped early:
- * moves every document's file into its category folder and writes its Drive description.
+ * moves every document's file into its intervention's folder and writes its Drive description.
+ * Run it once after the change from category folders to intervention folders; the old category
+ * folders are left empty and can then be deleted by hand.
  */
 function organiseDriveFolders() {
   requireRole_(['Administrator']);
@@ -1180,7 +1253,7 @@ function organiseDriveFolders() {
     try {
       const file = DriveApp.getFileById(String(r[8]));
       const access = windowAccess_(String(r[10]), toDate_(r[14]), toDate_(r[15]), nowMs);
-      const warning = applyDocumentAccess_(file, String(r[9]), access.effectiveStatus, r[25], String(r[2] || ''));
+      const warning = applyDocumentAccess_(file, String(r[9]), access.effectiveStatus, r[25], docPlace_(r));
       describeDriveFileFromRow_(file, r);
       if (warning) Logger.log('"' + r[1] + '":' + warning);
       done++;
@@ -1189,7 +1262,7 @@ function organiseDriveFolders() {
       Logger.log('"' + r[1] + '": ' + e.message);
     }
   }
-  Logger.log('Organised ' + done + ' documents into category folders' + (failed ? '; ' + failed + ' could not be moved (see above).' : '.'));
+  Logger.log('Organised ' + done + ' documents into intervention folders' + (failed ? '; ' + failed + ' could not be moved (see above).' : '.'));
 }
 
 /**
@@ -1198,26 +1271,48 @@ function organiseDriveFolders() {
  *                         folder access), otherwise the main folder; and the file is shared
  *                         directly with the users of every other ticked group
  * everything else      -> main folder, no link sharing, no group sharing
- * With a category, the file goes into that category's subfolder of the chosen folder.
+ * The file goes into its intervention's subfolder of the chosen folder ("General (no intervention)"
+ * when it has none). place is { intervention, coordinatorEmail } (docPlace_ of its row); with
+ * "Concerned Coordinator" ticked, the file is also shared directly with that coordinator.
  * Returns '' or a warning about people Google Drive could not share with.
  */
-function applyDocumentAccess_(file, visibility, status, audience, category) {
+function applyDocumentAccess_(file, visibility, status, audience, place) {
+  const warning = applyDocumentAccessTo_(file, visibility, status, audience, place);
+  // An issued letter's other kept copy (soft copy with the despatch number / signed letter as
+  // sent, Despatch.gs) gets the same access.
+  if (!APPLYING_TO_COMPANION_) {
+    APPLYING_TO_COMPANION_ = true;
+    try {
+      issueCompanionFiles_(file.getId()).forEach(function(id) {
+        try { applyDocumentAccessTo_(DriveApp.getFileById(id), visibility, status, audience, place); }
+        catch (e) { console.warn('Issued copy ' + id + ' not updated: ' + e.message); }
+      });
+    } finally {
+      APPLYING_TO_COMPANION_ = false;
+    }
+  }
+  return warning;
+}
+let APPLYING_TO_COMPANION_ = false;
+
+function applyDocumentAccessTo_(file, visibility, status, audience, place) {
+  place = typeof place === 'string' ? { intervention: place } : (place || {});
   const published = status === 'Published';
   const groups = parseAudience_(audience);
-  const toMembers = published && visibility === 'Restricted' && groups.indexOf('Staff') !== -1;
+  const toMembers = published && isStaffOnly_(visibility) && groups.indexOf('Staff') !== -1;
   const toPublic = published && visibility === 'Public';
   const restrictedId = PropertiesService.getScriptProperties().getProperty('RESTRICTED_FOLDER_ID');
   if (toMembers && !restrictedId) {
-    throw new Error('The restricted documents area is not set up yet. An administrator must run setupMembers() once.');
+    throw new Error('The Private documents area is not set up yet. An administrator must run setupMembers() once.');
   }
 
   // 1. Switch off link sharing first so nothing is exposed during the change.
   file.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE);
 
-  // 2. Make sure the file sits in the right folder: the category's subfolder of the main or
+  // 2. Make sure the file sits in the right folder: the intervention's subfolder of the main or
   //    Restricted folder (subfolders inherit the parent's sharing, so Staff access still works).
   const parent = DriveApp.getFolderById(toMembers ? restrictedId : prop_('ROOT_FOLDER_ID'));
-  const target = category ? categoryFolder_(parent, category) : parent;
+  const target = interventionFolder_(parent, place.intervention);
   let alreadyThere = false;
   const parents = file.getParents();
   while (parents.hasNext()) {
@@ -1229,11 +1324,11 @@ function applyDocumentAccess_(file, visibility, status, audience, category) {
   if (toPublic) file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
 
   // 4. Restricted files: people who can only view them get no Download, Print or Copy in Drive.
-  setViewerDownloads_(file.getId(), visibility !== 'Restricted');
+  setViewerDownloads_(file.getId(), !isStaffOnly_(visibility));
 
   // 5. Share with (or stop sharing with) the users of the other ticked groups.
   try {
-    return syncGroupShares_(file, published && visibility === 'Restricted' ? groups : []);
+    return syncGroupShares_(file, published && isStaffOnly_(visibility) ? groups : [], place.coordinatorEmail);
   } catch (e) {
     return ' WARNING: sharing with the ticked groups could not be updated (' + e.message + ').';
   }
@@ -1260,7 +1355,7 @@ function blockRestrictedDownloads() {
   let restricted = 0, other = 0, failed = 0;
   docs.forEach(function(d) {
     if (!d.fileId) return;
-    const isRestricted = d.visibility === 'Restricted';
+    const isRestricted = isStaffOnly_(d.visibility);
     if (setViewerDownloads_(d.fileId, !isRestricted)) { if (isRestricted) restricted++; else other++; }
     else failed++;
   });
@@ -1268,11 +1363,65 @@ function blockRestrictedDownloads() {
     other + ' other file(s).' + (failed ? ' ' + failed + ' file(s) could not be changed.' : ''));
 }
 
+/**
+ * Owner tools, run once after the change of 20 Dec 2026 (and again if it stops early):
+ * documents can only be Public or Private now, and Private means all signed-in Staff.
+ * Rows saying "Restricted" are rewritten as "Private", and every Private file gets the staff
+ * sharing (Staff folder, ticked groups, no Download for viewers). Documents that were Private
+ * before (only Uploaders, Publishers and Administrators) become visible to Staff when published.
+ * Safe to run again.
+ */
+function mergeRestrictedIntoPrivate() {
+  requireOwner_();
+  const started = Date.now();
+  const sh = db_().getSheetByName(APP.SHEET);
+  const data = sh.getDataRange().getValues();
+  const nowMs = Date.now();
+  let renamed = 0, shared = 0, failed = 0, stopped = false;
+  for (let i = 1; i < data.length; i++) {
+    const r = data[i];
+    if (!r[0] || !isStaffOnly_(String(r[9]))) continue;
+    if (Date.now() - started > 4.5 * 60 * 1000) { stopped = true; break; }
+    if (String(r[9]).trim() === 'Restricted') { sh.getRange(i + 1, 10).setValue('Private'); renamed++; }
+    try {
+      const access = windowAccess_(String(r[10]), toDate_(r[14]), toDate_(r[15]), nowMs);
+      const warning = applyDocumentAccess_(DriveApp.getFileById(String(r[8])), 'Private', access.effectiveStatus, r[25], docPlace_(r));
+      if (warning) Logger.log('"' + r[1] + '":' + warning);
+      shared++;
+    } catch (e) {
+      failed++;
+      Logger.log('"' + r[1] + '": ' + e.message);
+    }
+  }
+  const warning = trySyncMembersIndex_();
+  clearPublicCache_();
+  Logger.log(renamed + ' Restricted document(s) are now Private; sharing refreshed for ' + shared +
+    ' Private document(s).' + (failed ? ' ' + failed + ' could not be changed (see above).' : '') +
+    (stopped ? ' Stopped early to stay within the time limit: run it again.' : '') + (warning || ''));
+}
+
 /* ------------------------------------------------------------------ */
-/*  DOCUMENT AUDIENCE (which groups may open a Restricted document)    */
+/*  DOCUMENT AUDIENCE (which groups may open a Private document)    */
 /* ------------------------------------------------------------------ */
 
 const AUDIENCE_COL = 26;   // column Z of the Documents sheet
+
+/**
+ * Not a group: ticked on a Private document, the coordinator named on it (column Y email) may
+ * open it too, even when the Staff group is not ticked.
+ */
+const CONCERNED_COORDINATOR = 'Concerned Coordinator';
+
+/** The choices under "Who may open it": the groups, then Concerned Coordinator. */
+function audienceOptions_() {
+  return APP.GROUPS.concat([CONCERNED_COORDINATOR]);
+}
+
+/** True when the signed-in email is the concerned coordinator of a Private document that lets them in. */
+function isConcernedCoordinator_(email, d) {
+  return !!email && (d.audience || []).indexOf(CONCERNED_COORDINATOR) !== -1 &&
+    normaliseEmail_(d.coordinatorEmail) === normaliseEmail_(email);
+}
 
 /**
  * "Staff, BEEOs" or ['Staff', 'BEEOs'] -> the valid groups, in the standard order.
@@ -1286,14 +1435,14 @@ function parseAudience_(value) {
 /** Groups ticked in the browser. At least one is needed unless allowEmpty. */
 function audienceFromInput_(value, allowEmpty) {
   const list = matchGroups_(value);
-  if (!list.length && !allowEmpty) throw new Error('Tick at least one group that may open this Restricted document.');
+  if (!list.length && !allowEmpty) throw new Error('Tick at least one group that may open this Private document.');
   return list;
 }
 
 function matchGroups_(value) {
   const parts = Array.isArray(value) ? value : String(value || '').split(',');
   const wanted = parts.map(x => String(x || '').trim().toLowerCase()).filter(Boolean);
-  return APP.GROUPS.filter(g => wanted.indexOf(g.toLowerCase()) !== -1);
+  return audienceOptions_().filter(g => wanted.indexOf(g.toLowerCase()) !== -1);
 }
 
 /** Script property that holds a group's Staff area list. */
@@ -1310,11 +1459,13 @@ function groupIndexFile_(group) {
 
 /**
  * Makes the file's direct sharing match the ticked groups. Staff-group users are left alone
- * (they get Restricted documents through the folder). Only people in the Members sheet are
+ * (they get Private documents through the folder). Only people in the Members sheet are
  * ever removed, so managers and other shares are never touched.
+ * coordinatorEmail: the document's coordinator, shared with when "Concerned Coordinator" is
+ * ticked and unshared when it is not (unless one of their groups is ticked).
  */
-function syncGroupShares_(file, groups) {
-  const others = (groups || []).filter(g => g !== 'Staff');
+function syncGroupShares_(file, groups, coordinatorEmail) {
+  const others = (groups || []).filter(g => g !== 'Staff' && g !== CONCERNED_COORDINATOR);
   const desired = {};
   const managed = {};
   getMembersList_().forEach(function(m) {
@@ -1323,6 +1474,14 @@ function syncGroupShares_(file, groups) {
     managed[e] = true;
     if (others.indexOf(m.group) !== -1) desired[e] = true;
   });
+  const coord = normaliseEmail_(coordinatorEmail || '');
+  if (coord && isValidEmail_(coord)) {
+    const isManager = (function() { try { return !!accessFor_(coord).role; } catch (e) { return true; } })();
+    if (!isManager) {   // Uploaders, Publishers and Administrators see every document anyway
+      managed[coord] = true;
+      if ((groups || []).indexOf(CONCERNED_COORDINATOR) !== -1) desired[coord] = true;
+    }
+  }
   if (!Object.keys(managed).length) return '';
 
   const current = {};
@@ -1349,14 +1508,14 @@ function shortList_(emails) {
 }
 
 /**
- * When one person joins or leaves a group: shares the Restricted documents ticked for addGroup
+ * When one person joins or leaves a group: shares the Private documents ticked for addGroup
  * with them, and stops sharing the ones ticked only for removeGroup. Returns '' or a warning.
  */
 function syncMemberDocShares_(email, removeGroup, addGroup) {
   const nowMs = Date.now();
   const failed = [];
   getAllDocuments_().forEach(function(d) {
-    if (d.visibility !== 'Restricted' || !d.fileId) return;
+    if (!isStaffOnly_(d.visibility) || !d.fileId) return;
     const live = d.status === 'Published' && (!d.fromMs || nowMs >= d.fromMs) && (!d.untilMs || nowMs <= d.untilMs);
     const should = live && addGroup && addGroup !== 'Staff' && d.audience.indexOf(addGroup) !== -1;
     const had = removeGroup && removeGroup !== 'Staff' && d.audience.indexOf(removeGroup) !== -1;
@@ -1375,7 +1534,7 @@ function syncMemberDocShares_(email, removeGroup, addGroup) {
 /**
  * Run ONCE from the editor (Administrator), after setupMembers(). Safe to run again.
  * Creates a Staff area list for each group other than Staff, shares each list with the people
- * already in that group, and shares the Restricted documents ticked for each group.
+ * already in that group, and shares the Private documents ticked for each group.
  */
 function setupGroups() {
   requireRole_(['Administrator']);
@@ -1436,16 +1595,16 @@ function setupGroups() {
     });
     Logger.log('DEO directory: https://docs.google.com/spreadsheets/d/' + props.getProperty('DIRECTORY_ID'));
 
-    // Share the Restricted documents with the groups ticked on them.
+    // Share the Private documents with the groups ticked on them.
     const docSheet = db_().getSheetByName(APP.SHEET);
     const data = docSheet.getDataRange().getValues();
     const nowMs = Date.now();
     for (let i = 1; i < data.length; i++) {
       const r = data[i];
-      if (!r[0] || String(r[9]) !== 'Restricted') continue;
+      if (!r[0] || !isStaffOnly_(String(r[9]))) continue;
       try {
         const access = windowAccess_(String(r[10]), toDate_(r[14]), toDate_(r[15]), nowMs);
-        const warning = applyDocumentAccess_(DriveApp.getFileById(String(r[8])), 'Restricted', access.effectiveStatus, r[25], String(r[2] || ''));
+        const warning = applyDocumentAccess_(DriveApp.getFileById(String(r[8])), 'Private', access.effectiveStatus, r[25], docPlace_(r));
         if (warning) Logger.log('"' + r[1] + '":' + warning);
       } catch (e) {
         Logger.log('"' + r[1] + '": ' + e.message);
@@ -1491,7 +1650,7 @@ function normaliseGroup_(value) {
 
 /**
  * Only Administrators. The person must have a Google account.
- * Staff-group users can open Restricted documents (Google Drive enforces it). The other groups
+ * Staff-group users can open Private documents (Google Drive enforces it). The other groups
  * are recorded but are not given access to documents yet.
  */
 function addMember(email, group, block, name) {
@@ -1513,12 +1672,12 @@ function addMemberImpl_(email, group, block, name) {
   try {
     if (!PropertiesService.getScriptProperties().getProperty('RESTRICTED_FOLDER_ID')) throw new Error('The Staff area is not set up yet. Run setupMembers() once.');
     const sh = peopleSheet_();
-    if (getStaffRole_(email)) throw new Error('This person is a manager and can already view restricted documents.');
+    if (getStaffRole_(email)) throw new Error('This person has a role (Uploader, Publisher or Administrator) and can already view Private documents.');
     if (getMembersList_().some(m => normaliseEmail_(m.email) === email)) {
       throw new Error('This person is already in a group. Use the Group box in the list to move them.');
     }
 
-    // Staff see Restricted documents through the folder; other groups through their own list
+    // Staff see Private documents through the folder; other groups through their own list
     // and direct sharing of the documents ticked for their group.
     const access = group === 'Staff'
       ? DriveApp.getFolderById(prop_('RESTRICTED_FOLDER_ID'))
@@ -1534,8 +1693,8 @@ function addMemberImpl_(email, group, block, name) {
     if (group === 'DEOs') shareWarning += setDirectoryEditor_(email, true);
     audit_(actor, 'ADD_MEMBER', email, group);
     return { message: group === 'Staff'
-      ? email + ' was added to Staff and can now view the Restricted documents ticked for Staff.'
-      : email + ' was added to ' + group + ' and can now view the Restricted documents ticked for ' + group + '.' + shareWarning };
+      ? email + ' was added to Staff and can now view the Private documents ticked for Staff.'
+      : email + ' was added to ' + group + ' and can now view the Private documents ticked for ' + group + '.' + shareWarning };
   } finally {
     lock.releaseLock();
   }
@@ -1640,7 +1799,7 @@ function removeMemberImpl_(email) {
  * The directory is a spreadsheet shared (as editor) only with the DEOs group and managers.
  * DEOs fill it in from the Staff area page. Every 15 minutes the owner's scheduler
  * (visibilityTick_) turns each entry into group membership: the email joins its group and gets
- * the Restricted documents ticked for that group. Removing an entry, or changing its group,
+ * the Private documents ticked for that group. Removing an entry, or changing its group,
  * changes the access the same way. People an Administrator added by hand are never changed.
  */
 
@@ -1676,36 +1835,66 @@ function ensureDirectoryHeaders_(sh) {
 
 /* ---------- education blocks ---------- */
 
-// The 15 education blocks of Chamba district. Administrators can change the list in the Staff tab.
+// The 15 education blocks of Chamba district. The list lives in the "Blocks" sheet of the database
+// (one block per row under the heading "Block"); the sheet is created with this list the first time.
 const DEFAULT_BLOCKS = ['Banikhet', 'Bharmour', 'Chamba', 'Chowari', 'Garola', 'Gehra', 'Hardaspura',
   'Kalhel', 'Kiani', 'Mehla', 'Pangi', 'Salooni', 'Sihunta', 'Sundla', 'Tissa'];
+const BLOCKS_SHEET = 'Blocks';
+const BLOCKS_CACHE_KEY = 'EDU_BLOCKS_SHEET_V1';
+let BLOCKS_MEMO_ = null;
 
-/** The education blocks, as the administrator set them (Staff tab), or the default list. */
+/** The education blocks, from the "Blocks" sheet (cached for 5 minutes). */
 function getBlocks_() {
+  if (BLOCKS_MEMO_) return BLOCKS_MEMO_.slice();
+  const cache = CacheService.getScriptCache();
   try {
-    const saved = PropertiesService.getScriptProperties().getProperty('EDU_BLOCKS');
-    if (!saved) return DEFAULT_BLOCKS.slice();
-    const list = JSON.parse(saved);
-    return Array.isArray(list) ? list.map(String) : [];
+    const hit = cache.get(BLOCKS_CACHE_KEY);
+    if (hit) { BLOCKS_MEMO_ = JSON.parse(hit); return BLOCKS_MEMO_.slice(); }
+  } catch (e) { /* read the sheet below */ }
+  let blocks;
+  try {
+    blocks = readBlocksSheet_();
   } catch (e) {
-    return [];
+    console.warn('Blocks sheet not read: ' + e.message);
+    return DEFAULT_BLOCKS.slice();
   }
+  BLOCKS_MEMO_ = blocks;
+  try { cache.put(BLOCKS_CACHE_KEY, JSON.stringify(blocks), 300); } catch (e) { /* not essential */ }
+  return blocks.slice();
 }
 
-/** Administrators: replaces the list of education blocks. */
-function setBlocks(list) {
-  const actor = requireRole_(['Administrator']).email;
-  const raw = Array.isArray(list) ? list : String(list || '').split(/\r?\n/);
+/** Reads column A of the "Blocks" sheet, creating the sheet with the 15 blocks if it is missing. */
+function readBlocksSheet_() {
+  const ss = db_();
+  let sh = ss.getSheetByName(BLOCKS_SHEET);
+  if (!sh) {
+    try {
+      sh = ss.insertSheet(BLOCKS_SHEET);
+      sh.getRange(1, 1, DEFAULT_BLOCKS.length + 1, 1)
+        .setValues([['Block']].concat(DEFAULT_BLOCKS.map(function(b) { return [b]; })));
+      sh.setFrozenRows(1);
+      sh.getRange(1, 1).setFontWeight('bold');
+    } catch (e) {
+      sh = ss.getSheetByName(BLOCKS_SHEET);   // made at the same moment by another request
+      if (!sh) throw e;
+    }
+  }
+  const last = sh.getLastRow();
   const seen = {};
   const blocks = [];
-  raw.forEach(function(x) {
-    const b = clean_(x, 60);
-    if (b && !seen[b.toLowerCase()]) { seen[b.toLowerCase()] = true; blocks.push(b); }
-  });
-  if (blocks.length > 60) throw new Error('At most 60 blocks.');
-  PropertiesService.getScriptProperties().setProperty('EDU_BLOCKS', JSON.stringify(blocks));
-  audit_(actor, 'SET_BLOCKS', '', blocks.join(', '));
-  return { message: blocks.length + ' block' + (blocks.length === 1 ? '' : 's') + ' saved.', blocks: blocks };
+  if (last >= 2) {
+    sh.getRange(2, 1, last - 1, 1).getDisplayValues().forEach(function(r) {
+      const b = clean_(r[0], 60);
+      if (b && !seen[b.toLowerCase()]) { seen[b.toLowerCase()] = true; blocks.push(b); }
+    });
+  }
+  return blocks.length ? blocks : DEFAULT_BLOCKS.slice();
+}
+
+/** No longer used: the blocks are fixed and kept in the "Blocks" sheet of the database. */
+function setBlocks() {
+  requireRole_(['Administrator']);
+  throw new Error('The education blocks are kept in the "Blocks" sheet of the database. Change them there.');
 }
 
 /** Returns the block as spelled in the list, or '' when allowed to be empty. */
@@ -1871,7 +2060,7 @@ function validateDirectoryEntry_(entry, ctx) {
   let mobile = String(entry.mobile == null ? '' : entry.mobile).replace(/[\s\-()]/g, '').replace(/\.0+$/, '');
   if (mobile) {
     mobile = mobile.replace(/^(\+?91|0)(?=\d{10}$)/, '');
-    if (!/^[6-9]\d{9}$/.test(mobile)) throw new Error('Enter a 10-digit mobile number.');
+    if (!/^[6-9]\d{9}$/.test(mobile)) throw new Error('Enter a 10-digit WhatsApp number.');
   }
   return { group: group, name: name, office: office, block: block, udise: udise, email: email, mobile: mobile };
 }
@@ -2081,7 +2270,7 @@ function syncDirectory_() {
     if (!isValidEmail_(email)) { statuses[i] = 'Not shared: the email is not valid'; return; }
     if (!group) { statuses[i] = 'Not shared: choose a group'; return; }
     if (wanted[email]) { statuses[i] = 'Not shared: this email is listed twice'; return; }
-    if (managers[email]) { statuses[i] = 'Not needed: this person is a manager and sees everything'; return; }
+    if (managers[email]) { statuses[i] = 'Not needed: this person has a role and sees everything'; return; }
     // A DEO may enter people of their own block only (the sheet itself can be edited in Drive too).
     const by = normaliseEmail_(r[7]);
     if (!managers[by]) {
@@ -2232,7 +2421,13 @@ function addCardDetails_(documents) {
   });
 }
 
+/** Read-only page load: each sheet is read once (Snapshot.gs). */
 function getMembersPageData() {
+  return withSnapshot_(getMembersPageData_);
+}
+
+function getMembersPageData_() {
+  const stamp = changeStamp_();   // read first (Fresh.gs)
   const email = currentUser_();
   if (!email) {
     throw new Error('Google could not verify your signed-in email. Please open the website, press "Log in" and sign in with the Google account that was registered with the website.');
@@ -2264,7 +2459,20 @@ function getMembersPageData() {
       rows.push(r);
     });
   });
-  if (!myGroups.length && !access.role && !access.letters) {
+  let allDocuments = [];
+  try { allDocuments = getAllDocuments_(); } catch (e) { console.warn('Documents not read: ' + e.message); }
+
+  // Private documents with "Concerned Coordinator" ticked, for the coordinator named on them.
+  const nowMsCc = Date.now();
+  const coordinatorDocs = allDocuments.filter(d => isStaffOnly_(d.visibility) && d.status === 'Published' &&
+    d.fileId && !seen[String(d.id)] && isConcernedCoordinator_(email, d) &&
+    (!d.fromMs || nowMsCc >= d.fromMs) && (!d.untilMs || nowMsCc <= d.untilMs));
+  coordinatorDocs.forEach(function(d) {
+    seen[String(d.id)] = true;
+    rows.push([d.id, d.title, d.category, d.referenceNumber, d.issueDateIso, d.description, d.fileName, d.fileId, '']);
+  });
+
+  if (!myGroups.length && !access.role && !access.letters && !coordinatorDocs.length) {
     throw new Error('Your Google account (' + email + ') is not registered for the Staff area. Please contact the website administrator.');
   }
 
@@ -2274,9 +2482,7 @@ function getMembersPageData() {
   // The uploader's name (never the email), from the main Documents sheet.
   const uploaderOf = {};
   const detailsOf = {};
-  let allDocuments = [];
   try {
-    allDocuments = getAllDocuments_();
     allDocuments.forEach(function(d) {
       uploaderOf[d.id] = d.uploadedBy === 'Drive inbox' ? '' : d.uploadedByName;
       detailsOf[d.id] = { sender: d.sender, addressedTo: d.addressedTo, intervention: d.intervention, coordinator: d.coordinator };
@@ -2345,13 +2551,13 @@ function getMembersPageData() {
   if (!myGroups.length && !access.role) {
     // Only here for letters to act on: the public documents, and "My letters".
     const publicCats = Array.from(new Set(documents.map(d => d.category).filter(Boolean))).sort();
-    return { email: email, groups: [], categories: publicCats, documents: documents, canEditDirectory: false, lettersOnly: true };
+    return { stamp: stamp, email: email, groups: [], categories: publicCats, documents: documents, canEditDirectory: false, lettersOnly: true };
   }
 
   const categories = Array.from(new Set(documents.map(d => d.category).filter(Boolean))).sort();
   const canEditDirectory = !!PropertiesService.getScriptProperties().getProperty('DIRECTORY_ID') &&
     (access.groups.indexOf('DEOs') !== -1 || !!access.role);
-  return { email: email, groups: myGroups, categories: categories, documents: documents,
+  return { stamp: stamp, email: email, groups: myGroups, categories: categories, documents: documents,
            canEditDirectory: canEditDirectory };
 }
 
@@ -2364,7 +2570,12 @@ function getMembersPageData() {
  * fields the public page needs (no uploader emails, Drive IDs or timestamps).
  * Cached for a few minutes; the cache is cleared on every change.
  */
+/** Read-only: each sheet is read once (Snapshot.gs). */
 function getPublicData() {
+  return withSnapshot_(getPublicData_);
+}
+
+function getPublicData_() {
   let base = cacheGetLarge_(APP.PUBLIC_CACHE_KEY);
   if (!base || !Array.isArray(base.interventions) || !Array.isArray(base.coordinators)) {
     const allDocs = getAllDocuments_();
@@ -2582,23 +2793,30 @@ function windowAccess_(status, fromD, untilD, nowMs) {
  * document immediately; this makes sure its Drive link stops working too.
  */
 function visibilityTick_() {
-  const lock = LockService.getScriptLock();
-  if (!lock.tryLock(20000)) return;
   const failures = [];
+  // Each step holds the shared lock only for itself and lets go in between, and the slow Google
+  // Drive work runs without it. Before 21 Dec 2026 the whole run held the lock, for minutes when
+  // it had files to copy or share, and staff saving anything then got "Lock timeout".
+  // A step that cannot have the lock within a few seconds is left for the next run.
+  const step = function(name, fn) {
+    try { withScriptLock_(fn, 5000, null); } catch (e) { failures.push(name + ': ' + e.message); }
+  };
+  // Members into the Staff sheet, once (People.gs).
+  step('Staff sheet merge', function() { if (!staffMerged_()) peopleSheet_(); });
+  // Interventions point to their coordinator by mobile (People.gs).
+  step('Interventions by mobile', linkInterventionsByMobile_);
+  // DEO directory entries become group access (and stop it when removed).
+  step('DEO directory', syncDirectory_);
+  // Coordinators in the Interventions sheet are Staff (InterventionStaff.gs; off until turned on).
+  step('Interventions to Staff', function() { syncInterventionStaff_(25); });
+  // Only script properties: needs no lock.
+  try { refreshAccessList_(); } catch (e) { failures.push('Access list: ' + e.message); }
+
   let changed = false;
   let membersChanged = false;
-  try {
-    // Members into the Staff sheet, once (People.gs).
-    try { if (!staffMerged_()) peopleSheet_(); } catch (e) { failures.push('Staff sheet merge: ' + e.message); }
-    // DEO directory entries become group access (and stop it when removed).
-    try { syncDirectory_(); } catch (e) { failures.push('DEO directory: ' + e.message); }
-    // Coordinators in the Interventions sheet are Staff (InterventionStaff.gs; off until turned on).
-    try { syncInterventionStaff_(25); } catch (e) { failures.push('Interventions to Staff: ' + e.message); }
-    try { refreshAccessList_(); } catch (e) { failures.push('Access list: ' + e.message); }
-
-    const sh = db_().getSheetByName(APP.SHEET);
-    if (!sh || sh.getLastRow() < 2) return;
-    ensureExtraColumns_(sh);
+  const sh = db_().getSheetByName(APP.SHEET);
+  if (sh && sh.getLastRow() >= 2) {
+    step('Document columns', function() { ensureExtraColumns_(sh); });
     const data = sh.getDataRange().getValues();
     const now = Date.now();
     for (let i = 1; i < data.length; i++) {
@@ -2607,25 +2825,23 @@ function visibilityTick_() {
       const access = windowAccess_(String(r[10]), toDate_(r[14]), toDate_(r[15]), now);
       if (String(r[16] || '') === access.state) continue;   // nothing to change (most rows)
       try {
+        // Drive sharing without the lock; then the Access State cell, found again by the ID.
         const file = DriveApp.getFileById(String(r[8]));
-        const shareWarning = applyDocumentAccess_(file, String(r[9]), access.effectiveStatus, r[25], String(r[2] || ''));
+        const shareWarning = applyDocumentAccess_(file, String(r[9]), access.effectiveStatus, r[25], docPlace_(r));
         if (shareWarning) failures.push('"' + String(r[1] || '').slice(0, 60) + '":' + shareWarning);
-        const cell = sh.getRange(i + 1, 17);
-        cell.setNumberFormat('@');
-        cell.setValue(access.state);
-        changed = true;
-        if (String(r[9]) === 'Restricted') membersChanged = true;
+        if (writeDocumentCellById_(sh, r[0], i + 1, 17, access.state)) {
+          changed = true;
+          if (isStaffOnly_(String(r[9]))) membersChanged = true;
+        }
       } catch (e) {
         failures.push('"' + String(r[1] || '').slice(0, 60) + '": ' + e.message);
       }
     }
-    if (membersChanged) trySyncMembersIndex_();
-    if (changed) clearPublicCache_();
-    // Give the website its own copy of files that staff uploaded (they own the originals).
-    try { adoptUploadedFiles_(90 * 1000); } catch (e) { failures.push('Taking ownership of uploads: ' + e.message); }
-  } finally {
-    lock.releaseLock();
   }
+  if (membersChanged) trySyncMembersIndex_();
+  if (changed) { clearPublicCache_(); noteChange_(); }
+  // Give the website its own copy of files that staff uploaded (they own the originals).
+  try { adoptUploadedFiles_(90 * 1000); } catch (e) { failures.push('Taking ownership of uploads: ' + e.message); }
 
   if (failures.length) {
     // Tell the owner at most once every 6 hours.
@@ -2737,6 +2953,7 @@ function assignSerials_(sh) {
       serialRange.setNumberFormats(vals.map(v => [isWhole(v) || v === '' ? '0' : '@']));
       serialRange.setValues(vals.map(v => [isWhole(v) ? Number(v) : String(v)]));
       props.setProperty('SERIAL_LAST', String(top));
+      snapForget_(APP.SHEET);   // Snapshot.gs: the Documents sheet changed during this load
     }
     props.setProperty('REPLY_NUMBERS_PENDING', '0');
     return sh.getDataRange().getValues().slice(1);
@@ -2764,12 +2981,17 @@ function serialOf_(value) {
 
 function getAllDocuments_() {
   const sh = db_().getSheetByName(APP.SHEET);
-  if (!sh || sh.getLastRow() < 2) return [];
+  let rows = snapRows_(APP.SHEET, 0);   // Snapshot.gs: read once per page load
+  if (!rows) {
+    if (!sh || sh.getLastRow() < 2) return [];
+    rows = sh.getDataRange().getValues().slice(1);
+  }
+  if (!rows.length) return [];
   const tz = Session.getScriptTimeZone();
   const nowMs = Date.now();
   const names = peopleNames_();
+  const contacts = peopleContacts_();   // coordinators' designation and phone come from People
 
-  let rows = sh.getDataRange().getValues().slice(1);
   // Every document gets a serial number once (column AA); it never changes afterwards.
   // Also when letters written in action are waiting for their reply number (4.1, 4.2 ...).
   if (rows.some(r => r[0] && !r[SERIAL_COL - 1]) ||
@@ -2794,7 +3016,7 @@ function getAllDocuments_() {
       fileName: String(r[6] || ''),
       mimeType: String(r[7] || ''),
       fileId: fileId,
-      visibility: String(r[9] || ''),
+      visibility: normaliseVisibility_(r[9], String(r[9] || '')),
       status: String(r[10] || ''),
       uploadedBy: String(r[11] || ''),
       uploadedByName: names[normaliseEmail_(r[11])] || '',
@@ -2818,8 +3040,8 @@ function getAllDocuments_() {
       sender: String(r[19] || ''),
       intervention: String(r[20] || ''),
       coordinator: String(r[21] || ''),
-      coordinatorDesignation: String(r[22] || ''),
-      coordinatorPhone: String(r[23] || ''),
+      coordinatorDesignation: (contacts[normaliseEmail_(r[24])] || {}).designation || String(r[22] || ''),
+      coordinatorPhone: (contacts[normaliseEmail_(r[24])] || {}).mobile || String(r[23] || ''),
       coordinatorEmail: String(r[24] || ''),
       audience: parseAudience_(r[25]),
       enclosureOf: String(r[27] || '')
@@ -2828,17 +3050,24 @@ function getAllDocuments_() {
 }
 
 function getCategories_() {
-  const sh = db_().getSheetByName(APP.CATEGORIES);
-  if (!sh || sh.getLastRow() < 2) return [];
-  return sh.getRange(2, 1, sh.getLastRow() - 1, 1)
-    .getValues().flat().map(v => String(v || '').trim()).filter(Boolean);
+  let rows = snapRows_(APP.CATEGORIES, 1);   // Snapshot.gs
+  if (!rows) {
+    const sh = db_().getSheetByName(APP.CATEGORIES);
+    if (!sh || sh.getLastRow() < 2) return [];
+    rows = sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues();
+  }
+  return rows.flat().map(v => String(v || '').trim()).filter(Boolean);
 }
 
 function getStaffList_() {
-  const sh = db_().getSheetByName(APP.STAFF);
-  if (!sh || sh.getLastRow() < 2) return [];
+  let rows = snapRows_(APP.STAFF, 4);   // Snapshot.gs
+  if (!rows) {
+    const sh = db_().getSheetByName(APP.STAFF);
+    if (!sh || sh.getLastRow() < 2) return [];
+    rows = sh.getDataRange().getValues().slice(1);
+  }
   // Managers only: the Staff sheet also lists people who are only in a group (People.gs).
-  return sh.getDataRange().getValues().slice(1)
+  return rows
     .filter(r => r[0] && APP.ROLES.indexOf(String(r[1] || '').trim()) !== -1)
     .map(r => ({ email: String(r[0]), role: String(r[1]).trim(), name: String(r[3] || '').trim() }));
 }
@@ -2871,10 +3100,13 @@ function requireRole_(allowedRoles) {
 }
 
 function getStaffRole_(email) {
-  const sh = db_().getSheetByName(APP.STAFF);
-  if (!sh || sh.getLastRow() < 2) return '';
+  let rows = snapRows_(APP.STAFF, 2);   // Snapshot.gs
+  if (!rows) {
+    const sh = db_().getSheetByName(APP.STAFF);
+    if (!sh || sh.getLastRow() < 2) return '';
+    rows = sh.getDataRange().getValues().slice(1);
+  }
   const target = normaliseEmail_(email);
-  const rows = sh.getDataRange().getValues().slice(1);
   const match = rows.find(r => normaliseEmail_(r[0]) === target);
   const role = match ? String(match[1] || '').trim() : '';
   return APP.ROLES.includes(role) ? role : '';
@@ -3261,7 +3493,8 @@ function ensureSheet_(ss, name, headers) {
     const rows = Math.max(sh.getMaxRows() - 1, 1);
     sh.getRange(2, 1, rows, headers.length).setNumberFormat('@');
   }
-  sh.setFrozenRows(1);
+  // Only a read when the heading row is already frozen: a write on every call slowed each page.
+  if (sh.getFrozenRows() !== 1) sh.setFrozenRows(1);
   return sh;
 }
 
@@ -3284,6 +3517,7 @@ function audit_(actor, action, targetId, details) {
   let sh = ss.getSheetByName(APP.AUDIT);
   if (!sh) sh = ensureSheet_(ss, APP.AUDIT, ['Timestamp','Actor','Action','Target ID','Details']);
   appendTextRow_(sh, [new Date(), actor, action, String(targetId || ''), clean_(details, 1000)]);
+  noteChange_();   // every saved change writes here: the staff pages read their lists again (Fresh.gs)
 }
 
 /** Removes control characters, trims and limits length. HTML is escaped on output by both pages. */
@@ -3382,6 +3616,7 @@ function findMissingFiles_() {
       status: String(r[10] || 'Draft'),
       audience: String(r[25] || ''),
       category: String(r[2] || ''),
+      place: docPlace_(r),
       backupId: backupBySource[fileId] || ''
     });
   });
@@ -3421,7 +3656,7 @@ function repairMissingFiles() {
         }
         const copy = DriveApp.getFileById(m.backupId)
           .makeCopy(m.fileName, DriveApp.getFolderById(prop_('ROOT_FOLDER_ID')));
-        applyDocumentAccess_(copy, m.visibility, m.status, m.audience, m.category);
+        applyDocumentAccess_(copy, m.visibility, m.status, m.audience, m.place);
         const cell = sh.getRange(m.rowNumber, 9);
         cell.setNumberFormat('@');
         cell.setValue(copy.getId());
@@ -3513,7 +3748,7 @@ function lockSensitiveSheets() {
   requireRole_(['Administrator']);
   const warning = applySheetLocks_();
   Logger.log(warning ||
-    'Staff, Members and Categories sheets are protected: only the spreadsheet owner and Administrators can edit them.');
+    'Staff, Categories and Interventions sheets are protected: only the spreadsheet owner and Administrators can edit them.');
 }
 
 /** Run from the editor: shows who owns the Drive file of every document. */
@@ -3572,19 +3807,30 @@ function ensureInterventionColumns_(sh) {
 
 /** All interventions with their coordinator details, in sheet order. */
 function getInterventions_() {
+  const t = function(v) { return String(v == null ? '' : v).trim(); };
+  // The coordinator is found in People (Staff sheet) by mobile, else by email (People.gs);
+  // People's details win: they are kept there only.
+  return interventionRows_()
+    .map(r => {
+      const p = interventionPerson_(r) || {};
+      return {
+        name: t(r[0]),
+        coordinator: t(r[1]) || p.name || '',
+        designation: p.designation || t(r[2]),
+        phone: p.mobile || t(r[3]),
+        email: p.email || t(r[4])
+      };
+    })
+    .filter(x => x.name);
+}
+
+/** The Interventions sheet's rows (columns A..F), read once per page load (Snapshot.gs). */
+function interventionRows_() {
+  const snap = snapRows_(APP.INTERVENTIONS, 6);
+  if (snap) return snap;
   const sh = db_().getSheetByName(APP.INTERVENTIONS);
   if (!sh || sh.getLastRow() < 2) return [];
-  const t = function(v) { return String(v == null ? '' : v).trim(); };
-  const cols = Math.min(5, sh.getMaxColumns());
-  return sh.getRange(2, 1, sh.getLastRow() - 1, cols).getValues()
-    .map(r => ({
-      name: t(r[0]),
-      coordinator: t(r[1]),
-      designation: t(r[2]),
-      phone: t(r[3]),
-      email: t(r[4])
-    }))
-    .filter(x => x.name);
+  return sh.getRange(2, 1, sh.getLastRow() - 1, Math.min(6, sh.getMaxColumns())).getValues();
 }
 
 /** The coordinators' names from the Interventions sheet, each once, A to Z (for Browse by Coordinator). */
@@ -3604,8 +3850,12 @@ function findIntervention_(name) {
   return getInterventions_().find(x => x.name.toLowerCase() === target) || null;
 }
 
-/** Administrators: add an intervention, or change the coordinator details of an existing one. */
-function saveIntervention(name, coordinator, designation, phone, email) {
+/**
+ * Administrators: add an intervention, or change the coordinator details of an existing one.
+ * The coordinator may be empty: an intervention can be added first and its coordinator chosen
+ * later with Edit. mode 'add' refuses a name that is already in the list.
+ */
+function saveIntervention(name, coordinator, designation, phone, email, mode) {
   const actor = requireRole_(['Administrator']).email;
   name = clean_(name, 150);
   coordinator = clean_(coordinator, 150);
@@ -3613,8 +3863,16 @@ function saveIntervention(name, coordinator, designation, phone, email) {
   phone = clean_(phone, 60);
   email = normaliseEmail_(clean_(email, 150));
   if (!name) throw new Error('Enter the intervention name.');
-  if (!coordinator) throw new Error('Enter the coordinator\'s name.');
+  if (!coordinator && (designation || phone || email)) throw new Error('Choose the coordinator, or leave all the coordinator details empty.');
   if (email && !isValidEmail_(email)) throw new Error('Enter a valid email address for the coordinator, or leave it empty.');
+  // Someone in People with a mobile is linked by that mobile only: their designation and email
+  // are read from People (People.gs, interventionPerson_). Letters still get the full details.
+  const person = coordinator ? interventionPerson_(['', '', '', phone, email]) : null;
+  let letterDetails = { designation: designation, phone: phone, email: email };
+  if (person && mobileKey_(person.mobile)) {
+    letterDetails = { designation: person.designation, phone: person.mobile, email: person.email };
+    designation = ''; phone = person.mobile; email = '';
+  }
 
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
@@ -3629,11 +3887,14 @@ function saveIntervention(name, coordinator, designation, phone, email) {
 
     let message;
     let linked = [];
+    if (index >= 0 && mode === 'add') {
+      throw new Error('"' + String(rows[index][0]).trim() + '" is already in the list. Use Edit on its row to choose the coordinator.');
+    }
     if (index >= 0) {
       const target = sh.getRange(index + 2, 2, 1, 4);
       target.setNumberFormats([['@', '@', '@', '@']]);
       target.setValues([[coordinator, designation, phone, email]]);
-      audit_(actor, 'UPDATE_INTERVENTION', '', name + ' -> ' + coordinator);
+      audit_(actor, 'UPDATE_INTERVENTION', '', name + ' -> ' + (coordinator || '(no coordinator)'));
       const ivName = String(rows[index][0]).trim();
       // Letters filed under this intervention now name the new coordinator, so that the
       // Staff area and Google Drive search show who is responsible today. A letter where
@@ -3641,14 +3902,14 @@ function saveIntervention(name, coordinator, designation, phone, email) {
       const oldCoord = String(rows[index][1] || '').trim().toLowerCase();
       linked = updateLinkedDocuments_(r => String(r[20] || '').trim().toLowerCase() === ivName.toLowerCase() &&
         (!String(r[21] || '').trim() || String(r[21] || '').trim().toLowerCase() === oldCoord),
-        { 22: coordinator, 23: designation, 24: phone, 25: email });
-      message = 'Coordinator details updated for "' + ivName + '".' +
+        { 22: coordinator, 23: letterDetails.designation, 24: letterDetails.phone, 25: letterDetails.email });
+      message = (coordinator ? 'Coordinator details updated for "' + ivName + '".' : '"' + ivName + '" now has no coordinator.') +
         (linked.length ? ' ' + linked.length + ' letter' + (linked.length === 1 ? '' : 's') + ' filed under it now show' +
-          (linked.length === 1 ? 's' : '') + ' ' + coordinator + '.' : '');
+          (linked.length === 1 ? 's' : '') + ' ' + (coordinator || 'no coordinator') + '.' : '');
     } else {
       appendTextRow_(sh, [name, coordinator, designation, phone, email]);
-      audit_(actor, 'ADD_INTERVENTION', '', name + ' -> ' + coordinator);
-      message = 'Intervention added.';
+      audit_(actor, 'ADD_INTERVENTION', '', name + (coordinator ? ' -> ' + coordinator : ''));
+      message = coordinator ? 'Intervention added.' : '"' + name + '" was added. Use Edit on its row to choose its coordinator.';
     }
     const lockWarning = existed ? '' : applySheetLocks_();
     lock.releaseLock();
@@ -3669,6 +3930,7 @@ function renameIntervention(oldName, newName) {
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   let linked = [];
+  let folderWarning = '';
   try {
     const sh = db_().getSheetByName(APP.INTERVENTIONS);
     const last = sh ? sh.getLastRow() : 0;
@@ -3682,6 +3944,16 @@ function renameIntervention(oldName, newName) {
     cell.setNumberFormat('@');
     cell.setValue(newName);
     linked = updateLinkedDocuments_(r => String(r[20] || '').trim().toLowerCase() === oldName.toLowerCase(), { 21: newName });
+    // Rename the intervention's Drive folders in the main and the Restricted folder.
+    const props = PropertiesService.getScriptProperties();
+    [props.getProperty('ROOT_FOLDER_ID'), props.getProperty('RESTRICTED_FOLDER_ID')].filter(Boolean).forEach(function(id) {
+      try {
+        const it = DriveApp.getFolderById(id).getFoldersByName(oldName);
+        while (it.hasNext()) it.next().setName(newName);
+      } catch (e) {
+        folderWarning = ' WARNING: a Google Drive folder could not be renamed (' + e.message + '). Run organiseDriveFolders().';
+      }
+    });
     audit_(actor, 'RENAME_INTERVENTION', '', oldName + ' -> ' + newName);
     clearPublicCache_();
   } finally {
@@ -3689,7 +3961,7 @@ function renameIntervention(oldName, newName) {
   }
   return { message: '"' + oldName + '" is now called "' + newName + '".' +
     (linked.length ? ' ' + linked.length + ' letter' + (linked.length === 1 ? '' : 's') + ' filed under it moved to the new name.' : '') +
-    refreshDriveDescriptions_(linked) };
+    folderWarning + refreshDriveDescriptions_(linked) };
 }
 
 /**
@@ -3965,6 +4237,16 @@ function refreshAccessList_() {
   });
   next[ACL_UPDATED] = new Date().toISOString();
   props.setProperties(next);   // keeps every other property
+}
+
+/**
+ * After a letter is marked to someone: they need "My letters" access only if they have no role,
+ * group or letter yet. Rebuilding the whole list on every assignment made "Send for action" slow.
+ */
+function refreshAccessListFor_(email) {
+  const a = getAccess_(email);
+  if (a.ready && (a.role || a.groups.length || a.letters)) return;
+  refreshAccessListQuietly_();
 }
 
 function refreshAccessListQuietly_() {

@@ -9,7 +9,7 @@
  *   Closed       -> finished
  *
  * The uploaded letters are ordinary Documents rows (Private drafts, linked to the original letter
- * by the item), filed in the letter's category folder. A Publisher can publish them as usual.
+ * by the item), filed in the letter's intervention folder. A Publisher can publish them as usual.
  *
  * Later (paused by the user on 2026-12-18): letters to block officers and schools may become
  * tracked items of their own. The sheet already has "Parent ID" and "Root ID" for that tree.
@@ -36,16 +36,17 @@ const LETTERS = {
   NEW_KINDS: ['Letter to an office', 'Letter to block / school officials', 'Request for information / data'],
   NEW_LETTER_TYPE: 'New letter',             // Assignee Type of a fresh letter sent for review
   MAX_LINKED: 50,                            // documents attached by number (#4, #8-#11) at a time
-  // Block / school officials: added once to the sheet "Letter Copy To" with "By block" = Yes, so
+  // Block / school officials: added once to the sheet "Addressees" with "By block" = Yes, so
   // the letter asks which blocks (user, 19 Dec 2026: one list for "Send to" and "Copy to").
   AI_RECIPIENTS: ['Block Elementary Education Officers (BEEOs)', 'Block Project Officers (BPOs), Samagra Shiksha',
     'Deputy Education Officers (DEOs)', 'Principals, Government Senior Secondary Schools (GSSS)',
     'Headmasters, Government High Schools (GHS)', 'Head Teachers, Government Middle Schools (GMS)',
     'Head Teachers, Government Primary Schools (GPS)', 'Heads of all schools'],
-  // The one list of offices for "Send to" and "Copy for information to": the sheet "Letter Copy To"
+  // The one list of offices for "Send to" and "Copy for information to": the sheet "Addressees"
   // (made on first use). The sheet decides the wording, the order (seniority), which offices get
   // "for necessary action please" at first, and which are block-level; administrators edit it there.
-  COPY_TO_SHEET: 'Letter Copy To',
+  COPY_TO_SHEET: 'Addressees',
+  COPY_TO_OLD_SHEET: 'Letter Copy To',   // its earlier name: renamed to Addressees on first use
   COPY_TO_HEADERS: ['Order', 'Office', 'For necessary action (Yes/No)', 'By block (Yes/No)'],
   AI_COPY_TO: ['The Director of School Education, Himachal Pradesh, Shimla',
     'The State Project Director, Samagra Shiksha, Himachal Pradesh, Shimla',
@@ -101,7 +102,7 @@ function letterPriority_(value) {
 }
 
 /**
- * The offices offered under "Send to" and "Copy for information to", from the sheet "Letter Copy To":
+ * The offices offered under "Send to" and "Copy for information to", from the sheet "Addressees":
  * [{ name, action, block }] sorted by Order (most senior first). action = "for necessary action
  * please" is ticked at first; block = a block-level group (the letter asks which blocks).
  * The sheet is made with LETTERS.AI_COPY_TO + AI_RECIPIENTS the first time; a sheet from before the
@@ -112,6 +113,10 @@ function copyToOffices_() {
   try {
     const ss = db_();
     let sh = ss.getSheetByName(LETTERS.COPY_TO_SHEET);
+    if (!sh) {
+      const old = ss.getSheetByName(LETTERS.COPY_TO_OLD_SHEET);
+      if (old) { old.setName(LETTERS.COPY_TO_SHEET); sh = old; }
+    }
     if (!sh) {
       sh = ensureSheet_(ss, LETTERS.COPY_TO_SHEET, LETTERS.COPY_TO_HEADERS);
       const rows = LETTERS.AI_COPY_TO.map(function(o) { return [o, 'No', 'No']; })
@@ -168,10 +173,15 @@ function addBlockGroups_(sh) {
 }
 
 function readLetterItems_() {
-  const sh = lettersSheet_();
-  const last = sh.getLastRow();
-  if (last < 2) return [];
-  return sh.getRange(2, 1, last - 1, LETTERS.HEADERS.length).getValues()
+  // Snapshot.gs: during a page load the sheet is read once (if it is missing, as before).
+  let rows = db_().getSheetByName(LETTERS.SHEET) ? snapRows_(LETTERS.SHEET, LETTERS.HEADERS.length) : null;
+  if (!rows) {
+    const sh = lettersSheet_();
+    const last = sh.getLastRow();
+    if (last < 2) return [];
+    rows = sh.getRange(2, 1, last - 1, LETTERS.HEADERS.length).getValues();
+  }
+  return rows
     .map(function(r, i) { return { row: i + 2, r: r }; })
     .filter(function(x) { return x.r[LC['ID']]; });
 }
@@ -180,6 +190,7 @@ function writeLetterItem_(sh, row, r) {
   const range = sh.getRange(row, 1, 1, LETTERS.HEADERS.length);
   range.setNumberFormats([r.map(function(v) { return v instanceof Date ? 'yyyy-mm-dd hh:mm:ss' : '@'; })]);
   range.setValues([r]);
+  noteChange_();   // "My letters" on the other staff pages reads again (Fresh.gs)
 }
 
 function addHistory_(r, by, what, note, docIds, linkedIds, extra) {
@@ -191,6 +202,7 @@ function addHistory_(r, by, what, note, docIds, linkedIds, extra) {
   if (extra && clean_(extra.delay, 500)) step.delay = clean_(extra.delay, 500);
   if (docIds && docIds.length) step.docs = docIds;   // the letters uploaded in this step
   if (linkedIds && linkedIds.length) step.linked = linkedIds;   // documents already on the website, attached by number
+  if (extra && extra.files && extra.files.length) step.files = extra.files;   // copies kept at issue: [{ id (Drive file), kind 'soft' | 'signed', doc, no }]
   list.push(step);
   r[LC['History']] = JSON.stringify(list.slice(-40)).slice(0, 45000);
 }
@@ -250,8 +262,16 @@ function documentsById_() {
  *            receivedMode (DIARY.MODES), isDo (a D.O. letter) }
  * The letter is entered in the diary register once (Diary.gs).
  */
+/**
+ * Set only by saveDocument for the letter it tracks at upload (never from the page):
+ * { attach: [blob], clerkAsked: true when the Diary Clerk was already emailed }.
+ */
+let ASSIGN_FROM_UPLOAD_ = null;
+
 function assignLetter(payload) {
   const ctx = requireRole_(['Publisher', 'Administrator']);
+  const fromUpload = ASSIGN_FROM_UPLOAD_ || {};
+  ASSIGN_FROM_UPLOAD_ = null;
   payload = payload || {};
   const docs = documentsById_();
   const doc = docs[String(payload.documentId || '')];
@@ -299,12 +319,13 @@ function assignLetter(payload) {
     (pr !== LETTERS.DEFAULT_PRIORITY ? pr.toUpperCase() + ' - ' : '') + 'Action needed by ' + formatDay_(due) + ': ' + doc.title,
     'A letter has been assigned to you for action.\n\n' + letterSummary_(doc, r) +
     (String(payload.note || '').trim() ? '\nNote from ' + ctx.email + ': ' + clean_(payload.note, 1000) + '\n' : '') +
-    '\nOpen "My letters" to report the action taken and upload the letter(s) you wrote: ' +
-    'your reply to the sender and/or letters to block or school officials.');
+    '\nOpen "My letters" and press "Report ATR" to report the action taken and upload the letter(s) you wrote: ' +
+    'your reply to the sender and/or letters to block or school officials.' +
+    (fromUpload.attach && fromUpload.attach.length ? '\n\nThe letter is attached.' : ''), fromUpload.attach);
   markNotified_(r[LC['ID']], sent);
-  refreshAccessListQuietly_();
-  const clerks = diaryClerks_().filter(function(e) { return e !== ctx.email; });
-  if (!diaryNo && clerks.length) {
+  refreshAccessListFor_(email);
+  const clerks = diaryClerkEmails_().filter(function(e) { return e !== ctx.email; });
+  if (!diaryNo && clerks.length && !fromUpload.clerkAsked) {
     sendLetterMail_(clerks.join(','), 'Diary number needed: ' + doc.title,
       'This letter was sent to ' + person.name + ' for action without its diary number.\n\n' + letterSummary_(doc, r) +
       '\nOpen "My letters" > Diary register and press "Add diary no." to type the number from the office diary.');
@@ -341,7 +362,13 @@ function newItemRow_(id, parentId, rootId, docId, email, name, type, block, udis
  * "My letters": letters assigned to me and letters I assigned. Publishers and Administrators
  * see every item (for the overdue and pending lists).
  */
+/** Read-only page load: each sheet is read once (Snapshot.gs). */
 function getMyLetters() {
+  return withSnapshot_(getMyLetters_);
+}
+
+function getMyLetters_() {
+  const stamp = changeStamp_();   // read first, so a change made while this runs is seen next time (Fresh.gs)
   const me = letterUser_();
   const docs = documentsById_();
   DESPATCH_BY_DOC_ = null;
@@ -351,18 +378,20 @@ function getMyLetters() {
       normaliseEmail_(r[LC['Assigned By']]) === me.email;
   });
   return {
+    stamp: stamp,
     email: me.email,
     isManager: me.isManager,
     isAdmin: me.isAdmin,
     kinds: LETTERS.LETTER_KINDS,
     aiKinds: LETTERS.AI_KINDS,
-    aiCopyTo: copyToOffices_(),           // one list for "Send to" and "Copy to" (sheet "Letter Copy To")
+    aiCopyTo: copyToOffices_(),           // one list for "Send to" and "Copy to" (sheet "Addressees")
     aiSenders: LETTERS.SENDERS.map(function(x) { return { name: x.name, prefix: x.prefix, signature: x.signature }; }),
     newKinds: LETTERS.NEW_KINDS,
     priorities: LETTERS.PRIORITIES,
     diaryModes: DIARY.MODES,
     receiptProblems: DIARY.PROBLEMS,
     isClerk: isDiaryClerk_(me.email),
+    despatchClerks: clerks_().despatch,   // for "Email the Dispatch Clerk" in Report ATR
     diary: me.isManager || isDiaryClerk_(me.email) ? diaryRegisterForClient_() : [],
     despatchModes: DESPATCH.MODES,
     register: me.isManager || isDiaryClerk_(me.email) ? despatchRegisterForClient_(docs, me) : [],
@@ -536,6 +565,14 @@ function trailSteps_(r, docs, viewerEmail) {
           url: d.fileId ? 'https://drive.google.com/file/d/' + encodeURIComponent(d.fileId) + '/view' +
             (viewerEmail ? '?authuser=' + encodeURIComponent(viewerEmail) : '') : '' };
       }),
+      // The copies kept when the letter was issued: with its despatch number, and as sent (signed).
+      files: (h.files || []).filter(function(f) { return f && f.id && docs[f.doc]; }).map(function(f) {
+        return { doc: String(f.doc), kind: f.kind, letterNo: numbers[f.doc] || String(docs[f.doc].serial || ''),
+          title: (f.kind === 'signed' ? 'Final letter as sent (signed copy)' : 'Letter with despatch No. ' + (f.no || '') + ' (soft copy)') +
+            ': ' + docs[f.doc].title,
+          url: 'https://drive.google.com/file/d/' + encodeURIComponent(f.id) + '/view' +
+            (viewerEmail ? '?authuser=' + encodeURIComponent(viewerEmail) : '') };
+      }),
       letters: ids.map(function(id) { return docs[id]; }).filter(Boolean).map(function(d) {
         return { id: d.id, title: d.title, to: d.addressedTo, status: d.status, visibility: d.visibility,
           by: d.uploadedByName || d.uploadedBy || '',
@@ -606,7 +643,9 @@ function readerTrails_(docs, canSee, viewerEmail) {
       const original = String(x.r[LC['Document ID']]);
       trailSteps_(x.r, docs, viewerEmail).forEach(function(st) {
         const letters = st.letters.filter(function(l) { return docs[l.id] && canSee(docs[l.id]); })
-          .map(function(l) { uploads[l.id] = original; return { id: l.id, no: l.no, title: l.title, to: l.to, url: l.url }; });
+          .map(function(l) { uploads[l.id] = original; return { id: l.id, no: l.no, title: l.title, to: l.to, url: l.url }; })
+          .concat((st.files || []).filter(function(f) { return canSee(docs[f.doc]); })
+            .map(function(f) { return { no: f.letterNo, title: f.title, url: f.url }; }));
         const linked = (st.linked || []).filter(function(l) { return docs[l.id] && canSee(docs[l.id]); })
           .map(function(l) { return { no: l.no, title: l.title, url: l.url }; });
         if (!letters.length && !linked.length) return;
@@ -715,8 +754,30 @@ function submitLetterAction(payload) {
     (files.length ? '\nLetters written:\n' + files.map(function(f) { return '- ' + f.kind + ', to ' + clean_(f.addressedTo, 300); }).join('\n') + '\n' : '') +
     (linkedIds.length ? '\nDocuments attached: ' + linkedList_(linkedIds) + '\n' : '') +
     '\nOpen "My letters" to Close it, or Return it with a comment.');
+  // "Email the Dispatch Clerk" ticked: the letters written go to the Dispatch Clerk, who gets them
+  // ready for their despatch numbers (typed at "Record issue" once the letter is approved).
+  let despatchNote = '';
+  if (payload.emailDespatchClerk === true && ids.length) {
+    const clerks = despatchClerkEmails_().filter(function(e) { return e !== me.email; });
+    if (!clerks.length) {
+      despatchNote = despatchClerkEmails_().length ? '' : ' No email went to the Dispatch Clerk: no intervention is named "Dispatch" with a coordinator who has an email.';
+    } else {
+      fileIds.forEach(function(id) { shareFileIdWith_(id, clerks); });
+      // The clerk numbers them at once (user, 20 Dec 2026), before the letter is approved.
+      try { allotDespatchNumbers_(r, '', ids); } catch (e) { console.error('Not entered in the despatch register: ' + e.message); }
+      const sent = sendLetterMail_(clerks.join(','), 'Dispatch number needed: ' + (doc.title || 'letter'),
+        who + ' has taken action on this letter and written the letter(s) below. They need dispatch numbers.\n\n' +
+        letterSummary_(doc, r) + '\nAction taken: ' + note + '\n\nLetters written:\n' +
+        files.map(function(f, k) { return '- ' + f.kind + ', to ' + clean_(f.addressedTo, 300) + ': https://drive.google.com/file/d/' + fileIds[k] + '/view'; }).join('\n') +
+        '\n\nThey are in "My letters" > Despatch register now. Enter them in the office despatch register, then press ' +
+        '"Record issue" and type the dispatch number (and upload the signed copy). The action has also gone to ' + sender + ' for approval.');
+      despatchNote = sent ? ' The Dispatch Clerk (' + clerkNames_(clerks_().despatch.filter(function(p) { return clerks.indexOf(p.email) !== -1; })) + ') has been emailed.'
+        : ' The email to the Dispatch Clerk could not be sent today (daily email limit).';
+      audit_(me.email, sent ? 'EMAIL_DISPATCH_CLERK' : 'EMAIL_DISPATCH_CLERK_NOT_SENT', String(r[LC['ID']]), clerks.join(', '));
+    }
+  }
   return { message: 'Action reported. ' + sender + ' has been told and will review it.' +
-    (files.length ? ' Your letter(s) are saved as private drafts linked to this letter.' : '') + share };
+    (files.length ? ' Your letter(s) are saved as private drafts linked to this letter.' : '') + despatchNote + share };
 }
 
 /* ------------------------------------------------------------------ */
@@ -762,7 +823,7 @@ function reviewLetterAction(itemId, decision, comment, orders) {
     catch (e) { console.error('Despatch numbers not allotted: ' + e.message); }
   }
   const nos = allotted.map(function(a) { return a.title + ', issue by ' + a.issueBy; });
-  const clerks = diaryClerks_();
+  const clerks = despatchClerkEmails_();
   if (nos.length && clerks.length) {
     sendLetterMail_(clerks.join(','), 'Ready to issue: ' + (documentsById_()[String(r[LC['Document ID']])] || {}).title,
       'Approved by ' + me.email + ' and ready to issue:\n- ' + nos.join('\n- ') + '\n\nWritten by ' + String(r[LC['Assignee Name']] || r[LC['Assignee Email']]) +
@@ -803,6 +864,7 @@ function saveLetterFile_(f, meta) {
   if (bytes.length > APP.MAX_FILE_BYTES) throw new Error('File exceeds the 10 MB upload limit.');
   const fileName = safeFileName_(f.fileName || 'letter');
   const mime = validateFileType_(fileName, f.mimeType, bytes);
+  const source = checkedLetterSource_(f, bytes);   // a letter made here (makeLetterPdf)
   const storedName = composeFileName_(meta.title.slice(0, 70), fileName);
   const categories = getCategories_();
   const category = categories.find(function(c) { return c === meta.category; }) || miscellaneousCategory_();
@@ -811,8 +873,8 @@ function saveLetterFile_(f, meta) {
   try {
     const vis = meta.visibility || 'Private';
     const stat = meta.status || 'Draft';
-    const audience = vis === 'Restricted' ? (meta.audience || []) : [];
-    applyDocumentAccess_(file, vis, stat, audience, category);
+    const audience = isStaffOnly_(vis) ? (meta.audience || []) : [];
+    applyDocumentAccess_(file, vis, stat, audience, { intervention: meta.intervention || '' });
     describeDriveFile_(file, { title: meta.title, category: category, referenceNumber: meta.referenceNumber,
       issueDate: new Date(), sender: meta.sender, addressedTo: meta.addressedTo, intervention: meta.intervention || '' });
     const id = Utilities.getUuid();
@@ -825,6 +887,7 @@ function saveLetterFile_(f, meta) {
         clean_(meta.description, 1500), storedName, mime, file.getId(), vis, stat, meta.actor,
         new Date(), '', '', '', '', '', clean_(meta.addressedTo, 300), clean_(meta.sender, 300),
         meta.intervention || '', meta.coordinator || '', '', '', '', audience.join(', '), '', meta.enclosureOf || '']);
+      if (source) appendTextRow_(letterSourcesSheet_(), [id, new Date(), source]);
       saved = true;
       audit_(meta.actor, 'UPLOAD_LETTER_FILE', id, storedName);
     } finally {
@@ -879,12 +942,17 @@ function lettersLink_() {
 }
 
 /** Sends one email if the day's quota allows; returns true when sent. Never throws. */
-function sendLetterMail_(to, subject, body) {
+function sendLetterMail_(to, subject, body, attachments) {
   try {
-    if (!to || MailApp.getRemainingDailyQuota() < 5) return false;
+    if (!to) return false;
+    // The same message is offered on WhatsApp to whoever did the action (WhatsApp.gs).
+    whatsAppNote_(to, subject, body + '\n\nStaff area: ' + lettersLink_());
+    if (MailApp.getRemainingDailyQuota() < 5) return false;
+    const options = { name: 'DIET Chamba WebSite' };
+    if (attachments && attachments.length) options.attachments = attachments;
     MailApp.sendEmail(to, '[DIET Chamba] ' + subject,
       body + '\n\nSign in to the staff area: ' + lettersLink_() +
-      '\n\nThis is an automatic message from the DIET Chamba website.');
+      '\n\nThis is an automatic message from the DIET Chamba website.', options);
     return true;
   } catch (e) {
     console.warn('Letter email to ' + to + ' not sent: ' + e.message);
@@ -1093,7 +1161,7 @@ function draftLetterWithAi(payload) {
 /**
  * Makes the PDF of a checked letter. payload: { itemId, kind, to, subject, body, signature,
  * copyTo (one office per line, optional), referenceNumber, dated (YYYY-MM-DD) }. Returns a file for submitLetterAction:
- * { data (base64), fileName, mimeType, kind, addressedTo, referenceNumber }.
+ * { data (base64), fileName, mimeType, kind, addressedTo, referenceNumber, source, sourceSig }.
  * The PDF is made through a temporary Google Doc (it shows Hindi correctly), which is then binned.
  */
 function makeLetterPdf(payload) {
@@ -1102,6 +1170,31 @@ function makeLetterPdf(payload) {
   const kind = String(payload.kind || '');
   if (LETTERS.LETTER_KINDS.indexOf(kind) === -1) throw new Error('Choose what kind of letter this is.');
   if (payload.itemId) openItemFor_(me, payload.itemId);   // no item: a new letter (anyone signed in)
+  const L = letterLayout_(payload);
+  const pdf = fitLetterPdf_(L.o, 'Draft - ' + L.name);
+  const bytes = pdf.blob.getBytes();
+  // The letter's words, kept with the document when it is saved, so that the copy issued later
+  // can be made again with its despatch number and date filled in (Despatch.gs). Signed, so
+  // that only a letter made here, unchanged, is kept.
+  const source = JSON.stringify({ v: 1, fit: pdf.fit, sha: sha256Hex_(bytes), p: letterSourceFields_(payload) });
+  return {
+    data: Utilities.base64Encode(bytes),
+    fileName: L.name + '.pdf',
+    mimeType: 'application/pdf',
+    kind: kind,
+    addressedTo: L.to.split(/\r?\n/).filter(Boolean).join('; ').slice(0, 300),
+    referenceNumber: L.o.number,
+    source: source,
+    sourceSig: letterSourceSig_(source)
+  };
+}
+
+/**
+ * The layout of a checked letter (see makeLetterPdf for the payload): { o, name, to }.
+ * Used for the draft, and again at "Record issue" for the copy with the despatch number.
+ */
+function letterLayout_(payload) {
+  const kind = String(payload.kind || '');
   const to = clean_(payload.to, 1500);
   const enclosures = clean_(payload.enclosures, 1500).split(/\r?\n/).map(function(x) { return x.trim(); }).filter(Boolean);
   const subject = clean_(payload.subject, 500);
@@ -1123,15 +1216,92 @@ function makeLetterPdf(payload) {
     number: sender.prefix + (ref || '__________'), day: day, hindi: hindi, sender: sender,
     priority: priority === LETTERS.DEFAULT_PRIORITY ? '' : priority,
     refLine: clean_(payload.refLine, 400), earlier: earlier };
-  const pdf = fitLetterPdf_(o, 'Draft - ' + name);
-  return {
-    data: Utilities.base64Encode(pdf.getBytes()),
-    fileName: name + '.pdf',
-    mimeType: 'application/pdf',
-    kind: kind,
-    addressedTo: to.split(/\r?\n/).filter(Boolean).join('; ').slice(0, 300),
-    referenceNumber: o.number
-  };
+  return { o: o, name: name, to: to };
+}
+
+/** The fields of a letter made here that are kept to make it again (as plain strings). */
+const LETTER_SOURCE_FIELDS = ['kind', 'to', 'subject', 'body', 'signature', 'copyTo', 'enclosures', 'sender', 'language',
+  'referenceNumber', 'dated', 'priority', 'refLine', 'earlier', 'signerName', 'signerPhone'];
+const LETTER_SOURCES = { SHEET: 'Letter Sources', HEADERS: ['Document ID', 'Saved At', 'Source'], MAX: 45000 };
+
+function letterSourceFields_(payload) {
+  const out = {};
+  LETTER_SOURCE_FIELDS.forEach(function(k) { out[k] = String(payload[k] == null ? '' : payload[k]).slice(0, 12000); });
+  return out;
+}
+
+function sha256Hex_(bytes) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, bytes)
+    .map(function(b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join('');
+}
+
+function letterSourceSig_(source) {
+  const props = PropertiesService.getScriptProperties();
+  let key = props.getProperty('LETTER_SOURCE_KEY');
+  if (!key) {
+    key = Utilities.getUuid() + Utilities.getUuid();
+    props.setProperty('LETTER_SOURCE_KEY', key);
+  }
+  return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(String(source), key));
+}
+
+/** The source of a file sent with a letter, if makeLetterPdf made exactly these bytes; else ''. */
+function checkedLetterSource_(f, bytes) {
+  try {
+    const source = String(f.source || '');
+    if (!source || source.length > LETTER_SOURCES.MAX || String(f.sourceSig || '') !== letterSourceSig_(source)) return '';
+    return JSON.parse(source).sha === sha256Hex_(bytes) ? source : '';
+  } catch (e) {
+    return '';
+  }
+}
+
+function letterSourcesSheet_() {
+  return ensureSheet_(db_(), LETTER_SOURCES.SHEET, LETTER_SOURCES.HEADERS);
+}
+
+/** { docId: true } for the documents that were made here (and can be made again). */
+let LETTER_SOURCE_IDS_ = null;
+function letterSourceIds_() {
+  if (!LETTER_SOURCE_IDS_) {
+    LETTER_SOURCE_IDS_ = {};
+    try {
+      const sh = db_().getSheetByName(LETTER_SOURCES.SHEET);
+      if (sh && sh.getLastRow() > 1) {
+        sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().forEach(function(r) { if (r[0]) LETTER_SOURCE_IDS_[String(r[0])] = true; });
+      }
+    } catch (e) { console.warn('Letter sources not read: ' + e.message); }
+  }
+  return LETTER_SOURCE_IDS_;
+}
+
+/** The kept source of a letter: { fit, p } or null. */
+function letterSourceFor_(docId) {
+  const sh = db_().getSheetByName(LETTER_SOURCES.SHEET);
+  if (!sh || sh.getLastRow() < 2) return null;
+  const rows = sh.getRange(2, 1, sh.getLastRow() - 1, 3).getValues();
+  for (let i = rows.length - 1; i >= 0; i--) {
+    if (String(rows[i][0]) === String(docId)) {
+      try { return JSON.parse(String(rows[i][2])); } catch (e) { return null; }
+    }
+  }
+  return null;
+}
+
+/**
+ * The letter made here again, as issued: the number line carries the letter number as written
+ * on the signed letter (with the despatch number) and the date of issue. Returns a PDF blob,
+ * or null when the letter was not made here.
+ */
+function numberedLetterPdf_(docId, letterNo, despatchNo, issuedOn) {
+  const src = letterSourceFor_(docId);
+  if (!src || !src.p) return null;
+  const p = Object.assign({}, src.p, { dated: Utilities.formatDate(issuedOn, Session.getScriptTimeZone(), 'yyyy-MM-dd') });
+  const L = letterLayout_(p);
+  const no = String(letterNo || '').trim();
+  L.o.number = no.toLowerCase().indexOf(String(despatchNo).toLowerCase()) === -1 ? no + ' (Despatch No. ' + despatchNo + ')' : no;
+  const fit = LETTER_FIT[Math.max(0, Math.min(LETTER_FIT.length - 1, Number(src.fit) || 0))];
+  return letterDocPdf_(letterDocx_(L.o, fit), 'Issued - ' + L.name).blob.setName(L.name + '.pdf');
 }
 
 /**
@@ -1165,20 +1335,20 @@ const LETTER_FIT = [
 /**
  * Makes the PDF at normal spacing. If the tightest spacing needs fewer pages (for example
  * only the signature spilled onto a new page), it uses the loosest spacing that still needs
- * that few pages. The last paragraph and the signature are also kept together, so a page
+ * that few pages ({ blob, fit: index in LETTER_FIT }). The last paragraph and the signature are also kept together, so a page
  * never holds only the signature.
  */
 function fitLetterPdf_(o, name) {
   const last = LETTER_FIT.length - 1;
   const loose = letterDocPdf_(letterDocx_(o, LETTER_FIT[0]), name);
-  if (loose.pages <= 1) return loose.blob;
+  if (loose.pages <= 1) return { blob: loose.blob, fit: 0 };
   const tight = letterDocPdf_(letterDocx_(o, LETTER_FIT[last]), name);
-  if (tight.pages >= loose.pages) return loose.blob;
+  if (tight.pages >= loose.pages) return { blob: loose.blob, fit: 0 };
   for (let n = 1; n < last; n++) {
     const tryIt = letterDocPdf_(letterDocx_(o, LETTER_FIT[n]), name);
-    if (tryIt.pages <= tight.pages) return tryIt.blob;
+    if (tryIt.pages <= tight.pages) return { blob: tryIt.blob, fit: n };
   }
-  return tight.blob;
+  return { blob: tight.blob, fit: last };
 }
 
 /** Word file -> temporary Google Doc (it shows Hindi correctly) -> PDF; the Doc is binned. */
@@ -1513,7 +1683,7 @@ function addEnclosure(payload) {
     no = row ? String(row[SERIAL_COL - 1]) : '';
   } catch (e) { console.warn('Enclosure number not saved yet: ' + e.message); }
   let warning = '';
-  if (parent.visibility === 'Restricted' && parent.status === 'Published') warning = trySyncMembersIndex_() || '';
+  if (isStaffOnly_(parent.visibility) && parent.status === 'Published') warning = trySyncMembersIndex_() || '';
   clearPublicCache_();
   audit_(me.email, 'ADD_ENCLOSURE', saved.id, parent.id + ' | ' + title);
   return { id: saved.id, no: no, message: 'Enclosure added' + (no ? ' as No. ' + no : '') + ' to "' + parent.title +
@@ -1526,7 +1696,8 @@ function canSeeDoc_(me, d) {
   if (me.isManager || normaliseEmail_(d.uploadedBy) === me.email) return true;
   if (d.status !== 'Published') return false;
   if (d.visibility === 'Public') return true;
-  if (d.visibility !== 'Restricted') return false;
+  if (!isStaffOnly_(d.visibility)) return false;
+  if (isConcernedCoordinator_(me.email, d)) return true;
   const groups = (accessFor_(me.email).groups || []);
   return (d.audience || ['Staff']).some(function(g) { return groups.indexOf(g) !== -1; });
 }

@@ -4,214 +4,10 @@
   <base target="_top">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
+  <?!= include_('Theme') ?>
   <style>
-    :root{color-scheme:light}
-    *{box-sizing:border-box}
-    html{background:#f3f6fa;-webkit-text-size-adjust:100%}
-    body{margin:0;max-width:100%;overflow-x:hidden;background:#f3f6fa;color:#203040;font:14px "Noto Sans Devanagari","Mangal",Arial,sans-serif}
-    header{background:#173b5f;color:white;padding:20px}
-    header h1{margin:0 0 5px;font-size:22px}
-    .acct{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-    .acct a{display:inline-flex;align-items:center;min-height:38px;padding:7px 14px;border-radius:8px;background:rgba(255,255,255,.14);color:#fff;text-decoration:none;font-weight:600;font-size:14px;border:1px solid rgba(255,255,255,.35)}
-    .acct a:hover{background:rgba(255,255,255,.24)}
-    .acct a.signout{background:#fff;color:#173b5f;border-color:#fff}
-    .wrap{max-width:1050px;margin:24px auto;padding:0 16px}
-    .panel{background:white;border:1px solid #e1e7ef;border-radius:12px;padding:20px;margin-bottom:18px}
-    h2{font-size:18px;margin:0 0 16px}
-    .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-    .field{display:flex;flex-direction:column;gap:6px}
-    .field.full{grid-column:1/-1}
-    label,.label{font-weight:600}
-    .checkline{font-weight:500}
-    input,select,textarea{padding:11px;border:1px solid #cbd5e1;border-radius:8px;font:14px "Noto Sans Devanagari",Arial,sans-serif}
-    textarea{min-height:75px;resize:vertical}
-    .btn{border:0;background:#2463a6;color:white;border-radius:8px;padding:11px 16px;font-weight:600;cursor:pointer;text-decoration:none;display:inline-block;font-size:14px}
-    .btn.gray{background:#64748b}
-    .btn.red{background:#b42318}
-    .btn:disabled{opacity:.5;cursor:not-allowed}
-    .note{color:#64748b;font-size:12px;line-height:1.5}
-    .ai-status{padding:10px 12px;border-radius:8px;background:#eef5ff;color:#1d4e89;font-size:13px;line-height:1.45;margin:10px 0}
-    .ai-status.error{background:#fff0f0;color:#991b1b}
-    .ai-status.success{background:#e8f7ee;color:#166534}
-    .msg{padding:11px;border-radius:8px;margin:12px 0;display:none}
-    .ok{background:#e8f7ee;color:#166534}
-    .err{background:#fff0f0;color:#991b1b}
-    .tablewrap{overflow:auto}
-    table{width:100%;border-collapse:collapse;min-width:650px}
-    td,th{text-align:left;padding:10px;border-bottom:1px solid #e5eaf0;font-size:13px;vertical-align:top}
-    .ivtable .ivrow td{border-bottom:0;padding-bottom:4px}.ivtable .ivact td{padding-top:0;padding-bottom:12px}
-    th{background:#f8fafc}
-    .tag{font-size:11px;background:#eaf1f8;padding:4px 7px;border-radius:12px}
-    .rowactions{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-    .rowactions .btn{padding:7px 10px;font-size:12px}
-    tr.docrow td{border-bottom:0;padding-bottom:6px;background:#fff}
-    tr.actionrow td{padding-top:4px;padding-bottom:14px;background:#f8fafc;border-bottom:2px solid #e5eaf0}
-    .rowactions select{padding:5px 6px;font-size:11px;border-radius:6px}
-    .tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
-    .tabs button{background:#e8eef5;color:#24415f;border:0;border-radius:7px;padding:9px 12px;cursor:pointer}
-    .tabs button.active{background:#173b5f;color:white}
-    .managebar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 0}
-    .managebar input{flex:1 1 200px;min-width:0}
-    .field input:not([type=checkbox]):not([type=radio]),.field select,.field textarea{width:100%;min-width:0;max-width:100%}
-    .panel,.wrap{min-width:0}
-    .pager{display:flex;gap:10px;align-items:center;justify-content:flex-end;margin-top:12px}
-    dialog{border:0;border-radius:12px;padding:20px;width:min(640px,94vw);box-shadow:0 10px 40px rgba(0,0,0,.25)}
-    dialog::backdrop{background:rgba(15,30,50,.45)}
-    .dialogactions{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
-    .dzactions{margin-top:10px}
-    .scanpanel{margin-top:12px;border:1px solid #cbd5e1;border-radius:12px;padding:14px;background:#fff}
-    .scanactions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
-    .thumbs{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
-    .thumb{width:96px}
-    .thumb img{display:block;width:100%;height:120px;object-fit:cover;border:1px solid #cbd5e1;border-radius:8px}
-    .thumbbar{display:flex;align-items:center;justify-content:space-between;gap:2px;margin-top:4px;font-size:12px}
-    .thumbbar button{border:0;background:#e8eef5;border-radius:6px;padding:5px 7px;cursor:pointer;font-size:12px}
-    .thumbbar button:disabled{opacity:.35;cursor:default}
-    dialog.msgbox{width:min(460px,92vw)}
-    dialog.msgbox p{line-height:1.5;margin:0 0 14px;overflow-wrap:anywhere}
-    .sharegrid{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
-    .btn.wa{background:#1f9d55}
-    .btn.liked{background:#b42318}
-    .linkrow{display:flex;gap:8px}
-    .linkrow input{flex:1;min-width:0}
-    .warnnote{background:#fff7e6;color:#8a5a00;padding:9px 11px;border-radius:8px;font-size:13px}
-    .dropzone{border:2px dashed #94a3b8;border-radius:12px;padding:18px;text-align:center;background:#f8fafc;transition:background .15s,border-color .15s}
-    .dropzone.over{border-color:#2463a6;background:#eaf1f8}
-    .dropzone input[type=file]{max-width:100%}
-    .dropzone .dzhint{margin:0 0 10px;color:#475569}
-    .tag.review{background:#fff2cc;color:#7a5b00;margin-left:6px}
-    .tag.sched{background:#e6f0ff;color:#1d4e89}
-    .tag.expired{background:#fde8e8;color:#991b1b}
-    p.note.full{grid-column:1/-1;margin:0}
-    .subhead{font-size:16px;margin:18px 0 8px}
-    .toollinks{display:flex;flex-wrap:wrap;gap:8px}
-    .tasklist{display:grid;gap:8px}
-    .taskrow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid #d5dde8;border-radius:10px;background:#fff}
-    .tasklog{margin-top:12px;padding:12px;background:#0f172a;color:#e2e8f0;border-radius:10px;font-size:13px;white-space:pre-wrap;max-height:360px;overflow:auto}
-    #catList{padding-left:0;list-style:none}
-    #catRequestRows{list-style:none;padding:0;margin:0 0 12px}
-    #catRequestRows .catrow{flex-wrap:wrap;padding:10px 0}
-    .catrow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid #e5eaf0}
-    .checkline[hidden]{display:none}
-    .checkline{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:500;color:#475569}
-    .checkline input{padding:0}
-    .groupchecks{display:flex;flex-wrap:wrap;gap:8px 18px;padding:4px 0}
-    .combo{position:relative}
-    .combo .comboInput{width:100%}
-    .managebar .combo{min-width:230px}
-    .comboList{position:absolute;z-index:60;left:0;right:0;top:100%;max-height:240px;overflow:auto;margin:2px 0 0;padding:4px 0;list-style:none;background:#fff;border:1px solid #cbd5e1;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.15)}
-    .comboList li{padding:8px 11px;cursor:pointer;font-size:13px;line-height:1.35}
-    .comboList li.active,.comboList li:hover{background:#eaf1f8}
-    .comboList li.sel{font-weight:700}
-    .comboList li.none{color:#64748b;cursor:default;background:#fff}
-    [hidden]{display:none!important}
-    @media(max-width:650px){.grid{grid-template-columns:1fr}.field.full{grid-column:auto}}
-    /* ---- Shared look: keep in step with the public site's styles.css ---- */
-    body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans","Noto Sans Devanagari","Mangal",Arial,sans-serif;font-size:15px;line-height:1.45;color:#1e293b;background:#f4f7fb}
-    html{background:#f4f7fb}
-    header{background:linear-gradient(120deg,#132f4a,#22548a);color:#fff;padding:20px max(18px,calc((100% - 1120px)/2))}
-    header h1{font-size:22px;line-height:1.25;letter-spacing:.01em}
-    header .hlogo{width:36px;height:36px;border-radius:8px;background:#fff;padding:2px;vertical-align:middle;margin-right:10px}
-    input,select,textarea,button{font-family:inherit}
-    input:not([type=checkbox]):not([type=radio]):not([type=file]),select,textarea{font-size:16px;min-height:44px;padding:10px 12px;border:1px solid #94a3b8;border-radius:10px;background:#fff;color:#1e293b}
-    textarea{min-height:90px}
-    .tools input,.tools select,.managebar input,.managebar select{font-size:16px;min-height:44px;border:1px solid #94a3b8;border-radius:10px;color:#1e293b}
-    .btn,button.btn,a.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:10px 16px;border:0;border-radius:9px;background:#1f5a99;color:#fff;font-size:15px;font-weight:600;line-height:1.2;text-decoration:none;cursor:pointer}
-    .btn:hover{filter:brightness(1.08)}
-    .btn.secondary{background:#e3edf8;color:#174a80}
-    .btn.gray{background:#64748b;color:#fff}
-    .btn.red,.btn.liked{background:#b42318;color:#fff}
-    .btn.wa{background:#1f8f4e;color:#fff}
-    .btn.small,.rowactions .btn{min-height:36px;padding:7px 12px;font-size:14px}
-    .rowactions select{min-height:36px;font-size:14px;padding:6px 8px;border-radius:8px}
-    .tabs{gap:8px}
-    .tabs button{min-height:44px;padding:9px 16px;border:1px solid #94a3b8;border-radius:999px;background:#fff;color:#1f5a99;font-size:15px;font-weight:600;cursor:pointer}
-    .tabs button.active{background:#1f5a99;border-color:#1f5a99;color:#fff}
-    .wrap{max-width:1120px;padding:0 18px}
-    .panel,.doc,.cat{border-color:#d5dde8;border-radius:12px}
-    .note,.meta{color:#475569}
-    a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid #f5b400;outline-offset:2px;box-shadow:0 0 0 5px #173b5f}
-    /* Document cards: same look as "Latest documents" in the public styles.css */
-    .docs{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;margin-top:6px}
-    .doc{display:flex;flex-direction:column;background:#fff;border:1px solid #d5dde8;border-radius:12px;padding:18px;box-shadow:0 1px 2px rgba(15,23,42,.04);min-width:0}
-    .doc h3{font-size:17px;line-height:1.35;margin:6px 0 8px;overflow-wrap:anywhere}
-    .tags{display:flex;flex-wrap:wrap;gap:6px}
-    .tag{display:inline-block;font-size:12px;font-weight:600;line-height:1.3;padding:3px 9px;border-radius:999px;background:#e8f1fb;color:#174a80}
-    .tag.soft{background:#f1f5f9;color:#475569}
-    .tag.live{background:#e8f7ee;color:#166534}
-    .tag.draft{background:#e2e8f0;color:#334155}
-    .tag.vis{background:#fff;color:#174a80;box-shadow:inset 0 0 0 1px #94a3b8}
-    .tag.review{background:#fef3c7;color:#92400e;margin-left:0}
-    .facts{display:flex;flex-wrap:wrap;gap:4px 18px;margin:0 0 6px;font-size:14px}
-    .facts div{display:flex;gap:6px;min-width:0}
-    .facts dt{color:#475569;white-space:nowrap;flex:none}
-    .facts dd{margin:0;font-weight:600;overflow-wrap:anywhere}
-    .desc{font-size:15px;line-height:1.5;color:#334155;margin:4px 0 0;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
-    .doc .note{margin-top:6px}
-    .doc .actions{margin-top:auto;padding-top:14px}
-    .doc .uploader{margin:10px 0 0;padding-top:8px;border-top:1px solid #e5eaf0;font-size:13px;color:#475569;overflow-wrap:anywhere}
-    .managebar .checkline{white-space:nowrap}
-    .managebar .checkline input{flex:0 0 auto;width:18px;height:18px;min-height:0}
-    .empty{background:#fff;padding:28px;border:1px dashed #cbd5e1;border-radius:12px;color:#475569;text-align:center;grid-column:1/-1}
-    @media(max-width:600px){
-      .docs{grid-template-columns:1fr}
-      .doc{padding:15px}
-      header{padding:14px 16px}
-      header h1{font-size:19px}
-      .tabs{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:4px}
-      .tabs button{flex:0 0 auto;white-space:nowrap}
-    }
-      /* ---- Long text on document cards: subject and description 2 lines, From/To 1 line, then "…".
-       Tap or click the text to see all of it. ---- */
-    .doc h3{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer}
-    .doc .desc{-webkit-line-clamp:2;cursor:pointer}
-    .doc .facts div{max-width:100%}
-    .doc .facts dd{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
-    .doc .shown{display:block;-webkit-line-clamp:unset;overflow:visible;white-space:normal}
-      /* ---- Document number in a red circle at the top of each card, and the date filter ---- */
-    .doc .serial{display:flex;align-items:center;justify-content:center;align-self:center;min-width:46px;height:46px;padding:0 9px;margin:0 auto 8px;border:2px solid #b42318;border-radius:999px;background:#fff5f5;color:#b42318;font-weight:800;font-size:19px;line-height:1;box-sizing:border-box}
-    /* List tools: the same boxes as the public website */
-    .ktools{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0 16px}
-    .ksearch{flex:1;min-width:220px;position:relative}
-    .ksearch::before{content:"";position:absolute;left:14px;top:50%;width:14px;height:14px;margin-top:-9px;border:2px solid #64748b;border-radius:50%;pointer-events:none}
-    .ksearch::after{content:"";position:absolute;left:27px;top:50%;width:7px;height:2px;margin-top:5px;background:#64748b;transform:rotate(45deg);pointer-events:none}
-    .ktools input,.ktools select{box-sizing:border-box;padding:12px;min-height:48px;border:1px solid #94a3b8;border-radius:10px;background:#fff;font:inherit;font-size:16px;color:#1e293b}
-    .ktools .ksearch input{width:100%;padding-left:42px!important}
-    .kbrowse{margin:0 0 18px}
-    .khead{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap;margin-bottom:10px}
-    .khead h3{margin:0;font-size:18px}
-    .kby{display:flex;border:1px solid #94a3b8;border-radius:999px;overflow:hidden;background:#fff}
-    .kseg{min-height:40px;padding:8px 16px;border:0;background:#fff;color:#1f5a99;font:inherit;font-size:15px;font-weight:600;cursor:pointer}
-    .kseg+.kseg{border-left:1px solid #94a3b8}
-    @media (max-width:480px){.kby{flex:1 1 100%}.kby .kseg{flex:1 1 33%;padding:8px 6px;font-size:14px}}
-    .kseg[aria-pressed="true"]{background:#1f5a99;color:#fff}
-    .ktiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
-    .ktile{display:flex;flex-direction:column;align-items:flex-start;gap:2px;background:#fff;border:1px solid #dbe3ec;border-radius:12px;padding:14px 16px;text-align:left;cursor:pointer;font:inherit;color:inherit}
-    .ktile:hover{border-color:#4b83bc;background:#f5f9fe}
-    .ktile.active{border-color:#1f5a99;background:#e8f1fb;box-shadow:inset 0 0 0 1px #1f5a99}
-    .ktile strong{font-size:15px;line-height:1.3;margin-top:4px}
-    .ktile small{color:#64748b;font-size:13px}
-    .ktile.none{opacity:.72}
-    .klink{background:none;border:0;padding:8px 0;color:#1f5a99;font:inherit;font-size:14px;font-weight:600;cursor:pointer;text-decoration:underline}
-    .scope{display:flex;border:1px solid #94a3b8;border-radius:999px;overflow:hidden;background:#fff}
-    .scope button{min-height:40px;padding:8px 18px;border:0;background:#fff;color:#1f5a99;font:inherit;font-size:15px;font-weight:700;cursor:pointer}
-    .scope button+button{border-left:1px solid #94a3b8}
-    .scope button[aria-pressed="true"]{background:#1f5a99;color:#fff}
-    @media(max-width:600px){
-      .ktools{gap:8px}
-      .ksearch{flex:1 1 100%;min-width:0}
-      .ktools select{flex:1 1 0;min-width:0}
-      .ktiles{display:flex;overflow-x:auto;gap:8px;padding-bottom:8px}
-      .ktile{flex:0 0 auto;flex-direction:row;align-items:center;gap:6px;min-height:44px;padding:8px 14px;border-radius:22px;white-space:nowrap}
-      .ktile strong{margin:0;font-size:14px}
-      .ktile small{display:none}
-    }
-    .datebar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 16px}
-    .datebar button{min-height:40px;padding:7px 13px;border:1px solid #94a3b8;border-radius:999px;background:#fff;color:#174a80;font:inherit;font-size:14px;font-weight:600;cursor:pointer}
-    .datebar button.on{background:#1f5a99;border-color:#1f5a99;color:#fff}
-    .datebar .dblabel{font-size:14px;font-weight:700;color:#334155}
-    .datebar label{display:inline-flex;gap:6px;align-items:center;font-size:14px;font-weight:600;color:#334155}
-    .datebar input[type=date]{min-height:40px;padding:6px 8px;border:1px solid #94a3b8;border-radius:9px;font:inherit;font-size:14px;background:#fff}
+    /* Page-specific additions to Theme.html */
+    #message{display:none;margin:0 0 var(--s-4)}
   </style>
 </head>
 <body>
@@ -219,6 +15,19 @@
     <h1><img class="hlogo" src="https://atulchamba.github.io/DIET-Chamba-WebSite/icons/logo-192.png" alt="" width="36" height="36">DIET Chamba · Administration</h1>
     <div id="who">Verifying authorised account…</div>
     <div class="acct">
+      <div class="menu" id="menu">
+        <button type="button" class="menubtn" id="menuBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="tabs" title="Upload, documents, letters and other staff work">☰ Menu</button>
+        <div class="menulist" id="tabs" role="menu" hidden>
+          <button type="button" role="menuitem" data-tab="upload">Upload document</button>
+          <button type="button" role="menuitem" data-tab="manage">Manage documents</button>
+          <button type="button" role="menuitem" data-tab="letters">My letters</button>
+          <button type="button" role="menuitem" data-tab="letters" data-newletter>✍ New letter</button>
+          <button type="button" role="menuitem" data-tab="categories" data-admin-only>Categories</button>
+          <button type="button" role="menuitem" data-tab="members" data-admin-only>👥 Staff</button>
+          <button type="button" role="menuitem" data-tab="interventions" data-admin-only>Interventions</button>
+          <button type="button" role="menuitem" data-tab="ownertools" hidden>Owner tools</button>
+        </div>
+      </div>
       <a href="<?= switchUrl ?>" target="_top" title="Choose another Google account for the staff area. You stay signed in to your other Google apps.">Switch account</a>
       <a class="signout" href="https://atulchamba.github.io/DIET-Chamba-WebSite/" target="_top" title="Leave the staff area and go back to the public website">Exit to website</a>
     </div>
@@ -226,17 +35,6 @@
 
   <div class="wrap">
     <div id="message" class="msg" role="status" aria-live="polite"></div>
-
-    <div class="tabs" id="tabs">
-      <button type="button" data-tab="upload">Upload document</button>
-      <button type="button" data-tab="manage">Manage documents</button>
-      <button type="button" data-tab="letters">My letters</button>
-      <button type="button" data-tab="letters" data-newletter>✍ New letter</button>
-      <button type="button" data-tab="categories" data-admin-only>Categories</button>
-      <button type="button" data-tab="members" data-admin-only>👥 People</button>
-      <button type="button" data-tab="interventions" data-admin-only>Interventions</button>
-      <button type="button" data-tab="ownertools" hidden>Owner tools</button>
-    </div>
 
     <section id="upload" class="panel" hidden>
       <h2>Upload a new document</h2>
@@ -264,7 +62,7 @@
               <input id="scanGalleryInput" type="file" accept="image/*" multiple hidden>
             </div>
           </div>
-          <p class="note full">Supported: PDF, Word, Excel, PowerPoint, TXT, CSV, RTF, OpenDocument (ODT/ODS/ODP), JPG/JPEG, PNG, GIF, WebP, ZIP, MP3 and WAV. Video files are not accepted. Several photos can be joined into one PDF with the camera button above. Maximum upload size: 10 MB per file. Public + Published files become viewable by anyone with the link. Restricted + Published files are viewable only by Staff-group users and managers. Private files are visible to managers only.</p>
+          <p class="note full">Supported: PDF, Word, Excel, PowerPoint, TXT, CSV, RTF, OpenDocument (ODT/ODS/ODP), JPG/JPEG, PNG, GIF, WebP, ZIP, MP3 and WAV. Video files are not accepted. Several photos can be joined into one PDF with the camera button above. Maximum upload size: 10 MB per file. Public + Published files become viewable by anyone with the link. Private + Published files are viewable only by Staff (and any other ticked group) and by Uploaders, Publishers and Administrators. Drafts are visible to Uploaders, Publishers and Administrators only.</p>
           <div class="field full">
             <label style="display:flex;align-items:flex-start;gap:8px;font-weight:500">
               <input id="aiConsent" type="checkbox" style="margin-top:2px">
@@ -317,6 +115,19 @@
             <span class="note">Filled in from the intervention. You can choose any other coordinator from the list.</span>
             <label class="checkline" id="emailCoordLine" hidden><input type="checkbox" id="emailCoord" checked> <span id="emailCoordText">Email this document to the coordinator</span></label>
           </div>
+          <div class="field" id="actionDueField" hidden>
+            <label for="actionDue">Action due by</label>
+            <input type="date" id="actionDue">
+            <span class="note">The letter is also sent to the coordinator for action, so it shows in My letters (their To do, your Assigned by me).</span>
+          </div>
+          <div class="field" id="actionPrioField" hidden>
+            <label for="actionPrio">Priority</label>
+            <select id="actionPrio"><option>Ordinary</option><option>Urgent</option><option>Immediate</option><option>Most Immediate</option><option>Time-bound</option></select>
+          </div>
+          <div class="field full" id="emailDiaryLine" hidden>
+            <label class="checkline"><input type="checkbox" id="emailDiary" checked> <span id="emailDiaryText">Email the Diary Clerk for a diary number</span></label>
+            <span class="note">For a letter received in the office. It is entered in the Diary register; the Diary Clerk types its number there from the office diary.</span>
+          </div>
           <div class="field full">
             <label for="description">Description</label>
             <textarea id="description" maxlength="1500"></textarea>
@@ -328,12 +139,12 @@
           </div>
           <div class="field" data-publish-only>
             <label for="visibility">Visibility</label>
-            <select id="visibility"><option>Public</option><option>Restricted</option><option>Private</option></select>
+            <select id="visibility"><option>Public</option><option>Private</option></select>
           </div>
           <div class="field full" id="audienceField" hidden>
-            <span class="label">Who may open it (Restricted documents) *</span>
+            <span class="label">Who may open it (Private documents) *</span>
             <div class="groupchecks" id="audienceChecks" role="group" aria-label="Groups that may open this document"></div>
-            <span class="note">Only the ticked groups see this document in the Staff area. Managers can always see it.</span>
+            <span class="note">Only the ticked groups see this document in the Staff area. "Concerned Coordinator" is the coordinator chosen above. Uploaders, Publishers and Administrators can always see it.</span>
           </div>
           <div class="field" data-publish-only>
             <label for="status">Publication status</label>
@@ -349,7 +160,10 @@
           </div>
           <p class="note full" data-publish-only>Times are in Indian Standard Time. Leave both empty to show the document for as long as it is Published. Outside this period the document is hidden from the website and its Google Drive link is switched off (within about 15 minutes).</p>
         </div>
-        <button class="btn" id="uploadBtn" type="submit">Upload document</button>
+        <div class="formactions">
+          <button class="btn" id="uploadBtn" type="submit">Upload document</button>
+          <button class="btn gray" id="uploadCancel" type="button">Cancel</button>
+        </div>
       </form>
     </section>
 
@@ -382,7 +196,7 @@
       <p><button class="btn" id="addCategoryBtn" type="button">Add category</button></p>
       <div id="catRequestsBox" hidden>
         <h3>Requests for new categories</h3>
-        <p class="note">People who uploaded a document that fits no category asked for these. Their document is under Miscellaneous until you decide. Approve creates the category (you can change the name, or type an existing category) and moves the document into it. Decline leaves it under Miscellaneous.</p>
+        <p class="note">Staff who uploaded a document that fits no category asked for these. Their document is under Miscellaneous until you decide. Approve creates the category (you can change the name, or type an existing category) and moves the document into it. Decline leaves it under Miscellaneous.</p>
         <ul id="catRequestRows"></ul>
       </div>
       <h3>Categories</h3>
@@ -390,8 +204,8 @@
     </section>
 
     <section id="members" class="panel" hidden>
-      <h2>People who can sign in</h2>
-      <p class="note">Everyone here is one row of the <strong>Staff</strong> sheet. Coordinators are added and removed automatically from the Email column of the Interventions sheet (within 15 minutes), and DEOs add BEEOs, BPOs and schools through the DEO directory. Add anyone else below.</p>
+      <h2>Staff</h2>
+      <p class="note">Everyone here is one row of the <strong>Staff</strong> sheet, including people who cannot sign in (contacts only). Coordinators are added and removed automatically from the Email column of the Interventions sheet (within 15 minutes), and DEOs add BEEOs, BPOs and schools through the DEO directory. Add anyone else below.</p>
 
       <h3>Check an email</h3>
       <div class="grid">
@@ -403,43 +217,58 @@
       <p><button class="btn secondary" id="checkBtn" type="button">Check what they can do</button></p>
       <div id="checkOut" class="note" hidden></div>
 
-      <h3>➕ Add a person</h3>
+      <h3>➕ Add a staff member</h3>
       <div class="grid">
         <div class="field">
-          <label for="memberEmail">Google account email *</label>
+          <label for="personName">Name *</label>
+          <input id="personName" maxlength="120" placeholder="e.g. Sh. Ramesh Kumar">
+        </div>
+        <div class="field">
+          <label for="personDesignation">Designation *</label>
+          <input id="personDesignation" maxlength="150" placeholder="e.g. Lecturer">
+        </div>
+        <div class="field">
+          <label for="personMobile">WhatsApp number *</label>
+          <input id="personMobile" type="tel" inputmode="numeric" maxlength="16" placeholder="10 digits">
+        </div>
+        <div class="field">
+          <label for="memberEmail">Email ID *</label>
           <input id="memberEmail" type="email" placeholder="name@gmail.com">
         </div>
+      </div>
+      <p class="note">Optional</p>
+      <div class="grid">
         <div class="field">
-          <label for="personName">Name (shown as "Uploaded by")</label>
-          <input id="personName" maxlength="120" placeholder="e.g. Sh. Ramesh Kumar, Lecturer">
-        </div>
-        <div class="field">
-          <label for="memberGroup">Access *</label>
+          <label for="memberGroup">Group / access</label>
           <select id="memberGroup"></select>
         </div>
-        <div class="field" id="memberBlockField" hidden>
-          <label for="memberBlock">Block (for DEOs)</label>
+        <div class="field" id="memberBlockField">
+          <label for="memberBlock">Block name <span id="memberBlockReq"></span></label>
           <select id="memberBlock"></select>
+        </div>
+        <div class="field">
+          <label for="personSchool">School</label>
+          <input id="personSchool" maxlength="200" placeholder="e.g. GSSS Sarol">
+        </div>
+        <div class="field">
+          <label for="personUdise">UDISE code</label>
+          <input id="personUdise" inputmode="numeric" maxlength="11" placeholder="11 digits">
         </div>
       </div>
       <p id="accessHelp" class="note"></p>
-      <p><button class="btn" id="addMemberBtn" type="button">Add person</button>
+      <p><button class="btn" id="addMemberBtn" type="button">Add staff member</button>
          <button class="btn secondary" id="openDirectory" type="button" onclick="openStaffPage({ page: 'members' }, '_blank')">Open the DEO directory</button></p>
 
       <h3>Everyone (<span id="peopleCount">0</span>)</h3>
-      <div class="field" style="max-width:420px"><input id="peopleFilter" type="search" placeholder="Search name, email, group…" aria-label="Search people"></div>
+      <div class="field" style="max-width:420px"><input id="peopleFilter" type="search" placeholder="Search name, email, group…" aria-label="Search staff"></div>
       <div class="tablewrap">
-        <table>
-          <thead><tr><th>Name</th><th>Email</th><th>Access</th><th>Block</th><th>Action</th></tr></thead>
+        <table class="stack">
+          <thead><tr><th>Name</th><th>Designation</th><th>WhatsApp number</th><th>Email</th><th>Access</th><th>Block / school</th><th>Action</th></tr></thead>
           <tbody id="memberRows"></tbody>
         </table>
       </div>
-      <p class="note"><strong>Staff</strong> group: opens the Restricted documents ticked for Staff, and their letters; cannot upload. <strong>DEOs, BPOs, BEEOs, GSSS, GHS, GMS, GPS</strong>: open the Restricted documents ticked for their group. <strong>Uploader</strong>: also uploads (saved as Private Drafts). <strong>Publisher</strong>: also publishes and edits documents. <strong>Administrator</strong>: everything, including this page. Managers (Uploader, Publisher, Administrator) get editor access to the website's Drive folder and database.</p>
-      <h3>Education blocks</h3>
-      <p class="note">One block per line. Each DEO enters BEEOs, BPOs and schools only for the block set for them above.</p>
-      <textarea id="blocksText" rows="8" style="width:100%;max-width:420px" aria-label="Education blocks, one per line"></textarea>
-      <p><button class="btn" id="saveBlocksBtn" type="button">Save blocks</button></p>
-      <p class="note">DEOs can enter BEEOs, BPOs and schools in the <strong>DEO directory</strong> on their Staff area page. Those people are added here automatically within 15 minutes and are marked "DEO directory". To change or remove them, ask a DEO to edit the directory: changes made here are put back on the next run.</p>
+      <p class="note"><strong>Staff</strong> group: opens the Private documents ticked for Staff, and their letters; cannot upload. <strong>DEOs, BPOs, BEEOs, GSSS, GHS, GMS, GPS</strong>: open the Private documents ticked for their group. <strong>Uploader</strong>: also uploads (saved as Private Drafts). <strong>Publisher</strong>: also publishes and edits documents. <strong>Administrator</strong>: everything, including this page. Anyone with a role (Uploader, Publisher, Administrator) gets editor access to the website's Drive folder and database.</p>
+      <p class="note">DEOs can enter BEEOs, BPOs and schools in the <strong>DEO directory</strong> on their Staff area page. They are added here automatically within 15 minutes and are marked "DEO directory". To change or remove them, ask a DEO to edit the directory: changes made here are put back on the next run.</p>
     </section>
 
     <section id="ownertools" class="panel" hidden>
@@ -455,34 +284,15 @@
 
     <section id="interventions" class="panel" hidden>
       <h2>Interventions and coordinators</h2>
-      <div class="grid">
-        <div class="field">
-          <label for="ivName">Intervention</label>
-          <input id="ivName" maxlength="150">
-        </div>
-        <div class="field">
-          <label for="ivCoord">Coordinator</label>
-          <input id="ivCoord" maxlength="150" list="coordList" autocomplete="off" placeholder="Choose from the list or type a new name">
-          <datalist id="coordList"></datalist>
-          <span class="note">Choosing an existing coordinator fills in their designation, phone and email.</span>
-        </div>
-        <div class="field">
-          <label for="ivDesig">Designation</label>
-          <input id="ivDesig" maxlength="150">
-        </div>
-        <div class="field">
-          <label for="ivPhone">Phone no.</label>
-          <input id="ivPhone" maxlength="60">
-        </div>
-        <div class="field">
-          <label for="ivEmail">Email</label>
-          <input id="ivEmail" type="email" maxlength="150">
-        </div>
+      <div class="field">
+        <label for="ivName">New intervention name</label>
+        <input id="ivName" maxlength="150" placeholder="Enter intervention">
       </div>
-      <p><button class="btn" id="saveIvBtn" type="button">Add or update</button></p>
+      <p><button class="btn" id="saveIvBtn" type="button">Add intervention</button></p>
+      <p class="note">Add the name now and choose its coordinator later with <strong>Edit</strong> on its row. The coordinator list comes from the Staff tab.</p>
       <div class="tablewrap">
-        <table>
-          <thead><tr><th>Intervention</th><th>Coordinator</th><th>Designation</th><th>Phone</th><th>Email</th></tr></thead>
+        <table class="stack">
+          <thead><tr><th>Intervention</th><th>Coordinator</th><th>Designation</th><th>WhatsApp number</th><th>Email</th><th>Action</th></tr></thead>
           <tbody id="ivRows" class="ivtable"></tbody>
         </table>
       </div>
@@ -503,7 +313,7 @@
   <dialog id="shareDialog" class="msgbox">
     <h2>Share document</h2>
     <p id="shareTitle" class="note"></p>
-    <p id="shareWarn" class="warnnote" hidden>This document is not public. Only managers and signed-in people who already have access can open the link.</p>
+    <p id="shareWarn" class="warnnote" hidden>This document is not public. Only Uploaders, Publishers and Administrators, and signed-in staff who already have access, can open the link.</p>
     <div class="sharegrid">
       <a class="btn wa" id="shWhatsApp" target="_blank" rel="noopener noreferrer">WhatsApp</a>
       <a class="btn" id="shEmail" target="_blank" rel="noopener noreferrer">Email</a>
@@ -520,8 +330,65 @@
     <div class="dialogactions"><button type="button" class="btn gray" id="shClose">Close</button></div>
   </dialog>
 
+  <dialog id="ivDialog" class="msgbox">
+    <h2>Choose the coordinator</h2>
+    <p class="note">Intervention: <strong id="ivDlgName"></strong></p>
+    <div class="field">
+      <label for="ivPick">Coordinator</label>
+      <select id="ivPick"></select>
+      <span id="ivPickDetails" class="note"></span>
+    </div>
+    <p class="note">The intervention is linked to the coordinator by their WhatsApp number in the Staff tab, so keep it up to date there. Someone missing? Add them in the Staff tab first (they need not have sign-in).</p>
+    <div class="dialogactions">
+      <button type="button" class="btn gray" id="ivDlgCancel">Cancel</button>
+      <button type="button" class="btn" id="ivDlgSave">Save</button>
+    </div>
+  </dialog>
+
+  <dialog id="personDialog">
+    <h2>Edit details</h2>
+    <div class="grid">
+      <div class="field">
+        <label for="pdEmail">Email ID</label>
+        <input id="pdEmail" type="email" maxlength="200">
+      </div>
+      <div class="field">
+        <label for="pdName">Name</label>
+        <input id="pdName" maxlength="120">
+      </div>
+      <div class="field">
+        <label for="pdDesignation">Designation</label>
+        <input id="pdDesignation" maxlength="150">
+      </div>
+      <div class="field">
+        <label for="pdMobile">WhatsApp number</label>
+        <input id="pdMobile" type="tel" inputmode="numeric" maxlength="16">
+      </div>
+      <div class="field" id="pdBlockField">
+        <label for="pdBlock">Block name</label>
+        <select id="pdBlock"></select>
+      </div>
+      <div class="field">
+        <label for="pdSchool">School</label>
+        <input id="pdSchool" maxlength="200">
+      </div>
+      <div class="field">
+        <label for="pdUdise">UDISE code</label>
+        <input id="pdUdise" inputmode="numeric" maxlength="11">
+      </div>
+    </div>
+    <p class="note">The name is shown as "Uploaded by" on their documents, also on the public website. A new email gets the same access at once and the old email can no longer sign in; documents they already uploaded keep the old email.</p>
+    <div class="dialogactions">
+      <button type="button" class="btn gray" id="pdCancel">Cancel</button>
+      <button type="button" class="btn" id="pdSave">Save</button>
+    </div>
+  </dialog>
+
   <dialog id="editDialog">
-    <h2>Edit document details</h2>
+    <div class="dlgtitle">
+      <a id="editSerial" class="serial" target="_blank" rel="noopener noreferrer" hidden></a>
+      <h2>Edit document details</h2>
+    </div>
     <form id="editForm">
       <div class="grid">
         <div class="field full">
@@ -581,7 +448,7 @@
         </div>
         <p class="note full">Times are in Indian Standard Time. Clear both to show the document for as long as it is Published.</p>
         <div class="field full">
-          <span class="label">Who may open it (when Restricted)</span>
+          <span class="label">Who may open it (when Private)</span>
           <div class="groupchecks" id="editAudienceChecks" role="group" aria-label="Groups that may open this document"></div>
           <span class="note" id="editAudienceNote"></span>
         </div>
@@ -731,46 +598,52 @@ var CardKit = (function() {
 })();
 // ---- List tools: the same search, year, sort, date and Browse boxes as the public website ----
 var ListTools = (function() {
-  var root = null, onChange = function() {}, mode = 'category', pick = '', showAll = false;
+  var root = null, onChange = function() {};
+  // The three Browse dropdowns, like the public website: '' = any. They can be combined.
+  var picks = { category: '', intervention: '', coordinator: '' };
   var docs = [], cats = [], ivs = [], cos = [];
   function h(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function(c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function q(k) { return root.querySelector('[data-k="' + k + '"]'); }
-  var MODES = { category: ['category', 'categories', '📁'], intervention: ['intervention', 'interventions', '🎯'], coordinator: ['coordinator', 'coordinators', '👤'] };
-  function group(d) { return d[(MODES[mode] || MODES.category)[0]]; }
+  var FIELDS = [['category', 'Category'], ['intervention', 'Intervention'], ['coordinator', 'Coordinator']];
+  function anyPick() { return !!(picks.category || picks.intervention || picks.coordinator); }
+  function pickedMatch(d) { return FIELDS.every(function(f) { return !picks[f[0]] || d[f[0]] === picks[f[0]]; }); }
   function when(d) { return Date.parse(d.issueDateIso || d.uploadedAtIso || '') || 0; }
-  function changed() { onChange(); }
+  // The Search button shows or hides the search box, year, sort and dates; it stays coloured
+  // while any of them is in use.
+  function searchInUse() { return !!(q('q').value.trim() || q('year').value || q('sort').value !== 'new' || CardKit.active()); }
+  function changed() { if (root) q('stoggle').classList.toggle('on', searchInUse()); onChange(); }
   function mount(el, callback) {
     if (!el) return;
     root = el;
     onChange = callback || onChange;
     el.innerHTML =
+      '<div class="khead"><h3>Browse</h3><button type="button" class="searchtoggle" data-k="stoggle" aria-expanded="false">' +
+        '<span aria-hidden="true">🔍</span> Search</button></div>' +
+      '<div class="kspanel" data-k="spanel" hidden>' +
       '<div class="ktools" role="search">' +
         '<div class="ksearch"><input data-k="q" type="search" placeholder="Search document no., title, reference or keyword" aria-label="Search documents" autocomplete="off" enterkeyhint="search"></div>' +
         '<select data-k="year" aria-label="Filter by year"><option value="">All years</option></select>' +
         '<select data-k="sort" aria-label="Sort documents"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="az">Title A–Z</option></select>' +
       '</div>' +
       '<div data-k="dates"></div>' +
-      '<div class="kbrowse">' +
-        '<div class="khead"><h3>Browse</h3><div class="kby" role="group" aria-label="Browse documents by">' +
-          '<button type="button" class="kseg" data-mode="category" aria-pressed="true">Category</button>' +
-          '<button type="button" class="kseg" data-mode="intervention" aria-pressed="false">Intervention</button>' +
-          '<button type="button" class="kseg" data-mode="coordinator" aria-pressed="false">Coordinator</button></div></div>' +
-        '<div class="ktiles" data-k="tiles" role="group" aria-label="Browse"></div>' +
-        '<button type="button" class="klink" data-k="more" hidden></button>' +
+      '</div>' +
+      '<div class="kbrowse kpick">' +
+        FIELDS.map(function(f) {
+          return '<select data-k="' + f[0] + '" aria-label="' + f[1] + '"><option value="">' + f[1] + '</option></select>';
+        }).join('') +
       '</div>';
     q('q').addEventListener('input', changed);
     q('year').addEventListener('change', changed);
     q('sort').addEventListener('change', changed);
     CardKit.mount(q('dates'), changed);
-    el.addEventListener('click', function(ev) {
-      var seg = ev.target.closest('.kseg');
-      if (seg) {
-        if (seg.getAttribute('data-mode') !== mode) { mode = seg.getAttribute('data-mode'); pick = ''; showAll = false; }
-        tiles(); changed(); return;
-      }
-      var tile = ev.target.closest('.ktile');
-      if (tile) { var c = tile.getAttribute('data-name'); pick = pick === c ? '' : c; tiles(); changed(); return; }
-      if (ev.target.closest('[data-k="more"]')) { showAll = !showAll; tiles(); }
+    q('stoggle').addEventListener('click', function() {
+      var open = q('spanel').hidden;
+      q('spanel').hidden = !open;
+      this.setAttribute('aria-expanded', String(open));
+      if (open) q('q').focus();
+    });
+    FIELDS.forEach(function(f) {
+      q(f[0]).addEventListener('change', function() { picks[f[0]] = this.value; tiles(); changed(); });
     });
   }
   // The documents in view, with the category, intervention and coordinator names to offer as tiles.
@@ -790,24 +663,22 @@ var ListTools = (function() {
     y.value = years.indexOf(keep) !== -1 ? keep : '';
     tiles();
   }
+  // Fills each dropdown with the names that have documents (and the chosen one), with counts.
   function tiles() {
     if (!root) return;
-    Array.prototype.forEach.call(root.querySelectorAll('.kseg'), function(b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-mode') === mode)); });
-    var names = mode === 'intervention' ? ivs : mode === 'coordinator' ? cos : cats;
-    var counts = {};
-    docs.forEach(function(d) { var g = group(d); if (g) counts[g] = (counts[g] || 0) + 1; });
-    if (pick && names.indexOf(pick) === -1) pick = '';
-    var withDocs = names.filter(function(c) { return counts[c] || c === pick; });
-    var shown = (showAll || !withDocs.length) ? names : withDocs;
-    var icon = (MODES[mode] || MODES.category)[2];
-    q('tiles').innerHTML = shown.length ? shown.map(function(c) {
-      var n = counts[c] || 0;
-      return '<button type="button" class="ktile' + (c === pick ? ' active' : '') + (n ? '' : ' none') + '" aria-pressed="' + (c === pick) + '" data-name="' + h(c) + '">' +
-        '<span aria-hidden="true">' + icon + '</span><strong>' + h(c) + '</strong><small>' + (n ? n + (n === 1 ? ' document' : ' documents') : 'No documents yet') + '</small></button>';
-    }).join('') : '<div class="empty">No ' + (MODES[mode] || MODES.category)[1] + ' yet.</div>';
-    var more = q('more'), empty = names.length - withDocs.length;
-    more.hidden = !(empty && withDocs.length);
-    more.textContent = showAll ? 'Show only those with documents' : 'Show all ' + names.length + ' (' + empty + ' with no documents yet)';
+    var lists = { category: cats, intervention: ivs, coordinator: cos };
+    FIELDS.forEach(function(f) {
+      var field = f[0], counts = {};
+      docs.forEach(function(d) { var g = d[field]; if (g) counts[g] = (counts[g] || 0) + 1; });
+      var names = lists[field].filter(function(c) { return counts[c] || c === picks[field]; });
+      if (picks[field] && names.indexOf(picks[field]) === -1) names.push(picks[field]);
+      var sel = q(field);
+      sel.innerHTML = '<option value="">' + f[1] + '</option>' + names.map(function(c) {
+        return '<option value="' + h(c) + '">' + h(c) + ' (' + (counts[c] || 0) + ')</option>';
+      }).join('');
+      sel.value = picks[field];
+      sel.classList.toggle('on', !!picks[field]);
+    });
   }
   // Search (every word, or a document number), year, Browse pick, dates, then sort.
   function apply(list, textOf) {
@@ -815,7 +686,7 @@ var ListTools = (function() {
     var text = q('q').value, year = q('year').value, sort = q('sort').value;
     var words = text.trim().toLowerCase().split(/\s+/).filter(Boolean);
     var out = CardKit.filter(list.filter(function(d) {
-      return (!year || String(d.issueDateIso || '').slice(0, 4) === year) && (!pick || group(d) === pick);
+      return (!year || String(d.issueDateIso || '').slice(0, 4) === year) && pickedMatch(d);
     }), text, function(d) {
       var hay = String(textOf ? textOf(d) : [d.title, d.category, d.intervention, d.coordinator, d.referenceNumber, d.description].join(' ')).toLowerCase();
       return words.every(function(w) { return hay.indexOf(w) !== -1; });
@@ -826,10 +697,10 @@ var ListTools = (function() {
       return diff || (sort === 'old' ? 1 : -1) * ((Number(a.serial) || 0) - (Number(b.serial) || 0));
     });
   }
-  function active() { return !!(root && (q('q').value.trim() || q('year').value || q('sort').value !== 'new' || pick || CardKit.active())); }
+  function active() { return !!(root && (q('q').value.trim() || q('year').value || q('sort').value !== 'new' || anyPick() || CardKit.active())); }
   function reset() {
     if (!root) return;
-    q('q').value = ''; q('year').value = ''; q('sort').value = 'new'; pick = ''; CardKit.reset(); tiles();
+    q('q').value = ''; q('year').value = ''; q('sort').value = 'new'; picks.category = picks.intervention = picks.coordinator = ''; CardKit.reset(); tiles(); q('stoggle').classList.remove('on');
   }
   return { mount: mount, setData: setData, apply: apply, active: active, reset: reset };
 })();
@@ -846,7 +717,9 @@ var ListTools = (function() {
           if (name === 'withUserObject') return u => make(ok, fail, u);
           return (...args) => {
             let run = google.script.run;
-            if (ok) run = run.withSuccessHandler(ok);
+            // An action that emailed someone also offers the message on WhatsApp (WhatsAppUi.html).
+            if (ok) run = run.withSuccessHandler((r, u) => { ok(r, u); if (typeof showWhatsApp === 'function') showWhatsApp(r); });
+            else run = run.withSuccessHandler(r => { if (typeof showWhatsApp === 'function') showWhatsApp(r); });
             if (fail) run = run.withFailureHandler(fail);
             if (user !== undefined) run = run.withUserObject(user);
             run.staffCall(STAFF_SESSION, String(name), args);
@@ -857,6 +730,8 @@ var ListTools = (function() {
     }
     // Opens another staff page (or signs out) with this sign-in, without putting it in the address.
     function openStaffPage(fields, target) {
+      // On the website (staff-api.js) staff pages are plain website pages.
+      if (window.STAFF_WEB) return window.STAFF_WEB.open(fields, target);
       const form = document.createElement('form');
       form.method = 'post';
       form.action = STAFF_URL;
@@ -922,6 +797,7 @@ var ListTools = (function() {
       document.getElementById('members').hidden = !p.manageMembers || activeTab !== 'members';
       document.querySelectorAll('[data-publish-only]').forEach(el => el.hidden = !p.publish);
       updateAudienceField();
+      updateEmailDiary();
       document.getElementById('manageNote').textContent =
         p.publish
           ? 'You can view files, edit details and change visibility and publication status.' + (p.deleteDocuments ? ' You can also delete documents.' : '')
@@ -953,75 +829,82 @@ var ListTools = (function() {
         (state.interventions || []).map(i => i.coordinator).filter(Boolean));
       renderManage();
       const upChecks = document.getElementById('audienceChecks');
-      if (!upChecks.children.length) upChecks.innerHTML = groupChecks('aud', ['Staff']);
+      if (!upChecks.children.length) upChecks.innerHTML = groupChecks('aud', ['Staff'], true);
 
       const p = state.permissions || {};
       if (p.manageMembers) {
         const groups = state.groups || ['Staff'];
         const pick = document.getElementById('memberGroup');
         const keepGroup = pick.value;
-        pick.innerHTML = `<optgroup label="Staff area (sees documents)">${groups.map(g => `<option>${esc(g)}</option>`).join('')}</optgroup>
-          <optgroup label="Managers (upload and manage documents)"><option>Uploader</option><option>Publisher</option><option>Administrator</option></optgroup>`;
-        if (keepGroup) pick.value = keepGroup;
-        updateAccessHelp();
+        pick.innerHTML = `<option value="">No sign-in (contact only)</option><optgroup label="Staff area (sees documents)">${groups.map(g => `<option>${esc(g)}</option>`).join('')}</optgroup>
+          <optgroup label="Role (upload and manage documents)"><option>Uploader</option><option>Publisher</option><option>Administrator</option></optgroup>`;
+        pick.value = keepGroup;
         const blocks = state.blocks || [];
         const blockPick = document.getElementById('memberBlock');
         const keepBlock = blockPick.value;
-        blockPick.innerHTML = '<option value="">Choose a block</option>' + blocks.map(b => `<option>${esc(b)}</option>`).join('');
+        blockPick.innerHTML = '<option value="">No block</option>' + blocks.map(b => `<option>${esc(b)}</option>`).join('');
         if (blocks.includes(keepBlock)) blockPick.value = keepBlock;
-        document.getElementById('memberBlockField').hidden = pick.value !== 'DEOs';
-        if (document.activeElement !== document.getElementById('blocksText')) {
-          document.getElementById('blocksText').value = blocks.join('\n');
-        }
+        document.getElementById('pdBlock').innerHTML = blockPick.innerHTML;
+        updateAccessHelp();
 
         renderPeople();
       }
     }
 
-    // "People": one row per person of the Staff sheet (managers and groups together).
+    // "Staff" tab: one row per person of the Staff sheet (managers and groups together).
     const ACCESS_HELP = {
-      Staff: 'Opens the Restricted documents ticked for Staff, and their letters. Cannot upload.',
-      DEOs: 'Block-level: opens the Restricted documents ticked for DEOs and enters BEEOs, BPOs and schools of their block in the DEO directory.',
+      '': 'Kept in the list (for example as a coordinator) but cannot sign in. You can give access later by adding them again with a group.',
+      Staff: 'Opens the Private documents ticked for Staff, and their letters. Cannot upload.',
+      DEOs: 'Block-level: opens the Private documents ticked for DEOs and enters BEEOs, BPOs and schools of their block in the DEO directory.',
       Uploader: 'Uploads documents (saved as Private Drafts) and sees every document.',
       Publisher: 'Uploads, publishes and edits documents.',
       Administrator: 'Everything, including this page.'
     };
     function updateAccessHelp() {
       const v = val('memberGroup');
-      document.getElementById('memberBlockField').hidden = v !== 'DEOs';
-      document.getElementById('accessHelp').textContent = ACCESS_HELP[v] || ('Opens the Restricted documents ticked for ' + v + '.');
+      document.getElementById('memberBlockReq').textContent = v === 'DEOs' ? '* (DEOs)' : '';
+      document.getElementById('accessHelp').textContent = ACCESS_HELP[v] || ('Opens the Private documents ticked for ' + v + '.');
     }
     function sourceTag(p) {
       if (p.source === 'Interventions') return ' <span class="tag" title="Kept in step with the Interventions sheet">Coordinator · automatic</span>';
       if (p.source === 'Directory') return ' <span class="tag" title="Entered by a DEO">DEO directory</span>';
       return '';
     }
+    // Block (a list for DEOs) with the school and UDISE code under it, in one box.
+    function blockCell(m, blocks) {
+      const block = m.group === 'DEOs'
+        ? `<select class="blockSelect" data-email="${esc(m.email)}" aria-label="Block">
+            <option value="">No block</option>
+            ${blocks.concat(m.block && !blocks.includes(m.block) ? [m.block] : [])
+              .map(b => `<option${b === m.block ? ' selected' : ''}>${esc(b)}</option>`).join('')}
+          </select>`
+        : esc(m.block || '');
+      const school = [m.school, m.udise ? 'UDISE ' + m.udise : ''].filter(Boolean).join(' · ');
+      if (!block && !school) return '';
+      return `<div>${block}${school ? `<div class="note wrapnote">${esc(school)}</div>` : ''}</div>`;
+    }
     function renderPeople() {
       const groups = state.groups || ['Staff'];
       const blocks = state.blocks || [];
       const q = (document.getElementById('peopleFilter').value || '').trim().toLowerCase();
       const all = state.signIns || [];
-      const people = all.filter(p => !q || [p.name, p.email, p.role, p.group, p.block, p.source === 'Interventions' ? 'coordinator' : p.source]
+      const people = all.filter(p => !q || [p.name, p.email, p.role, p.group || (p.role ? '' : 'no sign-in'), p.block, p.designation, p.mobile, p.school, p.udise, p.source === 'Interventions' ? 'coordinator' : p.source]
         .join(' ').toLowerCase().includes(q));
       document.getElementById('peopleCount').textContent = all.length;
       document.getElementById('memberRows').innerHTML = people.map(m =>
-        `<tr><td>${esc(m.name || '—')}</td>
-          <td>${esc(m.email)}${sourceTag(m)}</td>
-          <td>${m.role ? `<strong>${esc(m.role)}</strong>${m.group ? '<br>' : ''}` : ''}${m.group
+        `<tr><td data-label="Name" class="cellname">${esc(m.name || '—')}</td>
+          <td data-label="Designation">${esc(m.designation || '')}</td>
+          <td data-label="WhatsApp number">${m.mobile ? `<a href="tel:${esc(m.mobile)}">${esc(m.mobile)}</a>${waChip(m.mobile)}` : ''}</td>
+          <td data-label="Email"><div>${esc(m.email)}${sourceTag(m)}</div></td>
+          <td data-label="Access">${!m.role && !m.group ? '<span class="note">No sign-in</span>' : ''}${m.role ? `<strong>${esc(m.role)}</strong>${m.group ? '<br>' : ''}` : ''}${m.group
             ? `<select class="grpSelect" data-email="${esc(m.email)}" aria-label="Group">
                 ${groups.map(g => `<option${g === m.group ? ' selected' : ''}>${esc(g)}</option>`).join('')}
               </select>` : ''}</td>
-          <td>${m.group === 'DEOs'
-            ? `<select class="blockSelect" data-email="${esc(m.email)}" aria-label="Block">
-                <option value="">No block</option>
-                ${blocks.concat(m.block && !blocks.includes(m.block) ? [m.block] : [])
-                  .map(b => `<option${b === m.block ? ' selected' : ''}>${esc(b)}</option>`).join('')}
-              </select>`
-            : esc(m.block || '')}</td>
-          <td><div class="rowactions">
-            <button type="button" class="btn gray" data-action="name-staff" data-email="${esc(m.email)}" data-name="${esc(m.name || '')}">Set name</button>
+          <td data-label="Block">${blockCell(m, blocks)}</td>
+          <td data-label="" class="cellactions"><div class="rowactions">
+            <button type="button" class="btn gray" data-action="name-staff" data-email="${esc(m.email)}">Edit details</button>
             <button type="button" class="btn red" data-action="remove-person" data-email="${esc(m.email)}" data-coord="${m.source === 'Interventions' ? 1 : ''}" data-role="${esc(m.role || '')}">Remove</button></div></td></tr>`
-      ).join('') || `<tr><td colspan="5">${q ? 'Nobody matches.' : 'Nobody yet.'}</td></tr>`;
+      ).join('') || `<tr><td colspan="7">${q ? 'Nobody matches.' : 'Nobody yet.'}</td></tr>`;
     }
 
     // The category list's last choice: file under Miscellaneous and ask the administrator for a new one.
@@ -1080,6 +963,24 @@ var ListTools = (function() {
       const line = document.getElementById('emailCoordLine');
       line.hidden = !(p && p.email);
       if (p && p.email) document.getElementById('emailCoordText').textContent = 'Email this document to ' + p.name + ' (' + p.email + ') when I upload it';
+      // Publishers and Administrators also send it for action (Letters.gs assignLetter).
+      const track = !line.hidden && !!(state && state.permissions && state.permissions.publish) && document.getElementById('emailCoord').checked;
+      document.getElementById('actionDueField').hidden = !track;
+      document.getElementById('actionPrioField').hidden = !track;
+      const due = document.getElementById('actionDue');
+      if (track && !due.value) {
+        const d = new Date(Date.now() + 7 * 86400000);
+        due.value = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+      }
+      if (track) document.getElementById('emailCoordText').textContent += ' and send it to them for action';
+    }
+
+    // "Email the Diary Clerk ..." shows when someone in Staff has "Diary" in their designation.
+    function updateEmailDiary() {
+      const list = ((state && state.clerks) || {}).diary || [];
+      document.getElementById('emailDiaryLine').hidden = !list.length;
+      if (list.length) document.getElementById('emailDiaryText').textContent = 'Email ' +
+        list.map(p => p.name === p.email ? p.email : p.name + ' (Diary, ' + p.email + ')').join(', ') + ' for a diary number when I upload it';
     }
 
     function interventionOptions(selected) {
@@ -1169,25 +1070,30 @@ var ListTools = (function() {
 
 
       if ((state.permissions || {}).manageInterventions) {
+        // One row per intervention; on phones each row shows as a card (Theme.html, table.stack).
+        const ivCells = (name, c) => `<td data-label="Coordinator">${c.coordinator ? esc(c.coordinator) : '<span class="note">Not chosen yet</span>'}</td><td data-label="Designation">${esc(c.designation)}</td><td data-label="WhatsApp number">${esc(c.phone)}${waChip(c.phone)}</td><td data-label="Email">${c.email ? `<div>${esc(c.email)}</div>` : ''}</td>`;
         document.getElementById('ivRows').innerHTML = list.map(i =>
-          `<tr class="ivrow"><td>${esc(i.name)}</td><td>${esc(i.coordinator)}</td><td>${esc(i.designation)}</td><td>${esc(i.phone)}</td><td>${esc(i.email)}</td></tr>
-          <tr class="ivact"><td colspan="5"><div class="rowactions">
+          `<tr><td data-label="" class="cellname">${esc(i.name)}</td>${ivCells(i.name, i)}
+          <td data-label="" class="cellactions"><div class="rowactions">
             <button type="button" class="btn gray" data-action="edit-iv" data-name="${esc(i.name)}" data-coord="${esc(i.coordinator)}" data-desig="${esc(i.designation)}" data-phone="${esc(i.phone)}" data-email="${esc(i.email)}">Edit</button>
             <button type="button" class="btn gray" data-action="rename-iv" data-name="${esc(i.name)}">Rename</button>
             <button type="button" class="btn red" data-action="remove-iv" data-name="${esc(i.name)}">Remove</button>
           </div></td></tr>`
         ).concat((state.staffOnlyCoordinators || []).map(c =>
-          `<tr class="ivrow"><td><span class="note">No intervention (staff member)</span></td><td>${esc(c.coordinator)}</td><td>${esc(c.designation)}</td><td>${esc(c.phone)}</td><td>${esc(c.email)}</td></tr>
-          <tr class="ivact"><td colspan="5"><div class="rowactions">
+          `<tr><td data-label="" class="cellname"><span class="note">No intervention (staff member)</span></td>${ivCells('', c)}
+          <td data-label="" class="cellactions"><div class="rowactions">
             <button type="button" class="btn red" data-action="remove-staff-coord" data-coord="${esc(c.coordinator)}" data-email="${esc(c.email)}">Remove</button>
           </div></td></tr>`
-        )).join('') || '<tr><td colspan="5">No interventions yet. Run importInterventions() in the Apps Script editor, or add them above.</td></tr>';
+        )).join('') || '<tr><td colspan="6">No interventions yet. Run importInterventions() in the Apps Script editor, or add them above.</td></tr>';
         document.getElementById('ivStaffNote').hidden = !state.interventionStaffSync;
       }
     }
 
-    function groupChecks(name, selected) {
-      return (state.groups || ['Staff']).map(g =>
+    // forAudience: "Who may open it" lists the groups and then "Concerned Coordinator" (the
+    // coordinator named on the document, even when the Staff group is not ticked).
+    function groupChecks(name, selected, forAudience) {
+      const options = forAudience ? (state.audienceOptions || state.groups || ['Staff']) : (state.groups || ['Staff']);
+      return options.map(g =>
         `<label class="checkline"><input type="checkbox" name="${name}" value="${esc(g)}"${selected.includes(g) ? ' checked' : ''}> ${esc(g)}</label>`
       ).join('');
     }
@@ -1198,7 +1104,7 @@ var ListTools = (function() {
 
     function updateAudienceField() {
       const p = state.permissions || {};
-      document.getElementById('audienceField').hidden = !(p.publish && val('visibility') === 'Restricted');
+      document.getElementById('audienceField').hidden = !(p.publish && val('visibility') === 'Private');
     }
 
     // Document cards use the same layout as "Latest documents" on the public website.
@@ -1218,7 +1124,7 @@ var ListTools = (function() {
         fact('Ref. no.', d.referenceNumber) +
         fact('From', d.sender) +
         fact('To', d.addressedTo) +
-        (d.visibility === 'Restricted' ? fact('For', (d.audience || ['Staff']).join(', ')) : '') +
+        (d.visibility === 'Private' ? fact('For', (d.audience || ['Staff']).join(', ')) : '') +
         fact('File', d.fileName);
     }
     // "Uploaded by Name (email) · 18 Dec 2026 14:11" (CardKit, same on every list)
@@ -1231,24 +1137,150 @@ var ListTools = (function() {
       return `<div class="note">Coordinator: ${esc(contact)}</div>`;
     }
 
+    // Add an intervention by its name only; its coordinator is chosen later with Edit.
     function saveInterventionUi() {
       const name = val('ivName').trim();
-      const coordinator = val('ivCoord').trim();
-      if (!name || !coordinator) {
-        showError({message:'Enter both the intervention and its coordinator.'});
+      if (!name) {
+        showError({message:'Enter the name of the intervention.'});
+        return;
+      }
+      const same = (state.interventions || []).find(i => i.name.toLowerCase() === name.toLowerCase());
+      if (same) {
+        showError({message:'"' + same.name + '" is already in the list. Use Edit on its row to choose the coordinator.'});
         return;
       }
       const button = document.getElementById('saveIvBtn');
       button.disabled = true;
       staffRun().withSuccessHandler(result => {
         showOk(result.message);
-        ['ivName', 'ivCoord', 'ivDesig', 'ivPhone', 'ivEmail'].forEach(id => { document.getElementById(id).value = ''; });
+        document.getElementById('ivName').value = '';
         button.disabled = false;
         init();
       }).withFailureHandler(error => {
         showError(error);
         button.disabled = false;
-      }).saveIntervention(name, coordinator, val('ivDesig').trim(), val('ivPhone').trim(), val('ivEmail').trim());
+      }).saveIntervention(name, '', '', '', '', 'add');
+    }
+
+    // A mobile number as its 10 digits (+91 or 0 in front dropped), or '' (same as mobileKey_ in People.gs).
+    function mobileKey(v) {
+      let d = String(v == null ? '' : v).replace(/\D/g, '');
+      if (d.length === 11 && d.charAt(0) === '0') d = d.slice(1);
+      if (d.length === 12 && d.slice(0, 2) === '91') d = d.slice(2);
+      return /^\d{10}$/.test(d) ? d : '';
+    }
+    // A name without titles (Sh., Smt., Dr. ...), for comparing (same as nameKey_ in People.gs).
+    function nameKey(n) {
+      return String(n || '').toLowerCase().replace(/\b(sh|shri|smt|dr|ms|mr|mrs|km|kumari)\b\.?/g, ' ').replace(/[^a-z]/g, '');
+    }
+    // The coordinator choices: everyone in the Staff sheet with a name. Same person (mobile or
+    // name) only once. A current coordinator not in Staff is shown on its own so it is not lost.
+    // Not by email: a test or office email can be on the rows of several coordinators.
+    function coordinatorChoices() {
+      const out = [];
+      const seen = {};
+      const add = c => {
+        const name = String(c.name || '').trim();
+        if (!name) return;
+        const kM = mobileKey(c.phone) ? 'm:' + mobileKey(c.phone) : '';
+        const kN = 'n:' + (nameKey(name) || name.toLowerCase());
+        if ((kM && seen[kM]) || seen[kN]) return;
+        if (kM) seen[kM] = 1;
+        seen[kN] = 1;
+        out.push({ name: name, designation: c.designation || '', phone: c.phone || '', email: c.email || '', from: c.from });
+      };
+      // Only people in the Staff sheet (user, 20 Dec 2026): their details are kept there.
+      (state.signIns || []).forEach(p => add({ name: p.name, designation: p.designation, phone: p.mobile, email: p.email, from: 'people' }));
+      return out.sort((a, b) => a.name.localeCompare(b.name));
+    }
+    let ivChoices = [];
+    let ivEditing = '';
+    function openInterventionDialog(button) {
+      ivEditing = button.dataset.name;
+      ivChoices = coordinatorChoices();
+      const current = { name: button.dataset.coord || '', designation: button.dataset.desig || '', phone: button.dataset.phone || '', email: button.dataset.email || '' };
+      // The current coordinator is found by mobile first (that is the link), then email, then name.
+      const curMobile = mobileKey(current.phone);
+      const curName = nameKey(current.name);
+      const sameName = c => !curName || !nameKey(c.name) || nameKey(c.name) === curName;
+      let at = ivChoices.findIndex(c => curMobile && mobileKey(c.phone) === curMobile && sameName(c));
+      if (at < 0) at = ivChoices.findIndex(c => current.email && c.email.toLowerCase() === current.email.toLowerCase() && sameName(c));
+      if (at < 0) at = ivChoices.findIndex(c => curName && nameKey(c.name) === curName);
+      if (at < 0 && current.name) { ivChoices.unshift(Object.assign({ from: 'list' }, current)); at = 0; }
+      const opt = (c, i) => `<option value="${i}">${esc(c.name + (c.designation ? ' — ' + c.designation : ''))}</option>`;
+      const fromPeople = ivChoices.map((c, i) => c.from === 'people' ? opt(c, i) : '').join('');
+      const fromList = ivChoices.map((c, i) => c.from !== 'people' ? opt(c, i) : '').join('');
+      const pick = document.getElementById('ivPick');
+      pick.innerHTML = '<option value="">— No coordinator —</option>' +
+        (fromPeople ? `<optgroup label="Staff">${fromPeople}</optgroup>` : '') +
+        (fromList ? `<optgroup label="Current coordinator (not in Staff yet)">${fromList}</optgroup>` : '');
+      pick.value = at >= 0 ? String(at) : '';
+      document.getElementById('ivDlgName').textContent = ivEditing;
+      showIvPickDetails();
+      document.getElementById('ivDialog').showModal();
+    }
+    function showIvPickDetails() {
+      const c = ivChoices[Number(val('ivPick'))];
+      document.getElementById('ivPickDetails').textContent = val('ivPick') === '' ? 'Letters filed under this intervention will show no coordinator.'
+        : [c.designation, c.phone, c.email].filter(Boolean).join(' · ') || 'No designation, WhatsApp number or email recorded.';
+    }
+    function saveInterventionDialog() {
+      const c = val('ivPick') === '' ? { name: '', designation: '', phone: '', email: '' } : ivChoices[Number(val('ivPick'))];
+      const button = document.getElementById('ivDlgSave');
+      button.disabled = true;
+      staffRun().withSuccessHandler(result => {
+        button.disabled = false;
+        document.getElementById('ivDialog').close();
+        showOk(result.message);
+        init();
+      }).withFailureHandler(error => {
+        button.disabled = false;
+        document.getElementById('ivDialog').close();
+        showError(error);
+      }).saveIntervention(ivEditing, c.name, c.designation, c.phone, c.email);
+    }
+
+    // People: edit a person's name and contact details.
+    let pdEditing = null;
+    function openPersonDialog(email) {
+      pdEditing = (state.signIns || []).find(p => p.email === email);
+      if (!pdEditing) return;
+      const set = (id, v) => { document.getElementById(id).value = v || ''; };
+      document.getElementById('pdEmail').value = pdEditing.email;
+      set('pdName', pdEditing.name); set('pdDesignation', pdEditing.designation); set('pdMobile', pdEditing.mobile);
+      set('pdSchool', pdEditing.school); set('pdUdise', pdEditing.udise);
+      // A DEO's block is changed with the Block list on their row.
+      document.getElementById('pdBlockField').hidden = pdEditing.group === 'DEOs';
+      set('pdBlock', (state.blocks || []).includes(pdEditing.block) ? pdEditing.block : '');
+      document.getElementById('personDialog').showModal();
+    }
+    function confirmEmailChange(from, to) {
+      return confirm('Change the email from ' + from + ' to ' + to + '?\n\nThe new email gets the same access at once, and ' + from + ' can no longer sign in.');
+    }
+    function savePersonDialog() {
+      const button = document.getElementById('pdSave');
+      const newEmail = val('pdEmail').trim().toLowerCase();
+      if (!newEmail) { showError({ message: 'Enter the person’s email ID.' }); return; }
+      button.disabled = true;
+      const fail = error => { button.disabled = false; showError(error); };
+      const saveDetails = (email, before) => staffRun().withSuccessHandler(result => {
+        button.disabled = false;
+        document.getElementById('personDialog').close();
+        showOk((before ? before + ' ' : '') + result.message);
+        init();
+      }).withFailureHandler(error => {
+        // The email may already have changed: show that, then the problem.
+        if (before) { document.getElementById('personDialog').close(); showOk(before); init(); }
+        fail(error);
+      }).setStaffName(email, val('pdName').trim(), {
+        designation: val('pdDesignation').trim(), mobile: val('pdMobile').trim(),
+        school: val('pdSchool').trim(), udise: val('pdUdise').trim()
+      }, pdEditing.group === 'DEOs' ? undefined : val('pdBlock'));
+      // A new email first (it moves the person's access), then the details on the same row.
+      if (newEmail === pdEditing.email) { saveDetails(pdEditing.email, ''); return; }
+      if (!confirmEmailChange(pdEditing.email, newEmail)) { button.disabled = false; return; }
+      staffRun().withSuccessHandler(result => saveDetails(result.email || newEmail, result.message))
+        .withFailureHandler(fail).changePersonEmail(pdEditing.email, newEmail);
     }
 
     function windowNote(d) {
@@ -1290,8 +1322,7 @@ var ListTools = (function() {
         <span class="lt-meta">(${esc(x.visibility)}, ${esc(x.status)})</span>
         ${(p.publish || p.editMetadata || p.deleteDocuments) ? `<div class="lt-docact">
           ${p.editMetadata ? `<button type="button" class="btn secondary small" data-action="edit" data-id="${esc(x.id)}" aria-label="Edit ${esc(x.title)}">Edit</button>` : ''}
-          ${p.publish ? `<select class="visSelect" data-id="${esc(x.id)}" data-status="${esc(x.status)}" aria-label="Visibility of ${esc(x.title)}">
-            ${['Public','Restricted','Private'].map(v => `<option${v === x.visibility ? ' selected' : ''}>${v}</option>`).join('')}</select>
+          ${p.publish ? `${visToggle(x, ' small')}
             <button type="button" class="btn secondary small" data-action="status" data-id="${esc(x.id)}" data-value="${esc(x.visibility)}" data-status="${x.status === 'Published' ? 'Draft' : 'Published'}">${x.status === 'Published' ? 'Unpublish' : 'Publish'}</button>` : ''}
           ${p.deleteDocuments ? `<button type="button" class="btn red small" data-action="delete-document" data-id="${esc(x.id)}" aria-label="Delete ${esc(x.title)}">Delete</button>` : ''}
         </div>` : ''}</li>`).join('');
@@ -1326,6 +1357,12 @@ var ListTools = (function() {
           d.description, d.issueDate, d.uploadedBy, d.uploadedByName].join(' '));
     }
 
+    // Public/Private is one button that switches to the other, like Publish/Unpublish.
+    function visToggle(d, size) {
+      const next = d.visibility === 'Public' ? 'Private' : 'Public';
+      return `<button type="button" class="btn secondary${size}" data-action="status" data-id="${esc(d.id)}" data-value="${next}" data-status="${esc(d.status)}" aria-label="Make ${esc(d.title)} ${next}">Make ${next}</button>`;
+    }
+
     function renderManage() {
       const p = state.permissions || {};
       const docs = filteredDocs();   // sorted by the Sort box (newest first by default)
@@ -1335,26 +1372,27 @@ var ListTools = (function() {
       const slice = docs.slice((managePage - 1) * PAGE_SIZE, managePage * PAGE_SIZE);
 
       document.getElementById('docRows').innerHTML = slice.map(d => {
+        // Order agreed with the user (20 Dec 2026): View, Edit, Public/Private, Publish/Unpublish,
+        // Share, Delete, Needs action.
         const actions = [
-          `<a class="btn" href="${esc(d.viewUrl)}" target="_blank" rel="noopener noreferrer" aria-label="View ${esc(d.title)} (opens in a new tab)">View</a>`,
-          // Restricted documents must not be passed on: no Share (and so no Download) for them.
-          d.visibility === 'Restricted' ? '' :
-          `<button type="button" class="btn secondary" data-action="share" data-id="${esc(d.id)}" aria-label="Share ${esc(d.title)}">Share</button>`
-        ].filter(Boolean);
+          `<a class="btn" href="${esc(d.viewUrl)}" target="_blank" rel="noopener noreferrer" aria-label="View ${esc(d.title)} (opens in a new tab)">View</a>`
+        ];
         if (p.editMetadata) {
           actions.push(`<button type="button" class="btn secondary" data-action="edit" data-id="${esc(d.id)}" aria-label="Edit ${esc(d.title)}">Edit</button>`);
         }
         if (p.publish) {
-          actions.push(`<button type="button" class="btn secondary" data-action="track" data-id="${esc(d.id)}" aria-label="Send ${esc(d.title)} to a coordinator for action">Needs action</button>`);
-        }
-        if (p.publish) {
-          actions.push(`<select class="visSelect" data-id="${esc(d.id)}" data-status="${esc(d.status)}" aria-label="Visibility of ${esc(d.title)}">
-            ${['Public','Restricted','Private'].map(v => `<option${v === d.visibility ? ' selected' : ''}>${v}</option>`).join('')}
-          </select>`);
+          actions.push(visToggle(d, ''));
           actions.push(`<button type="button" class="btn secondary" data-action="status" data-id="${esc(d.id)}" data-value="${esc(d.visibility)}" data-status="${d.status === 'Published' ? 'Draft' : 'Published'}">${d.status === 'Published' ? 'Unpublish' : 'Publish'}</button>`);
+        }
+        // Private documents must not be passed on: no Share (and so no Download) for them.
+        if (d.visibility !== 'Private') {
+          actions.push(`<button type="button" class="btn secondary" data-action="share" data-id="${esc(d.id)}" aria-label="Share ${esc(d.title)}">Share</button>`);
         }
         if (p.deleteDocuments) {
           actions.push(`<button type="button" class="btn red" data-action="delete-document" data-id="${esc(d.id)}" aria-label="Delete ${esc(d.title)}">Delete</button>`);
+        }
+        if (p.publish) {
+          actions.push(`<button type="button" class="btn secondary" data-action="track" data-id="${esc(d.id)}" aria-label="Send ${esc(d.title)} to a coordinator for action">Needs action</button>`);
         }
         return `<article class="doc">
           ${CardKit.serialHtml(d)}
@@ -1381,7 +1419,7 @@ var ListTools = (function() {
       if (tabButton && tabButton.hidden) return;
       activeTab = id;
       document.querySelectorAll('.panel').forEach(panel => panel.hidden = panel.id !== id);
-      document.querySelectorAll('.tabs button').forEach(button =>
+      document.querySelectorAll('#tabs button').forEach(button =>
         button.classList.toggle('active', button.dataset.tab === id)
       );
     }
@@ -1504,6 +1542,8 @@ var ListTools = (function() {
           addressedTo:val('addressedTo'), sender:val('sender'), intervention:val('intervention'),
           coordinator:val('coordinator'),
           emailCoordinator:!document.getElementById('emailCoordLine').hidden && document.getElementById('emailCoord').checked,
+          emailDiaryClerk:!document.getElementById('emailDiaryLine').hidden && document.getElementById('emailDiary').checked,
+          dueDate:val('actionDue'), priority:val('actionPrio'),
           newFileName:val('fname'),
           fileName:file.name, mimeType:file.type || mimeFromName(file.name),
           data:reader.result.split(',')[1]
@@ -1516,15 +1556,7 @@ var ListTools = (function() {
             if (enclosureFiles.length && result.id) {
               uploadEnclosures(result.id, enclosureFiles, notes => { showOk(result.message + ' ' + notes.join(' ')); init(); });
             }
-            document.getElementById('uploadForm').reset();
-            updateAudienceField();
-            updateNewCategoryField();
-            document.getElementById('coordDetails').textContent = '';
-            updateEmailCoord();
-            document.getElementById('fileInfo').textContent = '';
-            manuallyEditedFields.clear();
-            aiRequestNumber++;
-            setAiStatus('Select a PDF, DOCX, JPG or PNG file and tick the consent box to request AI/OCR metadata suggestions. Other supported formats can be uploaded with manual metadata.');
+            resetUploadForm();
             button.disabled = false;
             button.textContent = 'Upload document';
             init();
@@ -1542,6 +1574,20 @@ var ListTools = (function() {
         button.textContent = 'Upload document';
       };
       reader.readAsDataURL(file);
+    }
+
+    // Empties the upload form (after an upload, or on Cancel).
+    function resetUploadForm() {
+      document.getElementById('uploadForm').reset();
+      updateAudienceField();
+      updateNewCategoryField();
+      document.getElementById('coordDetails').textContent = '';
+      updateEmailCoord();
+      updateEmailDiary();
+      document.getElementById('fileInfo').textContent = '';
+      manuallyEditedFields.clear();
+      aiRequestNumber++;   // an AI reply still on its way is ignored
+      setAiStatus('Select a PDF, DOCX, JPG or PNG file and tick the consent box to request AI/OCR metadata suggestions. Other supported formats can be uploaded with manual metadata.');
     }
 
     function mimeFromName(name) {
@@ -1568,10 +1614,11 @@ var ListTools = (function() {
       const action = button.dataset.action;
 
       if (action === 'status') {
+        button.disabled = true;
         staffRun().withSuccessHandler(result => {
           showOk(result.message);
           init();
-        }).withFailureHandler(showError)
+        }).withFailureHandler(error => { button.disabled = false; showError(error); })
           .updateDocumentStatus(button.dataset.id, button.dataset.value, button.dataset.status);
       } else if (action === 'share') {
         openShare(button.dataset.id);
@@ -1605,12 +1652,7 @@ var ListTools = (function() {
           init();
         }).withFailureHandler(showError).removeAuthorisedStaff(email);
       } else if (action === 'edit-iv') {
-        document.getElementById('ivName').value = button.dataset.name;
-        document.getElementById('ivCoord').value = button.dataset.coord;
-        document.getElementById('ivDesig').value = button.dataset.desig || '';
-        document.getElementById('ivPhone').value = button.dataset.phone || '';
-        document.getElementById('ivEmail').value = button.dataset.email || '';
-        document.getElementById('ivCoord').focus();
+        openInterventionDialog(button);
       } else if (action === 'owner-task') {
         runOwnerTaskUi(button);
       } else if (action === 'approve-cat') {
@@ -1644,12 +1686,7 @@ var ListTools = (function() {
         }).withFailureHandler(error => { showError(error); button.disabled = false; });
         if (isCat) run.renameCategory(name, next.trim()); else run.renameIntervention(name, next.trim());
       } else if (action === 'name-staff') {
-        const next = prompt('Name to show as "Uploaded by" for ' + button.dataset.email + ' (shown on the public website too):', button.dataset.name || '');
-        if (next === null) return;
-        staffRun().withSuccessHandler(result => {
-          showOk(result.message);
-          init();
-        }).withFailureHandler(showError).setStaffName(button.dataset.email, next.trim());
+        openPersonDialog(button.dataset.email);
       } else if (action === 'remove-iv') {
         const name = button.dataset.name;
         if (!confirm('Remove "' + name + '" from the list? Letters already filed under it keep their value.')) return;
@@ -1696,6 +1733,13 @@ var ListTools = (function() {
       const d = (state.documents || []).find(x => x.id === id);
       if (!d) return;
       editingId = id;
+      // The document number in its red circle, as on the card; it opens the document.
+      const serial = document.getElementById('editSerial');
+      serial.hidden = !d.serial;
+      serial.textContent = d.serial || '';
+      if (d.viewUrl) serial.href = d.viewUrl; else serial.removeAttribute('href');
+      serial.title = 'Document number ' + (d.serial || '') + (d.viewUrl ? ': open the document' : '');
+      serial.setAttribute('aria-label', serial.title + (d.viewUrl ? ' (opens in a new tab)' : ''));
       document.getElementById('editTitle').value = d.title;
       document.getElementById('editCategory').value = d.category;
       document.getElementById('editRef').value = d.referenceNumber;
@@ -1705,9 +1749,9 @@ var ListTools = (function() {
       document.getElementById('editFileName').value = String(d.fileName || '').replace(/\.[^.]+$/, '');
       document.getElementById('editFrom').value = d.visibleFromInput || '';
       document.getElementById('editUntil').value = d.visibleUntilInput || '';
-      document.getElementById('editAudienceChecks').innerHTML = groupChecks('editAud', d.audience || ['Staff']);
-      document.getElementById('editAudienceNote').textContent = d.visibility !== 'Restricted'
-        ? 'This document is ' + d.visibility + ' now. The ticked groups are used if you make it Restricted.'
+      document.getElementById('editAudienceChecks').innerHTML = groupChecks('editAud', d.audience || ['Staff'], true);
+      document.getElementById('editAudienceNote').textContent = d.visibility !== 'Private'
+        ? 'This document is ' + d.visibility + ' now. The ticked groups are used if you make it Private.'
         : d.status !== 'Published'
           ? 'Tick at least one group. Not visible yet: this document is a ' + (d.status || 'Draft') +
             '. Publish it so the ticked groups can see it.'
@@ -1761,20 +1805,25 @@ var ListTools = (function() {
     }
 
     function addMemberUi() {
-      const email = val('memberEmail').trim();
-      if (!email) { showError({message:'Enter the user’s Google account email.'}); return; }
+      const fields = ['personName', 'personDesignation', 'personMobile', 'memberEmail'];
+      const labels = ['name', 'designation', 'WhatsApp number', 'email ID'];
+      const missing = fields.map((id, i) => val(id).trim() ? '' : labels[i]).filter(Boolean);
+      if (missing.length) { showError({message:'Enter the person’s ' + missing.join(', ') + '.'}); return; }
+      if (val('memberGroup') === 'DEOs' && !val('memberBlock')) { showError({message:'Choose the DEO’s block.'}); return; }
       const button = document.getElementById('addMemberBtn');
       button.disabled = true;
       staffRun().withSuccessHandler(result => {
         showOk(result.message);
-        document.getElementById('memberEmail').value = '';
-        document.getElementById('personName').value = '';
+        fields.concat(['personSchool', 'personUdise']).forEach(id => { document.getElementById(id).value = ''; });
         button.disabled = false;
         init();
       }).withFailureHandler(error => {
         showError(error);
         button.disabled = false;
-      }).addPerson(email, val('memberGroup'), val('personName').trim(), val('memberGroup') === 'DEOs' ? val('memberBlock') : '');
+      }).addPerson(val('memberEmail').trim(), val('memberGroup'), val('personName').trim(), val('memberBlock'), {
+        designation: val('personDesignation').trim(), mobile: val('personMobile').trim(),
+        school: val('personSchool').trim(), udise: val('personUdise').trim()
+      });
     }
 
     function addCat() {
@@ -1832,8 +1881,43 @@ var ListTools = (function() {
 
     document.getElementById('tabs').addEventListener('click', event => {
       const button = event.target.closest('button[data-tab]');
-      if (button && !button.hidden) activateTab(button.dataset.tab);
+      if (button && !button.hidden) { activateTab(button.dataset.tab); setMenuOpen(false, true); }
     });
+
+    // The top Menu (next to Switch account) holds the page's sections.
+    function setMenuOpen(open, focusButton) {
+      const list = document.getElementById('tabs'), btn = document.getElementById('menuBtn');
+      list.hidden = !open;
+      btn.setAttribute('aria-expanded', String(open));
+      if (open) (list.querySelector('button.active:not([hidden])') || list.querySelector('button:not([hidden])') || btn).focus();
+      else if (focusButton) btn.focus();
+    }
+    document.getElementById('menuBtn').addEventListener('click', () =>
+      setMenuOpen(document.getElementById('tabs').hidden));
+    document.addEventListener('click', event => {
+      if (!document.getElementById('tabs').hidden && !event.target.closest('#menu')) setMenuOpen(false);
+    });
+    document.getElementById('menu').addEventListener('keydown', event => {
+      const list = document.getElementById('tabs');
+      if (list.hidden) return;
+      if (event.key === 'Escape') { event.preventDefault(); setMenuOpen(false, true); return; }
+      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+      event.preventDefault();
+      const items = Array.from(list.querySelectorAll('button:not([hidden])'));
+      const i = items.indexOf(document.activeElement);
+      const next = event.key === 'ArrowDown' ? (i + 1) % items.length : (i - 1 + items.length) % items.length;
+      if (items[next]) items[next].focus();
+    });
+    // A dot on the Menu button when an item shows a count, such as "My letters (3)".
+    function updateMenuDot() {
+      const news = Array.from(document.querySelectorAll('#tabs button:not([hidden])'))
+        .filter(b => /\(\d/.test(b.textContent)).map(b => b.textContent.trim());
+      const btn = document.getElementById('menuBtn');
+      btn.classList.toggle('hasnews', news.length > 0);
+      btn.title = news.length ? 'Waiting: ' + news.join(', ') : 'Upload, documents, letters and other staff work';
+    }
+    new MutationObserver(updateMenuDot).observe(document.getElementById('tabs'),
+      { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden'] });
     document.getElementById('uploadForm').addEventListener('submit', uploadFile);
     document.getElementById('visibility').addEventListener('change', updateAudienceField);
     document.getElementById('file').addEventListener('change', event => {
@@ -1896,19 +1980,6 @@ var ListTools = (function() {
     });
     document.getElementById('addMemberBtn').addEventListener('click', addMemberUi);
     document.getElementById('memberGroup').addEventListener('change', updateAccessHelp);
-    document.getElementById('saveBlocksBtn').addEventListener('click', () => {
-      const button = document.getElementById('saveBlocksBtn');
-      button.disabled = true;
-      staffRun().withSuccessHandler(result => {
-        showOk(result.message);
-        button.disabled = false;
-        document.getElementById('blocksText').blur();
-        init();
-      }).withFailureHandler(error => {
-        showError(error);
-        button.disabled = false;
-      }).setBlocks(document.getElementById('blocksText').value);
-    });
     document.getElementById('addCategoryBtn').addEventListener('click', addCat);
     document.getElementById('ownerTasks').addEventListener('click', handleTableAction);
     document.getElementById('catList').addEventListener('click', handleTableAction);
@@ -1918,6 +1989,7 @@ var ListTools = (function() {
 
     // Choosing an intervention fills in its coordinator; any other coordinator can then be chosen.
     document.getElementById('category').addEventListener('change', updateNewCategoryField);
+    document.getElementById('emailCoord').addEventListener('change', updateEmailCoord);
     document.getElementById('coordinator').addEventListener('change', () => {
       document.getElementById('coordDetails').textContent = personDetails(val('coordinator'));
       updateEmailCoord();
@@ -1985,15 +2057,11 @@ var ListTools = (function() {
     document.getElementById('editCancel').addEventListener('click', () => document.getElementById('editDialog').close());
 
     // Choosing an existing coordinator fills in their other details, so nothing has to be typed again.
-    function fillCoordinatorDetails() {
-      const person = (state && state.people || {})[document.getElementById('ivCoord').value.trim().toLowerCase()];
-      if (!person) return;
-      if (person.designation) document.getElementById('ivDesig').value = person.designation;
-      if (person.phone) document.getElementById('ivPhone').value = person.phone;
-      if (person.email) document.getElementById('ivEmail').value = person.email;
-    }
-    document.getElementById('ivCoord').addEventListener('input', fillCoordinatorDetails);
-    document.getElementById('ivCoord').addEventListener('change', fillCoordinatorDetails);
+    document.getElementById('ivPick').addEventListener('change', showIvPickDetails);
+    document.getElementById('ivDlgSave').addEventListener('click', saveInterventionDialog);
+    document.getElementById('ivDlgCancel').addEventListener('click', () => document.getElementById('ivDialog').close());
+    document.getElementById('pdSave').addEventListener('click', savePersonDialog);
+    document.getElementById('pdCancel').addEventListener('click', () => document.getElementById('personDialog').close());
 
     // A dropdown you can type into to search. The original <select> stays in the page (hidden) so
     // all other code keeps working: setting select.value or changing its options updates the box.
@@ -2336,6 +2404,16 @@ var ListTools = (function() {
       renderScanner();
     });
     document.getElementById('scanCancel').addEventListener('click', closeScanner);
+    // Cancel on "Upload a new document": nothing is uploaded; the form is emptied and
+    // Manage documents (or My letters) opens instead.
+    document.getElementById('uploadCancel').addEventListener('click', () => {
+      if (document.getElementById('uploadBtn').disabled) return;   // an upload is already on its way
+      closeScanner();
+      resetUploadForm();
+      const manage = document.querySelector('[data-tab="manage"]');
+      activateTab(manage && !manage.hidden ? 'manage' : 'letters');
+      window.scrollTo(0, 0);
+    });
     document.getElementById('scanMake').addEventListener('click', makeScanPdf);
 
     // ---- Share (WhatsApp, Email, Print, Download, Like) ----
@@ -2356,7 +2434,7 @@ var ListTools = (function() {
     }
     function openShare(id) {
       const d = (state.documents || []).find(x => x.id === id);
-      if (!d || d.visibility === 'Restricted') return;
+      if (!d || d.visibility === 'Private') return;
       shareState.id = id;
       const text = d.title + '\n' + d.viewUrl;
       document.getElementById('shareTitle').textContent = d.title;
@@ -2423,9 +2501,11 @@ var ListTools = (function() {
 
     /**
      * Changes made by other staff (sharing, publishing, new uploads) show up without Reload:
-     * the lists are read again every minute while the page is in view, when the person comes
-     * back to the page, and when they open a tab other than Upload. Never while they are
-     * typing, editing or uploading, so nothing they are doing is lost.
+     * the lists are read again when the server says something was saved (StaffFresh, asked
+     * every 30 seconds, LettersUi.html), at least every 10 minutes while the page is in view,
+     * when the person comes back to the page, and when they open a tab other than Upload.
+     * Never while they are typing, editing or uploading, so nothing they are doing is lost.
+     * (Before 21 Dec 2026 every open page read every list every minute, which slowed the server.)
      */
     function keepFresh() {
       let lastLoad = Date.now();
@@ -2450,11 +2530,17 @@ var ListTools = (function() {
           .withFailureHandler(() => { loading = false; })   // quiet: the next try comes soon
           .getAdminData();
       };
-      setInterval(reload, 60000);
+      if (window.StaffFresh) {
+        StaffFresh.watch(stamp => {
+          if (stamp !== String((state && state.stamp) || '') || Date.now() - lastLoad > 10 * 60000) reload();
+        });
+      } else {
+        setInterval(reload, 60000);
+      }
       document.addEventListener('visibilitychange', () => {
         if (!document.hidden && Date.now() - lastLoad > 15000) reload();
       });
-      document.querySelectorAll('.tabs button').forEach(button =>
+      document.querySelectorAll('#tabs button').forEach(button =>
         button.addEventListener('click', () => setTimeout(() => {
           if (Date.now() - lastLoad > 15000) reload();
         }, 0)));
@@ -2466,5 +2552,6 @@ document.addEventListener('click', function(ev) {
   if (t && !ev.target.closest('a,button')) t.classList.toggle('shown');
 });
   </script>
+  <?!= include_('WhatsAppUi') ?>
 </body>
 </html>

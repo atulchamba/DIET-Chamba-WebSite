@@ -22,23 +22,63 @@ const DIARY = {
   MODES: ['Email', 'Post', 'By hand', 'Drive inbox', 'Fax', 'Other'],
   PROBLEMS: ['Not my subject', 'Enclosure missing', 'Not signed', 'Not legible'],
   NOT_MINE: 'Not my subject',       // item status while it waits to be marked to someone else
-  // The office's diary and despatch coordinator (user, 19 Dec 2026: "a separate coordinator for
-  // Diary and Dispatch"): whoever is the coordinator of an intervention whose name has one of
-  // these words in the Interventions sheet, e.g. "Diary and Despatch". They type the diary and
+  // The office's Diary Clerk and Dispatch Clerk (see clerks_ below). They type the diary and
   // despatch numbers and record the issue of approved letters.
-  CLERK_MATCH: /diary|despatch|dispatch/i,
+  DIARY_CLERK: /diary/i,                 // Staff designation (or intervention name) of the Diary Clerk
+  DESPATCH_CLERK: /despatch|dispatch/i,  // ... of the Dispatch Clerk
   MAX_LIST: 300
 };
 
 const YC = {};
 DIARY.HEADERS.forEach(function(h, i) { YC[h] = i; });
 
-/** Emails of the diary / despatch coordinator(s), from the Interventions sheet. */
+/**
+ * The Diary Clerk(s) and the Dispatch Clerk(s): { diary: [{ name, email }], despatch: [...] }.
+ * (user, 20 Dec 2026: "ask to send email to Diary Clerk, who will issue Diary number ... when action
+ * is taken send mail to Dispatch Clerk who will issue dispatch number").
+ * The coordinator of an intervention named "Diary" (or "Dispatch" / "Despatch") in the Interventions
+ * sheet, and anyone in Staff whose Designation has that word. "Diary and Dispatch" is both.
+ */
+let CLERKS_ = null;
+function clerks_() {
+  if (CLERKS_) return CLERKS_;
+  const pick = function(re) {
+    const seen = {};
+    const out = [];
+    const add = function(email, name) {
+      const e = normaliseEmail_(email);
+      if (!isValidEmail_(e) || seen[e]) return;
+      seen[e] = true;
+      out.push({ email: e, name: String(name || '').trim() || e });
+    };
+    // The coordinator of the intervention "Diary" / "Dispatch" (how the office set them up, 20 Dec 2026) ...
+    getInterventions_().filter(function(x) { return re.test(x.name); })
+      .forEach(function(x) { add(x.email, x.coordinator); });
+    // ... and anyone in Staff whose designation says so.
+    let map = {};
+    try { map = memberMap_(); } catch (e) { map = {}; }
+    Object.keys(map).forEach(function(e) { if (re.test(map[e].designation || '')) add(e, map[e].name); });
+    return out;
+  };
+  CLERKS_ = { diary: pick(DIARY.DIARY_CLERK), despatch: pick(DIARY.DESPATCH_CLERK) };
+  return CLERKS_;
+}
+
+/** Emails of the Diary and Dispatch Clerks together (both keep the two registers). */
 function diaryClerks_() {
+  const c = clerks_();
   const seen = {};
-  return getInterventions_().filter(function(x) { return DIARY.CLERK_MATCH.test(x.name); })
-    .map(function(x) { return normaliseEmail_(x.email); })
-    .filter(function(e) { if (!isValidEmail_(e) || seen[e]) return false; seen[e] = true; return true; });
+  return c.diary.concat(c.despatch).map(function(p) { return p.email; })
+    .filter(function(e) { if (seen[e]) return false; seen[e] = true; return true; });
+}
+
+/** Emails of the Diary Clerk(s) only, or of the Dispatch Clerk(s) only. */
+function diaryClerkEmails_() { return clerks_().diary.map(function(p) { return p.email; }); }
+function despatchClerkEmails_() { return clerks_().despatch.map(function(p) { return p.email; }); }
+
+/** "Name (email), Name (email)" for messages. */
+function clerkNames_(list) {
+  return list.map(function(p) { return p.name === p.email ? p.email : p.name + ' (' + p.email + ')'; }).join(', ');
 }
 
 function isDiaryClerk_(email) {
@@ -92,8 +132,12 @@ function diariseLetter_(doc, info) {
   checkDiaryNumberFree_(typed, doc.id);
   const have = diaryByDoc_()[doc.id];
   if (have) {
+    // Entered at upload (for the Diary Clerk) and now sent for action: fill in what was blank.
+    const sh = diarySheet_();
+    if (info.itemId && !String(have.r[YC['Item ID']])) sh.getRange(have.row, YC['Item ID'] + 1).setValue(info.itemId);
+    if (info.markedTo && !String(have.r[YC['Marked To']])) sh.getRange(have.row, YC['Marked To'] + 1).setValue(clean_(info.markedTo, 200));
     if (typed && !String(have.r[YC['Diary No.']])) {
-      diarySheet_().getRange(have.row, YC['Diary No.'] + 1).setNumberFormat('@').setValue(typed);
+      sh.getRange(have.row, YC['Diary No.'] + 1).setNumberFormat('@').setValue(typed);
       return typed;
     }
     return String(have.r[YC['Diary No.']]);
@@ -247,9 +291,9 @@ function remarkLetter(itemId, coordinator, note) {
   const due = toDate_(r[LC['Due Date']]);
   const sent = sendLetterMail_(email, 'Action needed' + (due ? ' by ' + formatDay_(due) : '') + ': ' + (doc.title || 'letter'),
     'A letter has been marked to you for action.\n\n' + letterSummary_(doc, r) + (note ? '\nNote from ' + me.email + ': ' + note + '\n' : '') +
-    '\nOpen "My letters" to report the action taken and upload the letter(s) you wrote.');
+    '\nOpen "My letters" and press "Report ATR" to report the action taken and upload the letter(s) you wrote.');
   markNotified_(r[LC['ID']], sent);
-  refreshAccessListQuietly_();
+  refreshAccessListFor_(email);
   return { message: 'Marked to ' + person.name + '.' + share };
 }
 
@@ -267,7 +311,7 @@ function setDiaryNumber(docId, diaryNo) {
   try {
     DIARY_BY_DOC_ = null;
     const have = diaryByDoc_()[String(docId)];
-    if (!have) throw new Error('This letter is not in the diary yet: it is entered when it is sent for action.');
+    if (!have) throw new Error('This letter is not in the diary yet: it is entered when it is uploaded with "Email the Diary Clerk" ticked, or when it is sent for action.');
     checkDiaryNumberFree_(no, docId);
     diarySheet_().getRange(have.row, YC['Diary No.'] + 1).setNumberFormat('@').setValue(no);
     DIARY_BY_DOC_ = null;
@@ -276,4 +320,62 @@ function setDiaryNumber(docId, diaryNo) {
     lock.releaseLock();
   }
   return { message: 'Diary No. ' + no + ' saved.' };
+}
+
+/**
+ * Upload form, "Email the Diary Clerk for a diary number" ticked: the letter is entered in the
+ * diary register without a number (so the clerk can press "Add diary no.") and the Diary Clerk
+ * is emailed, with the letter attached when it is small enough. Returns a sentence for the
+ * person uploading. Never throws: the upload already worked.
+ * d: { id, title, referenceNumber, issueDate (Date or ''), sender }.
+ */
+function askDiaryNumber_(actor, d, blob) {
+  const note = function(reason, text) {
+    try { audit_(actor, 'EMAIL_DIARY_CLERK_NOT_SENT', d.id, reason); } catch (e) { /* ignore */ }
+    return text;
+  };
+  try {
+    const clerks = clerks_().diary;
+    if (!clerks.length) {
+      return note('no diary clerk', ' No email went to the Diary Clerk: no intervention is named "Diary" with a coordinator who has an email.');
+    }
+    const tz = Session.getScriptTimeZone();
+    const dated = d.issueDate instanceof Date ? Utilities.formatDate(d.issueDate, tz, 'dd MMM yyyy') : String(d.issueDate || '');
+    const lock = LockService.getScriptLock();
+    lock.waitLock(30000);
+    try {
+      diariseLetter_({ id: d.id, serial: '', referenceNumber: d.referenceNumber, issueDate: dated, sender: d.sender, title: d.title },
+        { diaryNo: '', receivedOn: Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd'), mode: '', by: actor });
+    } finally {
+      lock.releaseLock();
+    }
+    const to = clerks.map(function(p) { return p.email; }).filter(function(e) { return e !== normaliseEmail_(actor); });
+    if (!to.length) return ' It is in the diary register; you are the Diary Clerk, so add its diary number there.';
+    if (MailApp.getRemainingDailyQuota() < 5) {
+      return note('daily quota', ' It is in the diary register, but the email to the Diary Clerk was not sent: the daily email limit is used up.');
+    }
+    const attach = blob && blob.getBytes().length <= COORDINATOR_MAIL_MAX_ATTACHMENT;
+    const lines = [
+      'A letter has been uploaded to the DIET Chamba website by ' + actor + ' and needs a diary number.',
+      '',
+      'Subject: ' + d.title
+    ];
+    if (d.referenceNumber) lines.push('Letter No.: ' + d.referenceNumber);
+    if (dated) lines.push('Dated: ' + dated);
+    if (d.sender) lines.push('From: ' + d.sender);
+    lines.push('', attach ? 'The letter is attached.' : 'The file is too large to attach; open it in the staff area.',
+      '', 'Enter it in the office diary, then open "My letters" > Diary register, press "Add diary no." next to it and type the number.',
+      '', 'Staff area: ' + lettersLink_(), '', 'This is an automatic message from the DIET Chamba website.');
+    const options = { name: 'DIET Chamba WebSite' };
+    if (attach) options.attachments = [blob];
+    MailApp.sendEmail(to.join(','), '[DIET Chamba] Diary number needed: ' + String(d.title).slice(0, 150), lines.join('\n'), options);
+    // The same message is offered on WhatsApp to the person uploading (WhatsApp.gs).
+    whatsAppNote_(to.join(','), 'Diary number needed: ' + String(d.title).slice(0, 150),
+      lines.filter(function(l) { return !/^(The letter is attached|The file is too large|This is an automatic)/.test(l); }).join('\n'));
+    audit_(actor, 'EMAIL_DIARY_CLERK', d.id, to.join(', '));
+    return ' The Diary Clerk (' + clerkNames_(clerks.filter(function(p) { return to.indexOf(p.email) !== -1; })) + ') has been emailed for its diary number.';
+  } catch (e) {
+    console.error('Diary Clerk not emailed: ' + e.message);
+    return note('error: ' + e.message, ' The email to the Diary Clerk could not be sent (' + e.message + ').');
+  }
 }
