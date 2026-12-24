@@ -197,6 +197,7 @@ function addHistory_(r, by, what, note, docIds, linkedIds, extra) {
   if (extra && clean_(extra.delay, 500)) step.delay = clean_(extra.delay, 500);
   if (docIds && docIds.length) step.docs = docIds;   // the letters uploaded in this step
   if (linkedIds && linkedIds.length) step.linked = linkedIds;   // documents already on the website, attached by number
+  if (extra && extra.files && extra.files.length) step.files = extra.files;   // copies kept at issue: [{ id (Drive file), kind 'soft' | 'signed', doc, no }]
   list.push(step);
   r[LC['History']] = JSON.stringify(list.slice(-40)).slice(0, 45000);
 }
@@ -554,6 +555,14 @@ function trailSteps_(r, docs, viewerEmail) {
           url: d.fileId ? 'https://drive.google.com/file/d/' + encodeURIComponent(d.fileId) + '/view' +
             (viewerEmail ? '?authuser=' + encodeURIComponent(viewerEmail) : '') : '' };
       }),
+      // The copies kept when the letter was issued: with its despatch number, and as sent (signed).
+      files: (h.files || []).filter(function(f) { return f && f.id && docs[f.doc]; }).map(function(f) {
+        return { doc: String(f.doc), kind: f.kind, letterNo: numbers[f.doc] || String(docs[f.doc].serial || ''),
+          title: (f.kind === 'signed' ? 'Final letter as sent (signed copy)' : 'Letter with despatch No. ' + (f.no || '') + ' (soft copy)') +
+            ': ' + docs[f.doc].title,
+          url: 'https://drive.google.com/file/d/' + encodeURIComponent(f.id) + '/view' +
+            (viewerEmail ? '?authuser=' + encodeURIComponent(viewerEmail) : '') };
+      }),
       letters: ids.map(function(id) { return docs[id]; }).filter(Boolean).map(function(d) {
         return { id: d.id, title: d.title, to: d.addressedTo, status: d.status, visibility: d.visibility,
           by: d.uploadedByName || d.uploadedBy || '',
@@ -624,7 +633,9 @@ function readerTrails_(docs, canSee, viewerEmail) {
       const original = String(x.r[LC['Document ID']]);
       trailSteps_(x.r, docs, viewerEmail).forEach(function(st) {
         const letters = st.letters.filter(function(l) { return docs[l.id] && canSee(docs[l.id]); })
-          .map(function(l) { uploads[l.id] = original; return { id: l.id, no: l.no, title: l.title, to: l.to, url: l.url }; });
+          .map(function(l) { uploads[l.id] = original; return { id: l.id, no: l.no, title: l.title, to: l.to, url: l.url }; })
+          .concat((st.files || []).filter(function(f) { return canSee(docs[f.doc]); })
+            .map(function(f) { return { no: f.letterNo, title: f.title, url: f.url }; }));
         const linked = (st.linked || []).filter(function(l) { return docs[l.id] && canSee(docs[l.id]); })
           .map(function(l) { return { no: l.no, title: l.title, url: l.url }; });
         if (!letters.length && !linked.length) return;
@@ -843,6 +854,7 @@ function saveLetterFile_(f, meta) {
   if (bytes.length > APP.MAX_FILE_BYTES) throw new Error('File exceeds the 10 MB upload limit.');
   const fileName = safeFileName_(f.fileName || 'letter');
   const mime = validateFileType_(fileName, f.mimeType, bytes);
+  const source = checkedLetterSource_(f, bytes);   // a letter made here (makeLetterPdf)
   const storedName = composeFileName_(meta.title.slice(0, 70), fileName);
   const categories = getCategories_();
   const category = categories.find(function(c) { return c === meta.category; }) || miscellaneousCategory_();
@@ -865,6 +877,7 @@ function saveLetterFile_(f, meta) {
         clean_(meta.description, 1500), storedName, mime, file.getId(), vis, stat, meta.actor,
         new Date(), '', '', '', '', '', clean_(meta.addressedTo, 300), clean_(meta.sender, 300),
         meta.intervention || '', meta.coordinator || '', '', '', '', audience.join(', '), '', meta.enclosureOf || '']);
+      if (source) appendTextRow_(letterSourcesSheet_(), [id, new Date(), source]);
       saved = true;
       audit_(meta.actor, 'UPLOAD_LETTER_FILE', id, storedName);
     } finally {
@@ -1138,7 +1151,7 @@ function draftLetterWithAi(payload) {
 /**
  * Makes the PDF of a checked letter. payload: { itemId, kind, to, subject, body, signature,
  * copyTo (one office per line, optional), referenceNumber, dated (YYYY-MM-DD) }. Returns a file for submitLetterAction:
- * { data (base64), fileName, mimeType, kind, addressedTo, referenceNumber }.
+ * { data (base64), fileName, mimeType, kind, addressedTo, referenceNumber, source, sourceSig }.
  * The PDF is made through a temporary Google Doc (it shows Hindi correctly), which is then binned.
  */
 function makeLetterPdf(payload) {
@@ -1147,6 +1160,31 @@ function makeLetterPdf(payload) {
   const kind = String(payload.kind || '');
   if (LETTERS.LETTER_KINDS.indexOf(kind) === -1) throw new Error('Choose what kind of letter this is.');
   if (payload.itemId) openItemFor_(me, payload.itemId);   // no item: a new letter (anyone signed in)
+  const L = letterLayout_(payload);
+  const pdf = fitLetterPdf_(L.o, 'Draft - ' + L.name);
+  const bytes = pdf.blob.getBytes();
+  // The letter's words, kept with the document when it is saved, so that the copy issued later
+  // can be made again with its despatch number and date filled in (Despatch.gs). Signed, so
+  // that only a letter made here, unchanged, is kept.
+  const source = JSON.stringify({ v: 1, fit: pdf.fit, sha: sha256Hex_(bytes), p: letterSourceFields_(payload) });
+  return {
+    data: Utilities.base64Encode(bytes),
+    fileName: L.name + '.pdf',
+    mimeType: 'application/pdf',
+    kind: kind,
+    addressedTo: L.to.split(/\r?\n/).filter(Boolean).join('; ').slice(0, 300),
+    referenceNumber: L.o.number,
+    source: source,
+    sourceSig: letterSourceSig_(source)
+  };
+}
+
+/**
+ * The layout of a checked letter (see makeLetterPdf for the payload): { o, name, to }.
+ * Used for the draft, and again at "Record issue" for the copy with the despatch number.
+ */
+function letterLayout_(payload) {
+  const kind = String(payload.kind || '');
   const to = clean_(payload.to, 1500);
   const enclosures = clean_(payload.enclosures, 1500).split(/\r?\n/).map(function(x) { return x.trim(); }).filter(Boolean);
   const subject = clean_(payload.subject, 500);
@@ -1168,15 +1206,92 @@ function makeLetterPdf(payload) {
     number: sender.prefix + (ref || '__________'), day: day, hindi: hindi, sender: sender,
     priority: priority === LETTERS.DEFAULT_PRIORITY ? '' : priority,
     refLine: clean_(payload.refLine, 400), earlier: earlier };
-  const pdf = fitLetterPdf_(o, 'Draft - ' + name);
-  return {
-    data: Utilities.base64Encode(pdf.getBytes()),
-    fileName: name + '.pdf',
-    mimeType: 'application/pdf',
-    kind: kind,
-    addressedTo: to.split(/\r?\n/).filter(Boolean).join('; ').slice(0, 300),
-    referenceNumber: o.number
-  };
+  return { o: o, name: name, to: to };
+}
+
+/** The fields of a letter made here that are kept to make it again (as plain strings). */
+const LETTER_SOURCE_FIELDS = ['kind', 'to', 'subject', 'body', 'signature', 'copyTo', 'enclosures', 'sender', 'language',
+  'referenceNumber', 'dated', 'priority', 'refLine', 'earlier', 'signerName', 'signerPhone'];
+const LETTER_SOURCES = { SHEET: 'Letter Sources', HEADERS: ['Document ID', 'Saved At', 'Source'], MAX: 45000 };
+
+function letterSourceFields_(payload) {
+  const out = {};
+  LETTER_SOURCE_FIELDS.forEach(function(k) { out[k] = String(payload[k] == null ? '' : payload[k]).slice(0, 12000); });
+  return out;
+}
+
+function sha256Hex_(bytes) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, bytes)
+    .map(function(b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join('');
+}
+
+function letterSourceSig_(source) {
+  const props = PropertiesService.getScriptProperties();
+  let key = props.getProperty('LETTER_SOURCE_KEY');
+  if (!key) {
+    key = Utilities.getUuid() + Utilities.getUuid();
+    props.setProperty('LETTER_SOURCE_KEY', key);
+  }
+  return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(String(source), key));
+}
+
+/** The source of a file sent with a letter, if makeLetterPdf made exactly these bytes; else ''. */
+function checkedLetterSource_(f, bytes) {
+  try {
+    const source = String(f.source || '');
+    if (!source || source.length > LETTER_SOURCES.MAX || String(f.sourceSig || '') !== letterSourceSig_(source)) return '';
+    return JSON.parse(source).sha === sha256Hex_(bytes) ? source : '';
+  } catch (e) {
+    return '';
+  }
+}
+
+function letterSourcesSheet_() {
+  return ensureSheet_(db_(), LETTER_SOURCES.SHEET, LETTER_SOURCES.HEADERS);
+}
+
+/** { docId: true } for the documents that were made here (and can be made again). */
+let LETTER_SOURCE_IDS_ = null;
+function letterSourceIds_() {
+  if (!LETTER_SOURCE_IDS_) {
+    LETTER_SOURCE_IDS_ = {};
+    try {
+      const sh = db_().getSheetByName(LETTER_SOURCES.SHEET);
+      if (sh && sh.getLastRow() > 1) {
+        sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().forEach(function(r) { if (r[0]) LETTER_SOURCE_IDS_[String(r[0])] = true; });
+      }
+    } catch (e) { console.warn('Letter sources not read: ' + e.message); }
+  }
+  return LETTER_SOURCE_IDS_;
+}
+
+/** The kept source of a letter: { fit, p } or null. */
+function letterSourceFor_(docId) {
+  const sh = db_().getSheetByName(LETTER_SOURCES.SHEET);
+  if (!sh || sh.getLastRow() < 2) return null;
+  const rows = sh.getRange(2, 1, sh.getLastRow() - 1, 3).getValues();
+  for (let i = rows.length - 1; i >= 0; i--) {
+    if (String(rows[i][0]) === String(docId)) {
+      try { return JSON.parse(String(rows[i][2])); } catch (e) { return null; }
+    }
+  }
+  return null;
+}
+
+/**
+ * The letter made here again, as issued: the number line carries the letter number as written
+ * on the signed letter (with the despatch number) and the date of issue. Returns a PDF blob,
+ * or null when the letter was not made here.
+ */
+function numberedLetterPdf_(docId, letterNo, despatchNo, issuedOn) {
+  const src = letterSourceFor_(docId);
+  if (!src || !src.p) return null;
+  const p = Object.assign({}, src.p, { dated: Utilities.formatDate(issuedOn, Session.getScriptTimeZone(), 'yyyy-MM-dd') });
+  const L = letterLayout_(p);
+  const no = String(letterNo || '').trim();
+  L.o.number = no.toLowerCase().indexOf(String(despatchNo).toLowerCase()) === -1 ? no + ' (Despatch No. ' + despatchNo + ')' : no;
+  const fit = LETTER_FIT[Math.max(0, Math.min(LETTER_FIT.length - 1, Number(src.fit) || 0))];
+  return letterDocPdf_(letterDocx_(L.o, fit), 'Issued - ' + L.name).blob.setName(L.name + '.pdf');
 }
 
 /**
@@ -1210,20 +1325,20 @@ const LETTER_FIT = [
 /**
  * Makes the PDF at normal spacing. If the tightest spacing needs fewer pages (for example
  * only the signature spilled onto a new page), it uses the loosest spacing that still needs
- * that few pages. The last paragraph and the signature are also kept together, so a page
+ * that few pages ({ blob, fit: index in LETTER_FIT }). The last paragraph and the signature are also kept together, so a page
  * never holds only the signature.
  */
 function fitLetterPdf_(o, name) {
   const last = LETTER_FIT.length - 1;
   const loose = letterDocPdf_(letterDocx_(o, LETTER_FIT[0]), name);
-  if (loose.pages <= 1) return loose.blob;
+  if (loose.pages <= 1) return { blob: loose.blob, fit: 0 };
   const tight = letterDocPdf_(letterDocx_(o, LETTER_FIT[last]), name);
-  if (tight.pages >= loose.pages) return loose.blob;
+  if (tight.pages >= loose.pages) return { blob: loose.blob, fit: 0 };
   for (let n = 1; n < last; n++) {
     const tryIt = letterDocPdf_(letterDocx_(o, LETTER_FIT[n]), name);
-    if (tryIt.pages <= tight.pages) return tryIt.blob;
+    if (tryIt.pages <= tight.pages) return { blob: tryIt.blob, fit: n };
   }
-  return tight.blob;
+  return { blob: tight.blob, fit: last };
 }
 
 /** Word file -> temporary Google Doc (it shows Hindi correctly) -> PDF; the Doc is binned. */

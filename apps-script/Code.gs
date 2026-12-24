@@ -815,6 +815,7 @@ function deleteDocument(id) {
       const did = String(data[i][0]);
       if (!gone[did]) continue;
       const note = trashDriveFile_(String(data[i][8]));
+      issueCompanionFiles_(String(data[i][8])).forEach(function(fid) { trashDriveFile_(fid); });   // its other issued copy
       if (!note) files++;
       if (isStaffOnly_(String(data[i][9]))) restricted = true;
       if (did === id) titles = String(data[i][1]);
@@ -1285,6 +1286,25 @@ function organiseDriveFolders() {
  * Returns '' or a warning about people Google Drive could not share with.
  */
 function applyDocumentAccess_(file, visibility, status, audience, place) {
+  const warning = applyDocumentAccessTo_(file, visibility, status, audience, place);
+  // An issued letter's other kept copy (soft copy with the despatch number / signed letter as
+  // sent, Despatch.gs) gets the same access.
+  if (!APPLYING_TO_COMPANION_) {
+    APPLYING_TO_COMPANION_ = true;
+    try {
+      issueCompanionFiles_(file.getId()).forEach(function(id) {
+        try { applyDocumentAccessTo_(DriveApp.getFileById(id), visibility, status, audience, place); }
+        catch (e) { console.warn('Issued copy ' + id + ' not updated: ' + e.message); }
+      });
+    } finally {
+      APPLYING_TO_COMPANION_ = false;
+    }
+  }
+  return warning;
+}
+let APPLYING_TO_COMPANION_ = false;
+
+function applyDocumentAccessTo_(file, visibility, status, audience, place) {
   place = typeof place === 'string' ? { intervention: place } : (place || {});
   const published = status === 'Published';
   const groups = parseAudience_(audience);

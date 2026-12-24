@@ -12,6 +12,11 @@
  *      (email, by hand, post ...), the final letter number and, if there is one, the signed
  *      scanned copy. The signed copy becomes the document's file on the website (same
  *      visibility); the unsigned draft is kept, private.
+ *   3. At "Record issue" the soft copy gets the despatch number (user, 21 Dec 2026): a letter
+ *      made here ("Write a letter with AI") is made again with the letter number and date of
+ *      issue on it; another PDF is stamped in the browser. The soft copy and the final letter
+ *      as sent (signed; it can also be uploaded later) are both kept and listed in the "Issued"
+ *      step of View action history.
  * The register is the sheet "Despatch Register" (made on first use).
  */
 
@@ -19,7 +24,7 @@ const DESPATCH = {
   SHEET: 'Despatch Register',
   HEADERS: ['Despatch No.', 'Office', 'Year', 'Allotted At', 'Document ID', 'Serial No.', 'Subject',
     'Addressed To', 'Reference No.', 'Priority', 'Item ID', 'Approved By', 'Issue By', 'Issued At',
-    'Mode', 'Issued By', 'Signed File ID', 'Draft File ID'],
+    'Mode', 'Issued By', 'Signed File ID', 'Draft File ID', 'Soft Copy File ID'],
   MODES: ['Email', 'By hand', 'Post', 'Registered post', 'Speed post', 'Fax'],
   // Time allowed to issue an approved letter (11.6 (11)): Immediate the same day when approved
   // before 3 PM (else the next day), Urgent by the end of the next day, Ordinary within 72 hours.
@@ -32,7 +37,10 @@ const DC = {};
 DESPATCH.HEADERS.forEach(function(h, i) { DC[h] = i; });
 
 function despatchSheet_() {
-  return ensureSheet_(db_(), DESPATCH.SHEET, DESPATCH.HEADERS);
+  const sh = ensureSheet_(db_(), DESPATCH.SHEET, DESPATCH.HEADERS);
+  // A register made before a column was added gets its header.
+  if (sh.getLastColumn() < DESPATCH.HEADERS.length) sh.getRange(1, 1, 1, DESPATCH.HEADERS.length).setValues([DESPATCH.HEADERS]);
+  return sh;
 }
 
 function readDespatch_() {
@@ -163,8 +171,16 @@ function despatchEntryForClient_(x, docs, me) {
     issuedBy: String(r[DC['Issued By']]),
     late: !!late,
     url: d.fileId ? 'https://drive.google.com/file/d/' + encodeURIComponent(d.fileId) + '/view?authuser=' + encodeURIComponent(me.email) : '',
-    signed: !!r[DC['Signed File ID']]
+    signed: !!r[DC['Signed File ID']],
+    softUrl: driveViewUrl_(r[DC['Soft Copy File ID']], me.email),
+    signedUrl: driveViewUrl_(r[DC['Signed File ID']], me.email),
+    // How the soft copy gets its despatch number: made again here, or stamped in the browser (a PDF).
+    soft: letterSourceIds_()[String(r[DC['Document ID']])] ? 'remake' : /pdf/i.test(d.mimeType || '') ? 'stamp' : ''
   };
+}
+
+function driveViewUrl_(fileId, email) {
+  return fileId ? 'https://drive.google.com/file/d/' + encodeURIComponent(String(fileId)) + '/view?authuser=' + encodeURIComponent(email) : '';
 }
 
 /** The despatch entries of one item's letters, for its card in "My letters". */
@@ -199,7 +215,8 @@ function documentRow_(docId) {
 
 /**
  * "Record issue". payload: { documentId, despatchNo (typed from the office register), issuedOn 'yyyy-mm-dd', mode, referenceNumber,
- * file: { data, fileName, mimeType } (the signed copy, optional) }.
+ * file: { data, fileName, mimeType } (the final letter as sent, signed; optional, it can be uploaded later),
+ * stampedCopy: { data } (a PDF draft not made here, with the despatch number stamped on it in the browser; optional) }.
  * Allowed for the diary and despatch coordinator, the person who wrote the letter, and Publishers and Administrators.
  */
 function recordLetterIssue(payload) {
@@ -230,59 +247,61 @@ function recordLetterIssue(payload) {
       (!toDate_(x[DC['Issued At']]) || Utilities.formatDate(toDate_(x[DC['Issued At']]), Session.getScriptTimeZone(), 'yyyy') === year);
   });
   if (clash) throw new Error('Despatch No. ' + despatchNo + ' is already recorded for "' + by[clash].r[DC['Subject']] + '". Check the office despatch register.');
-  const item = readLetterItems_().find(function(x) { return String(x.r[LC['ID']]) === String(entry.r[DC['Item ID']]); });
-  const writer = item ? normaliseEmail_(item.r[LC['Assignee Email']]) : '';
-  if (!(me.isManager || writer === me.email || isDiaryClerk_(me.email))) {
-    throw new Error('Only the diary and despatch coordinator, the person who wrote the letter, or a Publisher, can record its issue.');
-  }
+  const item = issueItemFor_(me, entry);
 
-  // The signed copy, checked before anything is changed.
-  let signed = null;
-  if (payload.file && payload.file.data) {
-    const bytes = Utilities.base64Decode(String(payload.file.data));
-    if (bytes.length > APP.MAX_FILE_BYTES) throw new Error('File exceeds the 10 MB upload limit.');
-    const fileName = safeFileName_(payload.file.fileName || 'signed letter');
-    signed = { bytes: bytes, fileName: fileName, mime: validateFileType_(fileName, payload.file.mimeType, bytes) };
+  // The files, checked before anything is changed.
+  const signed = issueUpload_(payload.file, 'final letter');
+  let stamped = null;
+  if (payload.stampedCopy && payload.stampedCopy.data) {
+    stamped = issueUpload_({ data: payload.stampedCopy.data, fileName: 'letter.pdf', mimeType: 'application/pdf' }, 'soft copy');
   }
 
   const found = documentRow_(docId);
   if (!found) throw new Error('That document no longer exists.');
   const r = found.r;
-  let newFileId = '';
+  const title = String(r[1] || 'letter');
   const draftFileId = String(r[8] || '');
-  if (signed) {
-    const storedName = composeFileName_(('Signed ' + String(r[1] || 'letter')).slice(0, 70), signed.fileName);
-    const file = DriveApp.getFolderById(prop_('ROOT_FOLDER_ID')).createFile(Utilities.newBlob(signed.bytes, signed.mime, storedName));
-    try {
-      const access = windowAccess_(String(r[10]), toDate_(r[14]), toDate_(r[15]), Date.now());
-      applyDocumentAccess_(file, String(r[9]), access.effectiveStatus, r[25], docPlace_(r));
-      const described = r.slice();
-      described[3] = ref;
-      described[4] = issuedOn;
-      describeDriveFileFromRow_(file, described);
-    } catch (e) {
-      try { file.setTrashed(true); } catch (err) {}
-      throw new Error('The signed copy could not be saved: ' + e.message);
-    }
-    newFileId = file.getId();
-    r[6] = storedName;
-    r[7] = signed.mime;
-  }
 
-  const lock = LockService.getScriptLock();
-  lock.waitLock(30000);
+  // 1. The soft copy with the despatch number: made again here, or as stamped in the browser.
+  let soft = null;
   try {
-    const sh = found.sh;
-    const set = function(col, value) {
-      const cell = sh.getRange(found.row, col);
-      cell.setNumberFormat(value instanceof Date ? 'yyyy-mm-dd hh:mm:ss' : '@');
-      cell.setValue(value);
-    };
+    const remade = numberedLetterPdf_(docId, ref, despatchNo, issuedOn);
+    if (remade) soft = { bytes: remade.getBytes(), mime: 'application/pdf', fileName: 'letter.pdf' };
+  } catch (e) {
+    console.warn('Numbered copy not made: ' + e.message);
+  }
+  if (!soft && stamped) soft = stamped;
+  // 2. Both are saved as files with the letter's access; the website's file becomes the signed
+  //    letter, or else the soft copy with the number.
+  const made = [];
+  let softFileId = '';
+  let signedFileId = '';
+  try {
+    if (soft) {
+      softFileId = saveIssueFile_(r, soft, composeFileName_(('Despatch No. ' + despatchNo + ' ' + title).slice(0, 70), 'letter.pdf'), ref, issuedOn);
+      made.push(softFileId);
+    }
+    if (signed) {
+      signedFileId = saveIssueFile_(r, signed, composeFileName_(('Signed ' + title).slice(0, 70), signed.fileName), ref, issuedOn);
+      made.push(signedFileId);
+    }
+  } catch (e) {
+    made.forEach(function(id) { try { DriveApp.getFileById(id).setTrashed(true); } catch (err) {} });
+    throw new Error('The letter could not be saved: ' + e.message);
+  }
+  const mainFileId = signedFileId || softFileId;
+  const main = signedFileId ? signed : soft;
+
+  withScriptLock_(function() {
+    const set = documentCellSetter_(found);
     set(4, ref);
     set(5, issuedOn);
-    if (newFileId) { set(7, r[6]); set(8, r[7]); set(9, newFileId); }
+    if (mainFileId) {
+      set(7, signedFileId ? composeFileName_(('Signed ' + title).slice(0, 70), signed.fileName) : composeFileName_(('Despatch No. ' + despatchNo + ' ' + title).slice(0, 70), 'letter.pdf'));
+      set(8, main.mime);
+      set(9, mainFileId);
+    }
 
-    const reg = despatchSheet_();
     const er = entry.r;
     er[DC['Despatch No.']] = despatchNo;
     er[DC['Year']] = year;
@@ -290,31 +309,170 @@ function recordLetterIssue(payload) {
     er[DC['Mode']] = mode;
     er[DC['Issued By']] = me.email;
     er[DC['Reference No.']] = ref;
-    if (newFileId) { er[DC['Signed File ID']] = newFileId; er[DC['Draft File ID']] = draftFileId; }
-    const range = reg.getRange(entry.row, 1, 1, DESPATCH.HEADERS.length);
-    range.setNumberFormats([er.map(function(v) { return v instanceof Date ? 'yyyy-mm-dd hh:mm:ss' : '@'; })]);
-    range.setValues([er]);
+    if (mainFileId) er[DC['Draft File ID']] = draftFileId;
+    if (signedFileId) er[DC['Signed File ID']] = signedFileId;
+    if (softFileId) er[DC['Soft Copy File ID']] = softFileId;
+    writeDespatchRow_(entry);
 
     if (item) {
       const ir = item.r;
-      addHistory_(ir, me.email, 'Issued', 'Despatch No. ' + er[DC['Despatch No.']] + ', letter No. ' + ref + ', ' +
-        mode.toLowerCase() + ', ' + formatDay_(issuedOn) + (newFileId ? ' (signed copy uploaded)' : ''), [], []);
+      const files = [];
+      if (softFileId) files.push({ id: softFileId, kind: 'soft', doc: docId, no: despatchNo });
+      if (signedFileId) files.push({ id: signedFileId, kind: 'signed', doc: docId, no: despatchNo });
+      addHistory_(ir, me.email, 'Issued', 'Despatch No. ' + despatchNo + ', letter No. ' + ref + ', ' +
+        mode.toLowerCase() + ', ' + formatDay_(issuedOn) + (signedFileId ? ' (final letter uploaded)' : ''), [], [], { files: files });
       writeLetterItem_(lettersSheet_(), item.row, ir);
     }
-    audit_(me.email, 'LETTER_ISSUED', docId, er[DC['Despatch No.']] + ' | ' + mode + (newFileId ? ' | signed ' + newFileId : ''));
-  } finally {
-    lock.releaseLock();
-  }
-  // The unsigned draft stays in Drive for the record, but nobody else can open it now.
-  if (newFileId && draftFileId) {
-    try {
-      const old = DriveApp.getFileById(draftFileId);
-      old.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE);
-      try { syncGroupShares_(old, []); } catch (e) {}
-      old.setName('[Unsigned draft] ' + old.getName());
-    } catch (e) { console.warn('Unsigned draft not made private: ' + e.message); }
-  }
+    audit_(me.email, 'LETTER_ISSUED', docId, despatchNo + ' | ' + mode + (softFileId ? ' | soft ' + softFileId : '') + (signedFileId ? ' | signed ' + signedFileId : ''));
+  });
+  // The unsigned, unnumbered draft stays in Drive for the record, but nobody else can open it now.
+  if (mainFileId && draftFileId) hideDraft_(draftFileId);
   clearPublicCache_();
-  return { message: 'Issue recorded: despatch No. ' + entry.r[DC['Despatch No.']] + ', ' + mode.toLowerCase() + ', ' + formatDay_(issuedOn) + '.' +
-    (newFileId ? ' The signed copy is now the letter on the website.' : '') };
+  return { message: 'Issue recorded: despatch No. ' + despatchNo + ', ' + mode.toLowerCase() + ', ' + formatDay_(issuedOn) + '.' +
+    (softFileId ? ' The soft copy now carries the despatch number.' : ' The soft copy could not be numbered (it is not a PDF made or uploaded here).') +
+    (signedFileId ? ' The final letter is uploaded; both are in View action history.' : ' Upload the final letter as sent with “Upload final letter” once you have it.') };
+}
+
+/**
+ * "Upload final letter": the signed letter as sent, for a letter whose issue is already recorded.
+ * payload: { documentId, file: { data, fileName, mimeType } }.
+ */
+function uploadFinalLetter(payload) {
+  const me = letterUser_();
+  payload = payload || {};
+  const docId = String(payload.documentId || '');
+  DESPATCH_BY_DOC_ = null;
+  const entry = despatchByDoc_()[docId];
+  if (!entry || !entry.r[DC['Issued At']]) throw new Error('Record the issue of this letter first (despatch number, date, mode).');
+  if (entry.r[DC['Signed File ID']]) throw new Error('The final letter of this issue is already uploaded.');
+  const item = issueItemFor_(me, entry);
+  const signed = issueUpload_(payload.file, 'final letter');
+  if (!signed) throw new Error('Choose the file of the final letter (scan or photo of the signed letter).');
+  const found = documentRow_(docId);
+  if (!found) throw new Error('That document no longer exists.');
+  const r = found.r;
+  const ref = String(entry.r[DC['Reference No.']] || r[3] || '');
+  const issuedOn = toDate_(entry.r[DC['Issued At']]) || new Date();
+  const name = composeFileName_(('Signed ' + String(r[1] || 'letter')).slice(0, 70), signed.fileName);
+  const fileId = saveIssueFile_(r, signed, name, ref, issuedOn);
+  const previous = String(r[8] || '');
+  const softFileId = String(entry.r[DC['Soft Copy File ID']] || '');
+
+  withScriptLock_(function() {
+    const set = documentCellSetter_(found);
+    set(7, name);
+    set(8, signed.mime);
+    set(9, fileId);
+    entry.r[DC['Signed File ID']] = fileId;
+    // The file it replaces: the soft copy with the number is kept as it is; an unnumbered draft is put away.
+    if (previous && previous !== softFileId) entry.r[DC['Draft File ID']] = previous;
+    writeDespatchRow_(entry);
+    if (item) {
+      addHistory_(item.r, me.email, 'Final letter uploaded', 'Despatch No. ' + entry.r[DC['Despatch No.']] + ', the letter as sent (signed).',
+        [], [], { files: [{ id: fileId, kind: 'signed', doc: docId, no: String(entry.r[DC['Despatch No.']]) }] });
+      writeLetterItem_(lettersSheet_(), item.row, item.r);
+    }
+    audit_(me.email, 'LETTER_FINAL_UPLOADED', docId, String(entry.r[DC['Despatch No.']]) + ' | ' + fileId);
+  });
+  if (previous && previous !== softFileId) hideDraft_(previous);
+  clearPublicCache_();
+  return { message: 'Final letter uploaded. It is now the letter on the website' + (softFileId ? ', and the soft copy with the despatch number is kept with it in View action history.' : '.') };
+}
+
+/**
+ * For a PDF letter not made here: its current file, so the browser can stamp the despatch number
+ * on it. Returns { data (base64) } or { data: '' } when it is not a PDF or too large.
+ */
+function letterDraftForStamp(documentId) {
+  const me = letterUser_();
+  DESPATCH_BY_DOC_ = null;
+  const entry = despatchByDoc_()[String(documentId || '')];
+  if (!entry) throw new Error('This letter is not in the despatch register.');
+  issueItemFor_(me, entry);
+  const found = documentRow_(String(documentId));
+  if (!found || !found.r[8]) return { data: '' };
+  const blob = DriveApp.getFileById(String(found.r[8])).getBlob();
+  if (!/pdf/i.test(blob.getContentType()) || blob.getBytes().length > APP.MAX_FILE_BYTES) return { data: '' };
+  return { data: Utilities.base64Encode(blob.getBytes()) };
+}
+
+/** The letter's item, after checking that me may record its issue. */
+function issueItemFor_(me, entry) {
+  const item = readLetterItems_().find(function(x) { return String(x.r[LC['ID']]) === String(entry.r[DC['Item ID']]); });
+  const writer = item ? normaliseEmail_(item.r[LC['Assignee Email']]) : '';
+  if (!(me.isManager || writer === me.email || isDiaryClerk_(me.email))) {
+    throw new Error('Only the diary and despatch coordinator, the person who wrote the letter, or a Publisher, can record its issue.');
+  }
+  return item;
+}
+
+/** A file sent from the page, checked: { bytes, fileName, mime } or null. */
+function issueUpload_(f, what) {
+  if (!f || !f.data) return null;
+  const bytes = Utilities.base64Decode(String(f.data));
+  if (bytes.length > APP.MAX_FILE_BYTES) throw new Error('The ' + what + ' exceeds the 10 MB upload limit.');
+  const fileName = safeFileName_(f.fileName || what);
+  return { bytes: bytes, fileName: fileName, mime: validateFileType_(fileName, f.mimeType, bytes) };
+}
+
+/** Saves a copy of an issued letter with the letter's own access. Returns its Drive file id. */
+function saveIssueFile_(r, f, storedName, ref, issuedOn) {
+  const file = DriveApp.getFolderById(prop_('ROOT_FOLDER_ID')).createFile(Utilities.newBlob(f.bytes, f.mime, storedName));
+  try {
+    const access = windowAccess_(String(r[10]), toDate_(r[14]), toDate_(r[15]), Date.now());
+    applyDocumentAccess_(file, String(r[9]), access.effectiveStatus, r[25], docPlace_(r));
+    const described = r.slice();
+    described[3] = ref;
+    described[4] = issuedOn;
+    describeDriveFileFromRow_(file, described);
+  } catch (e) {
+    try { file.setTrashed(true); } catch (err) {}
+    throw e;
+  }
+  return file.getId();
+}
+
+function documentCellSetter_(found) {
+  return function(col, value) {
+    const cell = found.sh.getRange(found.row, col);
+    cell.setNumberFormat(value instanceof Date ? 'yyyy-mm-dd hh:mm:ss' : '@');
+    cell.setValue(value);
+  };
+}
+
+function writeDespatchRow_(entry) {
+  const er = entry.r.slice();
+  while (er.length < DESPATCH.HEADERS.length) er.push('');
+  const range = despatchSheet_().getRange(entry.row, 1, 1, DESPATCH.HEADERS.length);
+  range.setNumberFormats([er.map(function(v) { return v instanceof Date ? 'yyyy-mm-dd hh:mm:ss' : '@'; })]);
+  range.setValues([er]);
+}
+
+function hideDraft_(fileId) {
+  try {
+    const old = DriveApp.getFileById(fileId);
+    old.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE);
+    try { syncGroupShares_(old, []); } catch (e) {}
+    if (!/^\[Unsigned draft\]/.test(old.getName())) old.setName('[Unsigned draft] ' + old.getName());
+  } catch (e) { console.warn('Unsigned draft not made private: ' + e.message); }
+}
+
+/**
+ * The other kept copies of an issued letter (soft copy with the number, signed letter as sent)
+ * when fileId is one of them, so they get the same access (applyDocumentAccess_) and go when
+ * the letter is deleted.
+ */
+function issueCompanionFiles_(fileId) {
+  const id = String(fileId || '');
+  if (!id) return [];
+  const out = [];
+  try {
+    const by = despatchByDoc_();
+    Object.keys(by).forEach(function(k) {
+      const r = by[k].r;
+      const pair = [String(r[DC['Soft Copy File ID']] || ''), String(r[DC['Signed File ID']] || '')].filter(Boolean);
+      if (pair.indexOf(id) !== -1) pair.forEach(function(x) { if (x !== id) out.push(x); });
+    });
+  } catch (e) { console.warn('Issued copies not read: ' + e.message); }
+  return out;
 }
