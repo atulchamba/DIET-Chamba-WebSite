@@ -173,10 +173,15 @@ function addBlockGroups_(sh) {
 }
 
 function readLetterItems_() {
-  const sh = lettersSheet_();
-  const last = sh.getLastRow();
-  if (last < 2) return [];
-  return sh.getRange(2, 1, last - 1, LETTERS.HEADERS.length).getValues()
+  // Snapshot.gs: during a page load the sheet is read once (if it is missing, as before).
+  let rows = db_().getSheetByName(LETTERS.SHEET) ? snapRows_(LETTERS.SHEET, LETTERS.HEADERS.length) : null;
+  if (!rows) {
+    const sh = lettersSheet_();
+    const last = sh.getLastRow();
+    if (last < 2) return [];
+    rows = sh.getRange(2, 1, last - 1, LETTERS.HEADERS.length).getValues();
+  }
+  return rows
     .map(function(r, i) { return { row: i + 2, r: r }; })
     .filter(function(x) { return x.r[LC['ID']]; });
 }
@@ -357,7 +362,12 @@ function newItemRow_(id, parentId, rootId, docId, email, name, type, block, udis
  * "My letters": letters assigned to me and letters I assigned. Publishers and Administrators
  * see every item (for the overdue and pending lists).
  */
+/** Read-only page load: each sheet is read once (Snapshot.gs). */
 function getMyLetters() {
+  return withSnapshot_(getMyLetters_);
+}
+
+function getMyLetters_() {
   const stamp = changeStamp_();   // read first, so a change made while this runs is seen next time (Fresh.gs)
   const me = letterUser_();
   const docs = documentsById_();

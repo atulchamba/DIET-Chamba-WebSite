@@ -246,7 +246,12 @@ function fixSheetFormats() {
 }
 
 /** Returns the signed-in staff member's role and permitted actions. */
+/** Read-only page load: each sheet is read once (Snapshot.gs). */
 function getAdminData() {
+  return withSnapshot_(getAdminData_);
+}
+
+function getAdminData_() {
   const stamp = changeStamp_();   // read first (Fresh.gs)
   const ctx = requireStaff_();
   const role = ctx.role;
@@ -939,14 +944,16 @@ function peopleNames_() {
     });
   } catch (e) { /* no interventions sheet yet */ }
   try {
-    const sh = db_().getSheetByName(APP.STAFF);
-    if (sh && sh.getLastRow() > 1 && sh.getMaxColumns() >= 4) {
-      sh.getRange(2, 1, sh.getLastRow() - 1, 4).getValues().forEach(function(r) {
-        const e = normaliseEmail_(r[0]);
-        const n = String(r[3] || '').trim();
-        if (e && n) names[e] = n;   // the Staff sheet wins
-      });
+    let rows = snapRows_(APP.STAFF, 4);   // Snapshot.gs: read once per page load
+    if (!rows) {
+      const sh = db_().getSheetByName(APP.STAFF);
+      rows = sh && sh.getLastRow() > 1 && sh.getMaxColumns() >= 4 ? sh.getRange(2, 1, sh.getLastRow() - 1, 4).getValues() : [];
     }
+    rows.forEach(function(r) {
+      const e = normaliseEmail_(r[0]);
+      const n = String(r[3] || '').trim();
+      if (e && n) names[e] = n;   // the Staff sheet wins
+    });
   } catch (e) { /* ignore */ }
   return names;
 }
@@ -2449,7 +2456,12 @@ function addCardDetails_(documents) {
   });
 }
 
+/** Read-only page load: each sheet is read once (Snapshot.gs). */
 function getMembersPageData() {
+  return withSnapshot_(getMembersPageData_);
+}
+
+function getMembersPageData_() {
   const stamp = changeStamp_();   // read first (Fresh.gs)
   const email = currentUser_();
   if (!email) {
@@ -2593,7 +2605,12 @@ function getMembersPageData() {
  * fields the public page needs (no uploader emails, Drive IDs or timestamps).
  * Cached for a few minutes; the cache is cleared on every change.
  */
+/** Read-only: each sheet is read once (Snapshot.gs). */
 function getPublicData() {
+  return withSnapshot_(getPublicData_);
+}
+
+function getPublicData_() {
   let base = cacheGetLarge_(APP.PUBLIC_CACHE_KEY);
   if (!base || !Array.isArray(base.interventions) || !Array.isArray(base.coordinators)) {
     const allDocs = getAllDocuments_();
@@ -2974,6 +2991,7 @@ function assignSerials_(sh) {
       serialRange.setNumberFormats(vals.map(v => [isWhole(v) || v === '' ? '0' : '@']));
       serialRange.setValues(vals.map(v => [isWhole(v) ? Number(v) : String(v)]));
       props.setProperty('SERIAL_LAST', String(top));
+      snapForget_(APP.SHEET);   // Snapshot.gs: the Documents sheet changed during this load
     }
     props.setProperty('REPLY_NUMBERS_PENDING', '0');
     return sh.getDataRange().getValues().slice(1);
@@ -3001,13 +3019,17 @@ function serialOf_(value) {
 
 function getAllDocuments_() {
   const sh = db_().getSheetByName(APP.SHEET);
-  if (!sh || sh.getLastRow() < 2) return [];
+  let rows = snapRows_(APP.SHEET, 0);   // Snapshot.gs: read once per page load
+  if (!rows) {
+    if (!sh || sh.getLastRow() < 2) return [];
+    rows = sh.getDataRange().getValues().slice(1);
+  }
+  if (!rows.length) return [];
   const tz = Session.getScriptTimeZone();
   const nowMs = Date.now();
   const names = peopleNames_();
   const contacts = peopleContacts_();   // coordinators' designation and phone come from People
 
-  let rows = sh.getDataRange().getValues().slice(1);
   // Every document gets a serial number once (column AA); it never changes afterwards.
   // Also when letters written in action are waiting for their reply number (4.1, 4.2 ...).
   if (rows.some(r => r[0] && !r[SERIAL_COL - 1]) ||
@@ -3066,17 +3088,24 @@ function getAllDocuments_() {
 }
 
 function getCategories_() {
-  const sh = db_().getSheetByName(APP.CATEGORIES);
-  if (!sh || sh.getLastRow() < 2) return [];
-  return sh.getRange(2, 1, sh.getLastRow() - 1, 1)
-    .getValues().flat().map(v => String(v || '').trim()).filter(Boolean);
+  let rows = snapRows_(APP.CATEGORIES, 1);   // Snapshot.gs
+  if (!rows) {
+    const sh = db_().getSheetByName(APP.CATEGORIES);
+    if (!sh || sh.getLastRow() < 2) return [];
+    rows = sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues();
+  }
+  return rows.flat().map(v => String(v || '').trim()).filter(Boolean);
 }
 
 function getStaffList_() {
-  const sh = db_().getSheetByName(APP.STAFF);
-  if (!sh || sh.getLastRow() < 2) return [];
+  let rows = snapRows_(APP.STAFF, 4);   // Snapshot.gs
+  if (!rows) {
+    const sh = db_().getSheetByName(APP.STAFF);
+    if (!sh || sh.getLastRow() < 2) return [];
+    rows = sh.getDataRange().getValues().slice(1);
+  }
   // Managers only: the Staff sheet also lists people who are only in a group (People.gs).
-  return sh.getDataRange().getValues().slice(1)
+  return rows
     .filter(r => r[0] && APP.ROLES.indexOf(String(r[1] || '').trim()) !== -1)
     .map(r => ({ email: String(r[0]), role: String(r[1]).trim(), name: String(r[3] || '').trim() }));
 }
@@ -3109,10 +3138,13 @@ function requireRole_(allowedRoles) {
 }
 
 function getStaffRole_(email) {
-  const sh = db_().getSheetByName(APP.STAFF);
-  if (!sh || sh.getLastRow() < 2) return '';
+  let rows = snapRows_(APP.STAFF, 2);   // Snapshot.gs
+  if (!rows) {
+    const sh = db_().getSheetByName(APP.STAFF);
+    if (!sh || sh.getLastRow() < 2) return '';
+    rows = sh.getDataRange().getValues().slice(1);
+  }
   const target = normaliseEmail_(email);
-  const rows = sh.getDataRange().getValues().slice(1);
   const match = rows.find(r => normaliseEmail_(r[0]) === target);
   const role = match ? String(match[1] || '').trim() : '';
   return APP.ROLES.includes(role) ? role : '';
@@ -3813,13 +3845,10 @@ function ensureInterventionColumns_(sh) {
 
 /** All interventions with their coordinator details, in sheet order. */
 function getInterventions_() {
-  const sh = db_().getSheetByName(APP.INTERVENTIONS);
-  if (!sh || sh.getLastRow() < 2) return [];
   const t = function(v) { return String(v == null ? '' : v).trim(); };
-  const cols = Math.min(6, sh.getMaxColumns());
   // The coordinator is found in People (Staff sheet) by mobile, else by email (People.gs);
   // People's details win: they are kept there only.
-  return sh.getRange(2, 1, sh.getLastRow() - 1, cols).getValues()
+  return interventionRows_()
     .map(r => {
       const p = interventionPerson_(r) || {};
       return {
@@ -3831,6 +3860,15 @@ function getInterventions_() {
       };
     })
     .filter(x => x.name);
+}
+
+/** The Interventions sheet's rows (columns A..F), read once per page load (Snapshot.gs). */
+function interventionRows_() {
+  const snap = snapRows_(APP.INTERVENTIONS, 6);
+  if (snap) return snap;
+  const sh = db_().getSheetByName(APP.INTERVENTIONS);
+  if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, Math.min(6, sh.getMaxColumns())).getValues();
 }
 
 /** The coordinators' names from the Interventions sheet, each once, A to Z (for Browse by Coordinator). */

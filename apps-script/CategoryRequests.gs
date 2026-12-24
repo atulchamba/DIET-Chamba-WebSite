@@ -175,11 +175,9 @@ function declineCategoryRequest(requestId) {
  */
 function getCoordinators_() {
   const people = {};
-  const sh = db_().getSheetByName(APP.INTERVENTIONS);
-  if (!sh || sh.getLastRow() < 2) return [];
   const t = v => String(v == null ? '' : v).trim();
   // People (Staff sheet) details win: they are kept there. Found by mobile, or email + same name.
-  sh.getRange(2, 1, sh.getLastRow() - 1, Math.min(6, sh.getMaxColumns())).getValues().forEach(function(r) {
+  interventionRows_().forEach(function(r) {
     const p = interventionPerson_(r) || {};
     const i = { coordinator: t(r[1]), designation: p.designation || t(r[2]), phone: p.mobile || t(r[3]), email: p.email || t(r[4]) };
     const key = i.coordinator.toLowerCase();

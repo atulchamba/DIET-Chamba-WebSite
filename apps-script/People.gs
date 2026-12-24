@@ -103,10 +103,14 @@ function mergeMembersIntoStaff_(sh) {
 function memberMap_() {
   const out = {};
   if (staffMerged_()) {
-    const sh = db_().getSheetByName(APP.STAFF);
-    if (!sh || sh.getLastRow() < 2) return out;
-    const cols = Math.min(PEOPLE_HEADERS.length, sh.getMaxColumns());
-    sh.getRange(2, 1, sh.getLastRow() - 1, cols).getValues().forEach(function(r, k) {
+    let rows = snapRows_(APP.STAFF, PEOPLE_HEADERS.length);   // Snapshot.gs
+    if (!rows) {
+      const sh = db_().getSheetByName(APP.STAFF);
+      if (!sh || sh.getLastRow() < 2) return out;
+      const cols = Math.min(PEOPLE_HEADERS.length, sh.getMaxColumns());
+      rows = sh.getRange(2, 1, sh.getLastRow() - 1, cols).getValues();
+    }
+    rows.forEach(function(r, k) {
       const e = normaliseEmail_(r[0]);
       if (!e || out[e]) return;
       const g = String(r[4] || '').trim();
@@ -369,9 +373,9 @@ function personDetailSources_() {
     if (!out[e][field]) out[e][field] = v;
   };
   try {
-    const sh = db_().getSheetByName(APP.INTERVENTIONS);
-    if (sh && sh.getLastRow() >= 2) {
-      sh.getRange(2, 1, sh.getLastRow() - 1, Math.min(6, sh.getMaxColumns())).getValues().forEach(function(r) {
+    const rows = interventionRows_();   // read once per page load (Snapshot.gs)
+    if (rows.length) {
+      rows.forEach(function(r) {
         const coord = String(r[1] || '').trim();
         if (!coord) return;
         [r[4], r[5]].forEach(function(email) {
