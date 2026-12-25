@@ -91,9 +91,8 @@ header p{margin:0;color:rgba(226,232,245,.82)}
 /*  Menu: a text menu at the top (each name opens its list) and, on    */
 /*  phones and tablets, a bar at the bottom with Home in the centre    */
 /* ------------------------------------------------------------------ */
-.stafflink{flex:none;display:inline-flex;align-items:center;height:var(--ctl-h);margin-left:auto;padding:0 var(--s-4);border-radius:var(--r-md);background:#fff;color:#1c2f60;font-size:var(--fs-base);font-weight:600;text-decoration:none;white-space:nowrap}
-.stafflink:hover{background:#eef2fa}
-.stafflink:focus-visible{outline-color:#fff}
+.stafflink{display:inline-flex;align-items:center;height:32px;padding:0 var(--s-4);border-radius:var(--r-md);background:var(--fill);color:#fff;font-size:var(--fs-base);font-weight:600;text-decoration:none;white-space:nowrap}
+.stafflink:hover{background:var(--fill-2)}
 .tabbar svg,.menubar svg,.moreitem svg{flex:none;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 
 /* The names */
@@ -134,6 +133,8 @@ header p{margin:0;color:rgba(226,232,245,.82)}
 @media(min-width:1024px){
   .menunames{margin-left:calc(-1*var(--s-3))!important}
   .menunames>li{position:relative}
+  /* User login: at the right end, always in view */
+  .menunames .loginitem{display:flex;align-items:center;margin-left:auto}
   .menubar .drawer{left:0;top:100%;width:max-content;min-width:230px;max-width:360px;max-height:calc(100vh - var(--menu-h) - 16px);border-radius:0 0 var(--r-md) var(--r-md)}
 
 }
@@ -146,6 +147,7 @@ header p{margin:0;color:rgba(226,232,245,.82)}
   .tabbar a{position:relative;flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:var(--bar-h);color:var(--n-600);font-size:var(--fs-xs);font-weight:600;text-decoration:none;-webkit-tap-highlight-color:transparent}
   @media(max-width:350px){.tabbar a{font-size:11px}}
   .tabbar a[aria-current]{color:var(--primary-700)}
+  .tabbar .sideonly{display:none}
   .tabbar a:focus-visible{outline-offset:-3px}
   .tabbar a[aria-current]:not(.homebtn)::before{content:"";position:absolute;top:-1px;left:22%;right:22%;height:4px;border-radius:0 0 4px 4px;background:#f59e0b}
   /* Home: a round button that stands a little above the bar */
@@ -153,9 +155,9 @@ header p{margin:0;color:rgba(226,232,245,.82)}
   .homebtn[aria-current] i{box-shadow:0 0 0 2px #f59e0b,var(--sh-sm)}
 }
 
-/* Signed in to the staff area (signed-in.js): no text menu at the top. Computers have the menu on the
+/* Signed in (signed-in.js): no text menu at the top. Computers have the menu on the
    left instead, as the staff pages do. */
-[data-staff] .menubar{display:none}
+[data-staff] .menubar,html:not([data-staff]) .signedonly{display:none}
 [data-staff] body>header{padding-top:max(var(--s-5),env(safe-area-inset-top,0px))}
 @media(min-width:1024px){
   [data-staff] body:has(> .tabbar){padding-left:var(--side-w)}
@@ -166,8 +168,13 @@ header p{margin:0;color:rgba(226,232,245,.82)}
   .tabbar a:focus-visible{outline-offset:-3px}
   .tabbar svg{width:20px;height:20px}
   .tabbar .homebtn{order:-1}
+  /* The link to the users’ area: that side has "Public website" in the same place (Theme.html) */
+  .tabbar .switchsite{order:-2;margin-bottom:var(--s-2);border:1px solid var(--n-300);color:var(--primary-700);font-weight:650}
   .homebtn i{display:flex}
 }
+
+/* Computers have these two on the left */
+@media(min-width:1024px){[data-staff] .signedonly{display:none}}
 
 /* What each page shows */
 body[data-view]:not([data-view="home"]) .hero{display:none}
@@ -269,9 +276,6 @@ section{margin-bottom:var(--s-8)}
 footer{text-align:center;color:var(--n-500);font-size:var(--fs-sm);padding:var(--s-8) var(--s-5) var(--s-10);border-top:1px solid var(--n-200);background:var(--n-0)}
 footer p{margin:6px 0}
 footer>.btn{margin-bottom:var(--s-3)}
-.footerlinks{display:flex;flex-wrap:wrap;justify-content:center;gap:var(--s-1);margin:var(--s-1) 0}
-.footerlinks a{display:inline-flex;align-items:center;height:var(--ctl-h-sm);padding:0 var(--s-3);border-radius:var(--r-md);color:var(--primary-600);text-decoration:none;font-weight:600;transition:background var(--t)}
-.footerlinks a:hover{background:var(--primary-50)}
 
 @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 
@@ -295,7 +299,6 @@ footer>.btn{margin-bottom:var(--s-3)}
   .hero{padding:var(--s-4) 0 0}
   .hero h2{font-size:var(--fs-xl);margin:0}
   .hero p{display:none}
-  .stafflink{padding:0 var(--s-3)}
   main{padding:0 var(--s-3)}
   section{margin-bottom:var(--s-6)}
 }

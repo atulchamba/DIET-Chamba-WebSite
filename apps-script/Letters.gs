@@ -1001,12 +1001,12 @@ function sendLetterMail_(to, subject, body, attachments) {
   try {
     if (!to) return false;
     // The same message is offered on WhatsApp to whoever did the action (WhatsApp.gs).
-    whatsAppNote_(to, subject, body + '\n\nStaff area: ' + lettersLink_());
+    whatsAppNote_(to, subject, body + '\n\nUsers’ area: ' + lettersLink_());
     if (MailApp.getRemainingDailyQuota() < 5) return false;
     const options = { name: 'DIET Chamba WebSite' };
     if (attachments && attachments.length) options.attachments = attachments;
     MailApp.sendEmail(to, '[DIET Chamba] ' + subject,
-      body + '\n\nSign in to the staff area: ' + lettersLink_() +
+      body + '\n\nSign in to the users’ area: ' + lettersLink_() +
       '\n\nThis is an automatic message from the DIET Chamba website.', options);
     return true;
   } catch (e) {
@@ -1056,7 +1056,7 @@ function lettersDailyTick_() {
     const sent = sendLetterMail_(to, subject,
       (p.fresh.length ? 'New letters for your action:\n' + p.fresh.join('\n') + '\n\n' : '') +
       (p.late.length ? 'Overdue - please report the action taken:\n' + p.late.join('\n') + '\n\n' : '') +
-      'Open "My letters" in the staff area to view them and report the action taken.');
+      'Open "My letters" in the users’ area to view them and report the action taken.');
     if (!sent) return;   // quota used up: tried again tomorrow
     p.rows.forEach(function(x) {
       if (x.isNew) sh.getRange(x.row, LC['Notified'] + 1).setNumberFormat('yyyy-mm-dd hh:mm:ss').setValue(now);

@@ -24,7 +24,7 @@
       <img class="logo" src="https://atulchamba.github.io/DIET-Chamba-WebSite/icons/logo-192.png" alt="DIET Chamba logo" width="64" height="64">
       <div>
         <h1>DIET CHAMBA</h1>
-        <p>Staff area</p>
+        <p>Users’ area</p>
       </div>
     </div>
     <div id="who">Verifying your account…</div>
@@ -33,17 +33,20 @@
       <div class="menu" id="menu" hidden>
         <nav class="menulist" id="tabs" aria-label="Menu" hidden>
           <div class="menuhead"><strong>More</strong></div>
-          <div class="menugroup">
-            <button type="button" class="menuitem active" data-tab="docsPanel" data-icon="docs" data-bar="Documents">Documents</button>
-            <button type="button" class="menuitem" data-tab="officePanel" id="officeTab" hidden data-icon="upload" data-hint="Add a document of your office">Upload for my office</button>
+          <div class="menugroup" aria-label="Documents and letters">
+            <button type="button" class="menuitem active" data-tab="docsPanel" data-icon="home" data-bar="Home" data-home>Documents</button>
+            <button type="button" class="menuitem" data-tab="officePanel" id="officeTab" hidden data-icon="upload" data-hint="Add a document of your office">Upload document</button>
             <button type="button" class="menuitem" data-tab="lettersPanel" data-icon="mail" data-bar="My letters">My letters</button>
             <button type="button" class="menuitem" data-tab="lettersPanel" data-newletter data-icon="write" data-bar="New letter">New letter</button>
+          </div>
+          <div class="menugroup" aria-label="Lists">
             <button type="button" class="menuitem" data-tab="dirPanel" id="dirTab" hidden data-icon="list" data-hint="Schools and offices of each block">DEO directory</button>
           </div>
         </nav>
       </div>
-      <a href="<?= switchUrl ?>" target="_top" title="Choose another Google account for the staff area. You stay signed in to your other Google apps.">Switch account</a>
-      <a class="signout" href="https://atulchamba.github.io/DIET-Chamba-WebSite/" target="_top" title="Leave the staff area and go back to the public website">Exit to website</a>
+      <a class="switchsite" href="https://atulchamba.github.io/DIET-Chamba-WebSite/" target="_top" title="Go to the public website. You stay signed in.">Public website</a>
+      <a href="<?= switchUrl ?>" target="_top" title="Choose another Google account for the users’ area. You stay signed in to your other Google apps.">Switch account</a>
+      <a class="signout" href="https://atulchamba.github.io/DIET-Chamba-WebSite/" target="_top" title="Sign out on this device and go to the public website">Sign out</a>
     </div>
   </header>
   <?!= include_('MenuUi') ?>
@@ -105,7 +108,7 @@
     </section>
     <section id="officePanel" hidden>
       <div class="panel">
-        <h2>Upload for my office</h2>
+        <h2>Upload a document of my office</h2>
         <p class="meta" id="ofName"></p>
         <form id="ofForm" autocomplete="off">
           <div class="form">
@@ -559,7 +562,7 @@ var ListTools = (function() {
           </div>
           ${CardKit.uploaderHtml(d.uploadedBy, d.uploaderEmail, d.uploadedAt)}
         </article>`).join('') :
-        (Saved.emptyText(scopedDocs()) ? `<div class="empty">${Saved.emptyText(scopedDocs())}</div>` : scope === 'office' && !scopedDocs().length ? '<div class="empty">Your office has no documents yet. Press Upload for my office in the menu (on a phone, under More).</div>'
+        (Saved.emptyText(scopedDocs()) ? `<div class="empty">${Saved.emptyText(scopedDocs())}</div>` : scope === 'office' && !scopedDocs().length ? '<div class="empty">Your office has no documents yet. Press Upload document in the menu (on a phone, under More).</div>'
           : scope === 'restricted' && !scopedDocs().length ? '<div class="empty">There are no Private documents for you yet. Press All Documents to see the ones for all users.</div>' : '<div class="empty">No documents to show. Try another keyword, category or date, or check back later.</div>');
     }
 

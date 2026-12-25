@@ -26,22 +26,23 @@
       <div class="menu" id="menu">
         <nav class="menulist" id="tabs" aria-label="Menu" hidden>
           <div class="menuhead"><strong>More</strong></div>
-          <div class="menugroup">
-            <button type="button" class="menuitem" data-tab="manage" data-icon="docs" data-bar="Documents">Manage documents</button>
+          <div class="menugroup" aria-label="Documents and letters">
+            <button type="button" class="menuitem" data-tab="manage" data-icon="home" data-bar="Home" data-home>Documents</button>
             <button type="button" class="menuitem" data-tab="upload" data-icon="upload" data-bar="Upload">Upload document</button>
             <button type="button" class="menuitem" data-tab="letters" data-icon="mail" data-bar="My letters">My letters</button>
             <button type="button" class="menuitem" data-tab="letters" data-newletter data-icon="write" data-hint="Write a letter and send it">New letter</button>
           </div>
-          <div class="menugroup">
-            <button type="button" class="menuitem" data-tab="categories" data-admin-only data-icon="folder" data-hint="Names used to file documents">Categories</button>
-            <button type="button" class="menuitem" data-tab="members" data-admin-only data-icon="staff" data-hint="People, their groups and roles">Staff</button>
+          <div class="menugroup" aria-label="Set up">
+            <button type="button" class="menuitem" data-tab="members" data-admin-only data-icon="staff" data-hint="Names, groups and roles">Staff</button>
             <button type="button" class="menuitem" data-tab="interventions" data-admin-only data-icon="list" data-hint="Programmes and their coordinators">Interventions</button>
+            <button type="button" class="menuitem" data-tab="categories" data-admin-only data-icon="folder" data-hint="Names used to file documents">Categories</button>
             <button type="button" class="menuitem" data-tab="ownertools" hidden data-icon="tools" data-hint="Upkeep of the website">Owner tools</button>
           </div>
         </nav>
       </div>
-      <a href="<?= switchUrl ?>" target="_top" title="Choose another Google account for the staff area. You stay signed in to your other Google apps.">Switch account</a>
-      <a class="signout" href="https://atulchamba.github.io/DIET-Chamba-WebSite/" target="_top" title="Leave the staff area and go back to the public website">Exit to website</a>
+      <a class="switchsite" href="https://atulchamba.github.io/DIET-Chamba-WebSite/" target="_top" title="Go to the public website. You stay signed in.">Public website</a>
+      <a href="<?= switchUrl ?>" target="_top" title="Choose another Google account for the users’ area. You stay signed in to your other Google apps.">Switch account</a>
+      <a class="signout" href="https://atulchamba.github.io/DIET-Chamba-WebSite/" target="_top" title="Sign out on this device and go to the public website">Sign out</a>
     </div>
   </header>
   <?!= include_('MenuUi') ?>
@@ -158,7 +159,7 @@
           <div class="field full" id="audienceField" hidden>
             <span class="label">Who may open it (Private documents) *</span>
             <div class="groupchecks" id="audienceChecks" role="group" aria-label="Groups that may open this document"></div>
-            <span class="note">Only the ticked groups see this document in the Staff area. "Heads only" is the BPO, the BEEO, or the Principal, Headmaster or Head Teacher; they can still assign the letter to their own staff. "Concerned Coordinator" is the coordinator chosen above. Uploaders, Publishers and Administrators can always see it.</span>
+            <span class="note">Only the ticked groups see this document in the Users’ area. "Heads only" is the BPO, the BEEO, or the Principal, Headmaster or Head Teacher; they can still assign the letter to their own staff. "Concerned Coordinator" is the coordinator chosen above. Uploaders, Publishers and Administrators can always see it.</span>
           </div>
           <div class="field" data-publish-only>
             <label for="status">Publication status</label>
@@ -283,7 +284,7 @@
         </table>
       </div>
       <p class="note"><strong>DIET</strong> group (called Staff before): all DIET employees. They open the Private documents ticked for DIET, and their letters; they cannot upload. People of other offices belong in the group of their own office, with its block or UDISE code. <strong>DEOs, BPOs, BEEOs, GSSS, GHS, GMS, GPS</strong>: open the Private documents ticked for their group. <strong>Uploader</strong>: also uploads (saved as Private Drafts). <strong>Publisher</strong>: also publishes and edits documents. <strong>Administrator</strong>: everything, including this page. Anyone with a role (Uploader, Publisher, Administrator) gets editor access to the website's Drive folder and database.</p>
-      <p class="note">DEOs can enter BEEOs, BPOs and schools in the <strong>DEO directory</strong> on their Staff area page. They are added here automatically within 15 minutes and are marked "DEO directory". To change or remove them, ask a DEO to edit the directory: changes made here are put back on the next run.</p>
+      <p class="note">DEOs can enter BEEOs, BPOs and schools in the <strong>DEO directory</strong> on their Users’ area page. They are added here automatically within 15 minutes and are marked "DEO directory". To change or remove them, ask a DEO to edit the directory: changes made here are put back on the next run.</p>
     </section>
 
     <section id="ownertools" class="panel" hidden>
@@ -856,7 +857,7 @@ var ListTools = (function() {
         const groups = state.groups || ['DIET'];
         const pick = document.getElementById('memberGroup');
         const keepGroup = pick.value;
-        pick.innerHTML = `<option value="">No sign-in (contact only)</option><optgroup label="Staff area (sees documents)">${groups.map(g => `<option>${esc(g)}</option>`).join('')}</optgroup>
+        pick.innerHTML = `<option value="">No sign-in (contact only)</option><optgroup label="Users’ area (sees documents)">${groups.map(g => `<option>${esc(g)}</option>`).join('')}</optgroup>
           <optgroup label="Role (upload and manage documents)"><option>Uploader</option><option>Publisher</option><option>Administrator</option></optgroup>`;
         pick.value = keepGroup;
         const blocks = state.blocks || [];

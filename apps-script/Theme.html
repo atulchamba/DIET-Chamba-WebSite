@@ -174,6 +174,11 @@ header .hlogo{flex:0 0 auto;width:36px;height:36px;margin:0;border-radius:var(--
   .menulist .menuitem{min-height:42px;padding:6px var(--s-3);border-radius:var(--r-md);font-size:var(--fs-base);font-weight:550}
   .acct .menulist .menuitem.active{background:var(--primary-50);color:var(--primary-700);font-weight:650;box-shadow:inset 3px 0 0 #f59e0b}
   .menulist .active svg{stroke:var(--primary-600)}
+  .menuname{padding:0 var(--s-3) 4px;color:var(--n-600);font-size:var(--fs-xs);font-weight:650}
+  /* The link to the public website: the website has "Users’ area" in the same place (styles.css) */
+  .acct .menusite .menuitem{border:1px solid var(--n-300);color:var(--primary-700);font-weight:650}
+  .menusite svg{stroke:var(--primary-600)}
+  .menulist .menusite+.menugroup{margin-top:var(--s-2);border-top:0}
   .lookitem{padding:6px var(--s-3);color:var(--n-800);font-weight:550}
   .look{display:flex;margin:2px 0 0}
   .look button{flex:1 1 0;min-height:34px;padding:0;font-size:var(--fs-sm)}
@@ -184,20 +189,24 @@ header .hlogo{flex:0 0 auto;width:36px;height:36px;margin:0;border-radius:var(--
   :root{--bar-h:64px}
   body:has(#menu:not([hidden])){padding-bottom:calc(var(--bar-h) + env(safe-area-inset-bottom,0px))}
   body:has(#menu:not([hidden])) .tabbar{position:fixed;z-index:92;left:0;right:0;bottom:0;display:flex;padding-bottom:env(safe-area-inset-bottom,0px);background:var(--n-0);border-top:1px solid var(--n-200);box-shadow:0 -4px 16px -8px rgba(16,24,40,.18)}
-  .tabbar button,.tabbar .homebtn{position:relative;flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:var(--bar-h);padding:0 2px;border:0;background:transparent;color:var(--n-600);font:inherit;font-size:var(--fs-xs);font-weight:600;text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .tabbar button,.tabbar a{position:relative;flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:var(--bar-h);padding:0 2px;border:0;background:transparent;color:var(--n-600);font:inherit;font-size:var(--fs-xs);font-weight:600;text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
   .tabbar svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-  @media(max-width:350px){.tabbar button,.tabbar .homebtn{font-size:11px}}
+  @media(max-width:350px){.tabbar button,.tabbar a{font-size:11px}}
   .tabbar .active{color:var(--primary-700)}
-  .tabbar .active::before{content:"";position:absolute;top:-1px;left:22%;right:22%;height:4px;border-radius:0 0 4px 4px;background:#f59e0b}
-  .tabbar button:focus-visible,.homebtn:focus-visible{outline-offset:-3px}
+  .tabbar .homebtn.active i{box-shadow:0 0 0 2px #f59e0b,var(--sh-sm)}
+  .tabbar .active:not(.homebtn)::before{content:"";position:absolute;top:-1px;left:22%;right:22%;height:4px;border-radius:0 0 4px 4px;background:#f59e0b}
+  .tabbar button:focus-visible,.tabbar a:focus-visible{outline-offset:-3px}
   .homebtn i{display:flex;align-items:center;justify-content:center;width:48px;height:48px;margin-top:-24px;border:3px solid var(--n-0);border-radius:50%;background:var(--fill);color:#fff;box-shadow:0 0 0 1px var(--n-200),var(--sh-sm)}
   .tabbar .menucount{position:absolute;top:6px;left:calc(50% + 6px);min-width:18px;padding:0 5px;font-size:11px;line-height:18px}
   /* More: a full page above the bar */
   body:has(#tabs:not([hidden])){overflow:hidden}
   .menulist{position:fixed;z-index:91;top:0;left:0;right:0;bottom:calc(var(--bar-h) + env(safe-area-inset-bottom,0px));width:auto;max-width:none;overflow-y:auto;overscroll-behavior:contain;padding:var(--s-5) var(--s-4);border:0;border-radius:0;box-shadow:none;background:var(--n-50)}
+  .menusite{display:none!important}
+  .menuname{padding:var(--s-3) var(--s-4) 0;color:var(--n-600);font-size:var(--fs-sm);font-weight:650}
   .menuhead{margin-bottom:var(--s-4);color:var(--n-900);font-size:28px;line-height:1.2}
   .menugroup{display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--n-200);border-radius:var(--r-xl);background:var(--n-0)}
   .menugroup+.menugroup{margin-top:var(--s-4);padding-top:0;border-top:1px solid var(--n-200)}
+  .menusite+.menugroup{margin-top:0}
   .menugroup:not(:has(button:not([hidden]):not([data-bar]),a)){display:none}
   .menulist .menuitem[data-bar]{display:none}
   .menulist .menuitem{min-height:68px;gap:var(--s-4);padding:var(--s-3) var(--s-4);border-radius:0;font-size:16px;font-weight:650}

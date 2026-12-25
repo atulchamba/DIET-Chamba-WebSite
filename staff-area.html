@@ -188,6 +188,11 @@ header .hlogo{flex:0 0 auto;width:36px;height:36px;margin:0;border-radius:var(--
   .menulist .menuitem{min-height:42px;padding:6px var(--s-3);border-radius:var(--r-md);font-size:var(--fs-base);font-weight:550}
   .acct .menulist .menuitem.active{background:var(--primary-50);color:var(--primary-700);font-weight:650;box-shadow:inset 3px 0 0 #f59e0b}
   .menulist .active svg{stroke:var(--primary-600)}
+  .menuname{padding:0 var(--s-3) 4px;color:var(--n-600);font-size:var(--fs-xs);font-weight:650}
+  /* The link to the public website: the website has "Users’ area" in the same place (styles.css) */
+  .acct .menusite .menuitem{border:1px solid var(--n-300);color:var(--primary-700);font-weight:650}
+  .menusite svg{stroke:var(--primary-600)}
+  .menulist .menusite+.menugroup{margin-top:var(--s-2);border-top:0}
   .lookitem{padding:6px var(--s-3);color:var(--n-800);font-weight:550}
   .look{display:flex;margin:2px 0 0}
   .look button{flex:1 1 0;min-height:34px;padding:0;font-size:var(--fs-sm)}
@@ -198,20 +203,24 @@ header .hlogo{flex:0 0 auto;width:36px;height:36px;margin:0;border-radius:var(--
   :root{--bar-h:64px}
   body:has(#menu:not([hidden])){padding-bottom:calc(var(--bar-h) + env(safe-area-inset-bottom,0px))}
   body:has(#menu:not([hidden])) .tabbar{position:fixed;z-index:92;left:0;right:0;bottom:0;display:flex;padding-bottom:env(safe-area-inset-bottom,0px);background:var(--n-0);border-top:1px solid var(--n-200);box-shadow:0 -4px 16px -8px rgba(16,24,40,.18)}
-  .tabbar button,.tabbar .homebtn{position:relative;flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:var(--bar-h);padding:0 2px;border:0;background:transparent;color:var(--n-600);font:inherit;font-size:var(--fs-xs);font-weight:600;text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .tabbar button,.tabbar a{position:relative;flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:var(--bar-h);padding:0 2px;border:0;background:transparent;color:var(--n-600);font:inherit;font-size:var(--fs-xs);font-weight:600;text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
   .tabbar svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-  @media(max-width:350px){.tabbar button,.tabbar .homebtn{font-size:11px}}
+  @media(max-width:350px){.tabbar button,.tabbar a{font-size:11px}}
   .tabbar .active{color:var(--primary-700)}
-  .tabbar .active::before{content:"";position:absolute;top:-1px;left:22%;right:22%;height:4px;border-radius:0 0 4px 4px;background:#f59e0b}
-  .tabbar button:focus-visible,.homebtn:focus-visible{outline-offset:-3px}
+  .tabbar .homebtn.active i{box-shadow:0 0 0 2px #f59e0b,var(--sh-sm)}
+  .tabbar .active:not(.homebtn)::before{content:"";position:absolute;top:-1px;left:22%;right:22%;height:4px;border-radius:0 0 4px 4px;background:#f59e0b}
+  .tabbar button:focus-visible,.tabbar a:focus-visible{outline-offset:-3px}
   .homebtn i{display:flex;align-items:center;justify-content:center;width:48px;height:48px;margin-top:-24px;border:3px solid var(--n-0);border-radius:50%;background:var(--fill);color:#fff;box-shadow:0 0 0 1px var(--n-200),var(--sh-sm)}
   .tabbar .menucount{position:absolute;top:6px;left:calc(50% + 6px);min-width:18px;padding:0 5px;font-size:11px;line-height:18px}
   /* More: a full page above the bar */
   body:has(#tabs:not([hidden])){overflow:hidden}
   .menulist{position:fixed;z-index:91;top:0;left:0;right:0;bottom:calc(var(--bar-h) + env(safe-area-inset-bottom,0px));width:auto;max-width:none;overflow-y:auto;overscroll-behavior:contain;padding:var(--s-5) var(--s-4);border:0;border-radius:0;box-shadow:none;background:var(--n-50)}
+  .menusite{display:none!important}
+  .menuname{padding:var(--s-3) var(--s-4) 0;color:var(--n-600);font-size:var(--fs-sm);font-weight:650}
   .menuhead{margin-bottom:var(--s-4);color:var(--n-900);font-size:28px;line-height:1.2}
   .menugroup{display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--n-200);border-radius:var(--r-xl);background:var(--n-0)}
   .menugroup+.menugroup{margin-top:var(--s-4);padding-top:0;border-top:1px solid var(--n-200)}
+  .menusite+.menugroup{margin-top:0}
   .menugroup:not(:has(button:not([hidden]):not([data-bar]),a)){display:none}
   .menulist .menuitem[data-bar]{display:none}
   .menulist .menuitem{min-height:68px;gap:var(--s-4);padding:var(--s-3) var(--s-4);border-radius:0;font-size:16px;font-weight:650}
@@ -764,7 +773,7 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
       <img class="logo" src="./icons/logo-192.png" alt="DIET Chamba logo" width="64" height="64">
       <div>
         <h1>DIET CHAMBA</h1>
-        <p>Staff area</p>
+        <p>Users’ area</p>
       </div>
     </div>
     <div id="who">Verifying your account…</div>
@@ -800,28 +809,33 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
       <div class="menu" id="menu" hidden>
         <nav class="menulist" id="tabs" aria-label="Menu" hidden>
           <div class="menuhead"><strong>More</strong></div>
-          <div class="menugroup">
-            <button type="button" class="menuitem active" data-tab="docsPanel" data-icon="docs" data-bar="Documents">Documents</button>
-            <button type="button" class="menuitem" data-tab="officePanel" id="officeTab" hidden data-icon="upload" data-hint="Add a document of your office">Upload for my office</button>
+          <div class="menugroup" aria-label="Documents and letters">
+            <button type="button" class="menuitem active" data-tab="docsPanel" data-icon="home" data-bar="Home" data-home>Documents</button>
+            <button type="button" class="menuitem" data-tab="officePanel" id="officeTab" hidden data-icon="upload" data-hint="Add a document of your office">Upload document</button>
             <button type="button" class="menuitem" data-tab="lettersPanel" data-icon="mail" data-bar="My letters">My letters</button>
             <button type="button" class="menuitem" data-tab="lettersPanel" data-newletter data-icon="write" data-bar="New letter">New letter</button>
+          </div>
+          <div class="menugroup" aria-label="Lists">
             <button type="button" class="menuitem" data-tab="dirPanel" id="dirTab" hidden data-icon="list" data-hint="Schools and offices of each block">DEO directory</button>
           </div>
         </nav>
       </div>
-      <a href="staff.html?switch=1" target="_top" title="Choose another Google account for the staff area. You stay signed in to your other Google apps.">Switch account</a>
-      <a class="signout" href="./" target="_top" title="Leave the staff area and go back to the public website">Exit to website</a>
+      <a class="switchsite" href="./" target="_top" title="Go to the public website. You stay signed in.">Public website</a>
+      <a href="staff.html?switch=1" target="_top" title="Choose another Google account for the users’ area. You stay signed in to your other Google apps.">Switch account</a>
+      <a class="signout" href="./" target="_top" title="Sign out on this device and go to the public website">Sign out</a>
     </div>
   </header>
-  <!-- The menu of the staff pages: shared by Admin.html and Members.html (included by
-     include_('MenuUi') right after the header). On a computer it is always there, on the left. On a
-     phone a bar at the bottom of the screen has the most used items (data-bar="short name"), Home
-     (the public website) in the centre and More, a full page with the other items, "Switch account" and "Exit to website".
-     Styles: Theme.html, section 3. Each page handles the item presses. -->
+  <!-- The menu of the users' area: shared by Admin.html and Members.html (included by
+     include_('MenuUi') right after the header). On a computer it is always there, on the left, in named
+     groups (aria-label of each .menugroup). On a phone a bar at the bottom of the screen has the most
+     used items (data-bar="short name"), Home (data-home: the documents) in the centre, the link to the
+     public website fourth, as "User login" is there, and More, a full page with the other items.
+     The website's own menu is index.html. Styles: Theme.html, section 3. Each page handles the item presses. -->
 <script>
   (function() {
     const ICONS = {
       home: '<path d="M4 11.5 12 4l8 7.5M6 10v10h12V10"/>',
+      site: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5.5 5 12.5 0 18M12 3c-5 5.5-5 12.5 0 18"/>',
       docs: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
       upload: '<path d="M12 16V4M7 9l5-5 5 5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>',
       mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
@@ -838,18 +852,39 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
     const menu = document.getElementById('menu');
     const list = document.getElementById('tabs');
 
-    // The phone page's own copies of the header's account links.
+    // The link to the public website: first on the left of a computer (phones have it on the bar).
+    const site = document.querySelector('.acct > a.switchsite');
+    const toSite = document.createElement('div');
+    toSite.className = 'menugroup menusite';
+    const siteItem = site.cloneNode(true);
+    siteItem.classList.add('menuitem');
+    siteItem.dataset.icon = 'site';
+    toSite.appendChild(siteItem);
+    list.insertBefore(toSite, list.querySelector('.menugroup'));
+
+    // The menu's own copies of the header's account links.
     const account = document.createElement('div');
     account.className = 'menugroup menuaccount';
-    document.querySelectorAll('.acct > a').forEach(link => {
+    account.setAttribute('aria-label', 'Account');
+    document.querySelectorAll('.acct > a:not(.switchsite)').forEach(link => {
       const copy = link.cloneNode(true);
       copy.classList.add('menuitem');
-      const exit = link.classList.contains('signout');
-      copy.dataset.icon = exit ? 'exit' : 'account';
-      copy.dataset.hint = exit ? 'Back to the DIET Chamba website' : 'Sign in with another Google account';
+      const out = link.classList.contains('signout');
+      copy.dataset.icon = out ? 'exit' : 'account';
+      copy.dataset.hint = out ? 'Ends your sign-in on this device' : 'Sign in with another Google account';
       account.appendChild(copy);
     });
     list.appendChild(account);
+
+    // The name of each group stands above it.
+    list.querySelectorAll('.menugroup[aria-label]').forEach(group => {
+      group.setAttribute('role', 'group');
+      const name = document.createElement('div');
+      name.className = 'menuname';
+      name.setAttribute('aria-hidden', 'true');
+      name.textContent = group.getAttribute('aria-label');
+      group.prepend(name);
+    });
 
     list.querySelectorAll('[data-icon]').forEach(item => {
       const label = item.textContent.trim();
@@ -885,24 +920,34 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
       button.addEventListener('click', () => { item.click(); window.scrollTo(0, 0); });
       return { item: item, button: button };
     });
+    // My letters first, on both pages.
+    const letters = barItems.find(x => x.item.dataset.icon === 'mail');
+    if (letters) bar.prepend(letters.button);
+    // Home goes to the centre, as a round button; the public website after it.
+    const home = barItems.find(x => 'home' in x.item.dataset).button;
+    home.classList.add('homebtn');
+    const round = document.createElement('i');
+    home.prepend(round);
+    round.appendChild(home.querySelector('svg'));
+    bar.appendChild(home);
+    const siteButton = site.cloneNode(false);
+    siteButton.className = '';
+    siteButton.setAttribute('aria-label', 'Public website');
+    siteButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS.site + '</svg><span>Website</span>';
+    bar.appendChild(siteButton);
     const more = barButton('more', 'More');
     more.setAttribute('aria-expanded', 'false');
     more.addEventListener('click', () => window.setMenuOpen(list.hidden, true));
-    // Home, in the centre: the public website. The sign-in stays, so Staff login comes straight back.
-    const home = document.createElement('a');
-    home.className = 'homebtn';
-    home.href = document.querySelector('.acct > a.signout').href;
-    home.target = '_top';
-    home.innerHTML = '<i><svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS.home + '</svg></i><span>Home</span>';
-    home.addEventListener('click', event => {
-      // A chosen file counts even where its own box is hidden behind a drop area.
+    document.body.appendChild(bar);
+
+    // Leaving with a form part filled: ask first. A chosen file counts even where its own box is hidden
+    // behind a drop area.
+    [siteItem, siteButton].forEach(link => link.addEventListener('click', event => {
       const seen = x => (x.type === 'file' ? x.form : x).getClientRects().length > 0;
       const typed = Array.from(document.querySelectorAll('form input,form textarea')).some(x =>
         !/^(checkbox|radio|hidden|search|date|button|submit)$/.test(x.type) && seen(x) && x.value.trim() && x.value !== x.defaultValue);
-      if (typed && !confirm('Leave the staff area? What you have filled in on this page is lost.')) event.preventDefault();
-    });
-    bar.insertBefore(home, barItems[Math.ceil(barItems.length / 2)].button);
-    document.body.appendChild(bar);
+      if (typed && !confirm('Go to the public website? What you have filled in on this page is lost.')) event.preventDefault();
+    }));
 
     // The open page is marked on the bar: More while it is open, or for a section that is under it.
     let current = null;
@@ -1119,7 +1164,7 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
     </section>
     <section id="officePanel" hidden>
       <div class="panel">
-        <h2>Upload for my office</h2>
+        <h2>Upload a document of my office</h2>
         <p class="meta" id="ofName"></p>
         <form id="ofForm" autocomplete="off">
           <div class="form">
@@ -3038,7 +3083,7 @@ var ListTools = (function() {
           </div>
           ${CardKit.uploaderHtml(d.uploadedBy, d.uploaderEmail, d.uploadedAt)}
         </article>`).join('') :
-        (Saved.emptyText(scopedDocs()) ? `<div class="empty">${Saved.emptyText(scopedDocs())}</div>` : scope === 'office' && !scopedDocs().length ? '<div class="empty">Your office has no documents yet. Press Upload for my office in the menu (on a phone, under More).</div>'
+        (Saved.emptyText(scopedDocs()) ? `<div class="empty">${Saved.emptyText(scopedDocs())}</div>` : scope === 'office' && !scopedDocs().length ? '<div class="empty">Your office has no documents yet. Press Upload document in the menu (on a phone, under More).</div>'
           : scope === 'restricted' && !scopedDocs().length ? '<div class="empty">There are no Private documents for you yet. Press All Documents to see the ones for all users.</div>' : '<div class="empty">No documents to show. Try another keyword, category or date, or check back later.</div>');
     }
 
