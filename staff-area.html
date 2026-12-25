@@ -481,9 +481,7 @@ tbody tr:hover>td{background:var(--n-25)}
 tbody tr:last-child>td{border-bottom:0}
 .rowactions{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .rowactions select{height:var(--ctl-h-sm);min-height:var(--ctl-h-sm);font-size:var(--fs-sm)}
-.ivtable .ivrow td{border-bottom:0;padding-bottom:var(--s-1)}
-.ivtable .ivact td{padding-top:0;padding-bottom:var(--s-3)}
-.ivtable .ivact:hover>td,.ivtable .ivrow:hover>td{background:transparent}
+.ivtable .rowactions{margin-top:var(--s-2);font-weight:400}
 tr.docrow td{border-bottom:0;padding-bottom:6px}
 tr.actionrow td{padding-top:var(--s-1);padding-bottom:var(--s-3);background:var(--n-50);border-bottom:1px solid var(--n-200)}
 .st{font-size:var(--fs-xs);font-weight:600;color:var(--n-500)}
@@ -746,6 +744,8 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
   table.stack td[colspan]::before{content:none}
   table.stack td.cellname{display:block;padding:0 0 var(--s-2);margin-bottom:var(--s-1);border-bottom:1px solid var(--n-100);font-size:var(--fs-md)}
   table.stack td.cellname::before{content:none}
+  .ivtable td.cellname>div{white-space:normal;overflow:visible}
+  .ivtable .rowactions .btn{flex:1 1 0}
   table.stack td select{width:100%;min-width:0}
   table.stack td.cellactions{display:flex;gap:var(--s-2);padding-top:var(--s-3);white-space:normal}
   table.stack td.cellactions::before{content:none}
@@ -3323,7 +3323,7 @@ var ListTools = (function() {
       document.getElementById('dCount').textContent = list.length + ' of ' + dirEntries.length + ' entr' + (dirEntries.length === 1 ? 'y' : 'ies');
       document.getElementById('dRows').innerHTML = list.map(e => `<tr>
           <td data-label="Group">${esc(e.group)}</td><td data-label="Name" class="cellname">${esc(e.name)}</td><td data-label="School / Office">${esc(e.office)}</td><td data-label="Block">${esc(e.block)}</td>
-          <td data-label="UDISE">${esc(e.udise)}</td><td data-label="WhatsApp number">${esc(e.mobile)}${waChip(e.mobile)}</td><td data-label="Email">${esc(e.email)}</td>
+          <td data-label="UDISE">${esc(e.udise)}</td><td data-label="WhatsApp number">${phoneLinks(e.mobile, esc(e.mobile))}</td><td data-label="Email">${esc(e.email)}</td>
           <td data-label="Access"><span class="st ${statusClass(e.status)}">${esc(e.status || '')}</span><div class="st">by ${esc(e.enteredBy)}${e.updatedAt ? ', ' + esc(e.updatedAt) : ''}</div></td>
           <td data-label="" class="cellactions"><button type="button" class="btn secondary" data-edit="${esc(e.id)}">Edit</button>
               <button type="button" class="btn red" data-del="${esc(e.id)}">Remove</button></td>
@@ -3569,14 +3569,19 @@ document.addEventListener('click', function(ev) {
   .wa-btn.sent { background: #667085; }
   .wa-link { color: #128c4a; font-weight: 600; text-decoration: none; white-space: nowrap; }
   .wa-link:hover { text-decoration: underline; }
+  .call-link { color: var(--primary-600, #233c7a); }
+  .phonelinks { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; }
+  .phoneacts { display: inline-flex; gap: 16px; }
+  .phoneacts a { padding: 6px 0; }
+  .stack td[data-label="WhatsApp number"]::before { white-space: normal; }
 </style>
 <script>
-  // A WhatsApp chat link for a 10-digit Indian number (+91, 91 or 0 in front is dropped), or ''.
+  // 91 and a 10-digit Indian mobile number (+91, 91 or 0 in front is dropped), or '' (a landline too).
   function waNumber(v) {
     let d = String(v == null ? '' : v).replace(/\D/g, '');
     if (d.length === 11 && d.charAt(0) === '0') d = d.slice(1);
     if (d.length === 12 && d.slice(0, 2) === '91') d = d.slice(2);
-    return /^\d{10}$/.test(d) ? '91' + d : '';
+    return /^[6-9]\d{9}$/.test(d) ? '91' + d : '';
   }
   function waLink(number, text) {
     const n = waNumber(number);
@@ -3586,6 +3591,17 @@ document.addEventListener('click', function(ev) {
   function waChip(number) {
     const href = waLink(number);
     return href ? ` <a class="wa-link" href="${href}" target="_blank" rel="noopener noreferrer" title="Open a WhatsApp chat">WhatsApp</a>` : '';
+  }
+  // A "Call" link for a number: mobiles as +91, a landline as typed. '' when it is not one number.
+  function callChip(number) {
+    const n = waNumber(number);
+    const digits = String(number == null ? '' : number).replace(/\D/g, '');
+    const tel = n ? '+' + n : (digits.length >= 6 && digits.length <= 13 ? digits : '');
+    return tel ? ` <a class="wa-link call-link" href="tel:${tel}" title="Call ${tel}">Call</a>` : '';
+  }
+  // A number in a list with its Call and WhatsApp links. safe = the number already escaped for HTML.
+  function phoneLinks(number, safe) {
+    return number ? `<div class="phonelinks"><span>${safe}</span><span class="phoneacts">${callChip(number)}${waChip(number)}</span></div>` : '';
   }
   function showWhatsApp(result) {
     const list = result && Array.isArray(result.whatsapp) ? result.whatsapp : [];

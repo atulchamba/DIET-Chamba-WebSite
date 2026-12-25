@@ -3972,7 +3972,7 @@ function saveIntervention(name, coordinator, designation, phone, email, mode) {
     let message;
     let linked = [];
     if (index >= 0 && mode === 'add') {
-      throw new Error('"' + String(rows[index][0]).trim() + '" is already in the list. Use Edit on its row to choose the coordinator.');
+      throw new Error('"' + String(rows[index][0]).trim() + '" is already in the list. Use Edit below it to change the coordinator.');
     }
     if (index >= 0) {
       const target = sh.getRange(index + 2, 2, 1, 4);
@@ -3993,7 +3993,7 @@ function saveIntervention(name, coordinator, designation, phone, email, mode) {
     } else {
       appendTextRow_(sh, [name, coordinator, designation, phone, email]);
       audit_(actor, 'ADD_INTERVENTION', '', name + (coordinator ? ' -> ' + coordinator : ''));
-      message = coordinator ? 'Intervention added.' : '"' + name + '" was added. Use Edit on its row to choose its coordinator.';
+      message = coordinator ? '"' + name + '" was added with ' + coordinator + ' as its coordinator.' : '"' + name + '" was added. Use Edit below it to choose its coordinator.';
     }
     const lockWarning = existed ? '' : applySheetLocks_();
     lock.releaseLock();
