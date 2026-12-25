@@ -1,0 +1,72 @@
+<!-- Saved documents on the staff pages (Admin.html and Members.html): a bookmark on each card and a
+     Saved button beside Search that shows only those. The list is kept on this device alone, under
+     the name the public website used before documents moved here, so older bookmarks are still there. -->
+<script>
+  const Saved = (function() {
+    const KEY = 'diet-chamba-saved-v1';
+    const ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4.5L6 21z"/></svg>';
+    const safe = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+    let ids = [];
+    let only = false;
+    let toggle = null;
+    let changed = () => {};
+
+    function read() {
+      try {
+        const list = JSON.parse(localStorage.getItem(KEY) || '[]');
+        ids = Array.isArray(list) ? list.map(String) : [];
+      } catch (e) { /* storage blocked: kept until the page closes */ }
+    }
+    const has = d => ids.includes(String(d.id));
+
+    function mark(button) {
+      const on = ids.includes(button.dataset.save);
+      button.setAttribute('aria-pressed', String(on));
+      button.title = on ? 'Remove from Saved' : 'Save on this device';
+    }
+
+    /** Puts the Saved button beside Search, after ListTools.mount(host). */
+    function mount(host, onChange) {
+      changed = onChange;
+      const search = host.querySelector('[data-k="stoggle"]');
+      toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'searchtoggle savedtoggle';
+      toggle.innerHTML = ICON + 'Saved';
+      toggle.setAttribute('aria-pressed', 'false');
+      toggle.addEventListener('click', () => {
+        only = !only;
+        toggle.classList.toggle('on', only);
+        toggle.setAttribute('aria-pressed', String(only));
+        changed();
+      });
+      search.before(toggle);
+    }
+
+    document.addEventListener('click', event => {
+      const button = event.target.closest && event.target.closest('[data-save]');
+      if (!button) return;
+      read();   // another tab may have changed the list
+      const i = ids.indexOf(button.dataset.save);
+      if (i === -1) ids.push(button.dataset.save); else ids.splice(i, 1);
+      try { localStorage.setItem(KEY, JSON.stringify(ids)); } catch (e) { /* kept until the page closes */ }
+      if (only) changed(); else mark(button);
+    });
+    window.addEventListener('storage', event => {
+      if (event.key !== KEY) return;
+      read();
+      if (only) changed(); else document.querySelectorAll('[data-save]').forEach(mark);
+    });
+    read();
+
+    return {
+      mount: mount,
+      /** The list to show: all of it, or only the saved ones while Saved is on. */
+      filter: list => only ? list.filter(has) : list,
+      /** The bookmark for a card. */
+      button: d => `<button type="button" class="savebtn" data-save="${safe(d.id)}" aria-pressed="${has(d)}" aria-label="Save ${safe(d.title)}" title="${has(d) ? 'Remove from Saved' : 'Save on this device'}">${ICON}</button>`,
+      /** What to say when the list is empty because nothing in it is saved, else ''. */
+      emptyText: list => only && !list.some(has) ? 'Nothing saved here yet. Press Saved again to see every document, then press the bookmark on the ones to keep. They are saved on this device only.' : ''
+    };
+  })();
+</script>

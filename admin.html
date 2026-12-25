@@ -390,6 +390,15 @@ p.note.full{margin:0}
 .docs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr));gap:var(--s-4);margin-top:var(--s-2)}
 .docs>*{min-width:0}
 .doc{position:relative;display:flex;flex-direction:column;min-width:0;padding:var(--s-5);background:var(--n-0);border:1.5px solid var(--n-400);border-radius:var(--r-xl);box-shadow:var(--sh-xs);overflow-wrap:anywhere;transition:box-shadow .2s var(--ease),border-color .2s var(--ease)}
+/* Saved (SavedUi.html): the bookmark on a card, and the button beside Search */
+.savebtn{position:absolute;top:var(--s-2);right:var(--s-2);display:flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;border:0;border-radius:var(--r-full);background:transparent;color:var(--n-500);cursor:pointer}
+.savebtn:hover{background:var(--n-100);color:var(--n-800)}
+.savebtn[aria-pressed="true"]{color:var(--primary-700)}
+.savebtn[aria-pressed="true"] svg{fill:currentColor}
+.savebtn svg,.savedtoggle svg{flex:none;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.savedtoggle{margin-left:auto}
+@media(max-width:350px){.khead .searchtoggle{padding:0 10px}}
+.savedtoggle svg{width:16px;height:16px;margin-left:-3px}
 .doc:hover{border-color:var(--n-500);box-shadow:var(--sh-md)}
 .doc h3{margin:var(--s-2) 0 var(--s-2);padding:0;border:0;font-size:var(--fs-md);font-weight:650;line-height:1.4;color:var(--n-900)}
 .doc .serial{display:flex;align-items:center;justify-content:center;align-self:center;min-width:40px;height:40px;margin:0 auto var(--s-3);padding:0 8px;border:1.5px solid var(--danger-600);border-radius:var(--r-full);background:var(--danger-50);color:var(--danger-600);font-size:var(--fs-md);font-weight:700;font-variant-numeric:tabular-nums;line-height:1}
@@ -975,6 +984,79 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
       if (list.hidden) return;
       if (event.key === 'Escape') { event.preventDefault(); window.setMenuOpen(false, true); }
     });
+  })();
+</script>
+
+  <!-- Saved documents on the staff pages (Admin.html and Members.html): a bookmark on each card and a
+     Saved button beside Search that shows only those. The list is kept on this device alone, under
+     the name the public website used before documents moved here, so older bookmarks are still there. -->
+<script>
+  const Saved = (function() {
+    const KEY = 'diet-chamba-saved-v1';
+    const ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4.5L6 21z"/></svg>';
+    const safe = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+    let ids = [];
+    let only = false;
+    let toggle = null;
+    let changed = () => {};
+
+    function read() {
+      try {
+        const list = JSON.parse(localStorage.getItem(KEY) || '[]');
+        ids = Array.isArray(list) ? list.map(String) : [];
+      } catch (e) { /* storage blocked: kept until the page closes */ }
+    }
+    const has = d => ids.includes(String(d.id));
+
+    function mark(button) {
+      const on = ids.includes(button.dataset.save);
+      button.setAttribute('aria-pressed', String(on));
+      button.title = on ? 'Remove from Saved' : 'Save on this device';
+    }
+
+    /** Puts the Saved button beside Search, after ListTools.mount(host). */
+    function mount(host, onChange) {
+      changed = onChange;
+      const search = host.querySelector('[data-k="stoggle"]');
+      toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'searchtoggle savedtoggle';
+      toggle.innerHTML = ICON + 'Saved';
+      toggle.setAttribute('aria-pressed', 'false');
+      toggle.addEventListener('click', () => {
+        only = !only;
+        toggle.classList.toggle('on', only);
+        toggle.setAttribute('aria-pressed', String(only));
+        changed();
+      });
+      search.before(toggle);
+    }
+
+    document.addEventListener('click', event => {
+      const button = event.target.closest && event.target.closest('[data-save]');
+      if (!button) return;
+      read();   // another tab may have changed the list
+      const i = ids.indexOf(button.dataset.save);
+      if (i === -1) ids.push(button.dataset.save); else ids.splice(i, 1);
+      try { localStorage.setItem(KEY, JSON.stringify(ids)); } catch (e) { /* kept until the page closes */ }
+      if (only) changed(); else mark(button);
+    });
+    window.addEventListener('storage', event => {
+      if (event.key !== KEY) return;
+      read();
+      if (only) changed(); else document.querySelectorAll('[data-save]').forEach(mark);
+    });
+    read();
+
+    return {
+      mount: mount,
+      /** The list to show: all of it, or only the saved ones while Saved is on. */
+      filter: list => only ? list.filter(has) : list,
+      /** The bookmark for a card. */
+      button: d => `<button type="button" class="savebtn" data-save="${safe(d.id)}" aria-pressed="${has(d)}" aria-label="Save ${safe(d.title)}" title="${has(d) ? 'Remove from Saved' : 'Save on this device'}">${ICON}</button>`,
+      /** What to say when the list is empty because nothing in it is saved, else ''. */
+      emptyText: list => only && !list.some(has) ? 'Nothing saved here yet. Press Saved again to see every document, then press the bookmark on the ones to keep. They are saved on this device only.' : ''
+    };
   })();
 </script>
 
@@ -3823,7 +3905,7 @@ var ListTools = (function() {
 
     function filteredDocs() {
       const reviewOnly = document.getElementById('reviewOnly').checked;
-      return ListTools.apply(listableDocs().filter(d => !reviewOnly || d.needsReview), d =>
+      return ListTools.apply(Saved.filter(listableDocs()).filter(d => !reviewOnly || d.needsReview), d =>
         [d.title, d.category, d.referenceNumber, d.fileName, d.sender, d.addressedTo, d.intervention, d.coordinator,
           d.description, d.issueDate, d.uploadedBy, d.uploadedByName].join(' '));
     }
@@ -3866,7 +3948,7 @@ var ListTools = (function() {
           actions.push(...LetterActions.buttons(d, assignedOf(d)));
         }
         return `<article class="doc">
-          ${CardKit.serialHtml(d)}
+          ${Saved.button(d)}${CardKit.serialHtml(d)}
           <div class="tags">${docTags(d)}</div>
           <h3>${esc(d.title)}</h3>
           <dl class="facts">${docFacts(d)}</dl>
@@ -3878,7 +3960,7 @@ var ListTools = (function() {
           <div class="actions rowactions">${actions.join('')}</div>
           ${uploaderNote(d)}
         </article>`;
-      }).join('') || '<div class="empty">No documents found.</div>';
+      }).join('') || `<div class="empty">${Saved.emptyText(listableDocs()) || 'No documents found.'}</div>`;
 
       document.getElementById('manageCount').textContent = docs.length + ' record(s)';
       document.getElementById('pageInfo').textContent = 'Page ' + managePage + ' of ' + pages;
@@ -4490,6 +4572,7 @@ var ListTools = (function() {
     document.getElementById('catList').addEventListener('click', handleTableAction);
     document.getElementById('catRequestRows').addEventListener('click', handleTableAction);
     ListTools.mount(document.getElementById('listTools'), () => { managePage = 1; renderManage(); });
+    Saved.mount(document.getElementById('listTools'), () => { managePage = 1; renderManage(); });
     document.getElementById('reviewOnly').addEventListener('change', () => { managePage = 1; renderManage(); });
 
     // Choosing an intervention fills in its coordinator; any other coordinator can then be chosen.

@@ -47,6 +47,7 @@
     </div>
   </header>
   <?!= include_('MenuUi') ?>
+  <?!= include_('SavedUi') ?>
 
   <main>
     <section id="dirPanel" hidden>
@@ -536,14 +537,14 @@ var ListTools = (function() {
     }
 
     function renderDocs() {
-      const docs = ListTools.apply(scopedDocs(), d =>
+      const docs = ListTools.apply(Saved.filter(scopedDocs()), d =>
         [d.title, d.category, d.intervention, d.coordinator, d.referenceNumber, d.description, d.sender, d.addressedTo, d.uploadedBy, d.uploaderEmail, d.issueDate].join(' '));
 
       document.getElementById('count').textContent = docs.length + ' document(s)';
       const fact = (label, value) => value ? `<div><dt>${label}</dt><dd>${esc(value)}</dd></div>` : '';
       document.getElementById('docs').innerHTML = docs.length ? docs.map(d => `
         <article class="doc">
-          ${CardKit.serialHtml(d)}
+          ${Saved.button(d)}${CardKit.serialHtml(d)}
           <div class="tags">${officeTags(d)}${d.isPublic || (officeDocs[d.id] || {}).visibility === 'Public' ? '' : '<span class="tag vis">Private</span>'}${d.category ? `<span class="tag">${esc(d.category)}</span>` : ''}${d.intervention ? `<span class="tag soft">${esc(d.intervention)}</span>` : ''}</div>
           <h3>${esc(d.title)}</h3>
           <dl class="facts">${fact('Office', d.office)}${fact('Dated:', d.issueDate)}${fact('Ref. no.', d.referenceNumber)}${fact('From', d.sender)}${fact('To', d.addressedTo)}${fact('For', officeFor(d.id))}</dl>
@@ -557,7 +558,7 @@ var ListTools = (function() {
           </div>
           ${CardKit.uploaderHtml(d.uploadedBy, d.uploaderEmail, d.uploadedAt)}
         </article>`).join('') :
-        (scope === 'office' && !scopedDocs().length ? '<div class="empty">Your office has no documents yet. Press Upload for my office in the menu (on a phone, under More).</div>'
+        (Saved.emptyText(scopedDocs()) ? `<div class="empty">${Saved.emptyText(scopedDocs())}</div>` : scope === 'office' && !scopedDocs().length ? '<div class="empty">Your office has no documents yet. Press Upload for my office in the menu (on a phone, under More).</div>'
           : scope === 'restricted' && !scopedDocs().length ? '<div class="empty">There are no Private documents for you yet. Press All Documents to see the public ones.</div>' : '<div class="empty">No documents to show. Try another keyword, category or date, or check back later.</div>');
     }
 
@@ -568,6 +569,7 @@ var ListTools = (function() {
     }
 
     ListTools.mount(document.getElementById('listTools'), renderDocs);
+    Saved.mount(document.getElementById('listTools'), renderDocs);
     document.querySelector('.scope').addEventListener('click', event => {
       const b = event.target.closest('button[data-scope]');
       if (b && b.dataset.scope !== scope) setScope(b.dataset.scope);
