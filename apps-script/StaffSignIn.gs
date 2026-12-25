@@ -70,7 +70,7 @@ function staffApi_() {
     runOwnerTask: runOwnerTask,
     getMyLetters: getMyLetters, assignLetter: assignLetter, submitLetterAction: submitLetterAction,
     reviewLetterAction: reviewLetterAction,
-    draftLetterWithAi: draftLetterWithAi, makeLetterPdf: makeLetterPdf,
+    draftLetterWithAi: draftLetterWithAi, makeLetterPdf: makeLetterPdf, addAddressee: addAddressee,
     addEnclosure: addEnclosure, lookupDocumentsBySerial: lookupDocumentsBySerial, createNewLetter: createNewLetter,
     recordLetterIssue: recordLetterIssue, uploadFinalLetter: uploadFinalLetter, letterDraftForStamp: letterDraftForStamp, reportReceiptProblem: reportReceiptProblem, remarkLetter: remarkLetter, reassignLetter: reassignLetter,
     setDiaryNumber: setDiaryNumber,

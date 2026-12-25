@@ -476,11 +476,42 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
 .lt-finish{padding-top:var(--s-2)}
 .lt-form h3{margin:0;padding:0;border:0;font-size:var(--fs-sm)}
 #lettersPanel [hidden],#ltDialog [hidden],.lt-box [hidden],.lt-form [hidden]{display:none!important}
-.lt-pick{max-width:600px;width:calc(100% - 24px);max-height:88vh;padding:var(--s-5)}
-.lt-pick h3{margin:0 0 var(--s-3);padding:0;border:0;font-size:var(--fs-md)}
-.lt-pickgrid{display:grid;gap:var(--s-1);max-height:62vh;overflow:auto;padding:2px}
-.lt-pickgrid label,.lt-copyrow label{display:flex;flex-direction:row;align-items:center;gap:var(--s-2);font-weight:400;font-size:var(--fs-base);color:var(--n-800)}
-.lt-copyrow{display:flex;flex-wrap:wrap;align-items:center;gap:2px var(--s-4);padding:6px 0;border-bottom:1px solid var(--n-100)}
+/* Pop-up list of recipients ("Send to", "Copy to"): only the list in the middle scrolls. */
+.lt-pick{max-width:660px;width:calc(100% - 24px);max-height:92vh;padding:var(--s-5);overflow:hidden}
+.lt-pick[open]{display:flex;flex-direction:column;gap:var(--s-3)}
+.lt-pick [hidden]{display:none!important}
+.lt-pickhead{display:flex;align-items:center;justify-content:space-between;gap:var(--s-3)}
+.lt-pick h3{margin:0;padding:0;border:0;font-size:var(--fs-lg)}
+.lt-pickx{flex:none;width:36px;height:36px;border:0;border-radius:var(--r-md);background:transparent;color:var(--n-600);font-size:18px;cursor:pointer}
+.lt-pickx:hover{background:var(--n-100);color:var(--n-900)}
+.lt-pick .lt-picksearch{width:100%;flex:none}
+.lt-pickchips{display:flex;flex-wrap:wrap;gap:var(--s-2)}
+.lt-pickchips .lt-chip[aria-pressed="true"]{border-color:var(--primary-700);background:var(--primary-700);color:#fff}
+.lt-picklist{flex:1 1 auto;min-height:120px;overflow:auto;padding:0 var(--s-4) var(--s-3);border:1px solid var(--n-200);border-radius:var(--r-lg);background:var(--n-50)}
+.lt-picklist h4{margin:var(--s-4) 0 var(--s-1);padding-bottom:var(--s-1);border-bottom:1px solid var(--n-200);color:var(--n-600);font-size:var(--fs-xs);font-weight:700;letter-spacing:.05em;text-transform:uppercase}
+.lt-pickrows{display:grid;gap:0 var(--s-4)}.lt-pickrows.two{grid-template-columns:1fr 1fr}
+.lt-pickrow{min-width:0;padding:5px 0}
+.lt-pickrow label,.lt-pickfoot label{display:flex;flex-direction:row;align-items:center;gap:var(--s-2);font-weight:400;font-size:var(--fs-base);color:var(--n-800);cursor:pointer}
+.lt-pickrow input,.lt-pickfoot input{flex:none}
+.lt-pickrow .lt-red{margin:4px 0 0 26px;font-size:var(--fs-sm)}
+.lt-pickadd{display:flex;gap:var(--s-2)}.lt-pickadd input{flex:1 1 0;min-width:0}.lt-pickadd .btn{flex:none}
+.lt-pick .lt-msg{margin:0}.lt-pick .lt-msg:empty{display:none}
+.lt-pickfoot{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2) var(--s-4);padding-top:var(--s-3);border-top:1px solid var(--n-200)}
+.lt-pickfoot label{font-size:var(--fs-sm)}.lt-pickcount{color:var(--n-600);font-size:var(--fs-sm)}
+.lt-pickacts{display:flex;gap:var(--s-2);margin-left:auto}
+.lt-picklist:focus{outline:none}
+.lt-pickfoot label{min-height:0;padding:4px 0}
+@media (max-width:640px){
+  dialog.lt-pick{width:calc(100% - 12px);height:calc(100dvh - 12px);max-height:calc(100dvh - 12px);padding:var(--s-3)}
+  .lt-pick[open]{gap:var(--s-2)}
+  .lt-pick h3{font-size:var(--fs-md)}
+  .lt-pickchips{gap:6px}.lt-pickchips .lt-chip{height:32px;min-height:32px;padding:0 9px;font-size:var(--fs-xs)}
+  .lt-picklist{padding:0 var(--s-3) var(--s-2)}.lt-pickrow{padding:3px 0}
+  .lt-pickrows.two{column-gap:var(--s-2)}
+  .lt-pickrow label,.lt-pickfoot label{gap:0}
+  .lt-pickfoot{gap:2px var(--s-3);padding-top:var(--s-2)}
+  .lt-pickacts{width:100%}.lt-pickacts [data-do=apply]{flex:1}
+}
 .lt-red{color:var(--danger-600)!important}.lt-red input{accent-color:var(--danger-600)}
 .btn.lt-pickbtn{width:100%;justify-content:flex-start;text-align:left;overflow:hidden;text-overflow:ellipsis}
 .lt-picksum{font-size:var(--fs-sm);color:var(--n-700);margin:var(--s-1) 0 0;line-height:1.45}
@@ -1643,6 +1674,196 @@ document.addEventListener('DOMContentLoaded', function() {
     });
   }
 
+  /* ---------- The list of recipients for "Send to" and "Copy to" ---------- */
+  // Everyone a letter can be sent or copied to, in the order they are printed: the sheet
+  // "Addressees" (most senior first), with its BPO and BEEO rows opened out block by block.
+  const BLOCK_OFFICES = [
+    { group: 'bpo', short: 'BPO', match: /\bBPOs?\b|Block Project Officer/i, office: b => 'The Block Project Officer, Samagra Shiksha, ' + b + ', District Chamba' },
+    { group: 'beeo', short: 'BEEO', match: /\bBEEOs?\b|Block Elementary Education Officer/i, office: b => 'The Block Elementary Education Officer, ' + b + ', District Chamba' }
+  ];
+  const HQ_DPO = 'The District Project Officer, Samagra Shiksha, District Chamba';
+  const IS_DPO = /\bDPO\b|District Project Officer/i, IS_DIET = /\bDIET\b|District Institute of Education/i;
+  function recipientList() {
+    const blocks = data.blocks || [];
+    const saved = (data.aiCopyTo || []).map(k => typeof k === 'string' ? { name: k } : k);
+    const out = [];
+    const openOut = (o, row) => blocks.forEach(b => out.push({ name: o.office(b), label: o.short + ' ' + b, group: o.group,
+      action: !!(row && row.action), all: 'All ' + (row ? row.name.replace(/\bOfficer\b/, 'Officers') : o.short + 's') + ', District Chamba' }));
+    saved.forEach(k => {
+      const o = k.block && blocks.length ? BLOCK_OFFICES.find(x => x.match.test(k.name)) : null;
+      if (o) { if (!out.some(x => x.group === o.group)) openOut(o, k); return; }
+      out.push({ name: k.name, label: k.name, action: !!k.action, block: !!k.block,
+        group: k.block ? 'block' : IS_DPO.test(k.name) || IS_DIET.test(k.name) ? 'hq' : 'office' });
+    });
+    // Always offered, also when the sheet does not have them.
+    if (!out.some(x => x.group === 'hq' && IS_DPO.test(x.name))) {
+      const at = out.findIndex(x => x.group === 'hq' || x.group === 'bpo' || x.group === 'beeo' || x.group === 'block');
+      out.splice(at < 0 ? out.length : at, 0, { name: HQ_DPO, label: HQ_DPO, group: 'hq' });
+    }
+    BLOCK_OFFICES.forEach(o => { if (!out.some(x => x.group === o.group)) openOut(o, null); });
+    return out;
+  }
+
+  // One pop-up list. o: { title, apply (button), endorse: true for "Copy to" (a red "for n/a please"
+  // box for each recipient), numbered (ticked at first), extra: more recipients, taken(): names
+  // that cannot be chosen here, onApply(changed) }. Nothing changes until Apply; closing it cancels.
+  function recipientPicker(host, o) {
+    const TITLES = { hq: 'District HQ', office: 'Offices and saved recipients', bpo: 'BPO offices', beeo: 'BEEO offices',
+      block: 'Schools and other block-level officers', sender: 'Sender of the letter' };
+    const CHIPS = [['All BPOs', ['bpo']], ['All BEEOs', ['beeo']], ['All BPOs & BEEOs', ['bpo', 'beeo']], ['District HQ (DPO & DIET)', ['hq']]];
+    const list = () => recipientList().concat(o.extra || []);
+    let saved = { sel: {}, numbered: !!o.numbered, naAll: false };   // sel: { name: { na } }
+    let now = saved;
+    const d = document.createElement('dialog');
+    d.className = 'lt-pick';
+    d.setAttribute('aria-label', o.title);
+    d.innerHTML = `<div class="lt-pickhead"><h3>${e(o.title)}</h3><button type="button" class="lt-pickx" aria-label="Close without applying">✕</button></div>
+      <input type="search" class="lt-picksearch" aria-label="Search recipients" placeholder="Search BPO, BEEO, District HQ…">
+      <div class="lt-pickchips">${CHIPS.map((c, n) => `<button type="button" class="lt-chip" data-chip="${n}">${e(c[0])}</button>`).join('')}</div>
+      <div class="lt-picklist" tabindex="-1"></div>
+      <div class="lt-pickadd"><input maxlength="200" aria-label="New recipient" placeholder="Add new recipient" title="Saved in the list for everyone"><button type="button" class="btn secondary">+ Add</button></div>
+      <p class="lt-msg" role="status"></p>
+      <div class="lt-pickfoot"><span class="lt-pickcount" role="status"></span>
+        <label><input type="checkbox" class="lt-picknum"> Numbered list (1. 2. 3.)</label>
+        ${o.endorse ? '<label class="lt-red"><input type="checkbox" class="lt-pickna"> for n/a please (all)</label>' : ''}
+        <span class="lt-pickacts"><button type="button" class="btn secondary" data-do="clear">Clear</button><button type="button" class="btn" data-do="apply">${e(o.apply)}</button></span></div>`;
+    host.appendChild(d);
+    const q = s => d.querySelector(s);
+    const say = (text, ok) => { q('.lt-msg').textContent = text; q('.lt-msg').className = 'lt-msg' + (text ? (ok ? ' ok' : ' bad') : ''); };
+    let items = [];
+    const taken = () => o.taken ? o.taken() : [];
+
+    const draw = () => {
+      items = list();
+      const off = taken();
+      q('.lt-picklist').innerHTML = Object.keys(TITLES).map(g => {
+        const of = items.map((k, n) => ({ k: k, n: n })).filter(x => x.k.group === g);
+        return !of.length ? '' : `<section data-group="${g}"><h4>${e(TITLES[g])} (${of.length})</h4><div class="lt-pickrows${g === 'bpo' || g === 'beeo' ? ' two' : ''}">${of.map(x =>
+          `<div class="lt-pickrow" data-n="${x.n}"><label><input type="checkbox" class="lt-tick"${off.indexOf(x.k.name) >= 0 ? ' disabled' : ''}> <span>${e(x.k.label)}${off.indexOf(x.k.name) >= 0 ? ' <span class="lt-meta">(in To)</span>' : ''}</span></label>${
+            o.endorse ? '<label class="lt-red"><input type="checkbox" class="lt-na"> for n/a please</label>' : ''}</div>`).join('')}</div></section>`;
+      }).join('') + '<p class="lt-meta lt-picknone" hidden>No recipient matches. You can add a new one below.</p>';
+      paint();
+      search();
+    };
+    // Shows the state in the boxes (the rows stay, so the scroll place and the focus stay too).
+    const paint = () => {
+      d.querySelectorAll('.lt-pickrow').forEach(r => {
+        const s = now.sel[items[r.dataset.n].name];
+        r.querySelector('.lt-tick').checked = !!s;
+        if (o.endorse) {
+          r.querySelector('.lt-na').checked = !!(s && s.na);
+          r.querySelector('.lt-red').hidden = !s;
+        }
+      });
+      q('.lt-pickcount').textContent = Object.keys(now.sel).length + ' selected';
+      q('.lt-picknum').checked = now.numbered;
+      if (o.endorse) q('.lt-pickna').checked = now.naAll;
+      d.querySelectorAll('[data-chip]').forEach(b => b.setAttribute('aria-pressed', String(chipOn(CHIPS[b.dataset.chip]))));
+    };
+    const search = () => {
+      const words = q('.lt-picksearch').value.toLowerCase().split(/\s+/).filter(Boolean);
+      let any = false;
+      d.querySelectorAll('.lt-picklist section').forEach(sec => {
+        let shown = 0;
+        sec.querySelectorAll('.lt-pickrow').forEach(r => {
+          const k = items[r.dataset.n];
+          const text = (k.label + ' ' + k.name + ' ' + TITLES[k.group]).toLowerCase();
+          r.hidden = !words.every(w => text.indexOf(w) >= 0);
+          if (!r.hidden) shown++;
+        });
+        sec.hidden = !shown;
+        any = any || shown > 0;
+      });
+      q('.lt-picknone').hidden = any;
+    };
+    const free = groups => { const off = taken(); return items.filter(k => groups.indexOf(k.group) >= 0 && off.indexOf(k.name) < 0); };
+    const chipOn = c => { const of = free(c[1]); return of.length > 0 && of.every(k => now.sel[k.name]); };
+    const tick = k => { if (!now.sel[k.name]) now.sel[k.name] = { na: !!(o.endorse && (now.naAll || k.action)) }; };
+    const add = () => {
+      const box = q('.lt-pickadd input'), btn = q('.lt-pickadd button');
+      const name = box.value.replace(/\s+/g, ' ').trim();
+      if (btn.disabled) return;
+      if (name.length < 3) { say('Write the name of the office or officer first.', false); return; }
+      btn.disabled = true; say('Saving…', true);
+      staffRun().withSuccessHandler(res => {
+        btn.disabled = false;
+        data.aiCopyTo = res.offices;
+        box.value = ''; q('.lt-picksearch').value = '';
+        draw();
+        const k = items.find(x => x.name === res.name);
+        if (k && taken().indexOf(k.name) < 0) { tick(k); paint(); }
+        const row = k && q('[data-n="' + items.indexOf(k) + '"]');
+        if (row) row.scrollIntoView({ block: 'nearest' });
+        say(res.message, true);
+      }).withFailureHandler(err => { btn.disabled = false; say(errText(err), false); }).addAddressee(name);
+    };
+
+    d.addEventListener('change', ev => {
+      const t = ev.target, r = t.closest('.lt-pickrow'), k = r && items[r.dataset.n];
+      if (t.classList.contains('lt-tick')) { if (t.checked) tick(k); else delete now.sel[k.name]; }
+      else if (t.classList.contains('lt-na')) { now.sel[k.name].na = t.checked; if (!t.checked) now.naAll = false; }
+      else if (t.classList.contains('lt-picknum')) now.numbered = t.checked;
+      else if (t.classList.contains('lt-pickna')) { now.naAll = t.checked; Object.keys(now.sel).forEach(n => { now.sel[n].na = t.checked; }); }
+      else return;
+      paint();
+    });
+    q('.lt-picksearch').addEventListener('input', search);
+    d.addEventListener('keydown', ev => {
+      if (ev.key !== 'Enter' || ev.target.tagName !== 'INPUT') return;
+      ev.preventDefault();
+      if (ev.target.closest('.lt-pickadd')) add();
+    });
+    d.addEventListener('click', ev => {
+      const b = ev.target.closest('button');
+      if (!b) return;
+      if (b.dataset.chip) {
+        const c = CHIPS[b.dataset.chip], on = chipOn(c);   // pressed again: takes them out
+        free(c[1]).forEach(k => { if (on) delete now.sel[k.name]; else tick(k); });
+        paint();
+      } else if (b.classList.contains('lt-pickx')) d.close();
+      else if (b.closest('.lt-pickadd')) add();
+      else if (b.dataset.do === 'clear') { now.sel = {}; now.naAll = false; paint(); }
+      else if (b.dataset.do === 'apply') {
+        const changed = JSON.stringify(saved) !== JSON.stringify(now);
+        saved = now; d.close(); o.onApply(changed);
+      }
+    });
+
+    const chosen = () => list().filter(k => saved.sel[k.name]);
+    // The chosen recipients in printing order; all blocks of one kind (with the same n/a mark)
+    // become one entry, "All BPOs", instead of fifteen.
+    const grouped = () => {
+      const out = [], done = {};
+      const everyone = list();
+      chosen().forEach(k => {
+        if (done[k.group]) return;
+        const na = saved.sel[k.name].na;
+        if (k.all && everyone.every(x => x.group !== k.group || (saved.sel[x.name] && saved.sel[x.name].na === na))) {
+          done[k.group] = true;
+          out.push({ name: k.all, label: 'All ' + k.label.split(' ')[0] + 's', na: na });
+        } else out.push(Object.assign({}, k, { na: na }));
+      });
+      return out;
+    };
+    return {
+      open: () => {
+        now = JSON.parse(JSON.stringify(saved));
+        q('.lt-picksearch').value = ''; say('', true);
+        draw();
+        d.showModal();
+        q('.lt-picklist').scrollTop = 0;
+        // Ready to type on a computer; on a phone the keyboard would hide the list.
+        q(window.matchMedia('(pointer:fine)').matches ? '.lt-picksearch' : '.lt-picklist').focus();
+      },
+      chosen: chosen,
+      names: () => chosen().map(k => k.name),
+      numbered: () => saved.numbered,
+      drop: names => names.forEach(n => { delete saved.sel[n]; }),
+      summary: () => grouped().map(k => k.label + (k.na ? ' (for n/a)' : '')).join('; '),
+      lines: words => grouped().map(k => words(k) + (k.na ? ' for necessary action please' : ''))
+    };
+  }
+
   /* ---------- Write a letter with AI: simple words in, formal letter (PDF) out ---------- */
   // opts: { fresh: true for a new letter (no original letter), linked(): documents attached by
   //         number (listed as enclosures), onDraft(): a draft is ready to check, addLabel and
@@ -1656,8 +1877,6 @@ document.addEventListener('DOMContentLoaded', function() {
     p.hidden = false;
     const kinds = fresh ? (data.newKinds || []) : (data.aiKinds || []);
     const blocks = data.blocks || [];
-    // One list of offices for "Send to" and "Copy to" (sheet "Addressees"), most senior first.
-    const offices = (data.aiCopyTo || []).map(k => typeof k === 'string' ? { name: k } : k);
     p.innerHTML = `<fieldset class="lt-box" style="border:1px solid #bfd3ea;margin:0;background:#f5f9fe">
       <legend><strong>Tell the AI about the letter</strong></legend>
       <div class="lt-form">
@@ -1665,15 +1884,8 @@ document.addEventListener('DOMContentLoaded', function() {
         <label>Letter from (letterhead and signature)<select id="aiSender">${(data.aiSenders || []).map(x => `<option>${e(x.name)}</option>`).join('')}</select></label>
         <label class="lt-full" id="aiToSender">To *<textarea id="aiTo" rows="2" maxlength="1500">${e(i.sender || '')}</textarea></label>
         <div class="lt-full" id="aiToField" hidden>
-          <button type="button" class="btn secondary lt-pickbtn" data-pick="aiWhoDlg">📋 Send to * <span class="lt-meta">(tap to choose)</span></button>
+          <button type="button" class="btn secondary lt-pickbtn" id="aiWhoBtn">📋 Send to * <span class="lt-meta">(tap to choose)</span></button>
           <div id="aiWhoSum" class="lt-picksum">Nobody chosen yet.</div>
-          <dialog class="lt-pick" id="aiWhoDlg" aria-label="Send to">
-            <h3>Send to <span class="lt-meta">(tick all that apply)</span></h3>
-            <div class="lt-pickgrid">${offices.map(k =>
-              `<label><input type="checkbox" class="aiWho" value="${e(k.name)}" data-block="${k.block ? 1 : ''}"> ${e(k.name)}</label>`).join('')}</div>
-            <p class="lt-meta">The same offices as “Copy for information to”, in order of seniority; administrators change them in the sheet “Addressees”.</p>
-            <div class="lt-acts"><button type="button" class="btn" data-pickdone>Done</button></div>
-          </dialog>
           <div id="aiBlockPick" hidden>
           <div class="lt-meta" style="margin:8px 0 4px">Blocks</div>
           <label style="flex-direction:row;font-weight:600;align-items:center;gap:6px"><input type="checkbox" id="aiAllBlocks" checked> All blocks</label>
@@ -1692,19 +1904,8 @@ The Principal, GSSS Tissa"></textarea></label>
           <div class="lt-form">
         <label>Language<select id="aiLang"><option>English</option><option value="Hindi">हिन्दी (Hindi)</option></select></label>
         <div class="lt-full">
-          <button type="button" class="btn secondary lt-pickbtn" data-pick="aiCopyDlg">📋 Copy for information to <span class="lt-meta">(optional, tap to choose)</span></button>
+          <button type="button" class="btn secondary lt-pickbtn" id="aiCopyBtn">📋 Copy for information to <span class="lt-meta">(optional, tap to choose)</span></button>
           <div id="aiCopySum" class="lt-picksum">No copies.</div>
-          <dialog class="lt-pick" id="aiCopyDlg" aria-label="Copy for information to">
-          <h3>Copy for information to</h3>
-          <div class="lt-pickgrid">${offices
-            .concat(i.sender ? [{ name: i.sender, label: i.sender + ' (sender)' }] : []).map(k =>
-            `<div class="lt-copyrow">
-              <label><input type="checkbox" class="aiCopy" value="${e(k.name)}"> ${e(k.label || k.name)}</label>
-              <label class="lt-red"><input type="checkbox" class="aiCopyAct"${k.action ? ' checked' : ''}> for necessary action please / for n/a please</label>
-            </div>`).join('')}</div>
-          <p class="lt-meta">Tick the office, and the red box where that office must act: it is printed as “for necessary action please”, or “for n/a please” when the full words do not fit on one line. An office the letter is sent to cannot also get a copy. Copies are listed in order of seniority; administrators change the offices, their order and which red box is ticked at first in the sheet “Addressees”.</p>
-          <div class="lt-acts"><button type="button" class="btn" data-pickdone>Done</button></div>
-          </dialog>
           <label style="margin-top:6px">Other offices for a copy (one per line)<textarea id="aiCopyOther" rows="2" maxlength="600" placeholder="e.g. The Joint Director (Samagra Shiksha), Shimla"></textarea></label>
         </div>
         <label class="lt-full" style="flex-direction:row;font-weight:400;align-items:center;gap:6px" id="aiEncloseField"${fresh ? ' hidden' : ''}><input type="checkbox" id="aiEnclose"> Send a copy of the original letter with it (listed under “Encl.” below the signature)</label>
@@ -1716,7 +1917,7 @@ The Principal, GSSS Tissa"></textarea></label>
             <label>Letter no. <span class="lt-meta" id="aiPrefix"></span><input id="aiRef" maxlength="100" placeholder="rest of the number, e.g. 2026-27/123"></label>
             <label>Dated<input id="aiDated" type="date" value="${today()}"></label>
             <label>Priority mark (top right)<select id="aiPrio">${prioOptions(i.priority)}</select></label>
-            <label class="lt-full">To<textarea id="aiDTo" rows="3" maxlength="1500"></textarea></label>
+            <label class="lt-full">To<textarea id="aiDTo" rows="3" maxlength="4000"></textarea></label>
             <label class="lt-full">Subject<input id="aiSubject" maxlength="500"></label>
             <label class="lt-full">Ref. (below the subject; optional)<input id="aiRefLine" maxlength="400" placeholder="e.g. Your letter No. EDN-H(5)2/2026 dated 12-12-2026."></label>
             <label class="lt-full">Letter<textarea id="aiBody" rows="12" maxlength="12000"></textarea></label>
@@ -1724,7 +1925,7 @@ The Principal, GSSS Tissa"></textarea></label>
             <label>Signing officer's name (printed in brackets above the designation)<input id="aiSignName" maxlength="100"></label>
             <label>Phone (printed below the designation)<input id="aiSignPhone" maxlength="60" inputmode="tel"></label>
             <label class="lt-full">Enclosures (one per line; printed as “Encl.:” below the signature)<textarea id="aiEncl" rows="2" maxlength="1500"></textarea></label>
-            <label class="lt-full">Copy forwarded for information to (one office per line; printed below the signature)<textarea id="aiDCopy" rows="3" maxlength="1500"></textarea></label>
+            <label class="lt-full">Copy forwarded for information to (one office per line; printed below the signature)<textarea id="aiDCopy" rows="3" maxlength="4000"></textarea></label>
             <label class="lt-full">Earlier letters on this subject (optional, one per line; printed as “In this context also read the earlier communications”)<textarea id="aiEarlier" rows="2" maxlength="1500" placeholder="Ref. No. EDN-CHM-DIET-123/2026 dated 01-10-2026"></textarea></label>
           </div>
           <div class="lt-acts"><button type="button" class="btn secondary" id="aiViewBtn">👁 View PDF</button>
@@ -1737,35 +1938,35 @@ The Principal, GSSS Tissa"></textarea></label>
     const aiMsg = (t, ok) => { $('aiMsg').textContent = t; $('aiMsg').className = 'lt-msg lt-full ' + (ok ? 'ok' : 'bad'); };
     // A reply goes to the sender (typed address); every other letter picks offices from the list.
     const typedTo = () => !fresh && $('aiKind').value === kinds[0];
-    // Blocks are asked only when a block-level group is ticked; an office sent to gets no copy.
+    // The two pop-up lists. Under each button a short line says what is chosen.
+    const whoPick = recipientPicker(p, { title: 'Select Addressee (To) Recipients', apply: 'Apply to Addressee (To)',
+      // With a draft on the screen, a changed list also replaces its lines (not when nothing changed:
+      // the lines may have been corrected by hand).
+      onApply: changed => {
+        const copies = copyTo();
+        syncTo();
+        if ($('aiDraft').hidden || !changed) return;
+        $('aiDTo').value = toText(recipients());
+        if (copyTo() !== copies) $('aiDCopy').value = copyTo();   // an office now written to gets no copy
+      } });
+    const copyPick = recipientPicker(p, { title: 'Select Copy to Recipients (Endorsement)', apply: 'Apply to Copy to',
+      endorse: true, numbered: true, extra: i.sender ? [{ name: i.sender, label: i.sender + ' (sender)', group: 'sender' }] : [],
+      taken: () => typedTo() ? [] : whoPick.names(),   // an office the letter is sent to gets no copy
+      onApply: changed => {
+        syncTo();
+        if (!$('aiDraft').hidden && changed) $('aiDCopy').value = copyTo();
+      } });
+    $('aiWhoBtn').addEventListener('click', whoPick.open);
+    $('aiCopyBtn').addEventListener('click', copyPick.open);
+    // Blocks are asked only when a school or other block-level group is ticked (BPOs and BEEOs
+    // are ticked block by block in the list itself).
     const syncTo = () => {
-      const sent = Array.from(document.querySelectorAll('.aiWho:checked'));
-      $('aiBlockPick').hidden = !sent.some(x => x.dataset.block);
-      const names = typedTo() ? [] : sent.map(x => x.value);
-      document.querySelectorAll('.aiCopy').forEach(c => {
-        const off = names.indexOf(c.value) >= 0;
-        if (off) c.checked = false;
-        c.disabled = off;
-        c.closest('.lt-copyrow').style.opacity = off ? .45 : '';
-      });
+      $('aiBlockPick').hidden = !whoPick.chosen().some(k => k.block);
+      if (!typedTo()) copyPick.drop(whoPick.names());
+      $('aiWhoSum').textContent = whoPick.summary() || 'Nobody chosen yet.';
+      $('aiCopySum').textContent = copyPick.summary() || 'No copies.';
+      moreSummary();
     };
-    document.querySelectorAll('.aiWho').forEach(x => x.addEventListener('change', syncTo));
-    // The two lists open as pop-ups; under each button a short line says what is chosen.
-    const pickSummary = () => {
-      const who = Array.from(document.querySelectorAll('.aiWho:checked')).map(x => x.value);
-      $('aiWhoSum').textContent = who.length ? who.join('; ') : 'Nobody chosen yet.';
-      const copies = Array.from(document.querySelectorAll('.aiCopy:checked'))
-        .map(x => x.value + (x.closest('.lt-copyrow').querySelector('.aiCopyAct').checked ? ' (for n/a)' : ''));
-      $('aiCopySum').textContent = copies.length ? copies.join('; ') : 'No copies.';
-    };
-    p.querySelectorAll('[data-pick]').forEach(b => b.addEventListener('click', () => {
-      const d = $(b.dataset.pick);
-      if (d.showModal) d.showModal(); else d.setAttribute('open', '');
-    }));
-    p.querySelectorAll('dialog.lt-pick').forEach(d => {
-      d.querySelector('[data-pickdone]').addEventListener('click', () => { if (d.close) d.close(); else d.removeAttribute('open'); pickSummary(); });
-      d.addEventListener('close', pickSummary);
-    });
     const field = () => {
       const k = $('aiKind').value;
       const toSender = typedTo();
@@ -1778,19 +1979,20 @@ The Principal, GSSS Tissa"></textarea></label>
     // "Encl.:" lines: the original letter (when ticked) and the documents attached by number.
     const enclosureLines = () => (($('aiEnclose').checked && !fresh) ? ['Copy of the letter ' + (i.reference ? 'No. ' + i.reference : '“' + i.title + '”')] : [])
       .concat((opts.linked ? opts.linked() : []).map(d => d.title + (d.reference ? ' (No. ' + d.reference + ')' : '')));
-    const copyTo = () => Array.from(document.querySelectorAll('.aiCopy:checked'))
-      .map(x => x.value + (x.closest('.lt-copyrow').querySelector('.aiCopyAct').checked ? ' for necessary action please' : ''))
+    const copyTo = () => copyPick.lines(k => k.name)
       .concat($('aiCopyOther').value.split('\n').map(x => x.trim()).filter(Boolean)).join('\n');
+    // "Numbered list" ticked under Send to: "1. ...", "2. ..." when there is more than one line.
+    const unnumbered = text => text.split('\n').map(x => x.trim().replace(/^\d+\.\s+/, '')).filter(Boolean);
+    const toText = text => {
+      const lines = unnumbered(text);
+      return whoPick.numbered() && !typedTo() && lines.length > 1 ? lines.map((x, n) => (n + 1) + '. ' + x).join('\n') : text;
+    };
     const recipients = () => {
       if (typedTo()) return $('aiTo').value.trim();
       const picked = Array.from(document.querySelectorAll('.aiBlock:checked')).map(x => x.value);
-      const who = Array.from(document.querySelectorAll('.aiWho:checked')).map(x => x.value);
       const blocks = $('aiAllBlocks').checked || !picked.length ? 'all blocks' : picked.map(b => b + ' block').join(', ');
-      const lines = who.map(w => {
-        const o = offices.find(k => k.name === w) || {};
-        if (!o.block) return w;   // an office: its words from the sheet, as they are
-        return (blocks === 'all blocks' ? 'All ' + w : w + ' (' + blocks + ')') + ', District Chamba';
-      });
+      const lines = whoPick.lines(k => !k.block ? k.name :   // an office: its words from the sheet, as they are
+        (blocks === 'all blocks' ? 'All ' + k.name : k.name + ' (' + blocks + ')') + ', District Chamba');
       $('aiAlso').value.split(/\n|;/).map(x => x.trim()).filter(Boolean).forEach(x => lines.push(x));
       return lines.join('\n');
     };
@@ -1813,7 +2015,7 @@ The Principal, GSSS Tissa"></textarea></label>
     $('aiAllBlocks').addEventListener('change', () => { $('aiBlocks').hidden = $('aiAllBlocks').checked; });
     // The closed "More" part says what is chosen inside it.
     const moreSummary = () => {
-      const n = document.querySelectorAll('.aiCopy:checked').length + $('aiCopyOther').value.split('\n').filter(x => x.trim()).length;
+      const n = copyPick.lines(k => k.name).length + $('aiCopyOther').value.split('\n').filter(x => x.trim()).length;
       $('aiMoreSum').textContent = 'Now: ' + [$('aiLang').value, n ? n + (n === 1 ? ' copy' : ' copies') : 'no copies']
         .concat($('aiEnclose').checked && !fresh ? ['original letter goes with it'] : []).join(' · ');
     };
@@ -1828,7 +2030,9 @@ The Principal, GSSS Tissa"></textarea></label>
       staffRun().withSuccessHandler(d => {
         $('aiDraftBtn').disabled = false; aiMsg('', true);
         $('aiDraft').hidden = false;
-        $('aiDTo').value = d.to; $('aiSubject').value = d.subject; $('aiBody').value = d.body; $('aiSign').value = d.signature;
+        // Numbered only when the AI kept one line for each recipient; otherwise the chosen lines are used.
+        $('aiDTo').value = toText(whoPick.numbered() && unnumbered(d.to).length !== unnumbered(to).length ? to : d.to);
+        $('aiSubject').value = d.subject; $('aiBody').value = d.body; $('aiSign').value = d.signature;
         $('aiDCopy').value = d.copyTo || copyTo();
         $('aiEncl').value = enclosureLines().join('\n');
         const snd = senderOf();
@@ -1852,8 +2056,8 @@ The Principal, GSSS Tissa"></textarea></label>
     // The PDF is made on the server; "View PDF" shows it before it is sent.
     // A PDF already made for exactly these words is reused when the letter is sent.
     const pdfPayload = () => ({ itemId: i.id, kind: $('aiKind').value, to: $('aiDTo').value, subject: $('aiSubject').value,
-      body: $('aiBody').value, signature: $('aiSign').value, copyTo: $('aiDCopy').value, enclosures: $('aiEncl').value,
-      sender: $('aiSender').value, language: $('aiLang').value, referenceNumber: $('aiRef').value, dated: $('aiDated').value,
+      body: $('aiBody').value, signature: $('aiSign').value, copyTo: $('aiDCopy').value,
+      copyPlain: copyPick.numbered() ? '' : '1', enclosures: $('aiEncl').value, sender: $('aiSender').value, language: $('aiLang').value, referenceNumber: $('aiRef').value, dated: $('aiDated').value,
       priority: $('aiPrio').value, refLine: $('aiRefLine').value, earlier: $('aiEarlier').value,
       signerName: (saveSigner(), $('aiSignName').value), signerPhone: $('aiSignPhone').value });
     let made = null;   // { key, file }

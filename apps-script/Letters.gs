@@ -141,6 +141,32 @@ function copyToOffices_() {
   }
 }
 
+/**
+ * "+ Add" in the lists of recipients: saves a new office at the end of the sheet "Addressees", so it
+ * is offered to everyone from then on. Any signed-in person may add; administrators correct or
+ * remove rows in the sheet. A name already there is not added twice.
+ * Returns { offices, name (as saved), message }.
+ */
+function addAddressee(name) {
+  const me = letterUser_();
+  const office = clean_(name, 200).replace(/\s+/g, ' ').replace(/[\s,;.]+$/, '');
+  if (office.length < 3) throw new Error('Write the name of the office or officer first.');
+  copyToOffices_();   // makes the sheet, or adds its newer column, when needed
+  return withScriptLock_(function() {
+    const same = function(x) { return x.name.toLowerCase() === office.toLowerCase(); };
+    const old = copyToOffices_().filter(same)[0];
+    if (old) return { offices: copyToOffices_(), name: old.name, message: 'This recipient is already in the list.' };
+    const sh = db_().getSheetByName(LETTERS.COPY_TO_SHEET);
+    if (!sh) throw new Error('The list of recipients could not be opened. Please try again.');
+    const last = sh.getLastRow();
+    const top = last < 2 ? 0 : sh.getRange(2, 1, last - 1, 1).getValues()
+      .reduce(function(m, r) { return Math.max(m, Number(r[0]) || 0); }, 0);
+    appendTextRow_(sh, [String(top + 1), office, 'No', 'No']);
+    audit_(me.email, 'ADD_ADDRESSEE', '', office);
+    return { offices: copyToOffices_(), name: office, message: 'Added and ticked. It is saved for the next letters too.' };
+  });
+}
+
 /** Once: adds the "By block" column (No for the offices already there) and the block / school groups. */
 function addBlockGroups_(sh) {
   const lock = LockService.getScriptLock();
@@ -1097,10 +1123,10 @@ function draftLetterWithAi(payload) {
   if ((fresh ? LETTERS.NEW_KINDS : LETTERS.AI_KINDS).indexOf(kind) === -1) throw new Error('Choose what kind of letter to write.');
   const points = clean_(payload.points, 3000);
   if (!points) throw new Error('Write in simple words what the letter should say.');
-  const to = clean_(payload.to, 1500);
+  const to = clean_(payload.to, 4000);
   if (!to) throw new Error('Write whom the letter goes to.');
   const hindi = String(payload.language) === 'Hindi';
-  const copyTo = clean_(payload.copyTo, 1500);
+  const copyTo = clean_(payload.copyTo, 4000);
   const enclose = !!payload.enclose;
   const enclosures = clean_(payload.enclosures, 1500);
   const replyBy = /^\d{4}-\d{2}-\d{2}$/.test(String(payload.replyBy || '')) ? String(payload.replyBy) : '';
@@ -1177,7 +1203,7 @@ function draftLetterWithAi(payload) {
   }
   const str = function(v, max) { return String(v == null ? '' : Array.isArray(v) ? v.join('\n') : v).slice(0, max); };
   return {
-    to: str(out.to, 1500) || to,
+    to: str(out.to, 4000) || to,
     subject: str(out.subject, 500),
     body: str(out.body, 12000),
     signature: '',
@@ -1189,7 +1215,7 @@ function draftLetterWithAi(payload) {
 
 /**
  * Makes the PDF of a checked letter. payload: { itemId, kind, to, subject, body, signature,
- * copyTo (one office per line, optional), referenceNumber, dated (YYYY-MM-DD) }. Returns a file for submitLetterAction:
+ * copyTo (one office per line, optional), copyPlain ('1': the copy list is not numbered), referenceNumber, dated (YYYY-MM-DD) }. Returns a file for submitLetterAction:
  * { data (base64), fileName, mimeType, kind, addressedTo, referenceNumber, source, sourceSig }.
  * The PDF is made through a temporary Google Doc (it shows Hindi correctly), which is then binned.
  */
@@ -1211,7 +1237,7 @@ function makeLetterPdf(payload) {
     fileName: L.name + '.pdf',
     mimeType: 'application/pdf',
     kind: kind,
-    addressedTo: L.to.split(/\r?\n/).filter(Boolean).join('; ').slice(0, 300),
+    addressedTo: L.to.split(/\r?\n/).map(function(x) { return x.trim().replace(/^\d+\.\s+/, ''); }).filter(Boolean).join('; ').slice(0, 300),
     referenceNumber: L.o.number,
     source: source,
     sourceSig: letterSourceSig_(source)
@@ -1224,12 +1250,12 @@ function makeLetterPdf(payload) {
  */
 function letterLayout_(payload) {
   const kind = String(payload.kind || '');
-  const to = clean_(payload.to, 1500);
+  const to = clean_(payload.to, 4000);
   const enclosures = clean_(payload.enclosures, 1500).split(/\r?\n/).map(function(x) { return x.trim(); }).filter(Boolean);
   const subject = clean_(payload.subject, 500);
   const body = String(payload.body || '').slice(0, 12000).trim();
   const signature = clean_(payload.signature, 500);
-  const copies = clean_(payload.copyTo, 1500).split(/\r?\n/).map(function(x) { return x.trim(); }).filter(Boolean);
+  const copies = clean_(payload.copyTo, 4000).split(/\r?\n/).map(function(x) { return x.trim(); }).filter(Boolean);
   const ref = clean_(payload.referenceNumber, 100);
   if (!to || !subject || !body) throw new Error('The letter needs the address, a subject and the text.');
   const sender = LETTERS.SENDERS.find(function(x) { return x.name === String(payload.sender); }) || LETTERS.SENDERS[0];
@@ -1240,7 +1266,7 @@ function letterLayout_(payload) {
   const name = (kind + ' ' + subject).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
   const priority = letterPriority_(payload.priority);
   const earlier = clean_(payload.earlier, 1500).split(/\r?\n/).map(function(x) { return x.trim(); }).filter(Boolean);
-  const o = { to: to, subject: subject, body: body, copies: copies, enclosures: enclosures,
+  const o = { to: to, subject: subject, body: body, copies: copies, copyPlain: String(payload.copyPlain || '') === '1', enclosures: enclosures,
     signature: signerBlock_(signature || sender.signature, clean_(payload.signerName, 100), clean_(payload.signerPhone, 60)),
     number: sender.prefix + (ref || '__________'), day: day, hindi: hindi, sender: sender,
     priority: priority === LETTERS.DEFAULT_PRIORITY ? '' : priority,
@@ -1249,7 +1275,7 @@ function letterLayout_(payload) {
 }
 
 /** The fields of a letter made here that are kept to make it again (as plain strings). */
-const LETTER_SOURCE_FIELDS = ['kind', 'to', 'subject', 'body', 'signature', 'copyTo', 'enclosures', 'sender', 'language',
+const LETTER_SOURCE_FIELDS = ['kind', 'to', 'subject', 'body', 'signature', 'copyTo', 'copyPlain', 'enclosures', 'sender', 'language',
   'referenceNumber', 'dated', 'priority', 'refLine', 'earlier', 'signerName', 'signerPhone'];
 const LETTER_SOURCES = { SHEET: 'Letter Sources', HEADERS: ['Document ID', 'Saved At', 'Source'], MAX: 45000 };
 
@@ -1520,7 +1546,10 @@ function letterDocxParts_(o, fit, logo) {
   const toLines = linesOf(o.to).map(function(l) { return l.trim(); }).filter(Boolean);
   toLines.forEach(function(l, n) {
     const mark = n < toLines.length - 1 ? ',' : (o.hindi ? '।' : '.');
-    out.push(para(run(endWith_(l, mark)), { before: 0, left: 1440 }));
+    // A numbered address list ("1. ..."): the number hangs, so a long line wraps under its words.
+    const m = l.match(/^(\d+\.)\s+(.*)$/);
+    out.push(m ? para(run(m[1] + '\t' + endWith_(m[2], mark)), { before: 0, left: 1860, hanging: 420, tabs: '<w:tab w:val="left" w:pos="1860"/>' })
+      : para(run(endWith_(l, mark)), { before: 0, left: 1440 }));
   });
   out.push(para(run((o.hindi ? 'विषय:' : 'Subject:') + '\t' + o.subject, { b: 1, arial: 1 }),
     { before: gap + 120, left: 1440, hanging: 1440, tabs: '<w:tab w:val="left" w:pos="1440"/>', keepNext: true }));
@@ -1578,7 +1607,9 @@ function letterDocxParts_(o, fit, logo) {
     o.copies.forEach(function(c, n) {
       // "for necessary action please" becomes "for n/a please" when the line would not fit on one line.
       const line = c.length > 84 ? c.replace(/\bfor necessary action please\b/i, 'for n/a please') : c;
-      out.push(para(run((n + 1) + '.\t' + endWith_(line, o.hindi ? '।' : '.')), { before: 40, left: 1080, hanging: 360, tabs: '<w:tab w:val="left" w:pos="1080"/>', keepNext: true, keepLines: true }));
+      const text = endWith_(line, o.hindi ? '।' : '.');
+      out.push(o.copyPlain ? para(run(text), { before: 40, left: 720, keepNext: true, keepLines: true })
+        : para(run((n + 1) + '.\t' + text), { before: 40, left: 1080, hanging: 360, tabs: '<w:tab w:val="left" w:pos="1080"/>', keepNext: true, keepLines: true }));
     });
     out.push(signature(o.signature.replace(/^\s*(yours faithfully|yours sincerely|भवदीय)[,.]?\s*/i, ''), gap + 480));
   }
