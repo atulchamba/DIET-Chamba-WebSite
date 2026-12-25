@@ -13,6 +13,10 @@
  * How to set it up: OFFICE_MAIL.md in the website's repository.
  */
 
+// Only for the tests below. Type the addresses between the quotes, here in the office account only.
+const TEST_PERSON = '';   // your own email address
+const TEST_GROUP = '';    // a small Google Group with at least 3 members who know about the test
+
 const KEY_PROP = 'MAIL_KEY';
 const MAX_AGE_MS = 10 * 60 * 1000;
 const REMEMBER_SECONDS = 6 * 60 * 60;   // answers are kept, so a repeated request is not sent again
@@ -34,6 +38,37 @@ function setup() {
 function makeNewKey() {
   PropertiesService.getScriptProperties().deleteProperty(KEY_PROP);
   setup();
+}
+
+/** Test 1: one email with a small PDF to TEST_PERSON only. The website is not involved. */
+function testEmail() {
+  runTest_(TEST_PERSON, 'TEST_PERSON');
+}
+
+/** Test 2: one email to TEST_GROUP. Shows whether Google counts the group as one recipient. */
+function testGroup() {
+  const used = runTest_(TEST_GROUP, 'TEST_GROUP');
+  if (used === null) return;
+  Logger.log(used === 1 ? 'RESULT: the group counted as ONE recipient.'
+    : used > 1 ? 'RESULT: the group counted as ' + used + ' recipients.'
+    : 'RESULT: not clear yet. Wait a minute, run setup and compare "Emails left today" with the number before.');
+}
+
+/** Sends the test to one address and returns how many recipients it used, or null when not sent. */
+function runTest_(address, name) {
+  address = String(address).trim();
+  if (!address) { Logger.log('Nothing was sent. Type the address between the quotes of ' + name + ' at the top, press Save and run again.'); return null; }
+  const before = MailApp.getRemainingDailyQuota();
+  const pdf = Utilities.newBlob('<h2>DIET Chamba</h2><p>Test attachment. \u092a\u0930\u0940\u0915\u094d\u0937\u0923</p>', 'text/html', 'test.html').getAs('application/pdf');
+  const out = send_({ to: [address], subject: '[DIET Chamba] Test email, please ignore', name: 'DIET Chamba',
+    body: 'This is a test of the office mail helper. No action is needed.',
+    attachments: [{ name: 'Test letter.pdf', mime: 'application/pdf', data: Utilities.base64Encode(pdf.getBytes()) }] });
+  if (!out.sent) { Logger.log('NOT SENT: ' + out.error); return null; }
+  Utilities.sleep(5000);   // Google may take a moment to update the number
+  const after = MailApp.getRemainingDailyQuota();
+  Logger.log('Sent to ' + address + ' from ' + Session.getEffectiveUser().getEmail());
+  Logger.log('Recipients left today: before ' + before + ', after ' + after);
+  return before - after;
 }
 
 function doGet() {
@@ -82,8 +117,10 @@ function answer_(req) {
     lock.releaseLock();
   }
   const out = send_(p);
-  if (out.sent === false) cache.remove('ID_' + id);   // certainly not sent: it may be tried again
-  else cache.put('ID_' + id, JSON.stringify(out), REMEMBER_SECONDS);
+  try {
+    if (out.sent === false) cache.remove('ID_' + id);   // certainly not sent: it may be tried again
+    else cache.put('ID_' + id, JSON.stringify(out), REMEMBER_SECONDS);
+  } catch (err) { /* the email itself is done: its answer must still reach the website */ }
   return out;
 }
 

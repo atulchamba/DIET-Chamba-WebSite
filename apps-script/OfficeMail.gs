@@ -33,7 +33,8 @@ function officeMail_() {
  * answers without sending a second email. Never throws.
  */
 function askOfficeMail_(box, payload, id) {
-  const text = JSON.stringify(payload);
+  // Plain ASCII, so Hindi text is signed and received exactly the same at both ends.
+  const text = JSON.stringify(payload).replace(/[\u007f-\uffff]/g, function(c) { return '\\u' + ('000' + c.charCodeAt(0).toString(16)).slice(-4); });
   id = id || Utilities.getUuid();
   let last = '';
   for (let i = 0; i < 2; i++) {
@@ -408,8 +409,11 @@ function emailLetter(payload) {
   const stamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd MMM yyyy HH:mm');
   const names = rows.map(function(k) { return (k.kind === 'cc' ? 'copy: ' : '') + k.office + ' ' + k.emails.map(function(e) { return '<' + e + '>'; }).join(' '); }).join('; ');
   let note = '';
+  // Send pressed again because the answer was lost: no second email went, so no second entry either.
+  const cache = CacheService.getScriptCache();
   try {
-    recordLetterEmail_(me, docId, stamp + ' from ' + box.address + ': ' + names, count, x.entry.r[DC['Despatch No.']]);
+    if (!cache.get('MAILED_' + requestId)) recordLetterEmail_(me, docId, stamp + ' from ' + box.address + ': ' + names, count, x.entry.r[DC['Despatch No.']]);
+    try { cache.put('MAILED_' + requestId, '1', 21600); } catch (e) { /* only a help */ }
   } catch (e) {
     console.error('Emailed letter not recorded: ' + e.message);
     note = ' But the despatch register could not be updated (' + e.message + '), so note it there by hand. Do not send it again.';

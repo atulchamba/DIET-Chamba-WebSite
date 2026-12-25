@@ -36,6 +36,17 @@ Gmail account, so that Google does not mix up the accounts.
 To stop using it: **Disconnect** in the same place. If someone saw the key: run
 **makeNewKey** in the helper, then Disconnect and Connect with the new key.
 
+## Try it with real Gmail before the website uses it
+
+This does not touch the website. Do steps 1 to 4 above, then in the helper:
+
+1. At the top, type your own address between the quotes of `TEST_PERSON`. Press **Save**.
+2. Choose **testEmail**, press **Run**. Check the email, its sender and the PDF.
+3. To see how a Google Group is counted, type a small test group (3 or more members)
+   in `TEST_GROUP`, save, and run **testGroup**. The log shows the result.
+
+The same helper is used later: continue with step 5 when the website part is live.
+
 ## Email this letter
 
 1. Record the issue of the letter as now. The button appears once the **final signed
