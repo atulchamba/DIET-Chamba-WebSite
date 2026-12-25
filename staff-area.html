@@ -1824,10 +1824,11 @@ The Principal, GSSS Tissa"></textarea></label>
     </section>
     <section id="docsPanel">
     <div id="listTools"></div>
+    <h2>Latest documents</h2>
     <div class="sectionhead">
       <div class="scope" role="group" aria-label="Which documents to show">
-        <button type="button" data-scope="restricted" aria-pressed="true">Private</button>
-        <button type="button" data-scope="all" aria-pressed="false">All Documents</button>
+        <button type="button" data-scope="restricted" aria-pressed="false">Private</button>
+        <button type="button" data-scope="all" aria-pressed="true">All Documents</button>
       </div>
       <span id="count" class="meta"></span>
     </div>
@@ -2138,7 +2139,7 @@ var ListTools = (function() {
     let allDocs = [];
     let allCats = [];
     let canAssign = false;   // the DIET Principal, school heads and managers (Assign.gs)
-    let scope = 'restricted';   // 'restricted' or 'all'
+    let scope = 'all';   // 'restricted' or 'all'
 
     // "Private" shows the staff-only documents; "All Documents" adds the public ones.
     function scopedDocs() { return scope === 'all' ? allDocs : allDocs.filter(d => !d.isPublic); }
@@ -2171,8 +2172,8 @@ var ListTools = (function() {
           document.getElementById('who').textContent = 'Signed in as ' + data.email +
             ((data.groups || []).length ? ' · ' + data.groups.join(', ') : '');
           allCats = data.categories || [];
-          // Start on the Private documents; when there are none, on all of them.
-          setScope(allDocs.some(d => !d.isPublic) ? 'restricted' : 'all');
+          // Start on every document this person may open, newest first (user, 25 Dec 2026).
+          setScope('all');
           document.getElementById('menu').hidden = false;
           if (data.canEditDirectory) {
             document.getElementById('dirTab').hidden = false;
@@ -2222,7 +2223,7 @@ var ListTools = (function() {
       document.getElementById('docs').innerHTML = docs.length ? docs.map(d => `
         <article class="doc">
           ${CardKit.serialHtml(d)}
-          <div class="tags">${d.category ? `<span class="tag">${esc(d.category)}</span>` : ''}${d.intervention ? `<span class="tag soft">${esc(d.intervention)}</span>` : ''}</div>
+          <div class="tags">${d.isPublic ? '' : '<span class="tag vis">Private</span>'}${d.category ? `<span class="tag">${esc(d.category)}</span>` : ''}${d.intervention ? `<span class="tag soft">${esc(d.intervention)}</span>` : ''}</div>
           <h3>${esc(d.title)}</h3>
           <dl class="facts">${fact('Dated:', d.issueDate)}${fact('Ref. no.', d.referenceNumber)}${fact('From', d.sender)}${fact('To', d.addressedTo)}</dl>
           ${d.description ? `<p class="desc">${esc(d.description)}</p>` : ''}
