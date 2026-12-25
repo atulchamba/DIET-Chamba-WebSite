@@ -1,7 +1,8 @@
-<!-- The ☰ Menu of the staff pages: shared by Admin.html and Members.html (included by
-     include_('MenuUi') right after the header). On a computer it is a list under the button; on a
-     phone it opens as a panel at the bottom of the screen, and "Switch account" and "Exit to
-     website" move into it. Styles: Theme.html, section 3. Each page handles the item presses. -->
+<!-- The menu of the staff pages: shared by Admin.html and Members.html (included by
+     include_('MenuUi') right after the header). On a computer it is always there, on the left. On a
+     phone a bar at the bottom of the screen has the most used items (data-bar="short name") and
+     More, a full page with the other items, "Switch account" and "Exit to website".
+     Styles: Theme.html, section 3. Each page handles the item presses. -->
 <script>
   (function() {
     const ICONS = {
@@ -14,95 +15,136 @@
       list: '<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>',
       tools: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
       account: '<path d="M7 7h13l-4-4M17 17H4l4 4"/>',
+      more: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>',
       exit: '<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 8l-4 4 4 4M6 12h10"/>'
     };
     const menu = document.getElementById('menu');
     const list = document.getElementById('tabs');
-    const btn = document.getElementById('menuBtn');
-    const hint = btn.title;
 
-    // The phone panel's own copies of the header's account links.
+    // The phone page's own copies of the header's account links.
     const account = document.createElement('div');
     account.className = 'menugroup menuaccount';
     document.querySelectorAll('.acct > a').forEach(link => {
       const copy = link.cloneNode(true);
-      copy.setAttribute('role', 'menuitem');
-      copy.dataset.icon = link.classList.contains('signout') ? 'exit' : 'account';
+      copy.classList.add('menuitem');
+      const exit = link.classList.contains('signout');
+      copy.dataset.icon = exit ? 'exit' : 'account';
+      copy.dataset.hint = exit ? 'Back to the public documents' : 'Sign in with another Google account';
       account.appendChild(copy);
     });
     list.appendChild(account);
 
     list.querySelectorAll('[data-icon]').forEach(item => {
       const label = item.textContent.trim();
-      item.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS[item.dataset.icon] + '</svg><span class="menulabel"></span>';
+      item.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS[item.dataset.icon] + '</svg><span class="menutext"><span class="menulabel"></span><small class="menuhint"></small></span>';
       item.querySelector('.menulabel').textContent = label;
+      item.querySelector('.menuhint').textContent = item.dataset.hint || '';
     });
+
+    // The bar at the bottom of a phone. Its buttons press the menu items they stand for.
+    const bar = document.createElement('nav');
+    bar.className = 'tabbar';
+    bar.setAttribute('aria-label', 'Main');
+    const barButton = (icon, label) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS[icon] + '</svg><span></span>';
+      b.querySelector('span').textContent = label;
+      bar.appendChild(b);
+      return b;
+    };
+    const barItems = Array.from(list.querySelectorAll('[data-bar]')).map(item => {
+      const button = barButton(item.dataset.icon, item.dataset.bar);
+      button.hidden = item.hidden;
+      button.addEventListener('click', () => { item.click(); window.scrollTo(0, 0); });
+      return { item: item, button: button };
+    });
+    const more = barButton('more', 'More');
+    more.setAttribute('aria-expanded', 'false');
+    more.addEventListener('click', () => window.setMenuOpen(list.hidden, true));
+    document.body.appendChild(bar);
+
+    // The open page is marked on the bar: More while it is open, or for a section that is under it.
+    let current = null;
+    function markBar() {
+      const open = !list.hidden;
+      const own = barItems.find(x => x.item === current);
+      barItems.forEach(x => mark(x.button, !open && x === own));
+      mark(more, open || !!(current && !own));
+    }
+    function mark(b, on) {
+      b.classList.toggle('active', on);
+      if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    }
+    // The phone's Back button closes More (on the website; Google's own pages do not allow it).
+    const canGoBack = !!window.STAFF_WEB;
+    const phone = window.matchMedia('(max-width:1023.98px)');
 
     const items = () => Array.from(list.querySelectorAll('button,a')).filter(x => x.getClientRects().length);
 
     window.setMenuOpen = function(open, focusButton) {
+      if (open !== list.hidden) return;   // already so (on a computer the styles always show it)
       list.hidden = !open;
-      btn.setAttribute('aria-expanded', String(open));
-      if (open) (list.querySelector('button.active:not([hidden])') || items()[0] || btn).focus();
-      else if (focusButton) btn.focus({ preventScroll: true });
+      more.setAttribute('aria-expanded', String(open));
+      markBar();
+      if (canGoBack && open && phone.matches) history.pushState({ more: true }, '');
+      else if (canGoBack && !open && history.state && history.state.more) history.back();
+      if (open) (items()[0] || more).focus();
+      else if (focusButton) more.focus({ preventScroll: true });
     };
 
     /** Marks the open section. "New letter" is an action, not a section, so it is never marked. */
     window.markMenu = function(tab) {
       list.querySelectorAll('button').forEach(b => {
         const on = b.dataset.tab === tab && !('newletter' in b.dataset);
-        b.classList.toggle('active', on);
-        if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+        mark(b, on);
+        if (on) current = b;
       });
+      markBar();
     };
 
-    /** A number beside an item (0 = none); the Menu button shows the total. */
+    /** A number beside an item (0 = none); on a phone the bar shows it too. */
     window.setMenuCount = function(item, count, title) {
-      let badge = item.querySelector('.menucount');
-      if (badge) badge.remove();
-      if (count) {
-        badge = document.createElement('span');
-        badge.className = 'menucount';
-        badge.textContent = count;
-        item.appendChild(badge);
-      }
+      putBadge(item, count);
       item.title = title || '';
       showTotal();
     };
 
+    function putBadge(button, count) {
+      const old = button.querySelector('.menucount');
+      if (old) old.remove();
+      if (!count) return;
+      const badge = document.createElement('span');
+      badge.className = 'menucount';
+      badge.textContent = count;
+      button.appendChild(badge);
+    }
+
     function showTotal() {
       const waiting = Array.from(list.querySelectorAll('button:not([hidden]) .menucount'));
-      const total = waiting.reduce((sum, b) => sum + Number(b.textContent), 0);
-      const old = btn.querySelector('.menucount');
-      if (old) old.remove();
-      if (total) {
-        const badge = document.createElement('span');
-        badge.className = 'menucount';
-        badge.textContent = total;
-        btn.appendChild(badge);
-      }
-      btn.title = total ? 'Waiting: ' + waiting.map(b => b.parentNode.querySelector('.menulabel').textContent + ' (' + b.textContent + ')').join(', ') : hint;
+      const sum = badges => badges.reduce((n, b) => n + Number(b.textContent), 0);
+      barItems.forEach(x => {
+        x.button.hidden = x.item.hidden;
+        putBadge(x.button, sum(waiting.filter(b => x.item.contains(b))));
+      });
+      putBadge(more, sum(waiting.filter(b => !b.closest('[data-bar]'))));
     }
     new MutationObserver(showTotal).observe(list, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
+    current = list.querySelector('button.active');
+    markBar();
 
-    btn.addEventListener('click', () => window.setMenuOpen(list.hidden));
-    document.getElementById('menuClose').addEventListener('click', () => window.setMenuOpen(false, true));
+    const inMenu = el => menu.contains(el) || bar.contains(el);
     document.addEventListener('click', event => {
-      // The dimmed background of the phone panel belongs to #menu itself.
-      if (!list.hidden && (event.target === menu || !event.target.closest('#menu'))) window.setMenuOpen(false);
+      if (!list.hidden && !inMenu(event.target)) window.setMenuOpen(false);
     });
+    window.addEventListener('popstate', () => window.setMenuOpen(false));
+    phone.addEventListener('change', () => window.setMenuOpen(false));   // turned sideways
     menu.addEventListener('focusout', event => {
-      if (!list.hidden && event.relatedTarget && !menu.contains(event.relatedTarget)) window.setMenuOpen(false);
+      if (!list.hidden && event.relatedTarget && !inMenu(event.relatedTarget)) window.setMenuOpen(false);
     });
     menu.addEventListener('keydown', event => {
       if (list.hidden) return;
-      if (event.key === 'Escape') { event.preventDefault(); window.setMenuOpen(false, true); return; }
-      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
-      event.preventDefault();
-      const all = items();
-      const i = all.indexOf(document.activeElement);
-      const next = event.key === 'ArrowDown' ? (i + 1) % all.length : (i - 1 + all.length) % all.length;
-      if (all[next]) all[next].focus();
+      if (event.key === 'Escape') { event.preventDefault(); window.setMenuOpen(false, true); }
     });
   })();
 </script>

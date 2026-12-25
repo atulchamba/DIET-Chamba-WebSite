@@ -24,22 +24,21 @@
     <?!= include_('SignedInUi') ?>
     <div class="acct">
       <div class="menu" id="menu">
-        <button type="button" class="menubtn" id="menuBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="tabs" title="Upload, documents, letters and other staff work">☰ Menu</button>
-        <div class="menulist" id="tabs" role="menu" hidden>
-          <div class="menuhead" role="none"><strong>Menu</strong><button type="button" id="menuClose" aria-label="Close menu">✕</button></div>
-          <div class="menugroup" role="none">
-            <button type="button" role="menuitem" data-tab="manage" data-icon="docs">Manage documents</button>
-            <button type="button" role="menuitem" data-tab="upload" data-icon="upload">Upload document</button>
-            <button type="button" role="menuitem" data-tab="letters" data-icon="mail">My letters</button>
-            <button type="button" role="menuitem" data-tab="letters" data-newletter data-icon="write">New letter</button>
+        <nav class="menulist" id="tabs" aria-label="Menu" hidden>
+          <div class="menuhead"><strong>More</strong></div>
+          <div class="menugroup">
+            <button type="button" class="menuitem" data-tab="manage" data-icon="docs" data-bar="Documents">Manage documents</button>
+            <button type="button" class="menuitem" data-tab="upload" data-icon="upload" data-bar="Upload">Upload document</button>
+            <button type="button" class="menuitem" data-tab="letters" data-icon="mail" data-bar="My letters">My letters</button>
+            <button type="button" class="menuitem" data-tab="letters" data-newletter data-icon="write" data-hint="Write a letter and send it">New letter</button>
           </div>
-          <div class="menugroup" role="none">
-            <button type="button" role="menuitem" data-tab="categories" data-admin-only data-icon="folder">Categories</button>
-            <button type="button" role="menuitem" data-tab="members" data-admin-only data-icon="staff">Staff</button>
-            <button type="button" role="menuitem" data-tab="interventions" data-admin-only data-icon="list">Interventions</button>
-            <button type="button" role="menuitem" data-tab="ownertools" hidden data-icon="tools">Owner tools</button>
+          <div class="menugroup">
+            <button type="button" class="menuitem" data-tab="categories" data-admin-only data-icon="folder" data-hint="Names used to file documents">Categories</button>
+            <button type="button" class="menuitem" data-tab="members" data-admin-only data-icon="staff" data-hint="People, their groups and roles">Staff</button>
+            <button type="button" class="menuitem" data-tab="interventions" data-admin-only data-icon="list" data-hint="Programmes and their coordinators">Interventions</button>
+            <button type="button" class="menuitem" data-tab="ownertools" hidden data-icon="tools" data-hint="Upkeep of the website">Owner tools</button>
           </div>
-        </div>
+        </nav>
       </div>
       <a href="<?= switchUrl ?>" target="_top" title="Choose another Google account for the staff area. You stay signed in to your other Google apps.">Switch account</a>
       <a class="signout" href="https://atulchamba.github.io/DIET-Chamba-WebSite/" target="_top" title="Leave the staff area and go back to the public website">Exit to website</a>

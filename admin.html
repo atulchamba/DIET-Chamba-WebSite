@@ -53,7 +53,7 @@
   /* Controls */
   --ctl-h:40px;--ctl-h-sm:34px;--ctl-fs:14px;
   --ease:cubic-bezier(.2,.7,.3,1);--t:.16s;
-  --page:1120px;
+  --page:1120px;--side-w:232px;
   /* Older names, kept so any inline style that uses them still works */
   --navy:var(--primary-800);--blue:var(--primary-700);--ink:var(--n-900);--muted:var(--n-600);--line:var(--n-200);--bg:var(--n-50);--card:#fff;--radius:var(--r-lg)
 }
@@ -108,57 +108,68 @@ header .hlogo{flex:0 0 auto;width:36px;height:36px;margin:0;border-radius:var(--
 .acct a.signout{background:#fff;color:var(--primary-800);border-color:#fff}
 .acct a.signout:hover{background:var(--primary-50)}
 .acct a:focus-visible{outline-color:#fff}
-/* Staff page Menu (Admin): sits first in .acct, before Switch account */
-.menu{position:relative}
-.menubtn{display:inline-flex;align-items:center;gap:6px;height:var(--ctl-h-sm);padding:0 var(--s-3);border-radius:var(--r-md);background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);color:#fff;font:inherit;font-weight:600;font-size:var(--fs-sm);cursor:pointer;transition:background var(--t) var(--ease),border-color var(--t) var(--ease)}
-.menubtn:hover,.menubtn[aria-expanded="true"]{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.3)}
-.menubtn:focus-visible{outline-color:#fff}
-.menulist{position:absolute;z-index:50;top:calc(100% + 6px);left:0;width:max-content;min-width:240px;max-width:calc(100vw - 2 * var(--s-4));padding:6px;background:var(--n-0);border:1px solid var(--n-200);border-radius:var(--r-lg);box-shadow:var(--sh-lg)}
-.menugroup{display:flex;flex-direction:column;gap:2px}
-/* A line between groups; a group with nothing to show takes no space */
-.menugroup:not(:has(button:not([hidden]),a)){display:none}
-.menugroup+.menugroup{margin-top:6px;padding-top:6px;border-top:1px solid var(--n-200)}
-.menuhead,.menuaccount{display:none}
-.menulist [role=menuitem]{display:flex;align-items:center;gap:var(--s-3);width:100%;min-height:40px;height:auto;padding:6px var(--s-3);border:0;border-radius:var(--r-md);background:transparent;color:var(--n-800);font:inherit;font-size:var(--fs-base);font-weight:550;text-align:left;text-decoration:none;white-space:normal;cursor:pointer}
-.menulist [role=menuitem][hidden]{display:none}
-.menulist [role=menuitem]:hover{background:var(--n-100)}
-.menulist [role=menuitem].active{background:var(--primary-50);color:var(--primary-700);font-weight:650}
-.menulist [role=menuitem]:focus-visible{outline:2px solid var(--primary-500);outline-offset:-2px}
+/* Menu of the staff pages (MenuUi.html): on the left on computers, a bar at the bottom and a More
+   page on phones and tablets. While #menu is hidden (not signed in yet) the account links show. */
+.acct:has(#menu:not([hidden])){margin:0}
+.acct:has(#menu:not([hidden]))>a{display:none}
+.acct .menulist .menuitem{color:var(--n-800)}
+.menulist .menuitem{display:flex;align-items:center;gap:var(--s-3);width:100%;height:auto;border:0;background:transparent;font:inherit;text-align:left;text-decoration:none;white-space:normal;cursor:pointer}
+.menulist .menuitem:hover{background:var(--n-100)}
+.menulist .menuitem:focus-visible{outline:2px solid var(--primary-500);outline-offset:-2px}
 .menulist svg{flex:none;width:20px;height:20px;fill:none;stroke:var(--n-500);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.acct .menulist a.signout{color:var(--n-800)}
-.menulist .active svg{stroke:var(--primary-600)}
-.menulabel{flex:1 1 auto;min-width:0}
+.menutext{display:flex;flex-direction:column;flex:1 1 auto;min-width:0}
 .menucount{flex:none;min-width:20px;padding:0 6px;border-radius:var(--r-full);background:#f59e0b;color:#1c2433;font-size:var(--fs-xs);font-weight:700;line-height:20px;text-align:center}
-@media(max-width:759.98px){
-  /* Phones: Menu sits beside the title and opens as a panel at the bottom of the screen, within
-     reach of the thumb, with the account links inside it. */
-  header:has(#menu:not([hidden])){display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:var(--s-3);align-items:center}
-  header:has(#menu:not([hidden]))>#who{grid-column:1/-1;grid-row:2}
-  header:has(#menu:not([hidden]))>.acct{grid-column:2;grid-row:1;margin:0}
-  .acct:has(#menu:not([hidden]))>a{display:none}
+@media(min-width:1024px){
+  body:has(> header>.acct){padding-left:var(--side-w)}
+  .acct::before{content:"";position:fixed;z-index:39;left:0;top:0;bottom:0;width:var(--side-w);background:var(--n-0);border-right:1px solid var(--n-200)}
+  #tabs[hidden]{display:block!important}
+  .menulist{position:fixed;z-index:40;left:0;top:0;bottom:0;width:calc(var(--side-w) - 1px);padding:var(--s-5) var(--s-3);overflow-y:auto}
+  .menuhead,.menuhint,.tabbar{display:none}
+  .menugroup{display:flex;flex-direction:column;gap:2px}
+  /* A line between groups; a group with nothing to show takes no space */
+  .menugroup:not(:has(button:not([hidden]),a)){display:none}
+  .menugroup+.menugroup{margin-top:var(--s-3);padding-top:var(--s-3);border-top:1px solid var(--n-200)}
+  .menulist .menuitem{min-height:42px;padding:6px var(--s-3);border-radius:var(--r-md);font-size:var(--fs-base);font-weight:550}
+  .acct .menulist .menuitem.active{background:var(--primary-50);color:var(--primary-700);font-weight:650;box-shadow:inset 3px 0 0 #f59e0b}
+  .menulist .active svg{stroke:var(--primary-600)}
+}
+@media(max-width:1023.98px){
+  /* Phones and tablets: a bar at the bottom of the screen with the most used items; More opens a page with the
+     rest. The bar is there once the Menu is (the Staff area shows it after signing in). */
+  :root{--bar-h:64px}
+  body:has(#menu:not([hidden])){padding-bottom:calc(var(--bar-h) + env(safe-area-inset-bottom,0px))}
+  body:has(#menu:not([hidden])) .tabbar{position:fixed;z-index:92;left:0;right:0;bottom:0;display:flex;padding-bottom:env(safe-area-inset-bottom,0px);background:var(--n-0);border-top:1px solid var(--n-200);box-shadow:0 -4px 16px -8px rgba(16,24,40,.18)}
+  .tabbar button{position:relative;flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:var(--bar-h);padding:0 2px;border:0;background:transparent;color:var(--n-600);font:inherit;font-size:var(--fs-xs);font-weight:600;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .tabbar svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .tabbar .active{color:var(--primary-700)}
+  .tabbar .active::before{content:"";position:absolute;top:-1px;left:22%;right:22%;height:4px;border-radius:0 0 4px 4px;background:#f59e0b}
+  .tabbar button:focus-visible{outline-offset:-3px}
+  .tabbar .menucount{position:absolute;top:6px;left:calc(50% + 6px);min-width:18px;padding:0 5px;font-size:11px;line-height:18px}
+  /* More: a full page above the bar */
+  body:has(#tabs:not([hidden])){overflow:hidden}
+  .menulist{position:fixed;z-index:91;top:0;left:0;right:0;bottom:calc(var(--bar-h) + env(safe-area-inset-bottom,0px));width:auto;max-width:none;overflow-y:auto;overscroll-behavior:contain;padding:var(--s-5) var(--s-4);border:0;border-radius:0;box-shadow:none;background:var(--n-50)}
+  .menuhead{margin-bottom:var(--s-4);color:var(--n-900);font-size:28px;line-height:1.2}
+  .menugroup{display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--n-200);border-radius:var(--r-xl);background:var(--n-0)}
+  .menugroup+.menugroup{margin-top:var(--s-4);padding-top:0;border-top:1px solid var(--n-200)}
+  .menugroup:not(:has(button:not([hidden]):not([data-bar]),a)){display:none}
+  .menulist .menuitem[data-bar]{display:none}
+  .menulist .menuitem{min-height:68px;gap:var(--s-4);padding:var(--s-3) var(--s-4);border-radius:0;font-size:16px;font-weight:650}
+  .menulist .menuitem:not([data-bar]):not([hidden])~.menuitem{border-top:1px solid var(--n-200)}
+  .menulist .menuitem::after{content:"";flex:none;width:9px;height:9px;margin-right:3px;border:solid var(--n-500);border-width:2px 2px 0 0;transform:rotate(45deg)}
+  .menulist svg{width:24px;height:24px}
+  .menuhint{display:block;margin-top:2px;color:var(--n-600);font-size:var(--fs-sm);font-weight:400}
+}
+@media print{.tabbar,.menulist,.acct::before{display:none!important}body:has(> header>.acct){padding:0}}
+@media(max-width:600px){
   header:has(> .acct) h1{font-size:var(--fs-lg)}
   header .logo{width:46px;height:46px}
-  header .brand,header>h1{gap:var(--s-2);min-width:0}
-  .menubtn{height:44px;padding:0 var(--s-4);font-size:var(--fs-md)}
-  body:has(#tabs:not([hidden])){overflow:hidden}
-  .menu:has(#tabs:not([hidden]))::before{content:"";position:fixed;inset:0;z-index:90;background:rgba(16,24,40,.5)}
-  .menulist{position:fixed;z-index:91;top:auto;left:0;right:0;bottom:0;width:auto;max-width:none;max-height:85vh;overflow-y:auto;overscroll-behavior:contain;padding:0 var(--s-3) calc(var(--s-3) + env(safe-area-inset-bottom));border:0;border-radius:var(--r-xl) var(--r-xl) 0 0;animation:menuup .2s var(--ease)}
-  .menuhead{position:sticky;top:0;display:flex;align-items:center;justify-content:space-between;padding:var(--s-2) 0 var(--s-1) var(--s-3);background:var(--n-0);color:var(--n-900);font-size:var(--fs-lg)}
-  .menuhead button{width:48px;height:48px;border:0;border-radius:var(--r-full);background:transparent;color:var(--n-600);font-size:18px;cursor:pointer}
-  .menuaccount{display:flex}
-  .menulist [role=menuitem]{min-height:52px;gap:var(--s-4);font-size:16px}
-  .menulist svg{width:22px;height:22px}
-  .menucount{min-width:24px;line-height:24px;font-size:var(--fs-sm)}
-  @keyframes menuup{from{transform:translateY(40px);opacity:0}}
 }
-@media(prefers-reduced-motion:reduce){.menulist{animation:none}}
 @media(min-width:760px){
   /* Wide screens: title on the left, account on the right */
   header:has(> .acct){display:grid;grid-template-columns:1fr auto;grid-template-rows:auto auto;column-gap:var(--s-6);align-items:center}
   header:has(> .acct)>h1,header:has(> .acct)>.brand{grid-column:1;grid-row:1}
   header:has(> .acct)>#who,header:has(> .acct)>.badge{grid-column:1;grid-row:2;justify-self:start}
   header:has(> .acct)>.acct{grid-column:2;grid-row:1/3;margin:0}
-  .menulist{left:auto;right:0}
 }
 
 /* ================================================================== */
@@ -626,8 +637,8 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
   .managebar{justify-content:space-between}
 }
 
-/* Below 900 px, tables marked .stack become one card per row, each value with its heading */
-@media(max-width:900px){
+/* Where the page is under 900 px wide (on small computers the menu takes 232 of it), tables marked .stack become one card per row, each value with its heading */
+@media(max-width:900px),(min-width:1024px) and (max-width:1131.98px){
   /* Tables marked .stack become one card per row, each value with its heading */
   .tablewrap:has(> table.stack){border:0;background:transparent;overflow:visible}
   .tablewrap table.stack{min-width:0}
@@ -706,31 +717,31 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
 
     <div class="acct">
       <div class="menu" id="menu">
-        <button type="button" class="menubtn" id="menuBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="tabs" title="Upload, documents, letters and other staff work">☰ Menu</button>
-        <div class="menulist" id="tabs" role="menu" hidden>
-          <div class="menuhead" role="none"><strong>Menu</strong><button type="button" id="menuClose" aria-label="Close menu">✕</button></div>
-          <div class="menugroup" role="none">
-            <button type="button" role="menuitem" data-tab="manage" data-icon="docs">Manage documents</button>
-            <button type="button" role="menuitem" data-tab="upload" data-icon="upload">Upload document</button>
-            <button type="button" role="menuitem" data-tab="letters" data-icon="mail">My letters</button>
-            <button type="button" role="menuitem" data-tab="letters" data-newletter data-icon="write">New letter</button>
+        <nav class="menulist" id="tabs" aria-label="Menu" hidden>
+          <div class="menuhead"><strong>More</strong></div>
+          <div class="menugroup">
+            <button type="button" class="menuitem" data-tab="manage" data-icon="docs" data-bar="Documents">Manage documents</button>
+            <button type="button" class="menuitem" data-tab="upload" data-icon="upload" data-bar="Upload">Upload document</button>
+            <button type="button" class="menuitem" data-tab="letters" data-icon="mail" data-bar="My letters">My letters</button>
+            <button type="button" class="menuitem" data-tab="letters" data-newletter data-icon="write" data-hint="Write a letter and send it">New letter</button>
           </div>
-          <div class="menugroup" role="none">
-            <button type="button" role="menuitem" data-tab="categories" data-admin-only data-icon="folder">Categories</button>
-            <button type="button" role="menuitem" data-tab="members" data-admin-only data-icon="staff">Staff</button>
-            <button type="button" role="menuitem" data-tab="interventions" data-admin-only data-icon="list">Interventions</button>
-            <button type="button" role="menuitem" data-tab="ownertools" hidden data-icon="tools">Owner tools</button>
+          <div class="menugroup">
+            <button type="button" class="menuitem" data-tab="categories" data-admin-only data-icon="folder" data-hint="Names used to file documents">Categories</button>
+            <button type="button" class="menuitem" data-tab="members" data-admin-only data-icon="staff" data-hint="People, their groups and roles">Staff</button>
+            <button type="button" class="menuitem" data-tab="interventions" data-admin-only data-icon="list" data-hint="Programmes and their coordinators">Interventions</button>
+            <button type="button" class="menuitem" data-tab="ownertools" hidden data-icon="tools" data-hint="Upkeep of the website">Owner tools</button>
           </div>
-        </div>
+        </nav>
       </div>
       <a href="staff.html?switch=1" target="_top" title="Choose another Google account for the staff area. You stay signed in to your other Google apps.">Switch account</a>
       <a class="signout" href="./" target="_top" title="Leave the staff area and go back to the public website">Exit to website</a>
     </div>
   </header>
-  <!-- The ☰ Menu of the staff pages: shared by Admin.html and Members.html (included by
-     include_('MenuUi') right after the header). On a computer it is a list under the button; on a
-     phone it opens as a panel at the bottom of the screen, and "Switch account" and "Exit to
-     website" move into it. Styles: Theme.html, section 3. Each page handles the item presses. -->
+  <!-- The menu of the staff pages: shared by Admin.html and Members.html (included by
+     include_('MenuUi') right after the header). On a computer it is always there, on the left. On a
+     phone a bar at the bottom of the screen has the most used items (data-bar="short name") and
+     More, a full page with the other items, "Switch account" and "Exit to website".
+     Styles: Theme.html, section 3. Each page handles the item presses. -->
 <script>
   (function() {
     const ICONS = {
@@ -743,95 +754,136 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
       list: '<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>',
       tools: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
       account: '<path d="M7 7h13l-4-4M17 17H4l4 4"/>',
+      more: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>',
       exit: '<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 8l-4 4 4 4M6 12h10"/>'
     };
     const menu = document.getElementById('menu');
     const list = document.getElementById('tabs');
-    const btn = document.getElementById('menuBtn');
-    const hint = btn.title;
 
-    // The phone panel's own copies of the header's account links.
+    // The phone page's own copies of the header's account links.
     const account = document.createElement('div');
     account.className = 'menugroup menuaccount';
     document.querySelectorAll('.acct > a').forEach(link => {
       const copy = link.cloneNode(true);
-      copy.setAttribute('role', 'menuitem');
-      copy.dataset.icon = link.classList.contains('signout') ? 'exit' : 'account';
+      copy.classList.add('menuitem');
+      const exit = link.classList.contains('signout');
+      copy.dataset.icon = exit ? 'exit' : 'account';
+      copy.dataset.hint = exit ? 'Back to the public documents' : 'Sign in with another Google account';
       account.appendChild(copy);
     });
     list.appendChild(account);
 
     list.querySelectorAll('[data-icon]').forEach(item => {
       const label = item.textContent.trim();
-      item.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS[item.dataset.icon] + '</svg><span class="menulabel"></span>';
+      item.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS[item.dataset.icon] + '</svg><span class="menutext"><span class="menulabel"></span><small class="menuhint"></small></span>';
       item.querySelector('.menulabel').textContent = label;
+      item.querySelector('.menuhint').textContent = item.dataset.hint || '';
     });
+
+    // The bar at the bottom of a phone. Its buttons press the menu items they stand for.
+    const bar = document.createElement('nav');
+    bar.className = 'tabbar';
+    bar.setAttribute('aria-label', 'Main');
+    const barButton = (icon, label) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS[icon] + '</svg><span></span>';
+      b.querySelector('span').textContent = label;
+      bar.appendChild(b);
+      return b;
+    };
+    const barItems = Array.from(list.querySelectorAll('[data-bar]')).map(item => {
+      const button = barButton(item.dataset.icon, item.dataset.bar);
+      button.hidden = item.hidden;
+      button.addEventListener('click', () => { item.click(); window.scrollTo(0, 0); });
+      return { item: item, button: button };
+    });
+    const more = barButton('more', 'More');
+    more.setAttribute('aria-expanded', 'false');
+    more.addEventListener('click', () => window.setMenuOpen(list.hidden, true));
+    document.body.appendChild(bar);
+
+    // The open page is marked on the bar: More while it is open, or for a section that is under it.
+    let current = null;
+    function markBar() {
+      const open = !list.hidden;
+      const own = barItems.find(x => x.item === current);
+      barItems.forEach(x => mark(x.button, !open && x === own));
+      mark(more, open || !!(current && !own));
+    }
+    function mark(b, on) {
+      b.classList.toggle('active', on);
+      if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    }
+    // The phone's Back button closes More (on the website; Google's own pages do not allow it).
+    const canGoBack = !!window.STAFF_WEB;
+    const phone = window.matchMedia('(max-width:1023.98px)');
 
     const items = () => Array.from(list.querySelectorAll('button,a')).filter(x => x.getClientRects().length);
 
     window.setMenuOpen = function(open, focusButton) {
+      if (open !== list.hidden) return;   // already so (on a computer the styles always show it)
       list.hidden = !open;
-      btn.setAttribute('aria-expanded', String(open));
-      if (open) (list.querySelector('button.active:not([hidden])') || items()[0] || btn).focus();
-      else if (focusButton) btn.focus({ preventScroll: true });
+      more.setAttribute('aria-expanded', String(open));
+      markBar();
+      if (canGoBack && open && phone.matches) history.pushState({ more: true }, '');
+      else if (canGoBack && !open && history.state && history.state.more) history.back();
+      if (open) (items()[0] || more).focus();
+      else if (focusButton) more.focus({ preventScroll: true });
     };
 
     /** Marks the open section. "New letter" is an action, not a section, so it is never marked. */
     window.markMenu = function(tab) {
       list.querySelectorAll('button').forEach(b => {
         const on = b.dataset.tab === tab && !('newletter' in b.dataset);
-        b.classList.toggle('active', on);
-        if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+        mark(b, on);
+        if (on) current = b;
       });
+      markBar();
     };
 
-    /** A number beside an item (0 = none); the Menu button shows the total. */
+    /** A number beside an item (0 = none); on a phone the bar shows it too. */
     window.setMenuCount = function(item, count, title) {
-      let badge = item.querySelector('.menucount');
-      if (badge) badge.remove();
-      if (count) {
-        badge = document.createElement('span');
-        badge.className = 'menucount';
-        badge.textContent = count;
-        item.appendChild(badge);
-      }
+      putBadge(item, count);
       item.title = title || '';
       showTotal();
     };
 
+    function putBadge(button, count) {
+      const old = button.querySelector('.menucount');
+      if (old) old.remove();
+      if (!count) return;
+      const badge = document.createElement('span');
+      badge.className = 'menucount';
+      badge.textContent = count;
+      button.appendChild(badge);
+    }
+
     function showTotal() {
       const waiting = Array.from(list.querySelectorAll('button:not([hidden]) .menucount'));
-      const total = waiting.reduce((sum, b) => sum + Number(b.textContent), 0);
-      const old = btn.querySelector('.menucount');
-      if (old) old.remove();
-      if (total) {
-        const badge = document.createElement('span');
-        badge.className = 'menucount';
-        badge.textContent = total;
-        btn.appendChild(badge);
-      }
-      btn.title = total ? 'Waiting: ' + waiting.map(b => b.parentNode.querySelector('.menulabel').textContent + ' (' + b.textContent + ')').join(', ') : hint;
+      const sum = badges => badges.reduce((n, b) => n + Number(b.textContent), 0);
+      barItems.forEach(x => {
+        x.button.hidden = x.item.hidden;
+        putBadge(x.button, sum(waiting.filter(b => x.item.contains(b))));
+      });
+      putBadge(more, sum(waiting.filter(b => !b.closest('[data-bar]'))));
     }
     new MutationObserver(showTotal).observe(list, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
+    current = list.querySelector('button.active');
+    markBar();
 
-    btn.addEventListener('click', () => window.setMenuOpen(list.hidden));
-    document.getElementById('menuClose').addEventListener('click', () => window.setMenuOpen(false, true));
+    const inMenu = el => menu.contains(el) || bar.contains(el);
     document.addEventListener('click', event => {
-      // The dimmed background of the phone panel belongs to #menu itself.
-      if (!list.hidden && (event.target === menu || !event.target.closest('#menu'))) window.setMenuOpen(false);
+      if (!list.hidden && !inMenu(event.target)) window.setMenuOpen(false);
     });
+    window.addEventListener('popstate', () => window.setMenuOpen(false));
+    phone.addEventListener('change', () => window.setMenuOpen(false));   // turned sideways
     menu.addEventListener('focusout', event => {
-      if (!list.hidden && event.relatedTarget && !menu.contains(event.relatedTarget)) window.setMenuOpen(false);
+      if (!list.hidden && event.relatedTarget && !inMenu(event.relatedTarget)) window.setMenuOpen(false);
     });
     menu.addEventListener('keydown', event => {
       if (list.hidden) return;
-      if (event.key === 'Escape') { event.preventDefault(); window.setMenuOpen(false, true); return; }
-      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
-      event.preventDefault();
-      const all = items();
-      const i = all.indexOf(document.activeElement);
-      const next = event.key === 'ArrowDown' ? (i + 1) % all.length : (i - 1 + all.length) % all.length;
-      if (all[next]) all[next].focus();
+      if (event.key === 'Escape') { event.preventDefault(); window.setMenuOpen(false, true); }
     });
   })();
 </script>

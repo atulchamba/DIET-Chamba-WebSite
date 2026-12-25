@@ -31,17 +31,16 @@
     <?!= include_('SignedInUi') ?>
     <div class="acct">
       <div class="menu" id="menu" hidden>
-        <button type="button" class="menubtn" id="menuBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="tabs" title="Documents, letters and other staff work">☰ Menu</button>
-        <div class="menulist" id="tabs" role="menu" hidden>
-          <div class="menuhead" role="none"><strong>Menu</strong><button type="button" id="menuClose" aria-label="Close menu">✕</button></div>
-          <div class="menugroup" role="none">
-            <button type="button" role="menuitem" class="active" data-tab="docsPanel" data-icon="docs">Documents</button>
-            <button type="button" role="menuitem" data-tab="officePanel" id="officeTab" hidden data-icon="upload">Upload for my office</button>
-            <button type="button" role="menuitem" data-tab="lettersPanel" data-icon="mail">My letters</button>
-            <button type="button" role="menuitem" data-tab="lettersPanel" data-newletter data-icon="write">New letter</button>
-            <button type="button" role="menuitem" data-tab="dirPanel" id="dirTab" hidden data-icon="list">DEO directory</button>
+        <nav class="menulist" id="tabs" aria-label="Menu" hidden>
+          <div class="menuhead"><strong>More</strong></div>
+          <div class="menugroup">
+            <button type="button" class="menuitem active" data-tab="docsPanel" data-icon="docs" data-bar="Documents">Documents</button>
+            <button type="button" class="menuitem" data-tab="officePanel" id="officeTab" hidden data-icon="upload" data-hint="Add a document of your office">Upload for my office</button>
+            <button type="button" class="menuitem" data-tab="lettersPanel" data-icon="mail" data-bar="My letters">My letters</button>
+            <button type="button" class="menuitem" data-tab="lettersPanel" data-newletter data-icon="write" data-bar="New letter">New letter</button>
+            <button type="button" class="menuitem" data-tab="dirPanel" id="dirTab" hidden data-icon="list" data-hint="Schools and offices of each block">DEO directory</button>
           </div>
-        </div>
+        </nav>
       </div>
       <a href="<?= switchUrl ?>" target="_top" title="Choose another Google account for the staff area. You stay signed in to your other Google apps.">Switch account</a>
       <a class="signout" href="https://atulchamba.github.io/DIET-Chamba-WebSite/" target="_top" title="Leave the staff area and go back to the public website">Exit to website</a>
@@ -558,7 +557,7 @@ var ListTools = (function() {
           </div>
           ${CardKit.uploaderHtml(d.uploadedBy, d.uploaderEmail, d.uploadedAt)}
         </article>`).join('') :
-        (scope === 'office' && !scopedDocs().length ? '<div class="empty">Your office has no documents yet. Open ☰ Menu and press Upload for my office.</div>'
+        (scope === 'office' && !scopedDocs().length ? '<div class="empty">Your office has no documents yet. Press Upload for my office in the menu (on a phone, under More).</div>'
           : scope === 'restricted' && !scopedDocs().length ? '<div class="empty">There are no Private documents for you yet. Press All Documents to see the public ones.</div>' : '<div class="empty">No documents to show. Try another keyword, category or date, or check back later.</div>');
     }
 
