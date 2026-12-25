@@ -215,6 +215,66 @@ function formatSaved(ms) {
 }
 
 /* ------------------------------------------------------------------ */
+/*  Saved documents: their ids, kept on this device only               */
+/* ------------------------------------------------------------------ */
+const SAVED_KEY = 'diet-chamba-saved-v1';
+let savedIds = [];
+
+function readSavedIds() {
+  try {
+    const list = JSON.parse(localStorage.getItem(SAVED_KEY) || '[]');
+    savedIds = Array.isArray(list) ? list.map(String) : [];
+  } catch (e) { /* keep what this page has */ }
+}
+
+function isSaved(d) { return savedIds.indexOf(String(d.id)) !== -1; }
+
+function toggleSaved(id) {
+  readSavedIds();   // another tab may have changed the list
+  const i = savedIds.indexOf(String(id));
+  if (i === -1) savedIds.push(String(id)); else savedIds.splice(i, 1);
+  try { localStorage.setItem(SAVED_KEY, JSON.stringify(savedIds)); } catch (e) { /* storage blocked: kept until the page closes */ }
+  const saved = i === -1;
+  document.querySelectorAll('.savebtn').forEach(function(b) {
+    if (b.dataset.id !== String(id)) return;
+    b.setAttribute('aria-pressed', String(saved));
+    b.title = saved ? 'Remove from Saved' : 'Save on this device';
+  });
+  showSavedCount();
+  if (view === 'saved') renderDocs();
+}
+
+function showSavedCount() {
+  $('savedNote').textContent = plural(allDocs.filter(isSaved).length, 'document', 'documents') + ' saved on this device';
+}
+
+/* ------------------------------------------------------------------ */
+/*  Home, Browse, Saved and More (the menu)                            */
+/* ------------------------------------------------------------------ */
+const VIEWS = ['home', 'browse', 'saved', 'more'];
+let view = 'home';
+let loaded = false;   // a list of documents has arrived (or was saved on this device)
+
+function setView(next) {
+  view = next;
+  document.body.dataset.view = view;
+  document.querySelectorAll('#tabs a').forEach(function(a) {
+    if (a.dataset.view === view) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  });
+  if (view === 'browse') {
+    $('searchPanel').hidden = false;
+    $('searchToggle').setAttribute('aria-expanded', 'true');
+  }
+  if (view !== 'home') docFromLink = '';
+  if (loaded) renderDocs();
+}
+
+function viewFromAddress() {
+  const name = location.hash.slice(1);
+  return VIEWS.indexOf(name) !== -1 ? name : '';
+}
+
+/* ------------------------------------------------------------------ */
 /*  Loading data from the Apps Script back end                         */
 /* ------------------------------------------------------------------ */
 async function fetchFresh() {
@@ -273,6 +333,7 @@ const NEW_DAYS = 14;              // documents issued in the last 14 days get a 
 let docFromLink = '';             // ?doc=<id> from a shared link: show just that document
 
 function applyData(data) {
+  loaded = true;
   allDocs = data.documents || [];
   allCats = data.categories || [];
   // Older back ends send no interventions list: fall back to the ones used by documents.
@@ -299,6 +360,7 @@ function applyData(data) {
 
   renderTiles();
   renderDocs();
+  showSavedCount();
 }
 
 const PICKERS = [
@@ -381,7 +443,8 @@ function renderDocs() {
   const year = $('year').value;
   const sort = $('sort').value;
 
-  let docs = CardKit.filter(allDocs.filter(function(d) {
+  const onlySaved = view === 'saved';   // every saved document, whatever was searched before
+  let docs = onlySaved ? allDocs.filter(isSaved) : CardKit.filter(allDocs.filter(function(d) {
     return (!docFromLink || String(d.id) === docFromLink) &&
       pickedMatch(d) &&
       (!year || String(d.issueDateIso || '').slice(0, 4) === year);
@@ -396,23 +459,25 @@ function renderDocs() {
   });
 
   let heading = 'Latest documents';
-  if (docFromLink) heading = 'Shared document';
+  if (onlySaved) heading = 'Saved documents';
+  else if (docFromLink) heading = 'Shared document';
   else if (anyPicked()) heading = [picked.category, picked.intervention, picked.coordinator].filter(Boolean).join(' · ');
   else if (words.length || year) heading = 'Search results';
   $('documents').textContent = heading;
   $('count').textContent = plural(docs.length, 'document', 'documents');
-  $('clearBtn').hidden = !filtersActive();
+  $('clearBtn').hidden = onlySaved || !filtersActive();
   $('docs').setAttribute('aria-busy', 'false');
   saveUrlState();
 
   if (!docs.length) {
     let msg;
-    if (docFromLink) msg = 'This document is no longer published. It may have been replaced or withdrawn.';
+    if (onlySaved) msg = 'Nothing saved yet. Press the bookmark on a document to keep it here, on this device.';
+    else if (docFromLink) msg = 'This document is no longer published. It may have been replaced or withdrawn.';
     else if (!allDocs.length) msg = 'No documents have been published yet. Please check again soon.';
     else if (anyPicked() && !words.length && !year) msg = 'Nothing has been published under this choice yet.';
     else msg = 'No documents match your search. Try fewer words, or another choice or year.';
     $('docs').innerHTML = '<div class="empty">' + msg +
-      (filtersActive() ? '<br><button type="button" class="linkbtn" data-act="clear">Show all documents</button>' : '') + '</div>';
+      (!onlySaved && filtersActive() ? '<br><button type="button" class="linkbtn" data-act="clear">Show all documents</button>' : '') + '</div>';
     return;
   }
 
@@ -420,7 +485,10 @@ function renderDocs() {
     const view = driveLink(d.viewUrl);
     const download = driveLink(d.downloadUrl);
     const alt = httpsLink(d.altUrl);
-    return '<article class="doc">' + CardKit.serialHtml(d) +
+    return '<article class="doc">' +
+      '<button type="button" class="savebtn" data-act="save" data-id="' + esc(d.id) + '" aria-pressed="' + isSaved(d) + '" aria-label="Save ' + esc(d.title) +
+        '" title="' + (isSaved(d) ? 'Remove from Saved' : 'Save on this device') + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4.5L6 21z"/></svg></button>' +
+      CardKit.serialHtml(d) +
       '<div class="tags">' +
         (isNew(d) ? '<span class="tag new">New</span>' : '') +
         (d.category ? '<span class="tag">' + esc(d.category) + '</span>' : '') +
@@ -428,6 +496,7 @@ function renderDocs() {
       '</div>' +
       '<h3>' + esc(d.title) + '</h3>' +
       '<dl class="facts">' +
+        (d.office ? '<div><dt>Office</dt><dd>' + esc(d.office) + '</dd></div>' : '') +
         (d.issueDate ? '<div><dt>Dated:</dt><dd>' + esc(d.issueDate) + '</dd></div>' : '') +
         (d.referenceNumber ? '<div><dt>Ref. no.</dt><dd>' + esc(d.referenceNumber) + '</dd></div>' : '') +
       '</dl>' +
@@ -498,11 +567,12 @@ function buildFooterLinks() {
   if (httpsLink(CONFIG.MEMBERS_URL)) links.push('<a href="' + esc(CONFIG.MEMBERS_URL) + '" target="_blank" rel="noopener noreferrer">Members area</a>');
   host.innerHTML = links.join('');
 
-  // Also show Staff login in the top menu, so it is easy to reach from the installed app.
-  const navLink = $('staffLink');
-  if (navLink && staff) {
-    navLink.href = staff;
-    navLink.hidden = false;
+  // Also in the header and on the More page, so it is easy to reach from the installed app.
+  if (staff) {
+    [$('staffLink'), $('moreStaff')].forEach(function(link) {
+      link.href = staff;
+      link.hidden = false;
+    });
   }
 }
 
@@ -513,12 +583,14 @@ function showUpdated(ms) {
 window.addEventListener('beforeinstallprompt', function(event) {
   event.preventDefault();
   installPrompt = event;
-  $('installBtn').hidden = false;
+  showInstall(true);
 });
+
+function showInstall(on) { $('installBtn').hidden = $('installMore').hidden = !on; }
 
 window.addEventListener('appinstalled', function() {
   installPrompt = null;
-  $('installBtn').hidden = true;
+  showInstall(false);
 });
 
 if ('serviceWorker' in navigator) {
@@ -538,6 +610,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const button = event.target.closest('button[data-act]');
     if (!button) return;
     if (button.dataset.act === 'share') shareDoc(button.dataset.id);
+    if (button.dataset.act === 'save') toggleSaved(button.dataset.id);
     if (button.dataset.act === 'clear') clearFilters();
   });
   $('clearBtn').addEventListener('click', clearFilters);
@@ -556,21 +629,40 @@ document.addEventListener('DOMContentLoaded', function() {
   });
   $('year').addEventListener('change', function() { docFromLink = ''; renderDocs(); });
   $('sort').addEventListener('change', renderDocs);
-  $('homeLink').addEventListener('click', function(event) {
-    event.preventDefault();
-    clearFilters();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+  // The menu. Each page has its own address (#saved ...), so the phone's Back button works.
+  $('tabs').addEventListener('click', function(event) {
+    const link = event.target.closest('a[data-view]');
+    if (!link) return;
+    if (link.dataset.view === 'home' && loaded) clearFilters();
+    window.scrollTo(0, 0);
   });
-  $('installBtn').addEventListener('click', function() {
-    if (!installPrompt) return;
-    installPrompt.prompt();
-    installPrompt = null;
-    $('installBtn').hidden = true;
+  window.addEventListener('hashchange', function() {
+    const next = viewFromAddress() || (location.hash ? '' : 'home');   // #documents only moves down the page
+    if (!next) return;
+    setView(next);
+    window.scrollTo(0, 0);
+  });
+  window.addEventListener('storage', function(event) {
+    if (event.key !== SAVED_KEY || !loaded) return;
+    readSavedIds();
+    renderDocs();
+    showSavedCount();
+  });
+  [$('installBtn'), $('installMore')].forEach(function(b) {
+    b.addEventListener('click', function() {
+      if (!installPrompt) return;
+      installPrompt.prompt();
+      installPrompt = null;
+      showInstall(false);
+    });
   });
   $('yearNow').textContent = String(new Date().getFullYear());
 
   readUrlState();
   if ($('q').value || $('year').dataset.wanted) { $('searchPanel').hidden = false; $('searchToggle').setAttribute('aria-expanded', 'true'); }
+  readSavedIds();
+  // A link that carries a search opens Browse; a shared document opens on Home.
+  setView(viewFromAddress() || ($('q').value || $('year').dataset.wanted || anyPicked() ? 'browse' : 'home'));
   buildFooterLinks();
   load();
 });

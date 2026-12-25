@@ -155,7 +155,7 @@ const LETTER_BLOCK_OFFICES = [
 ];
 
 /** An office's name without the list number and the "for n/a please" words of a printed letter. */
-function officeName_(line) {
+function recipientName_(line) {
   return clean_(line, 300).replace(/\s+/g, ' ').replace(/^\d+\.\s+/, '')
     .replace(/\s*,?\s*\(?for (?:n\/a|necessary action)(?: please)?\)?\.?$/i, '').replace(/[\s,;.]+$/, '');
 }
@@ -169,7 +169,7 @@ function officesInLines_(lines, blocks) {
   const out = [];
   const add = function(name) { if (name && out.indexOf(name) === -1) out.push(name); };
   lines.forEach(function(line) {
-    const name = officeName_(line);
+    const name = recipientName_(line);
     const kind = LETTER_BLOCK_OFFICES.find(function(o) { return o.match.test(name); });
     if (!kind) { add(name); return; }
     const inside = blocks.filter(function(b) {
@@ -219,17 +219,20 @@ function savedOfficeEmails_() {
 
 /**
  * A function: office name -> { email, saved }. A saved office address comes first; else a BPO's or
- * BEEO's own email from the Staff sheet (their group and block there), which is not copied.
+ * BEEO's own email from the Staff sheet (the head of that block's office), which is not copied.
  */
 function officeEmailFinder_() {
   const saved = savedOfficeEmails_();
   const staff = {};
   const people = memberMap_();
-  Object.keys(people).forEach(function(email) {
-    const o = LETTER_BLOCK_OFFICES.find(function(x) { return x.group === people[email].group; });
-    if (!o || !people[email].block) return;
-    const k = (o.short + ' ' + people[email].block).toLowerCase();
-    staff[k] = (staff[k] ? staff[k] + ', ' : '') + email;
+  const heads = groupHeads_();   // not the office's other staff (Offices.gs)
+  LETTER_BLOCK_OFFICES.forEach(function(o) {
+    ((heads[o.group] || {}).heads || []).forEach(function(email) {
+      const block = (people[email] || {}).block;
+      if (!block) return;
+      const k = (o.short + ' ' + block).toLowerCase();
+      staff[k] = (staff[k] ? staff[k] + ', ' : '') + email;
+    });
   });
   return function(office) {
     const k = office.toLowerCase();

@@ -45,7 +45,7 @@ const LETTERS = {
     'Head Teachers, Government Primary Schools (GPS)', 'Heads of all schools'],
   // The one list of offices for "Send to" and "Copy for information to": the sheet "Addressees"
   // (made on first use). The sheet decides the wording, the order (seniority), which offices get
-  // "for necessary action please" at first, and which are block-level; administrators edit it there.
+  // "for n/a please" at first, and which are block-level; administrators edit it there.
   COPY_TO_SHEET: 'Addressees',
   COPY_TO_OLD_SHEET: 'Letter Copy To',   // its earlier name: renamed to Addressees on first use
   COPY_TO_HEADERS: ['Order', 'Office', 'For necessary action (Yes/No)', 'By block (Yes/No)'],
@@ -104,7 +104,7 @@ function letterPriority_(value) {
 
 /**
  * The offices offered under "Send to" and "Copy for information to", from the sheet "Addressees":
- * [{ name, action, block }] sorted by Order (most senior first). action = "for necessary action
+ * [{ name, action, block }] sorted by Order (most senior first). action = "for n/a
  * please" is ticked at first; block = a block-level group (the letter asks which blocks).
  * The sheet is made with LETTERS.AI_COPY_TO + AI_RECIPIENTS the first time; a sheet from before the
  * "By block" column gets that column and the block / school groups added once, after its last office.
@@ -330,7 +330,8 @@ function assignLetter(payload) {
     });
     if (already) throw new Error('This letter is already with ' + person.name + ' for action.');
     const id = Utilities.getUuid();
-    r = newItemRow_(id, '', id, doc.id, email, person.name, school ? ASSIGN.SCHOOL_STAFF : 'Coordinator', '', by.udise, ctx.email, due);
+    r = newItemRow_(id, '', id, doc.id, email, person.name, !school ? 'Coordinator' : by.udise ? ASSIGN.SCHOOL_STAFF : ASSIGN.OFFICE_STAFF,
+      itemOfficeCells_(by).block, by.udise, ctx.email, due);
     r[LC['Priority']] = letterPriority_(payload.priority);
     addHistory_(r, ctx.email, 'Assigned' + (r[LC['Priority']] !== LETTERS.DEFAULT_PRIORITY ? ' (' + r[LC['Priority']] + ')' : ''), payload.note);
     if (String(payload.note || '').trim()) r[LC['Review Comment']] = clean_(payload.note, 1000);
@@ -922,8 +923,13 @@ function saveLetterFile_(f, meta) {
   try {
     const vis = meta.visibility || 'Private';
     const stat = meta.status || 'Draft';
-    const audience = isStaffOnly_(vis) ? (meta.audience || []) : [];
-    applyDocumentAccess_(file, vis, stat, audience, { intervention: meta.intervention || '' });
+    // The office of whoever wrote it, or of the letter it came with (Offices.gs).
+    const office = meta.office || officeForUpload_(meta.actor);
+    const officeTo = meta.officeTo || '';
+    const audience = office !== OFFICE.DIET ? matchGroups_((meta.audience || []).concat(OFFICE.OWN))
+      : isStaffOnly_(vis) ? (meta.audience || []) : [];
+    const privateBy = !isStaffOnly_(vis) ? '' : getStaffRole_(meta.actor) ? OFFICE.BY_ROLE : OFFICE.BY_OFFICE;
+    applyDocumentAccess_(file, vis, stat, audience, { intervention: meta.intervention || '', office: office, to: officeTo });
     describeDriveFile_(file, { title: meta.title, category: category, referenceNumber: meta.referenceNumber,
       issueDate: new Date(), sender: meta.sender, addressedTo: meta.addressedTo, intervention: meta.intervention || '' });
     const id = Utilities.getUuid();
@@ -935,7 +941,8 @@ function saveLetterFile_(f, meta) {
       appendTextRow_(docSheet, [id, clean_(meta.title, 500), category, meta.referenceNumber || '', meta.issueDate || new Date(),
         clean_(meta.description, 1500), storedName, mime, file.getId(), vis, stat, meta.actor,
         new Date(), '', '', '', '', '', clean_(meta.addressedTo, 300), clean_(meta.sender, 300),
-        meta.intervention || '', meta.coordinator || '', '', '', '', audience.join(', '), '', meta.enclosureOf || '']);
+        meta.intervention || '', meta.coordinator || '', '', '', '', audience.join(', '), '', meta.enclosureOf || '',
+        office === OFFICE.DIET ? '' : office, officeTo, privateBy]);
       if (source) appendTextRow_(letterSourcesSheet_(), [id, new Date(), source]);
       saved = true;
       audit_(meta.actor, 'UPLOAD_LETTER_FILE', id, storedName);
@@ -1095,7 +1102,7 @@ function include_(name) {
 
 /** The coordinator's open letter item, or an error. */
 function openItemFor_(me, itemId) {
-  const school = 'The letterheads here are the DIET office\'s. Write the letter on your school\'s letterhead and upload it.';
+  const school = 'The letterheads here are the DIET office\'s. Write the letter on your own office\'s letterhead and upload it.';
   if (isReplyId_(itemId)) {   // "Reply" in a document list: nothing is saved until it is sent
     const reply = replyItem_(me, itemId);
     if (isSchoolItem_(reply.r)) throw new Error(school);
@@ -1606,8 +1613,8 @@ function letterDocxParts_(o, fit, logo) {
       { before: gap + 280, line: 240, keepNext: true, keepLines: true, tabs: '<w:tab w:val="right" w:pos="' + textW + '"/>' }));
     out.push(para(run('Copy forwarded for information to:'), { before: gap + 40, keepNext: true }));
     o.copies.forEach(function(c, n) {
-      // "for necessary action please" becomes "for n/a please" when the line would not fit on one line.
-      const line = c.length > 84 ? c.replace(/\bfor necessary action please\b/i, 'for n/a please') : c;
+      // Always "for n/a please" (user, 25 Dec 2026), also in letters drafted earlier with the full words.
+      const line = c.replace(/\bfor\s+necessary\s+action(\s+please)?\b/i, 'for n/a please');
       const text = endWith_(line, o.hindi ? '।' : '.');
       out.push(o.copyPlain ? para(run(text), { before: 40, left: 720, keepNext: true, keepLines: true })
         : para(run((n + 1) + '.\t' + text), { before: 40, left: 1080, hanging: 360, tabs: '<w:tab w:val="left" w:pos="1080"/>', keepNext: true, keepLines: true }));
@@ -1722,8 +1729,8 @@ function addEnclosure(payload) {
   const parent = docs[String(payload.parentId || '')];
   if (!parent) throw new Error('That letter no longer exists. Reload the page.');
   if (parent.enclosureOf) throw new Error('This is an enclosure itself. Add the file to the letter it came with.');
-  if (!(me.isManager || normaliseEmail_(parent.uploadedBy) === me.email)) {
-    throw new Error('Only the person who uploaded this letter, a Publisher or an Administrator can add enclosures to it.');
+  if (!(me.isManager || normaliseEmail_(parent.uploadedBy) === me.email || isHeadOf_(me.email, parent.office))) {
+    throw new Error('Only the person who uploaded this letter, its Office Head, a Publisher or an Administrator can add enclosures to it.');
   }
   if (!payload.data) throw new Error('Choose the file of the enclosure.');
   const base = String(payload.fileName || 'enclosure').replace(/\.[^.]+$/, '');
@@ -1734,7 +1741,7 @@ function addEnclosure(payload) {
     category: parent.category, intervention: parent.intervention, coordinator: parent.coordinator,
     sender: parent.sender, addressedTo: parent.addressedTo, referenceNumber: parent.referenceNumber,
     issueDate: issued, actor: me.email, visibility: parent.visibility, status: parent.status,
-    audience: parent.audience, enclosureOf: parent.id
+    audience: parent.audience, enclosureOf: parent.id, office: parent.office, officeTo: parent.officeTo
   });
   let no = '';
   try {
@@ -1755,12 +1762,14 @@ function addEnclosure(payload) {
 function canSeeDoc_(me, d) {
   if (!d) return false;
   if (me.isManager || normaliseEmail_(d.uploadedBy) === me.email) return true;
+  if (officeCanSee_(me.email, d)) return true;   // its Office Head, or staff it is shown to (Offices.gs)
   if (d.status !== 'Published') return false;
   if (d.visibility === 'Public') return true;
   if (!isStaffOnly_(d.visibility)) return false;
   if (isConcernedCoordinator_(me.email, d)) return true;
   const groups = (accessFor_(me.email).groups || []);
-  return (d.audience || ['Staff']).some(function(g) { return groups.indexOf(g) !== -1; });
+  if (opensAsHead_(me.email, d)) return true;
+  return (d.audience || [DIET_GROUP]).some(function(g) { return groups.indexOf(g) !== -1; });
 }
 
 /**

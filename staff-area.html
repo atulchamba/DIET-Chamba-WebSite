@@ -19,6 +19,34 @@
      same design tokens (the :root block below): change a colour or size in both files together.
      Presentation only: no class or id here is used by the scripts to decide anything. -->
 <style>@font-face{font-family:"Inter";font-style:normal;font-weight:400 700;font-display:swap;src:url(fonts/inter-latin.woff2) format("woff2")}</style>
+<script>
+// Appearance (Auto, Light or Dark), chosen in the menu and kept on this device: the same as theme.js.
+(function() {
+  var KEY = 'diet-theme';
+  var system = window.matchMedia('(prefers-color-scheme: dark)');
+  var choice = 'auto';
+  function read() {
+    try { choice = localStorage.getItem(KEY) || 'auto'; } catch (e) { /* storage blocked: auto */ }
+    if (choice !== 'light' && choice !== 'dark') choice = 'auto';
+  }
+  function show() {
+    document.documentElement.dataset.theme = choice === 'auto' ? (system.matches ? 'dark' : 'light') : choice;
+    document.querySelectorAll('[data-look]').forEach(function(b) { b.setAttribute('aria-pressed', String(b.dataset.look === choice)); });
+  }
+  read();
+  show();
+  system.addEventListener('change', show);
+  window.addEventListener('storage', function(ev) { if (ev.key === KEY) { read(); show(); } });
+  document.addEventListener('DOMContentLoaded', show);
+  document.addEventListener('click', function(ev) {
+    var b = ev.target.closest && ev.target.closest('[data-look]');
+    if (!b) return;
+    choice = b.dataset.look;
+    try { localStorage.setItem(KEY, choice); } catch (e) { /* kept until the page closes */ }
+    show();
+  });
+})();
+</script>
 <style>
 /* ================================================================== */
 /*  1. Design tokens                                                   */
@@ -28,6 +56,8 @@
   /* Brand: deep navy-indigo */
   --primary-50:#eef2fa;--primary-100:#dde5f4;--primary-200:#bccbe8;--primary-300:#93a9d6;
   --primary-500:#3a5ba8;--primary-600:#2c4a92;--primary-700:#233c7a;--primary-800:#1c2f60;--primary-900:#14223f;
+  /* Filled buttons (white text) and the header */
+  --fill:#233c7a;--fill-2:#1c2f60;--fill-danger:#b42318;--head-1:#14223f;--head-2:#1c2f60;--head-3:#233c7a;
   /* Accent: refined teal */
   --accent-50:#e8f6f4;--accent-100:#cdece7;--accent-600:#0f766e;--accent-700:#0b5e58;
   /* Neutrals: cool slate */
@@ -53,9 +83,28 @@
   /* Controls */
   --ctl-h:40px;--ctl-h-sm:34px;--ctl-fs:14px;
   --ease:cubic-bezier(.2,.7,.3,1);--t:.16s;
-  --page:1120px;
+  --page:1120px;--side-w:232px;
   /* Older names, kept so any inline style that uses them still works */
   --navy:var(--primary-800);--blue:var(--primary-700);--ink:var(--n-900);--muted:var(--n-600);--line:var(--n-200);--bg:var(--n-50);--card:#fff;--radius:var(--r-lg)
+}
+
+/* Dark appearance: the same tokens, other values. Printing always uses the light ones. */
+@media screen{
+  :root[data-theme="dark"]{
+    color-scheme:dark;
+    --primary-50:#1d2b4a;--primary-100:#26385f;--primary-200:#38507f;--primary-300:#5672ab;
+    --primary-500:#7f9fe0;--primary-600:#9cb6ee;--primary-700:#adc4f4;--primary-800:#c3d4f8;--primary-900:#dbe5fb;
+    --fill:#3a5ba8;--fill-2:#4a6dc0;--fill-danger:#b42318;
+    --head-1:#0c1424;--head-2:#13203c;--head-3:#1b2d56;
+    --accent-50:#12332f;--accent-100:#1a4a44;--accent-600:#5fd0c3;--accent-700:#8be0d6;
+    --n-0:#172033;--n-25:#1a2438;--n-50:#0f1624;--n-100:#222d42;--n-200:#2d3950;--n-300:#3e4b65;
+    --n-400:#8a98b1;--n-500:#98a5bb;--n-600:#b3bdcf;--n-700:#c9d1de;--n-800:#dde3ec;--n-900:#eff2f7;
+    --success-50:#14301f;--success-200:#28573b;--success-700:#7fd6a1;
+    --warning-50:#35280f;--warning-200:#5f4818;--warning-700:#f0c069;
+    --danger-50:#3a1a18;--danger-200:#6d2f2a;--danger-600:#f58d82;--danger-700:#f9aca4;
+    --info-50:#17294a;--info-200:#2c4a7c;--info-700:#9cc3f5;
+    --ring:0 0 0 3px rgba(127,159,224,.35)
+  }
 }
 
 /* ================================================================== */
@@ -82,7 +131,7 @@ h2[tabindex="-1"]:focus{outline:none}
 /* ================================================================== */
 /*  3. Header (staff pages)                                            */
 /* ================================================================== */
-header{position:relative;background:var(--primary-900);background:radial-gradient(1200px 300px at 85% -60%,rgba(94,129,204,.35),transparent 60%),linear-gradient(135deg,var(--primary-900) 0%,var(--primary-800) 55%,var(--primary-700) 100%);color:#fff;padding:var(--s-5) max(var(--s-5),calc((100% - var(--page))/2));border-bottom:1px solid rgba(255,255,255,.06)}
+header{position:relative;background:var(--head-1);background:radial-gradient(1200px 300px at 85% -60%,rgba(94,129,204,.35),transparent 60%),linear-gradient(135deg,var(--head-1) 0%,var(--head-2) 55%,var(--head-3) 100%);color:#fff;padding:var(--s-5) max(var(--s-5),calc((100% - var(--page))/2));border-bottom:1px solid rgba(255,255,255,.06)}
 header h1{display:flex;align-items:center;gap:var(--s-3);margin:0;color:#fff;font-size:var(--fs-xl);font-weight:650;letter-spacing:-.01em}
 header p{margin:0;color:rgba(226,232,245,.82)}
 header .hlogo{flex:0 0 auto;width:36px;height:36px;margin:0;border-radius:var(--r-md);background:#fff;padding:2px;box-shadow:0 1px 2px rgba(0,0,0,.2)}
@@ -93,32 +142,95 @@ header .hlogo{flex:0 0 auto;width:36px;height:36px;margin:0;border-radius:var(--
 #who,.badge{display:inline-flex;align-items:center;gap:var(--s-2);margin-top:var(--s-3);font-size:var(--fs-sm);color:rgba(226,232,245,.9)}
 .badge{padding:4px 12px;border-radius:var(--r-full);background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.14)}
 #who::before{content:"";width:8px;height:8px;border-radius:50%;background:#5fd3a3;box-shadow:0 0 0 3px rgba(95,211,163,.2)}
+/* The signed-in person (SignedInUi.html): name, designation and office, email */
+#who.me{display:block;position:relative;max-width:100%;min-width:0;padding-left:20px;line-height:1.45;overflow-wrap:anywhere}
+#who.me::before{position:absolute;left:3px;top:9px}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.me-top{display:flex;flex-wrap:wrap;align-items:center;gap:2px var(--s-2)}
+.me-name{color:#fff;font-size:var(--fs-lg);font-weight:700;letter-spacing:-.01em}
+.me-tag{padding:1px 9px;border-radius:var(--r-full);background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.2);color:#fff;font-size:var(--fs-xs);font-weight:600}
+.me-work{color:rgba(240,244,252,.95);font-size:var(--fs-base)}
+.me-email{color:rgba(226,232,245,.78);font-size:var(--fs-xs)}
 .acct{display:flex;flex-wrap:wrap;gap:var(--s-2);margin-top:var(--s-3)}
-.acct a{display:inline-flex;align-items:center;gap:6px;height:var(--ctl-h-sm);padding:0 var(--s-3);border-radius:var(--r-md);background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);color:#fff;text-decoration:none;font-weight:550;font-size:var(--fs-sm);transition:background var(--t) var(--ease),border-color var(--t) var(--ease)}
-.acct a:hover{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.3)}
-.acct a.signout{background:#fff;color:var(--primary-800);border-color:#fff}
-.acct a.signout:hover{background:var(--primary-50)}
-.acct a:focus-visible{outline-color:#fff}
-/* Staff page Menu (Admin): sits first in .acct, before Switch account */
-.menu{position:relative}
-.menubtn{display:inline-flex;align-items:center;gap:6px;height:var(--ctl-h-sm);padding:0 var(--s-3);border-radius:var(--r-md);background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);color:#fff;font:inherit;font-weight:600;font-size:var(--fs-sm);cursor:pointer;transition:background var(--t) var(--ease),border-color var(--t) var(--ease)}
-.menubtn:hover,.menubtn[aria-expanded="true"]{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.3)}
-.menubtn:focus-visible{outline-color:#fff}
-.menubtn.hasnews::after{content:"";width:8px;height:8px;border-radius:50%;background:#f59e0b;box-shadow:0 0 0 2px rgba(245,158,11,.3)}
-.menulist{position:absolute;z-index:50;top:calc(100% + 6px);left:0;display:flex;flex-direction:column;gap:2px;width:max-content;min-width:220px;max-width:calc(100vw - 2 * var(--s-4));padding:6px;background:var(--n-0);border:1px solid var(--n-200);border-radius:var(--r-lg);box-shadow:var(--sh-lg)}
-.menulist[hidden]{display:none}
-.menulist button{display:flex;align-items:center;gap:6px;min-height:var(--ctl-h-sm);padding:6px var(--s-3);border:0;border-radius:var(--r-md);background:transparent;color:var(--n-700);font:inherit;font-size:var(--fs-base);font-weight:550;text-align:left;white-space:normal;cursor:pointer}
-.menulist button[hidden]{display:none}
-.menulist button:hover,.menulist button:focus-visible{background:var(--n-100);color:var(--n-900)}
-.menulist button.active{background:var(--primary-50);color:var(--primary-700);font-weight:650}
-.menulist button:focus-visible{outline-offset:-2px}
+.acct>a{display:inline-flex;align-items:center;gap:6px;height:var(--ctl-h-sm);padding:0 var(--s-3);border-radius:var(--r-md);background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);color:#fff;text-decoration:none;font-weight:550;font-size:var(--fs-sm);transition:background var(--t) var(--ease),border-color var(--t) var(--ease)}
+.acct>a:hover{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.3)}
+.acct>a.signout{background:#fff;color:#1c2f60;border-color:#fff}
+.acct>a.signout:hover{background:#eef2fa}
+.acct>a:focus-visible{outline-color:#fff}
+/* Menu of the staff pages (MenuUi.html): on the left on computers, a bar at the bottom and a More
+   page on phones and tablets. While #menu is hidden (not signed in yet) the account links show. */
+.acct:has(#menu:not([hidden])){margin:0}
+.acct:has(#menu:not([hidden]))>a{display:none}
+.acct .menulist .menuitem{color:var(--n-800)}
+.menulist .menuitem{display:flex;align-items:center;gap:var(--s-3);width:100%;height:auto;border:0;background:transparent;font:inherit;text-align:left;text-decoration:none;white-space:normal;cursor:pointer}
+.menulist .menuitem:hover{background:var(--n-100)}
+.menulist .menuitem:focus-visible{outline:2px solid var(--primary-500);outline-offset:-2px}
+.menulist svg{flex:none;width:20px;height:20px;fill:none;stroke:var(--n-500);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.menutext{display:flex;flex-direction:column;flex:1 1 auto;min-width:0}
+.menucount{flex:none;min-width:20px;padding:0 6px;border-radius:var(--r-full);background:#f59e0b;color:#1c2433;font-size:var(--fs-xs);font-weight:700;line-height:20px;text-align:center}
+/* Appearance: Auto, Light or Dark */
+.lookitem{display:flex;align-items:center;gap:var(--s-3)}
+.look{display:inline-flex;overflow:hidden;border:1px solid var(--n-300);border-radius:var(--r-lg)}
+.look button{min-height:40px;padding:0 var(--s-4);border:0;background:transparent;color:var(--n-600);font:inherit;font-size:var(--fs-base);font-weight:600;cursor:pointer}
+.look button:hover{color:var(--n-900)}
+.look button[aria-pressed="true"]{background:var(--fill);color:#fff}
+.look button:focus-visible{outline-offset:-3px}
+@media(min-width:1024px){
+  body:has(> header>.acct){padding-left:var(--side-w)}
+  .acct::before{content:"";position:fixed;z-index:39;left:0;top:0;bottom:0;width:var(--side-w);background:var(--n-0);border-right:1px solid var(--n-200)}
+  #tabs[hidden]{display:block!important}
+  .menulist{position:fixed;z-index:40;left:0;top:0;bottom:0;width:calc(var(--side-w) - 1px);padding:var(--s-5) var(--s-3);overflow-y:auto}
+  .menuhead,.menuhint,.tabbar{display:none}
+  .menugroup{display:flex;flex-direction:column;gap:2px}
+  /* A line between groups; a group with nothing to show takes no space */
+  .menugroup:not(:has(button:not([hidden]),a)){display:none}
+  .menugroup+.menugroup{margin-top:var(--s-3);padding-top:var(--s-3);border-top:1px solid var(--n-200)}
+  .menulist .menuitem{min-height:42px;padding:6px var(--s-3);border-radius:var(--r-md);font-size:var(--fs-base);font-weight:550}
+  .acct .menulist .menuitem.active{background:var(--primary-50);color:var(--primary-700);font-weight:650;box-shadow:inset 3px 0 0 #f59e0b}
+  .menulist .active svg{stroke:var(--primary-600)}
+  .lookitem{padding:6px var(--s-3);color:var(--n-800);font-weight:550}
+  .look{display:flex;margin:2px 0 0}
+  .look button{flex:1 1 0;min-height:34px;padding:0;font-size:var(--fs-sm)}
+}
+@media(max-width:1023.98px){
+  /* Phones and tablets: a bar at the bottom of the screen with the most used items; More opens a page with the
+     rest. The bar is there once the Menu is (the Staff area shows it after signing in). */
+  :root{--bar-h:64px}
+  body:has(#menu:not([hidden])){padding-bottom:calc(var(--bar-h) + env(safe-area-inset-bottom,0px))}
+  body:has(#menu:not([hidden])) .tabbar{position:fixed;z-index:92;left:0;right:0;bottom:0;display:flex;padding-bottom:env(safe-area-inset-bottom,0px);background:var(--n-0);border-top:1px solid var(--n-200);box-shadow:0 -4px 16px -8px rgba(16,24,40,.18)}
+  .tabbar button{position:relative;flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:var(--bar-h);padding:0 2px;border:0;background:transparent;color:var(--n-600);font:inherit;font-size:var(--fs-xs);font-weight:600;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .tabbar svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .tabbar .active{color:var(--primary-700)}
+  .tabbar .active::before{content:"";position:absolute;top:-1px;left:22%;right:22%;height:4px;border-radius:0 0 4px 4px;background:#f59e0b}
+  .tabbar button:focus-visible{outline-offset:-3px}
+  .tabbar .menucount{position:absolute;top:6px;left:calc(50% + 6px);min-width:18px;padding:0 5px;font-size:11px;line-height:18px}
+  /* More: a full page above the bar */
+  body:has(#tabs:not([hidden])){overflow:hidden}
+  .menulist{position:fixed;z-index:91;top:0;left:0;right:0;bottom:calc(var(--bar-h) + env(safe-area-inset-bottom,0px));width:auto;max-width:none;overflow-y:auto;overscroll-behavior:contain;padding:var(--s-5) var(--s-4);border:0;border-radius:0;box-shadow:none;background:var(--n-50)}
+  .menuhead{margin-bottom:var(--s-4);color:var(--n-900);font-size:28px;line-height:1.2}
+  .menugroup{display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--n-200);border-radius:var(--r-xl);background:var(--n-0)}
+  .menugroup+.menugroup{margin-top:var(--s-4);padding-top:0;border-top:1px solid var(--n-200)}
+  .menugroup:not(:has(button:not([hidden]):not([data-bar]),a)){display:none}
+  .menulist .menuitem[data-bar]{display:none}
+  .menulist .menuitem{min-height:68px;gap:var(--s-4);padding:var(--s-3) var(--s-4);border-radius:0;font-size:16px;font-weight:650}
+  .menulist .menuitem:not([data-bar]):not([hidden])~.menuitem{border-top:1px solid var(--n-200)}
+  .menulist .menuitem::after{content:"";flex:none;width:9px;height:9px;margin-right:3px;border:solid var(--n-500);border-width:2px 2px 0 0;transform:rotate(45deg)}
+  .menulist svg{width:24px;height:24px}
+  .lookitem{gap:var(--s-4);padding:var(--s-3) var(--s-4);color:var(--n-800);font-size:16px;font-weight:650}
+  .menugroup .look{align-self:flex-start;margin:0 var(--s-4) var(--s-4)}
+  .menuhint{display:block;margin-top:2px;color:var(--n-600);font-size:var(--fs-sm);font-weight:400}
+}
+@media print{.tabbar,.menulist,.acct::before{display:none!important}body:has(> header>.acct){padding:0}}
+@media(max-width:600px){
+  header:has(> .acct) h1{font-size:var(--fs-lg)}
+  header .logo{width:46px;height:46px}
+}
 @media(min-width:760px){
   /* Wide screens: title on the left, account on the right */
   header:has(> .acct){display:grid;grid-template-columns:1fr auto;grid-template-rows:auto auto;column-gap:var(--s-6);align-items:center}
   header:has(> .acct)>h1,header:has(> .acct)>.brand{grid-column:1;grid-row:1}
   header:has(> .acct)>#who,header:has(> .acct)>.badge{grid-column:1;grid-row:2;justify-self:start}
   header:has(> .acct)>.acct{grid-column:2;grid-row:1/3;margin:0}
-  .menulist{left:auto;right:0}
 }
 
 /* ================================================================== */
@@ -154,8 +266,8 @@ footer{text-align:center;color:var(--n-500);font-size:var(--fs-sm);padding:var(-
 /*  .btn = primary · .secondary / .gray = secondary · .ghost = tertiary */
 /*  .red = destructive · .wa = WhatsApp · .small = compact             */
 /* ================================================================== */
-.btn,button.btn,a.btn,label.btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--s-2);height:var(--ctl-h);min-height:var(--ctl-h);padding:0 var(--s-4);border:1px solid var(--primary-700);border-radius:var(--r-md);background:var(--primary-700);color:#fff;font-size:var(--ctl-fs);font-weight:600;line-height:1;letter-spacing:.005em;text-decoration:none;white-space:nowrap;cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent;box-shadow:var(--sh-xs);transition:background-color var(--t) var(--ease),border-color var(--t) var(--ease),color var(--t) var(--ease),box-shadow var(--t) var(--ease),transform .08s var(--ease);vertical-align:middle}
-.btn:hover{background:var(--primary-800);border-color:var(--primary-800);filter:none}
+.btn,button.btn,a.btn,label.btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--s-2);height:var(--ctl-h);min-height:var(--ctl-h);padding:0 var(--s-4);border:1px solid var(--fill);border-radius:var(--r-md);background:var(--fill);color:#fff;font-size:var(--ctl-fs);font-weight:600;line-height:1;letter-spacing:.005em;text-decoration:none;white-space:nowrap;cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent;box-shadow:var(--sh-xs);transition:background-color var(--t) var(--ease),border-color var(--t) var(--ease),color var(--t) var(--ease),box-shadow var(--t) var(--ease),transform .08s var(--ease);vertical-align:middle}
+.btn:hover{background:var(--fill-2);border-color:var(--fill-2);filter:none}
 .btn:active{transform:translateY(1px);box-shadow:none}
 .btn:focus-visible{outline:2px solid var(--primary-500);outline-offset:2px}
 .btn:disabled,.btn[disabled],.btn[aria-disabled="true"]{opacity:.45;cursor:not-allowed;transform:none;box-shadow:none;pointer-events:none}
@@ -236,7 +348,7 @@ p.note.full{margin:0}
 .datebar .dblabel{font-size:var(--fs-sm);font-weight:600;color:var(--n-600);margin-right:var(--s-1)}
 .datebar button,.lt-chip{display:inline-flex;align-items:center;height:32px;min-height:32px;padding:0 var(--s-3);border:1px solid var(--n-300);border-radius:var(--r-full);background:var(--n-0);color:var(--n-700);font:inherit;font-size:var(--fs-sm);font-weight:550;white-space:nowrap;cursor:pointer;transition:background var(--t) var(--ease),border-color var(--t) var(--ease),color var(--t) var(--ease)}
 .datebar button:hover,.lt-chip:hover{border-color:var(--n-400);background:var(--n-50);color:var(--n-900)}
-.datebar button.on,.lt-chip.on{background:var(--primary-700);border-color:var(--primary-700);color:#fff}
+.datebar button.on,.lt-chip.on{background:var(--fill);border-color:var(--fill);color:#fff}
 .datebar label{display:inline-flex;align-items:center;gap:var(--s-2);font-size:var(--fs-sm);font-weight:600;color:var(--n-600)}
 .datebar label:first-of-type{margin-left:var(--s-2);padding-left:var(--s-3);border-left:1px solid var(--n-200)}
 .datebar input[type=date]{height:32px;min-height:32px;padding:0 var(--s-2);font-size:var(--fs-sm);width:150px}
@@ -263,7 +375,7 @@ p.note.full{margin:0}
 /* Search button: shows or hides the search box, year, sort and dates (like the public website) */
 .searchtoggle{display:inline-flex;align-items:center;gap:6px;height:34px;min-height:34px;padding:0 var(--s-4);border:1px solid var(--n-300);border-radius:var(--r-full);background:var(--n-0);color:var(--n-700);font:inherit;font-size:var(--fs-sm);font-weight:600;cursor:pointer;transition:background var(--t) var(--ease),border-color var(--t) var(--ease),color var(--t) var(--ease)}
 .searchtoggle:hover{border-color:var(--n-400);color:var(--n-900)}
-.searchtoggle[aria-expanded="true"],.searchtoggle.on{background:var(--primary-700);border-color:var(--primary-700);color:#fff}
+.searchtoggle[aria-expanded="true"],.searchtoggle.on{background:var(--fill);border-color:var(--fill);color:#fff}
 .kspanel[hidden]{display:none}
 /* Browse dropdowns (Category / Intervention / Coordinator) in one row, like the public website */
 .kpick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s-2)}
@@ -299,9 +411,11 @@ p.note.full{margin:0}
 .doc .facts dd{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
 .doc .shown{display:block;-webkit-line-clamp:unset;overflow:visible;white-space:normal}
 /* Card buttons: an even grid, every button the same width and height */
-.doc .actions{display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:var(--s-2);margin-top:auto;padding-top:var(--s-4)}
+.doc .actions{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:var(--s-2);margin-top:auto;padding-top:var(--s-4)}
 .doc .actions>*{width:100%;min-width:0;margin:0}
 .doc .actions .btn{height:var(--ctl-h-sm);min-height:var(--ctl-h-sm);padding:0 var(--s-2);font-size:var(--fs-sm)}
+/* A long label (Return with comment) wraps inside its button instead of running over the next one */
+.doc .actions .btn{height:auto;white-space:normal;line-height:1.2;text-align:center}
 .doc .actions select{height:var(--ctl-h-sm);min-height:var(--ctl-h-sm);font-size:var(--fs-sm);padding-left:var(--s-2)}
 .doc .actions .btn.ghost{grid-column:1/-1}
 .doc .uploader{margin:var(--s-4) 0 0;padding-top:var(--s-3);border-top:1px solid var(--n-100);font-size:var(--fs-xs);color:var(--n-500);overflow-wrap:anywhere}
@@ -392,7 +506,7 @@ dialog h2{font-size:var(--fs-lg);margin:0 0 var(--s-3)}
 dialog .dlgtitle{display:flex;align-items:center;gap:var(--s-3);margin:0 0 var(--s-3)}
 dialog .dlgtitle h2{margin:0}
 dialog .dlgtitle .serial{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:40px;height:40px;padding:0 8px;border:1.5px solid var(--danger-600);border-radius:var(--r-full);background:var(--danger-50);color:var(--danger-600);font-size:var(--fs-md);font-weight:700;font-variant-numeric:tabular-nums;line-height:1;text-decoration:none}
-dialog .dlgtitle a.serial[href]:hover,dialog .dlgtitle a.serial[href]:focus-visible{background:var(--danger-600);color:#fff}
+dialog .dlgtitle a.serial[href]:hover,dialog .dlgtitle a.serial[href]:focus-visible{background:var(--fill-danger);color:#fff}
 dialog .dlgtitle .serial[hidden]{display:none}
 dialog p{line-height:1.55;overflow-wrap:anywhere}
 dialog.msgbox,#errorDialog{width:min(460px,92vw)}
@@ -447,7 +561,7 @@ dialog.msgbox p,#errorDialog p{margin:0 0 var(--s-4)}
 .lt-pill.Action{background:var(--info-50);color:var(--info-700)}
 .lt-pill.Closed{background:var(--success-50);color:var(--success-700)}
 .lt-pill.No,.lt-pill.Unassigned{background:var(--n-100);color:var(--n-600)}
-.lt-pill.late{background:var(--danger-600);color:#fff}
+.lt-pill.late{background:var(--fill-danger);color:#fff}
 .lt-pill.chk{box-shadow:inset 0 0 0 1px var(--warning-200)}
 .lt-pill.prio{background:var(--n-0);color:var(--danger-600);box-shadow:inset 0 0 0 1px var(--danger-200);text-transform:uppercase;letter-spacing:.03em}
 .lt-desp{margin-top:var(--s-2);padding:var(--s-2) var(--s-3);border:1px solid var(--warning-200);border-radius:var(--r-md);background:var(--warning-50);font-size:var(--fs-sm);line-height:1.5}
@@ -491,7 +605,7 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
 .lt-pickx:hover{background:var(--n-100);color:var(--n-900)}
 .lt-pick .lt-picksearch{width:100%;flex:none}
 .lt-pickchips{display:flex;flex-wrap:wrap;gap:var(--s-2)}
-.lt-pickchips .lt-chip[aria-pressed="true"]{border-color:var(--primary-700);background:var(--primary-700);color:#fff}
+.lt-pickchips .lt-chip[aria-pressed="true"]{border-color:var(--fill);background:var(--fill);color:#fff}
 .lt-picklist{flex:1 1 auto;min-height:120px;overflow:auto;padding:0 var(--s-4) var(--s-3);border:1px solid var(--n-200);border-radius:var(--r-lg);background:var(--n-50)}
 .lt-picklist h4{margin:var(--s-4) 0 var(--s-1);padding-bottom:var(--s-1);border-bottom:1px solid var(--n-200);color:var(--n-600);font-size:var(--fs-xs);font-weight:700;letter-spacing:.05em;text-transform:uppercase}
 .lt-pickrows{display:grid;gap:0 var(--s-4)}.lt-pickrows.two{grid-template-columns:1fr 1fr}
@@ -535,8 +649,8 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
 .lt-encl{margin:var(--s-1) 0 0 18px;padding:0}.lt-encl li{margin:3px 0;line-height:1.45}
 .lt-steps{margin:6px 0 0 5px;padding:0;list-style:none;border-left:2px solid var(--n-200)}
 .lt-steps>li,.lt-steps li{position:relative;padding:3px 0 var(--s-3) var(--s-4);font-size:var(--fs-sm);line-height:1.5}
-.lt-steps>li::before,.lt-steps li::before{content:"";position:absolute;left:-6px;top:8px;width:10px;height:10px;border-radius:50%;background:var(--primary-600);box-shadow:0 0 0 3px var(--n-0)}
-.lt-steps li.ret::before{background:var(--danger-600)}.lt-steps li.done::before{background:var(--success-700)}
+.lt-steps>li::before,.lt-steps li::before{content:"";position:absolute;left:-6px;top:8px;width:10px;height:10px;border-radius:50%;background:var(--fill);box-shadow:0 0 0 3px var(--n-0)}
+.lt-steps li.ret::before{background:var(--fill-danger)}.lt-steps li.done::before{background:var(--success-700)}
 .lt-steps ul{margin:var(--s-1) 0 0 18px;padding:0}
 .lt-steps ul li{padding:0;font-size:inherit}.lt-steps ul li::before{content:none}
 
@@ -594,8 +708,8 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
   .managebar{justify-content:space-between}
 }
 
-/* Below 900 px, tables marked .stack become one card per row, each value with its heading */
-@media(max-width:900px){
+/* Where the page is under 900 px wide (on small computers the menu takes 232 of it), tables marked .stack become one card per row, each value with its heading */
+@media(max-width:900px),(min-width:1024px) and (max-width:1131.98px){
   /* Tables marked .stack become one card per row, each value with its heading */
   .tablewrap:has(> table.stack){border:0;background:transparent;overflow:visible}
   .tablewrap table.stack{min-width:0}
@@ -632,6 +746,13 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
     /* Page-specific additions to Theme.html */
     .msg{margin:var(--s-3) 0 0}
     #dImportErrors:empty{display:none}
+    .form .ofwide{grid-column:1/-1}
+    .form textarea{width:100%;min-width:0}
+    .whobox{display:grid;gap:var(--s-2);margin:0 0 var(--s-4)}
+    .whobox .checkline{display:flex;align-items:flex-start;gap:var(--s-2)}
+    .whobox .checkline input{flex:none;margin-top:3px}
+    .whopeople{display:grid;gap:var(--s-2);margin-left:var(--s-6);max-height:220px;overflow:auto}
+    .whopeople[hidden],#officeScope[hidden]{display:none}
   </style>
 </head>
 <body>
@@ -643,21 +764,213 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
         <p>Staff area</p>
       </div>
     </div>
-    <div class="badge" id="who">Verifying your account…</div>
+    <div id="who">Verifying your account…</div>
+    <!-- The signed-in person's details in the header: shared by Admin.html and Members.html
+     (included by include_('SignedInUi') right after #who). The server sends them as data.me
+     (signedInDetails_ in People.gs), read from the Staff sheet. -->
+<script>
+  /** Name in bold, then role, designation and office, then the email. Without a name the email comes first. */
+  function showSignedIn(data) {
+    const me = data.me || {};
+    const box = document.getElementById('who');
+    const part = (tag, cls, text) => {
+      const el = document.createElement(tag);
+      el.className = cls;
+      el.textContent = text;
+      return el;
+    };
+    const tags = [me.role || data.role, me.head ? 'Office Head' : ''].filter(Boolean);
+    if (!tags.length && (data.groups || []).length) tags.push('Group: ' + data.groups.join(', '));
+    const top = part('div', 'me-top', '');
+    top.appendChild(part('span', 'sr-only', 'Signed in as '));
+    top.appendChild(part('strong', 'me-name', me.name || data.email));
+    tags.forEach(t => top.appendChild(part('span', 'me-tag', t)));
+    const work = [me.designation, me.office].filter(Boolean).join(' · ');
+    box.className = 'me';
+    box.replaceChildren(top);
+    if (work) box.appendChild(part('div', 'me-work', work));
+    if (me.name) box.appendChild(part('div', 'me-email', data.email));
+  }
+</script>
+
     <div class="acct">
       <div class="menu" id="menu" hidden>
-        <button type="button" class="menubtn" id="menuBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="tabs" title="Documents, letters and other staff work">☰ Menu</button>
-        <div class="menulist" id="tabs" role="menu" hidden>
-          <button type="button" role="menuitem" class="active" data-tab="docsPanel">Documents</button>
-          <button type="button" role="menuitem" data-tab="lettersPanel">My letters</button>
-          <button type="button" role="menuitem" data-tab="lettersPanel" data-newletter>✍ New letter</button>
-          <button type="button" role="menuitem" data-tab="dirPanel" id="dirTab" hidden>DEO directory</button>
-        </div>
+        <nav class="menulist" id="tabs" aria-label="Menu" hidden>
+          <div class="menuhead"><strong>More</strong></div>
+          <div class="menugroup">
+            <button type="button" class="menuitem active" data-tab="docsPanel" data-icon="docs" data-bar="Documents">Documents</button>
+            <button type="button" class="menuitem" data-tab="officePanel" id="officeTab" hidden data-icon="upload" data-hint="Add a document of your office">Upload for my office</button>
+            <button type="button" class="menuitem" data-tab="lettersPanel" data-icon="mail" data-bar="My letters">My letters</button>
+            <button type="button" class="menuitem" data-tab="lettersPanel" data-newletter data-icon="write" data-bar="New letter">New letter</button>
+            <button type="button" class="menuitem" data-tab="dirPanel" id="dirTab" hidden data-icon="list" data-hint="Schools and offices of each block">DEO directory</button>
+          </div>
+        </nav>
       </div>
       <a href="staff.html?switch=1" target="_top" title="Choose another Google account for the staff area. You stay signed in to your other Google apps.">Switch account</a>
       <a class="signout" href="./" target="_top" title="Leave the staff area and go back to the public website">Exit to website</a>
     </div>
   </header>
+  <!-- The menu of the staff pages: shared by Admin.html and Members.html (included by
+     include_('MenuUi') right after the header). On a computer it is always there, on the left. On a
+     phone a bar at the bottom of the screen has the most used items (data-bar="short name") and
+     More, a full page with the other items, "Switch account" and "Exit to website".
+     Styles: Theme.html, section 3. Each page handles the item presses. -->
+<script>
+  (function() {
+    const ICONS = {
+      docs: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
+      upload: '<path d="M12 16V4M7 9l5-5 5 5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>',
+      mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
+      write: '<path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/>',
+      folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+      staff: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/>',
+      list: '<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>',
+      tools: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+      account: '<path d="M7 7h13l-4-4M17 17H4l4 4"/>',
+      more: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>',
+      look: '<circle cx="12" cy="12" r="3.5"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>',
+      exit: '<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 8l-4 4 4 4M6 12h10"/>'
+    };
+    const menu = document.getElementById('menu');
+    const list = document.getElementById('tabs');
+
+    // The phone page's own copies of the header's account links.
+    const account = document.createElement('div');
+    account.className = 'menugroup menuaccount';
+    document.querySelectorAll('.acct > a').forEach(link => {
+      const copy = link.cloneNode(true);
+      copy.classList.add('menuitem');
+      const exit = link.classList.contains('signout');
+      copy.dataset.icon = exit ? 'exit' : 'account';
+      copy.dataset.hint = exit ? 'Back to the public documents' : 'Sign in with another Google account';
+      account.appendChild(copy);
+    });
+    list.appendChild(account);
+
+    list.querySelectorAll('[data-icon]').forEach(item => {
+      const label = item.textContent.trim();
+      item.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS[item.dataset.icon] + '</svg><span class="menutext"><span class="menulabel"></span><small class="menuhint"></small></span>';
+      item.querySelector('.menulabel').textContent = label;
+      item.querySelector('.menuhint').textContent = item.dataset.hint || '';
+    });
+
+    // Appearance. Theme.html's script answers the buttons.
+    const look = document.createElement('div');
+    look.className = 'menugroup menulook';
+    look.innerHTML = '<div class="lookitem"><svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS.look +
+      '</svg><span class="menutext"><span id="lookLabel">Appearance</span><small class="menuhint">Auto follows your phone or computer</small></span></div>' +
+      '<div class="look" role="group" aria-labelledby="lookLabel"><button type="button" data-look="auto">Auto</button>' +
+      '<button type="button" data-look="light">Light</button><button type="button" data-look="dark">Dark</button></div>';
+    list.appendChild(look);
+
+    // The bar at the bottom of a phone. Its buttons press the menu items they stand for.
+    const bar = document.createElement('nav');
+    bar.className = 'tabbar';
+    bar.setAttribute('aria-label', 'Main');
+    const barButton = (icon, label) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS[icon] + '</svg><span></span>';
+      b.querySelector('span').textContent = label;
+      bar.appendChild(b);
+      return b;
+    };
+    const barItems = Array.from(list.querySelectorAll('[data-bar]')).map(item => {
+      const button = barButton(item.dataset.icon, item.dataset.bar);
+      button.hidden = item.hidden;
+      button.addEventListener('click', () => { item.click(); window.scrollTo(0, 0); });
+      return { item: item, button: button };
+    });
+    const more = barButton('more', 'More');
+    more.setAttribute('aria-expanded', 'false');
+    more.addEventListener('click', () => window.setMenuOpen(list.hidden, true));
+    document.body.appendChild(bar);
+
+    // The open page is marked on the bar: More while it is open, or for a section that is under it.
+    let current = null;
+    function markBar() {
+      const open = !list.hidden;
+      const own = barItems.find(x => x.item === current);
+      barItems.forEach(x => mark(x.button, !open && x === own));
+      mark(more, open || !!(current && !own));
+    }
+    function mark(b, on) {
+      b.classList.toggle('active', on);
+      if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    }
+    // The phone's Back button closes More (on the website; Google's own pages do not allow it).
+    const canGoBack = !!window.STAFF_WEB;
+    const phone = window.matchMedia('(max-width:1023.98px)');
+
+    const items = () => Array.from(list.querySelectorAll('button,a')).filter(x => x.getClientRects().length);
+
+    window.setMenuOpen = function(open, focusButton) {
+      if (open !== list.hidden) return;   // already so (on a computer the styles always show it)
+      list.hidden = !open;
+      more.setAttribute('aria-expanded', String(open));
+      markBar();
+      if (canGoBack && open && phone.matches) history.pushState({ more: true }, '');
+      else if (canGoBack && !open && history.state && history.state.more) history.back();
+      if (open) (items()[0] || more).focus();
+      else if (focusButton) more.focus({ preventScroll: true });
+    };
+
+    /** Marks the open section. "New letter" is an action, not a section, so it is never marked. */
+    window.markMenu = function(tab) {
+      list.querySelectorAll('button.menuitem').forEach(b => {
+        const on = b.dataset.tab === tab && !('newletter' in b.dataset);
+        mark(b, on);
+        if (on) current = b;
+      });
+      markBar();
+    };
+
+    /** A number beside an item (0 = none); on a phone the bar shows it too. */
+    window.setMenuCount = function(item, count, title) {
+      putBadge(item, count);
+      item.title = title || '';
+      showTotal();
+    };
+
+    function putBadge(button, count) {
+      const old = button.querySelector('.menucount');
+      if (old) old.remove();
+      if (!count) return;
+      const badge = document.createElement('span');
+      badge.className = 'menucount';
+      badge.textContent = count;
+      button.appendChild(badge);
+    }
+
+    function showTotal() {
+      const waiting = Array.from(list.querySelectorAll('button:not([hidden]) .menucount'));
+      const sum = badges => badges.reduce((n, b) => n + Number(b.textContent), 0);
+      barItems.forEach(x => {
+        x.button.hidden = x.item.hidden;
+        putBadge(x.button, sum(waiting.filter(b => x.item.contains(b))));
+      });
+      putBadge(more, sum(waiting.filter(b => !b.closest('[data-bar]'))));
+    }
+    new MutationObserver(showTotal).observe(list, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
+    current = list.querySelector('button.active');
+    markBar();
+
+    const inMenu = el => menu.contains(el) || bar.contains(el);
+    document.addEventListener('click', event => {
+      if (!list.hidden && !inMenu(event.target)) window.setMenuOpen(false);
+    });
+    window.addEventListener('popstate', () => window.setMenuOpen(false));
+    phone.addEventListener('change', () => window.setMenuOpen(false));   // turned sideways
+    menu.addEventListener('focusout', event => {
+      if (!list.hidden && event.relatedTarget && !inMenu(event.relatedTarget)) window.setMenuOpen(false);
+    });
+    menu.addEventListener('keydown', event => {
+      if (list.hidden) return;
+      if (event.key === 'Escape') { event.preventDefault(); window.setMenuOpen(false, true); }
+    });
+  })();
+</script>
+
 
   <main>
     <section id="dirPanel" hidden>
@@ -711,6 +1024,31 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
             <tbody id="dRows"><tr><td colspan="9">Loading…</td></tr></tbody>
           </table>
         </div>
+      </div>
+    </section>
+    <section id="officePanel" hidden>
+      <div class="panel">
+        <h2>Upload for my office</h2>
+        <p class="meta" id="ofName"></p>
+        <form id="ofForm" autocomplete="off">
+          <div class="form">
+            <label class="ofwide">Subject *<input id="ofTitle" required maxlength="500"></label>
+            <label>Category *<select id="ofCategory" required></select></label>
+            <label>Reference number<input id="ofRef" maxlength="100"></label>
+            <label>Date on the document<input id="ofDate" type="date"></label>
+            <label>From<input id="ofFrom" maxlength="300"></label>
+            <label>To<input id="ofTo" maxlength="300"></label>
+            <label class="ofwide">Description<textarea id="ofDesc" maxlength="1500" rows="3"></textarea></label>
+            <label class="ofwide">File * <span class="meta">(up to 10 MB)</span><input id="ofFile" type="file" required accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.odt,.ods,.zip"></label>
+          </div>
+          <h3>Who can see it</h3>
+          <div id="ofWho"></div>
+          <div class="formactions">
+            <button type="submit" class="btn" value="Published">Upload and publish</button>
+            <button type="submit" class="btn secondary" value="Draft">Save as draft</button>
+          </div>
+        </form>
+        <p id="ofMsg" class="msg" role="status" aria-live="polite"></p>
       </div>
     </section>
     <section id="lettersPanel" hidden>
@@ -812,7 +1150,7 @@ window.LetterActions = {
   // there is no Assign, only Reassign (until action is reported). Reply is always there; an office
   // reply takes the letter off the coordinator (user, 25 Dec 2026; unassignForReply_, Assign.gs).
   withHtml: list => (list || []).map(x => `<div class="lt-meta">📌 With <strong>${esc(x.coordinator)}</strong> · ${esc(x.status)} · due ${esc(x.due)}${
-    x.overdue ? ' · <span style="color:#b42318">overdue</span>' : ''}</div>`).join(''),
+    x.overdue ? ' · <span style="color:var(--danger-600)">overdue</span>' : ''}</div>`).join(''),
   buttons: (d, list) => (!(list || []).length ? [['assign', 'Assign']] : list.some(x => x.canReassign) ? [['reassign', 'Reassign']] : [])
     .concat([['reply', 'Reply']])
     .map(([k, label]) => `<button type="button" class="btn secondary" data-letter="${k}" data-id="${esc(d.id)}" aria-label="${label}: ${esc(d.title)}">${label}</button>`)
@@ -927,8 +1265,7 @@ document.addEventListener('DOMContentLoaded', function() {
     $('ltCount').textContent = L.todo.length + jobs.length ? (L.todo.length + jobs.length) + ' waiting for your action' : '';
     const pending = L.todo.length + L.review.length + L.issue.filter(i => i.mine).length + jobs.length;
     document.querySelectorAll('[data-tab="letters"]:not([data-newletter]), [data-tab="lettersPanel"]:not([data-newletter])').forEach(b => {
-      b.textContent = 'My letters' + (pending ? ' (' + pending + ')' : '');
-      b.title = pending ? (L.todo.length + jobs.length) + ' to act on, ' + L.review.length + ' to review, ' + L.issue.filter(i => i.mine).length + ' to issue' : '';
+      setMenuCount(b, pending, pending ? (L.todo.length + jobs.length) + ' to act on, ' + L.review.length + ' to review, ' + L.issue.filter(i => i.mine).length + ' to issue' : '');
     });
     $('ltTrack').hidden = !data.isManager;
     if (data.isManager) fillAssignForm();
@@ -1014,9 +1351,9 @@ document.addEventListener('DOMContentLoaded', function() {
     const open = list.filter(d => !d.issued).length;
     return `<div class="lt-desp${open ? '' : ' ok'}"><strong>${open ? '📮 To issue' : '✅ Issued'}</strong><ul>${list.map(d => `<li>
       ${d.no ? `<strong class="lt-no">Despatch No. ${e(d.no)}</strong> ` : ''}<span class="lt-meta">(${e(d.office)})</span> · ${d.url ? `<a href="${e(d.url)}" target="_blank" rel="noopener">${e(d.title)}</a>` : e(d.title)}
-      ${d.issued ? `<div class="lt-meta">Issued ${e(d.issued)} · ${e(d.mode)}${d.reference ? ' · No. ' + e(d.reference) : ''}${d.late ? ' · <span style="color:#b42318">late</span>' : ''}</div>
+      ${d.issued ? `<div class="lt-meta">Issued ${e(d.issued)} · ${e(d.mode)}${d.reference ? ' · No. ' + e(d.reference) : ''}${d.late ? ' · <span style="color:var(--danger-600)">late</span>' : ''}</div>
           ${issuedCopiesHtml(d)}${canIssue && !d.signed ? `<button type="button" class="btn small" data-lt="final" data-doc="${e(d.docId)}">✍ Upload final letter</button>` : ''}${canIssue ? emailHtml(d) : ''}`
-        : `<div class="lt-meta${d.late ? '" style="color:#b42318;font-weight:700' : ''}">Issue by ${e(d.issueBy)}${d.late ? ' (late)' : ''}. Get it signed, take its despatch number from the office register and issue it.</div>
+        : `<div class="lt-meta${d.late ? '" style="color:var(--danger-600);font-weight:700' : ''}">Issue by ${e(d.issueBy)}${d.late ? ' (late)' : ''}. Get it signed, take its despatch number from the office register and issue it.</div>
           ${canIssue ? `<button type="button" class="btn small" data-lt="issue" data-id="${e(i.id)}" data-doc="${e(d.docId)}">📮 Record issue</button>` : ''}`}
     </li>`).join('')}</ul></div>`;
   }
@@ -1043,7 +1380,7 @@ document.addEventListener('DOMContentLoaded', function() {
       reg.map(d => `<tr><td data-label="Despatch No."><div>${d.no ? `<strong class="lt-no">${e(d.no)}</strong>` : '<span class="lt-meta">not issued</span>'}<div class="lt-meta">${e(d.office)}</div></div></td>
         <td data-label="Letter"><div>${d.url ? `<a href="${e(d.url)}" target="_blank" rel="noopener">${e(d.title)}</a>` : e(d.title)}${d.reference ? `<div class="lt-meta">No. ${e(d.reference)}</div>` : ''}</div></td>
         <td data-label="To"><div>${e(d.to)}</div></td><td data-label="Priority"><div>${e(d.priority)}</div></td><td data-label="Approved"><div>${e(d.allotted)}<div class="lt-meta">${e(d.approvedBy || 'not yet approved')}</div></div></td>
-        <td data-label="Issue"${d.late && !d.issued ? ' style="color:#b42318;font-weight:700"' : ''}><div>${d.issued ? e(d.issued) + '<div class="lt-meta">' + e(d.mode) + '</div>' + issuedCopiesHtml(d) +
+        <td data-label="Issue"${d.late && !d.issued ? ' style="color:var(--danger-600);font-weight:700"' : ''}><div>${d.issued ? e(d.issued) + '<div class="lt-meta">' + e(d.mode) + '</div>' + issuedCopiesHtml(d) +
             (d.signed ? '' : '<div><button type="button" class="btn small" data-lt="final" data-doc="' + e(d.docId) + '">✍ Upload final letter</button></div>') + emailHtml(d)
           : 'Not yet (by ' + e(d.issueBy) + ')<div><button type="button" class="btn small" data-lt="issue-reg" data-doc="' + e(d.docId) + '">📮 Record issue</button></div>'}</div></td></tr>`).join('') +
       '</tbody></table></div>' : '<div class="lt-empty">No letters to issue yet. A letter appears here when its action is reported with “Email the Dispatch Clerk” ticked, or when it is approved (Closed); its dispatch number is typed when its issue is recorded.</div>';
@@ -1108,11 +1445,13 @@ document.addEventListener('DOMContentLoaded', function() {
 
   /* ---------- Assign / Reassign (also from the document lists) ---------- */
   const assignPeople = () => (data.assign && data.assign.people) || [];
-  const isSchoolHead = () => !!data.assign && data.assign.mode === 'school';
+  const isSchoolHead = () => !!data.assign && data.assign.mode === 'school';   // a school's, or a BPO or BEEO office's
+  const officeWord = () => (data.assign && data.assign.word) || 'school';
   const peopleOptions = () => '<option value="">Choose…</option>' + assignPeople().map(c =>
     `<option value="${e(c.value)}">${e(c.name)}${c.designation ? ' (' + e(c.designation) + ')' : ''}</option>`).join('');
   const noPeopleHtml = () => assignPeople().length ? '' : `<p class="lt-msg bad">${isSchoolHead()
-    ? 'Nobody else of your school is in the Staff list yet. Ask the DIET website administrator to add your staff with their email and your school’s UDISE code.'
+    ? 'Nobody else of your ' + officeWord() + ' is in the Staff list yet. Ask the DIET website administrator to add your staff with their email and ' +
+      (officeWord() === 'school' ? 'your school’s UDISE code.' : 'the same group and block as you.')
     : 'No coordinator with an email was found in the Interventions list.'}</p>`;
 
   // After a dialog saved something: the document list that opened it shows the message, else My letters.
@@ -1127,7 +1466,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const school = isSchoolHead();
     openDialog(`<h2>Assign this letter</h2><p class="lt-meta">${e(d.title)}</p>${noPeopleHtml()}
       <form id="ltAsgForm" class="lt-form">
-        <label class="lt-full">${school ? 'Assign to (your school)' : 'Coordinator'} *<select id="ltAsgWho" required>${peopleOptions()}</select></label>
+        <label class="lt-full">${school ? 'Assign to (your ' + officeWord() + ')' : 'Coordinator'} *<select id="ltAsgWho" required>${peopleOptions()}</select></label>
         <label>Priority<select id="ltAsgPrio">${prioOptions('Ordinary')}</select></label>
         <label>Due date *<input id="ltAsgDue" type="date" required min="${today()}"></label>
         ${school ? '' : `<label>Diary No. <span class="lt-meta">(from the office diary)</span><input id="ltAsgDiary" maxlength="60" placeholder="e.g. 1234"></label>
@@ -1196,7 +1535,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const names = rows => rows.map(x => x.coordinator).join(', ');
         const others = (list || []).filter(x => !mine || x.id !== mine.id);
         const freed = x => x.canReassign && !isSchoolHead();
-        actDialog(Object.assign({ fromList: true, unassigns: names(others.filter(freed)), staysWith: names(others.filter(x => !freed(x))) }, mine || { id: 'doc:' + d.id, isReply: true, isSchool: isSchoolHead(), title: d.title, sender: d.sender || '',
+        actDialog(Object.assign({ fromList: true, unassigns: names(others.filter(freed)), staysWith: names(others.filter(x => !freed(x))) }, mine || { id: 'doc:' + d.id, isReply: true, isSchool: isSchoolHead(), ownOffice: !!d.ownOffice, title: d.title, sender: d.sender || '',
           reference: d.referenceNumber || '', dated: String(d.issueDateIso || '').split('-').reverse().join('-'), docUrl: d.viewUrl || '' }), done);
       }
   });
@@ -1399,7 +1738,7 @@ document.addEventListener('DOMContentLoaded', function() {
     });
     const rows = Object.entries(people).sort((a, b) => b[1].late - a[1].late || b[1].open - a[1].open);
     $('ltList').innerHTML = rows.length ? `<div><table class="lt-table stack"><thead><tr><th>Coordinator</th><th>To act</th><th>Overdue</th><th>Waiting for review</th></tr></thead><tbody>` +
-      rows.map(([email, p]) => `<tr><td data-label="" class="cellname">${e(p.name || email)}<div class="lt-meta">${e(email)}</div></td><td data-label="To act">${p.open}</td><td data-label="Overdue"${p.late ? ' style="color:#b42318;font-weight:700"' : ''}>${p.late}</td><td data-label="Waiting for review">${p.review}</td></tr>`).join('') +
+      rows.map(([email, p]) => `<tr><td data-label="" class="cellname">${e(p.name || email)}<div class="lt-meta">${e(email)}</div></td><td data-label="To act">${p.open}</td><td data-label="Overdue"${p.late ? ' style="color:var(--danger-600);font-weight:700"' : ''}>${p.late}</td><td data-label="Waiting for review">${p.review}</td></tr>`).join('') +
       '</tbody></table></div>' : '<div class="lt-empty">Nothing pending.</div>';
   }
 
@@ -1513,7 +1852,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
   function letterRow(n, i) {
     const kinds = data.kinds || [];
-    return `<fieldset class="lt-box lt-filerow" style="border:1px solid #e2e8f0;margin:0">
+    return `<fieldset class="lt-box lt-filerow" style="border:1px solid var(--n-200);margin:0">
       <legend class="lt-meta">Letter file ${n} <button type="button" class="btn secondary small ltRemoveRow" title="Remove this row">✕ Remove</button></legend>
       <div class="lt-form">
         <label class="lt-full">Choose the file (PDF, Word or photo) *<input class="ltFile" type="file" accept="${FILE_ACCEPT}"></label>
@@ -1573,7 +1912,7 @@ document.addEventListener('DOMContentLoaded', function() {
         <div class="lt-full lt-acts" id="ltAddRowBox" style="margin:0" hidden><button type="button" class="btn secondary" id="ltAddRow">📎 Upload another letter file</button></div>
         <div class="lt-full lt-form lt-finish" id="ltFinish" hidden>
           <label class="lt-full">${i.isReply ? 'Your reply in short' : 'What was done'} *<textarea id="ltActNote" required maxlength="2000" placeholder="e.g. Reply sent to SPD; all BEEOs asked to send the information by 24 Dec"></textarea></label>
-          ${i.overdue ? `<label class="lt-full" style="color:#b42318">Reason for the delay * <span class="lt-meta">(the letter was due ${e(i.due)})</span><input id="ltDelay" required maxlength="500"></label>` : ''}
+          ${i.overdue ? `<label class="lt-full" style="color:var(--danger-600)">Reason for the delay * <span class="lt-meta">(the letter was due ${e(i.due)})</span><input id="ltDelay" required maxlength="500"></label>` : ''}
           <details class="lt-full lt-box lt-more"><summary><strong>More</strong> <span class="lt-meta">(optional: verbal orders, documents already on the website)</span></summary>
             <div class="lt-form">
               <label class="lt-full">Verbal orders followed (one line)<input id="ltOrders" maxlength="500" placeholder="e.g. Principal (discussed 19 Dec): ask all BEEOs for the data by 24 Dec"></label>
@@ -1581,7 +1920,7 @@ document.addEventListener('DOMContentLoaded', function() {
             </div></details>
           ${(data.despatchClerks || []).length && !i.isSchool ? `<label class="lt-full" id="ltEmailDespatchBox" style="flex-direction:row;font-weight:400;align-items:center;gap:6px"><input type="checkbox" id="ltEmailDespatch" checked> Email the letter(s) I wrote to ${e(data.despatchClerks.map(p => p.name).join(', '))} (Dispatch) for dispatch numbers</label>` : ''}
           <p class="lt-full lt-meta" style="margin:0"><span id="ltSavedNote">Each letter is saved on the website as a private draft linked to this letter. </span>${i.isReply
-            ? (i.isSchool ? 'Your reply goes to DIET Chamba, who will accept it or return it with a comment.' : 'Your reply then waits in “My letters” (To review): press Close there to approve it for issue.')
+            ? (i.isSchool && !i.ownOffice ? 'Your reply goes to DIET Chamba, who will accept it or return it with a comment.' : 'Your reply then waits in “My letters” (To review): press Close there to approve it for issue.')
             : 'A Publisher can publish it if it should be on the website.'}</p>
         </div>
         <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltActBtn" hidden>${i.isReply ? 'Send reply' : 'Send for review'}</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div>
@@ -1866,7 +2205,7 @@ document.addEventListener('DOMContentLoaded', function() {
       numbered: () => saved.numbered,
       drop: names => names.forEach(n => { delete saved.sel[n]; }),
       summary: () => grouped().map(k => k.label + (k.na ? ' (for n/a)' : '')).join('; '),
-      lines: words => grouped().map(k => words(k) + (k.na ? ' for necessary action please' : ''))
+      lines: words => grouped().map(k => words(k) + (k.na ? ' for n/a please' : ''))
     };
   }
 
@@ -1883,7 +2222,7 @@ document.addEventListener('DOMContentLoaded', function() {
     p.hidden = false;
     const kinds = fresh ? (data.newKinds || []) : (data.aiKinds || []);
     const blocks = data.blocks || [];
-    p.innerHTML = `<fieldset class="lt-box" style="border:1px solid #bfd3ea;margin:0;background:#f5f9fe">
+    p.innerHTML = `<fieldset class="lt-box" style="border:1px solid var(--info-200);margin:0;background:var(--info-50)">
       <legend><strong>Tell the AI about the letter</strong></legend>
       <div class="lt-form">
         <label>What kind of letter *<select id="aiKind">${kinds.map(k => `<option>${e(k)}</option>`).join('')}</select></label>
@@ -2101,7 +2440,7 @@ The Principal, GSSS Tissa"></textarea></label>
       makePdf($('aiAddBtn'), file => {
         aiFiles.push(file);
         const n = aiFiles.filter(Boolean).length;
-        $('ltRows').insertAdjacentHTML('beforeend', `<div class="lt-box lt-airow" style="border:1px solid #bbf7d0;background:#f0fdf4;margin:0">
+        $('ltRows').insertAdjacentHTML('beforeend', `<div class="lt-box lt-airow" style="border:1px solid var(--success-200);background:var(--success-50);margin:0">
           <strong>Letter written with AI ${n}:</strong> ${e(file.kind)} · to ${e(file.addressedTo)}<div class="lt-meta">${e(file.fileName)} · ${viewLinks(file)}</div>
           <button type="button" class="btn secondary small" data-airemove="${aiFiles.length - 1}">Remove</button></div>`);
         p.innerHTML = '';
@@ -2153,7 +2492,7 @@ The Principal, GSSS Tissa"></textarea></label>
       <div class="lt-form">
         ${wayHtml(ways)}
         <div class="lt-full" id="ltAiPanel" hidden></div>
-        <fieldset class="lt-full lt-box" id="nlUpload" hidden style="border:1px solid #e2e8f0;margin:0">
+        <fieldset class="lt-full lt-box" id="nlUpload" hidden style="border:1px solid var(--n-200);margin:0">
           <legend><strong>Your letter</strong></legend>
           <div class="lt-form">
             <label class="lt-full">Choose the file (PDF, Word or photo) *<input id="nlFile" type="file" accept="${FILE_ACCEPT}"></label>
@@ -2280,6 +2619,7 @@ The Principal, GSSS Tissa"></textarea></label>
       <div class="scope" role="group" aria-label="Which documents to show">
         <button type="button" data-scope="restricted" aria-pressed="false">Private</button>
         <button type="button" data-scope="all" aria-pressed="true">All Documents</button>
+        <button type="button" data-scope="office" aria-pressed="false" id="officeScope" hidden>My office</button>
       </div>
       <span id="count" class="meta"></span>
     </div>
@@ -2287,6 +2627,16 @@ The Principal, GSSS Tissa"></textarea></label>
     <div id="docs" class="docs"><div class="empty">Loading documents…</div></div>
     </section>
   </main>
+  <dialog id="officeDialog">
+    <h2>Who can see it</h2>
+    <p id="ofdTitle" class="meta"></p>
+    <form id="ofdForm">
+      <div id="ofdWho"></div>
+      <p id="ofdNote" class="meta"></p>
+      <p id="ofdMsg" class="msg bad" role="status" aria-live="polite"></p>
+      <div class="dialogactions"><button type="button" class="btn secondary" id="ofdCancel">Cancel</button><button type="submit" class="btn" id="ofdSave">Save</button></div>
+    </form>
+  </dialog>
   <dialog id="errorDialog">
     <h2 id="errorTitle">Access problem</h2>
     <p id="errorText"></p>
@@ -2409,7 +2759,7 @@ var CardKit = (function() {
     var list = (d && d.enclosures) || [];
     if (!list.length) return '';
     return '<details class="lt-trail"><summary>Enclosures (' + list.length + ')</summary><ul class="lt-encl">' +
-      list.map(function(x) { return '<li>' + docLink(x) + '</li>'; }).join('') + '</ul></details>';
+      list.map(function(x) { return '<li>' + docLink(x) + officeButtons(x.id, true) + '</li>'; }).join('') + '</ul></details>';
   }
   function trailHtml(d) {
     var steps = (d && d.trail) || [];
@@ -2422,7 +2772,7 @@ var CardKit = (function() {
             var url = /^https:\/\/drive\.google\.com\//i.test(String(l.url || '')) ? l.url : '';
             return '<li>' + (l.no ? '<strong class="lt-no">' + h(l.no) + '</strong> ' : '') +
               (url ? '<a href="' + h(url) + '" target="_blank" rel="noopener noreferrer">' + h(l.title) + '</a>' : h(l.title)) +
-              (l.to ? ' <span class="lt-meta">· to ' + h(l.to) + '</span>' : '') + '</li>';
+              (l.to ? ' <span class="lt-meta">· to ' + h(l.to) + '</span>' : '') + officeButtons(l.id, true) + '</li>';
           }).join('') +
           ((st.linked || []).length ? '<li><span class="lt-meta">Documents attached:</span> ' +
             st.linked.map(docLink).join(', ') + '</li>' : '') + '</ul></li>';
@@ -2592,10 +2942,11 @@ var ListTools = (function() {
     let canAssign = false;   // the DIET Principal, school heads and managers (Assign.gs)
     let scope = 'all';   // 'restricted' or 'all'
 
-    // "Private" shows the staff-only documents; "All Documents" adds the public ones.
-    function scopedDocs() { return scope === 'all' ? allDocs : allDocs.filter(d => !d.isPublic); }
+    // "Private" shows the staff-only documents; "All Documents" adds the public ones; "My office"
+    // is an Office Head's own office's, drafts too.
+    function scopedDocs() { return scope === 'office' ? allDocs.filter(d => officeDocs[d.id]) : scope === 'all' ? allDocs : allDocs.filter(d => !d.isPublic); }
     function setScope(next) {
-      scope = next === 'all' ? 'all' : 'restricted';
+      scope = next === 'all' || (next === 'office' && office) ? next : 'restricted';
       document.querySelectorAll('.scope button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.scope === scope)));
       ListTools.setData(scopedDocs(), allCats, []);
       renderDocs();
@@ -2611,17 +2962,18 @@ var ListTools = (function() {
         .withSuccessHandler(data => {
           lastStamp = String(data.stamp || '');
           canAssign = !!data.canAssign;
+          showSignedIn(data);   // on a quiet re-read too, so a changed name or group shows
           if (quiet) {
             // A quiet re-read (see keepFresh): only the list changes, nothing the person is doing.
             allDocs = data.documents || [];
             allCats = data.categories || [];
+            setOffice(data);
             setScope(scope);
             return;
           }
           firstLoadDone = true;
           allDocs = data.documents || [];
-          document.getElementById('who').textContent = 'Signed in as ' + data.email +
-            ((data.groups || []).length ? ' · ' + data.groups.join(', ') : '');
+          setOffice(data);
           allCats = data.categories || [];
           // Start on every document this person may open, newest first (user, 25 Dec 2026).
           setScope('all');
@@ -2674,19 +3026,21 @@ var ListTools = (function() {
       document.getElementById('docs').innerHTML = docs.length ? docs.map(d => `
         <article class="doc">
           ${CardKit.serialHtml(d)}
-          <div class="tags">${d.isPublic ? '' : '<span class="tag vis">Private</span>'}${d.category ? `<span class="tag">${esc(d.category)}</span>` : ''}${d.intervention ? `<span class="tag soft">${esc(d.intervention)}</span>` : ''}</div>
+          <div class="tags">${officeTags(d)}${d.isPublic || (officeDocs[d.id] || {}).visibility === 'Public' ? '' : '<span class="tag vis">Private</span>'}${d.category ? `<span class="tag">${esc(d.category)}</span>` : ''}${d.intervention ? `<span class="tag soft">${esc(d.intervention)}</span>` : ''}</div>
           <h3>${esc(d.title)}</h3>
-          <dl class="facts">${fact('Dated:', d.issueDate)}${fact('Ref. no.', d.referenceNumber)}${fact('From', d.sender)}${fact('To', d.addressedTo)}</dl>
+          <dl class="facts">${fact('Office', d.office)}${fact('Dated:', d.issueDate)}${fact('Ref. no.', d.referenceNumber)}${fact('From', d.sender)}${fact('To', d.addressedTo)}${fact('For', officeFor(d.id))}</dl>
           ${d.description ? `<p class="desc">${esc(d.description)}</p>` : ''}
           ${canAssign ? LetterActions.withHtml(d.assigned) : ''}
           ${CardKit.trailHtml(d)}
           <div class="actions">
             <a class="btn" href="${esc(d.viewUrl)}" target="_blank" rel="noopener noreferrer" aria-label="View ${esc(d.title)} (opens in a new tab)">View</a>
             ${canAssign ? LetterActions.buttons(d, d.assigned).join('') : ''}
+            ${officeButtons(d.id)}
           </div>
           ${CardKit.uploaderHtml(d.uploadedBy, d.uploaderEmail, d.uploadedAt)}
         </article>`).join('') :
-        (scope === 'restricted' && !scopedDocs().length ? '<div class="empty">There are no Private documents for you yet. Press All Documents to see the public ones.</div>' : '<div class="empty">No documents to show. Try another keyword, category or date, or check back later.</div>');
+        (scope === 'office' && !scopedDocs().length ? '<div class="empty">Your office has no documents yet. Press Upload for my office in the menu (on a phone, under More).</div>'
+          : scope === 'restricted' && !scopedDocs().length ? '<div class="empty">There are no Private documents for you yet. Press All Documents to see the public ones.</div>' : '<div class="empty">No documents to show. Try another keyword, category or date, or check back later.</div>');
     }
 
     function esc(value) {
@@ -2712,6 +3066,153 @@ var ListTools = (function() {
       });
     });
 
+
+    // ---- Office Head: the documents of their own office (Offices.gs) ----
+    let office = null;       // { name, isDiet, categories, staff } for an Office Head, else null
+    let officeDocs = {};     // document id -> { status, visibility, who, groups, emails, locked }
+    let officeEditing = '';
+
+    function setOffice(data) {
+      office = data.office || null;
+      officeDocs = office ? data.officeDocs || {} : {};
+      allDocs.forEach(d => { d.ownOffice = !!officeDocs[d.id]; });
+      document.getElementById('officeTab').hidden = !office;
+      document.getElementById('officeScope').hidden = !office;
+      if (!office && scope === 'office') scope = 'all';
+      if (!office) return;
+      document.getElementById('ofName').textContent = 'These documents belong to ' + office.name + '.';
+      const cat = document.getElementById('ofCategory');
+      if (cat.options.length !== office.categories.length + 1) {
+        cat.innerHTML = '<option value="">Choose…</option>' + office.categories.map(c => `<option>${esc(c)}</option>`).join('');
+      }
+      const who = document.getElementById('ofWho');
+      if (!who.innerHTML) who.innerHTML = whoHtml('ofw', { visibility: 'Private', who: 'staff', emails: [] });
+    }
+    // The choices of "Who can see it". c: what is chosen now (one of officeDocs).
+    function whoHtml(name, c) {
+      const now = c.visibility === 'Public' ? 'public' : c.who;
+      const row = (value, label, note, off) => `<label class="checkline"><input type="radio" name="${name}" value="${value}"${now === value ? ' checked' : ''}${off ? ' disabled' : ''}> <span>${label}${note ? `<br><span class="meta">${note}</span>` : ''}</span></label>`;
+      return '<div class="whobox">' +
+        row('public', 'Everyone, on the public website', c.locked ? 'DIET made this private. Only an Administrator or Publisher can make it public.' : 'It appears there as soon as it is published.', c.locked) +
+        (c.who === 'groups' && c.visibility !== 'Public' ? row('groups', 'As it is now: ' + esc(c.groups.join(', ')), '') : '') +
+        row('staff', 'All staff of ' + esc(office.name), '') +
+        row('chosen', 'Only the staff I choose', office.staff.length ? '' : 'Nobody else of your office is in the Staff list yet.', !office.staff.length) +
+        `<div class="whopeople"${now === 'chosen' ? '' : ' hidden'}>` + office.staff.map(p =>
+          `<label class="checkline"><input type="checkbox" value="${esc(p.email)}"${(c.emails || []).includes(p.email) ? ' checked' : ''}> <span>${esc(p.name)}${p.designation ? ` <span class="meta">· ${esc(p.designation)}</span>` : ''}</span></label>`).join('') + '</div>' +
+        row('head', 'Only the Office Head', office.isDiet ? 'the Principal and DPO, if both are Office Heads' : '') + '</div>';
+    }
+    function whoChosen(box) {
+      const r = box.querySelector('input[type=radio]:checked');
+      if (!r) throw new Error('Choose who can see it.');
+      const emails = Array.from(box.querySelectorAll('.whopeople input:checked')).map(x => x.value);
+      if (r.value === 'chosen' && !emails.length) throw new Error('Tick at least one person of your staff.');
+      return { visibility: r.value === 'public' ? 'Public' : 'Private',
+        privacy: r.value === 'public' || r.value === 'groups' ? null : { who: r.value, emails: r.value === 'chosen' ? emails : [] } };
+    }
+    document.addEventListener('change', ev => {
+      const box = ev.target.type === 'radio' && ev.target.closest('.whobox');
+      if (box) box.querySelector('.whopeople').hidden = ev.target.value !== 'chosen';
+    });
+    function officeTags(d) {
+      const c = officeDocs[d.id];
+      if (!c) return '';
+      return `<span class="tag ${c.status === 'Published' ? 'live' : 'draft'}">${esc(c.status || 'Draft')}</span>` +
+        (c.visibility === 'Public' && !d.isPublic ? '<span class="tag vis">Public</span>' : '');
+    }
+    function officeFor(id) {
+      const c = officeDocs[id];
+      if (!c || c.visibility === 'Public') return '';
+      return c.who === 'staff' ? 'all staff' : c.who === 'head' ? 'Office Head only' : c.who === 'groups' ? c.groups.join(', ')
+        : c.emails.map(e => ((office.staff.find(p => p.email === e) || {}).name) || e).join(', ') || 'nobody chosen is still here';
+    }
+    // Publish / Unpublish and "Privacy", on a card and on a reply or enclosure under it.
+    function officeButtons(id, small) {
+      const c = officeDocs[id];
+      if (!c) return '';
+      const cls = 'btn secondary' + (small ? ' small' : '');
+      const live = c.status === 'Published';
+      const html = `<button type="button" class="${cls}" data-office="status" data-id="${esc(id)}">${live ? 'Unpublish' : 'Publish'}</button>` +
+        `<button type="button" class="${cls}" data-office="who" data-id="${esc(id)}">Privacy</button>`;
+      return small ? ` <span class="meta">(${esc(c.status)}, ${esc(c.visibility)})</span><div class="lt-docact">${html}</div>` : html;
+    }
+    function officeSave(id, visibility, status, privacy, fail) {
+      staffRun().withSuccessHandler(res => {
+        document.getElementById('officeDialog').close();
+        const el = document.getElementById('docsMsg');
+        el.textContent = res.message; el.className = 'msg ok';
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        load(true);
+      }).withFailureHandler(fail).setOfficeDocument(id, visibility, status, privacy);
+    }
+    document.getElementById('docs').addEventListener('click', ev => {
+      const b = ev.target.closest('button[data-office]');
+      const c = b && officeDocs[b.dataset.id];
+      if (!c) return;
+      if (b.dataset.office === 'status') {
+        b.disabled = true;
+        officeSave(b.dataset.id, c.visibility, c.status === 'Published' ? 'Draft' : 'Published', null, err => {
+          b.disabled = false;
+          const el = document.getElementById('docsMsg');
+          el.textContent = err.message || String(err); el.className = 'msg bad';
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        });
+        return;
+      }
+      officeEditing = b.dataset.id;
+      const doc = allDocs.find(d => d.id === officeEditing);
+      document.getElementById('ofdTitle').textContent = doc ? doc.title : '';
+      document.getElementById('ofdWho').innerHTML = whoHtml('ofd', c);
+      document.getElementById('ofdNote').textContent = c.status === 'Published' ? '' : 'It is a draft: nobody else sees it until you press Publish.';
+      document.getElementById('ofdMsg').textContent = '';
+      document.getElementById('ofdSave').disabled = false;
+      document.getElementById('officeDialog').showModal();
+    });
+    document.getElementById('ofdCancel').addEventListener('click', () => document.getElementById('officeDialog').close());
+    document.getElementById('ofdForm').addEventListener('submit', ev => {
+      ev.preventDefault();
+      const msg = document.getElementById('ofdMsg');
+      const save = document.getElementById('ofdSave');
+      const c = officeDocs[officeEditing];
+      try {
+        const w = whoChosen(document.getElementById('ofdWho'));
+        save.disabled = true;
+        msg.textContent = '';
+        officeSave(officeEditing, w.visibility, c && c.status === 'Published' ? 'Published' : 'Draft', w.privacy, err => {
+          save.disabled = false; msg.textContent = err.message || String(err);
+        });
+      } catch (err) { msg.textContent = err.message; }
+    });
+    document.getElementById('ofForm').addEventListener('submit', ev => {
+      ev.preventDefault();
+      const val = id => document.getElementById(id).value.trim();
+      const msg = document.getElementById('ofMsg');
+      const buttons = document.querySelectorAll('#ofForm button');
+      const say = (text, ok) => { msg.textContent = text; msg.className = 'msg ' + (ok ? 'ok' : 'bad'); };
+      const file = document.getElementById('ofFile').files[0];
+      let w;
+      try { w = whoChosen(document.getElementById('ofWho')); } catch (err) { say(err.message, false); return; }
+      if (!file) { say('Choose the file.', false); return; }
+      if (file.size > 10 * 1024 * 1024) { say('The file is larger than 10 MB.', false); return; }
+      const status = ev.submitter && ev.submitter.value === 'Draft' ? 'Draft' : 'Published';
+      const lock = on => buttons.forEach(b => { b.disabled = on; });
+      lock(true); say('Uploading…', true);
+      const reader = new FileReader();
+      reader.onerror = () => { lock(false); say('The file could not be read.', false); };
+      reader.onload = () => staffRun().withSuccessHandler(res => {
+        lock(false);
+        document.getElementById('ofForm').reset();
+        document.getElementById('ofWho').innerHTML = whoHtml('ofw', { visibility: 'Private', who: 'staff', emails: [] });
+        say(res.message, true);
+        load(true);
+      }).withFailureHandler(err => { lock(false); say(err.message || String(err), false); }).saveOfficeDocument({
+        title: val('ofTitle'), category: val('ofCategory'), referenceNumber: val('ofRef'), issueDate: val('ofDate'),
+        sender: val('ofFrom'), addressedTo: val('ofTo'), description: val('ofDesc'),
+        fileName: file.name, mimeType: file.type, data: String(reader.result).split(',')[1],
+        visibility: w.visibility, privacy: w.privacy, status: status
+      });
+      reader.readAsDataURL(file);
+    });
+
     // ---- DEO directory ----
     let dirEntries = [];
     let editingEntry = '';
@@ -2719,10 +3220,11 @@ var ListTools = (function() {
     let importRows = [];
 
     function showTab(id) {
-      document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === id));
+      markMenu(id);
       document.getElementById('docsPanel').hidden = id !== 'docsPanel';
       document.getElementById('dirPanel').hidden = id !== 'dirPanel';
       document.getElementById('lettersPanel').hidden = id !== 'lettersPanel';
+      document.getElementById('officePanel').hidden = id !== 'officePanel';
     }
 
     function dirMessage(text, ok) {
@@ -2953,40 +3455,6 @@ var ListTools = (function() {
       if (b && !b.hidden) { showTab(b.dataset.tab); setMenuOpen(false, true); }
     });
 
-    // The top Menu (next to Switch account) holds the page's sections.
-    function setMenuOpen(open, focusButton) {
-      const list = document.getElementById('tabs'), btn = document.getElementById('menuBtn');
-      list.hidden = !open;
-      btn.setAttribute('aria-expanded', String(open));
-      if (open) (list.querySelector('button.active:not([hidden])') || list.querySelector('button:not([hidden])') || btn).focus();
-      else if (focusButton) btn.focus();
-    }
-    document.getElementById('menuBtn').addEventListener('click', () =>
-      setMenuOpen(document.getElementById('tabs').hidden));
-    document.addEventListener('click', ev => {
-      if (!document.getElementById('tabs').hidden && !ev.target.closest('#menu')) setMenuOpen(false);
-    });
-    document.getElementById('menu').addEventListener('keydown', ev => {
-      const list = document.getElementById('tabs');
-      if (list.hidden) return;
-      if (ev.key === 'Escape') { ev.preventDefault(); setMenuOpen(false, true); return; }
-      if (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp') return;
-      ev.preventDefault();
-      const items = Array.from(list.querySelectorAll('button:not([hidden])'));
-      const i = items.indexOf(document.activeElement);
-      const next = ev.key === 'ArrowDown' ? (i + 1) % items.length : (i - 1 + items.length) % items.length;
-      if (items[next]) items[next].focus();
-    });
-    // A dot on the Menu button when an item shows a count, such as "My letters (3)".
-    function updateMenuDot() {
-      const news = Array.from(document.querySelectorAll('#tabs button:not([hidden])'))
-        .filter(b => /\(\d/.test(b.textContent)).map(b => b.textContent.trim());
-      const btn = document.getElementById('menuBtn');
-      btn.classList.toggle('hasnews', news.length > 0);
-      btn.title = news.length ? 'Waiting: ' + news.join(', ') : 'Documents, letters and other staff work';
-    }
-    new MutationObserver(updateMenuDot).observe(document.getElementById('tabs'),
-      { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden'] });
     document.getElementById('dirForm').addEventListener('submit', saveEntry);
     document.getElementById('dCancel').addEventListener('click', () => { resetDirForm(); dirMessage('', true); });
     document.getElementById('dSearch').addEventListener('input', renderDirectory);
