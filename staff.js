@@ -1,66 +1,25 @@
 'use strict';
 /*
- * Staff sign-in with Google, in the same window.
- *
- * The button goes to Google's own sign-in page and Google comes back to this page with an ID
- * token that names the chosen account (OpenID Connect "implicit" flow: the token is in the part
- * of the address after #, which is never sent to a web server). The token is posted to the
- * website's Apps Script, which checks it with Google (StaffSignIn.gs) and opens the staff area.
- *
- * Until 25 Dec 2026 this page used Google's ready-made button, which opens a second window. In
- * the installed Android app that window could lose touch with this page and stay blank.
- *
+ * Staff sign-in with Google's own "Sign in with Google" button (Google Identity Services).
  * Google's account chooser works with any number of signed-in accounts, unlike pages that run
  * "as the user" on script.google.com ("Sorry, unable to open the file at this time").
+ * The button gives an ID token that names the chosen account; the token is posted to the
+ * website's Apps Script, which checks it with Google (StaffSignIn.gs) and opens the staff area.
  */
 const SIGNIN = {
-  // OAuth client ID ("Web application"). Must match WEBSITE_CLIENT_ID in apps-script/StaffSignIn.gs.
+  // OAuth client ID ("Web application", authorised JavaScript origin https://atulchamba.github.io).
+  // Must match WEBSITE_CLIENT_ID in apps-script/StaffSignIn.gs. Empty = use the older sign-in page.
   CLIENT_ID: '814788508853-om5m6u8ckok5ncdmj2b9mar91u418qlm.apps.googleusercontent.com',
-  // This page. Must be listed, exactly like this, under "Authorised redirect URIs" of that client.
-  RETURN_URL: 'https://atulchamba.github.io/DIET-Chamba-WebSite/staff.html',
-  GOOGLE_URL: 'https://accounts.google.com/o/oauth2/v2/auth',
-  // The website's Apps Script web app (runs as the website owner; websiteApi_ checks the token).
+  // The website's Apps Script web app (runs as the website owner; doPost checks the token).
   APP_URL: 'https://script.google.com/macros/s/AKfycbwB2rDUAMR5ONnpwNdgiE5Jr6ok-08Ypo_eV1PlsrAzHpPRcyENtN0wGoZQpcHjLbJk/exec',
   // The older sign-in page (a small Apps Script project that runs as the person).
-  OLD_URL: 'https://script.google.com/macros/s/AKfycbyRS9mAg_W7Ac2gi6Qs5QJRZjiV6BQhAIJCIu4UoX4sxTNimr75HXxBBpgjNfMuafEF4Q/exec',
-  WAIT_MS: 45000,                    // how long to wait for the server before offering "Try again"
-  RETURN_MS: 15 * 60 * 1000,         // how long a trip to Google may take
-  SESSION_MS: (6 * 60 - 5) * 60000   // the server keeps a sign-in 6 hours after its last use
+  OLD_URL: 'https://script.google.com/macros/s/AKfycbyRS9mAg_W7Ac2gi6Qs5QJRZjiV6BQhAIJCIu4UoX4sxTNimr75HXxBBpgjNfMuafEF4Q/exec'
 };
 
 (function() {
-  const STORE = 'dietStaff';          // { session, page, email, seen }: this device's sign-in
-  const HINT = 'dietStaffHint';       // email whose sign-in ran out, offered as "Continue as ..."
-  const TRIP = 'dietStaffTrip';       // { state, nonce, at } while the person is at Google
-  const FIRST = 'dietStaffFirst';     // the first page's data, picked up by staff-api.js
-  const PAGES = { admin: 'admin.html', members: 'staff-area.html' };
-
-  const button = document.getElementById('gbutton');
-  const label = document.getElementById('gbuttonText');
-  const other = document.getElementById('otherAccount');
-  const retry = document.getElementById('retry');
-
-  function msg(text, busy) {
-    const el = document.getElementById('signinMsg');
-    el.textContent = text || '';
-    el.classList.toggle('busy', !!busy);
-  }
-  function read(key) {
-    try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { return null; }
-  }
-  function write(key, value) {
-    try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch (e) { return false; }
-  }
-  function drop(key) {
-    try { localStorage.removeItem(key); } catch (e) { /* nothing saved */ }
-  }
-  function random() {
-    return Array.from(crypto.getRandomValues(new Uint8Array(24)), function(b) {
-      return ('0' + b.toString(16)).slice(-2);
-    }).join('');
-  }
-
+  const msg = function(text) { document.getElementById('signinMsg').textContent = text || ''; };
   document.getElementById('oldSignin').href = SIGNIN.OLD_URL;
+  if (!SIGNIN.CLIENT_ID) { location.replace(SIGNIN.OLD_URL); return; }
 
   // Google refuses sign-in inside apps' own browsers (Facebook, Instagram, some WhatsApp and
   // Telegram views, Android WebViews: "403 disallowed_useragent"). Say how to get out of them.
@@ -70,161 +29,97 @@ const SIGNIN = {
       'Tap ⋮ (or …) and choose "Open in Chrome" or "Open in browser", then sign in there.';
   }
 
-  /* ---------------- going to Google ---------------- */
+  // "Switch account" in the staff area comes here with ?switch=1: do not pick the last account.
+  const switching = /[?&]switch=1/.test(location.search);
 
-  let hint = '';
+  /*
+   * The staff pages now live on this website (admin.html, staff-area.html), so they open full
+   * screen in the installed app. The token goes to the Apps Script as JSON (websiteApi_ in
+   * apps-script/StaffSignIn.gs), which answers with a sign-in session and the page to open.
+   * If that fails because the server has not been updated yet, the older pages on
+   * script.google.com open instead (postToOldPages).
+   */
+  const STORE = 'dietStaff';
+  const PAGES = { admin: 'admin.html', members: 'staff-area.html' };
 
-  function showButton() {
-    label.textContent = hint ? 'Continue as ' + hint : 'Sign in with Google';
-    other.hidden = !hint;
-    button.disabled = false;
-    button.hidden = false;
-    retry.hidden = true;
-  }
-
-  function goToGoogle(email) {
-    const trip = { state: random(), nonce: random(), at: Date.now() };
-    if (!write(TRIP, trip)) {
-      msg('This browser is not letting the website save your sign-in. Turn off private browsing or allow site data, then try again.');
+  // "Switch account" forgets this device's sign-in; otherwise a live one opens straight away.
+  if (switching) {
+    try { localStorage.removeItem(STORE); } catch (e) { /* nothing saved */ }
+  } else {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(STORE) || 'null'); } catch (e) { saved = null; }
+    if (saved && /^[a-f0-9]{64}$/.test(String(saved.session || '')) && PAGES[saved.page]) {
+      location.replace(PAGES[saved.page]);
       return;
     }
-    button.disabled = true;
-    msg('Opening Google…', true);
-    const q = new URLSearchParams({
-      client_id: SIGNIN.CLIENT_ID,
-      redirect_uri: SIGNIN.RETURN_URL,
-      response_type: 'id_token',
-      scope: 'openid email',
-      state: trip.state,
-      nonce: trip.nonce
-    });
-    // With the last email Google can skip its account list; otherwise always show the list.
-    if (email) q.set('login_hint', email);
-    else q.set('prompt', 'select_account');
-    location.assign(SIGNIN.GOOGLE_URL + '?' + q.toString());
   }
 
-  button.addEventListener('click', function() { goToGoogle(hint); });
-  other.addEventListener('click', function() { goToGoogle(''); });
-  // Back from Google's page can show this page again exactly as it was left.
-  window.addEventListener('pageshow', function(event) {
-    if (event.persisted) { msg(''); showButton(); }
-  });
-
-  /* ---------------- coming back from Google ---------------- */
-
-  /** What the token says (not trusted here: the server checks it with Google). */
-  function claims(token) {
-    try {
-      const part = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
-      return JSON.parse(atob(part)) || {};
-    } catch (e) {
-      return {};
-    }
-  }
-
-  /** The ID token Google came back with, '' when this is an ordinary visit or it went wrong. */
-  function tokenFromGoogle() {
-    if (!/[#&](id_token|error)=/.test(location.hash)) return '';
-    const back = new URLSearchParams(location.hash.slice(1));
-    history.replaceState(null, '', location.pathname);   // keep the token out of the address and history
-    const trip = read(TRIP);
-    drop(TRIP);
-    if (back.get('error')) {
-      msg(back.get('error') === 'access_denied' ? 'The sign-in was cancelled. Press the button to try again.'
-        : 'Google did not complete the sign-in. Please try again.');
-      return '';
-    }
-    // Only an answer to a sign-in started on this device a short while ago is accepted.
-    const token = back.get('id_token') || '';
-    if (!trip || back.get('state') !== trip.state || Date.now() - trip.at > SIGNIN.RETURN_MS ||
-        claims(token).nonce !== trip.nonce) {
-      msg('That sign-in took too long or was started somewhere else. Please press the button again.');
-      return '';
-    }
-    return token;
-  }
-
-  /** One request to the server, given up after WAIT_MS. */
-  function ask(idToken) {
-    const stop = new AbortController();
-    const timer = setTimeout(function() { stop.abort(); }, SIGNIN.WAIT_MS);
-    return fetch(SIGNIN.APP_URL, {
+  function post(idToken) {
+    msg('Opening the staff area…');
+    fetch(SIGNIN.APP_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },   // no CORS preflight
-      // first: send the first page's data with the answer, which saves a second trip.
-      body: JSON.stringify({ api: 'signin', id_token: idToken, first: true }),
-      credentials: 'omit',
-      signal: stop.signal
+      body: JSON.stringify({ api: 'signin', id_token: idToken }),
+      credentials: 'omit'
     }).then(function(res) { return res.text(); }).then(function(text) {
-      clearTimeout(timer);
-      return JSON.parse(text);
-    }, function(err) {
-      clearTimeout(timer);
-      throw err;
-    });
-  }
-
-  function openStaffArea(idToken) {
-    button.hidden = true;
-    other.hidden = true;
-    retry.hidden = true;
-    msg('Checking your account and opening the staff area…', true);
-    // The page to open is fetched meanwhile, so it is ready when the server answers.
-    const last = read(HINT + 'Page');
-    fetch(PAGES[last] || PAGES.members).catch(function() { /* only a help */ });
-
-    ask(idToken).then(function(answer) {
-      if (!answer || answer.ok !== true) {
-        // The server said no (not registered, or Google's token has run out): start afresh.
-        hint = '';
-        showButton();
-        msg((answer && answer.error) || 'Could not sign you in. Please try again.');
-        return;
-      }
-      if (!write(STORE, { session: answer.session, page: answer.page, email: answer.email, seen: Date.now() })) {
-        showButton();
-        msg('This browser is not letting the website save your sign-in. Allow site data for this website, then try again.');
-        return;
-      }
-      drop(HINT);
-      write(HINT + 'Page', answer.page);
+      let answer = null;
+      try { answer = JSON.parse(text); } catch (e) { answer = null; }
+      if (!answer) { postToOldPages(idToken); return; }   // server not updated yet
+      if (answer.ok !== true) { msg(answer.error || 'Could not sign you in. Please try again.'); return; }
       try {
-        sessionStorage.removeItem(FIRST);
-        if (answer.first) {
-          sessionStorage.setItem(FIRST, JSON.stringify({ session: answer.session, at: Date.now(),
-            fn: answer.first.fn, result: answer.first.result }));
-        }
-      } catch (e) { /* too big or not allowed: the page asks the server itself */ }
+        localStorage.setItem(STORE, JSON.stringify({ session: answer.session, page: answer.page, email: answer.email }));
+      } catch (e) { postToOldPages(idToken); return; }
       location.replace(PAGES[answer.page] || PAGES.members);
-    }, function() {
-      msg('The server did not answer. Check the internet connection and press "Try again". You do not need to choose your account again.');
-      retry.hidden = false;
-      retry.onclick = function() { openStaffArea(idToken); };
+    }).catch(function() {
+      postToOldPages(idToken);
     });
   }
 
-  /* ---------------- start ---------------- */
-
-  const token = tokenFromGoogle();
-  if (token) { openStaffArea(token); return; }
-
-  // "Switch account" in the staff area comes here with ?switch=1: forget this device's sign-in.
-  if (/[?&]switch=1/.test(location.search)) {
-    drop(STORE);
-    drop(HINT);
-  } else {
-    const saved = read(STORE);
-    if (saved && /^[a-f0-9]{64}$/.test(String(saved.session || '')) && PAGES[saved.page]) {
-      // A sign-in that has run out is not tried first: that only made people wait.
-      if (!saved.seen || Date.now() - saved.seen < SIGNIN.SESSION_MS) {
-        location.replace(PAGES[saved.page]);
-        return;
-      }
-      drop(STORE);
-      if (saved.email) write(HINT, saved.email);
-    }
-    hint = String(read(HINT) || '');
+  /** The older staff pages on script.google.com (they open with Chrome's address bar). */
+  function postToOldPages(idToken) {
+    const form = document.createElement('form');
+    form.method = 'post';
+    form.action = SIGNIN.APP_URL;
+    form.target = '_top';
+    const field = document.createElement('input');
+    field.type = 'hidden';
+    field.name = 'id_token';
+    field.value = idToken;
+    form.appendChild(field);
+    const via = document.createElement('input');
+    via.type = 'hidden';
+    via.name = 'via';
+    via.value = 'website';
+    form.appendChild(via);
+    document.body.appendChild(form);
+    form.submit();
   }
-  showButton();
+
+  function start() {
+    const id = window.google && google.accounts && google.accounts.id;
+    if (!id) { msg('Google sign-in could not load. Check the internet connection, or use the other sign-in page below.'); return; }
+    id.initialize({
+      client_id: SIGNIN.CLIENT_ID,
+      callback: function(response) {
+        if (response && response.credential) post(response.credential);
+        else msg('Google did not complete the sign-in. Please try again.');
+      },
+      auto_select: false,
+      cancel_on_tap_outside: true,
+      ux_mode: 'popup',
+      itp_support: true
+    });
+    if (switching) id.disableAutoSelect();
+    id.renderButton(document.getElementById('gbutton'), {
+      type: 'standard', theme: 'filled_blue', size: 'large', text: 'signin_with', shape: 'pill',
+      width: Math.min(320, document.getElementById('gbutton').clientWidth || 320)
+    });
+  }
+
+  const s = document.createElement('script');
+  s.src = 'https://accounts.google.com/gsi/client';
+  s.async = true;
+  s.onload = start;
+  s.onerror = function() { msg('Google sign-in could not load. Check the internet connection, or use the other sign-in page below.'); };
+  document.head.appendChild(s);
 })();
