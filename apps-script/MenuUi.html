@@ -16,6 +16,7 @@
       tools: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
       account: '<path d="M7 7h13l-4-4M17 17H4l4 4"/>',
       more: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>',
+      look: '<circle cx="12" cy="12" r="3.5"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>',
       exit: '<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 8l-4 4 4 4M6 12h10"/>'
     };
     const menu = document.getElementById('menu');
@@ -40,6 +41,15 @@
       item.querySelector('.menulabel').textContent = label;
       item.querySelector('.menuhint').textContent = item.dataset.hint || '';
     });
+
+    // Appearance. Theme.html's script answers the buttons.
+    const look = document.createElement('div');
+    look.className = 'menugroup menulook';
+    look.innerHTML = '<div class="lookitem"><svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS.look +
+      '</svg><span class="menutext"><span id="lookLabel">Appearance</span><small class="menuhint">Auto follows your phone or computer</small></span></div>' +
+      '<div class="look" role="group" aria-labelledby="lookLabel"><button type="button" data-look="auto">Auto</button>' +
+      '<button type="button" data-look="light">Light</button><button type="button" data-look="dark">Dark</button></div>';
+    list.appendChild(look);
 
     // The bar at the bottom of a phone. Its buttons press the menu items they stand for.
     const bar = document.createElement('nav');
@@ -95,7 +105,7 @@
 
     /** Marks the open section. "New letter" is an action, not a section, so it is never marked. */
     window.markMenu = function(tab) {
-      list.querySelectorAll('button').forEach(b => {
+      list.querySelectorAll('button.menuitem').forEach(b => {
         const on = b.dataset.tab === tab && !('newletter' in b.dataset);
         mark(b, on);
         if (on) current = b;

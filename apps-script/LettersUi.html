@@ -96,7 +96,7 @@ window.LetterActions = {
   // there is no Assign, only Reassign (until action is reported). Reply is always there; an office
   // reply takes the letter off the coordinator (user, 25 Dec 2026; unassignForReply_, Assign.gs).
   withHtml: list => (list || []).map(x => `<div class="lt-meta">📌 With <strong>${esc(x.coordinator)}</strong> · ${esc(x.status)} · due ${esc(x.due)}${
-    x.overdue ? ' · <span style="color:#b42318">overdue</span>' : ''}</div>`).join(''),
+    x.overdue ? ' · <span style="color:var(--danger-600)">overdue</span>' : ''}</div>`).join(''),
   buttons: (d, list) => (!(list || []).length ? [['assign', 'Assign']] : list.some(x => x.canReassign) ? [['reassign', 'Reassign']] : [])
     .concat([['reply', 'Reply']])
     .map(([k, label]) => `<button type="button" class="btn secondary" data-letter="${k}" data-id="${esc(d.id)}" aria-label="${label}: ${esc(d.title)}">${label}</button>`)
@@ -297,9 +297,9 @@ document.addEventListener('DOMContentLoaded', function() {
     const open = list.filter(d => !d.issued).length;
     return `<div class="lt-desp${open ? '' : ' ok'}"><strong>${open ? '📮 To issue' : '✅ Issued'}</strong><ul>${list.map(d => `<li>
       ${d.no ? `<strong class="lt-no">Despatch No. ${e(d.no)}</strong> ` : ''}<span class="lt-meta">(${e(d.office)})</span> · ${d.url ? `<a href="${e(d.url)}" target="_blank" rel="noopener">${e(d.title)}</a>` : e(d.title)}
-      ${d.issued ? `<div class="lt-meta">Issued ${e(d.issued)} · ${e(d.mode)}${d.reference ? ' · No. ' + e(d.reference) : ''}${d.late ? ' · <span style="color:#b42318">late</span>' : ''}</div>
+      ${d.issued ? `<div class="lt-meta">Issued ${e(d.issued)} · ${e(d.mode)}${d.reference ? ' · No. ' + e(d.reference) : ''}${d.late ? ' · <span style="color:var(--danger-600)">late</span>' : ''}</div>
           ${issuedCopiesHtml(d)}${canIssue && !d.signed ? `<button type="button" class="btn small" data-lt="final" data-doc="${e(d.docId)}">✍ Upload final letter</button>` : ''}`
-        : `<div class="lt-meta${d.late ? '" style="color:#b42318;font-weight:700' : ''}">Issue by ${e(d.issueBy)}${d.late ? ' (late)' : ''}. Get it signed, take its despatch number from the office register and issue it.</div>
+        : `<div class="lt-meta${d.late ? '" style="color:var(--danger-600);font-weight:700' : ''}">Issue by ${e(d.issueBy)}${d.late ? ' (late)' : ''}. Get it signed, take its despatch number from the office register and issue it.</div>
           ${canIssue ? `<button type="button" class="btn small" data-lt="issue" data-id="${e(i.id)}" data-doc="${e(d.docId)}">📮 Record issue</button>` : ''}`}
     </li>`).join('')}</ul></div>`;
   }
@@ -320,7 +320,7 @@ document.addEventListener('DOMContentLoaded', function() {
       reg.map(d => `<tr><td data-label="Despatch No."><div>${d.no ? `<strong class="lt-no">${e(d.no)}</strong>` : '<span class="lt-meta">not issued</span>'}<div class="lt-meta">${e(d.office)}</div></div></td>
         <td data-label="Letter"><div>${d.url ? `<a href="${e(d.url)}" target="_blank" rel="noopener">${e(d.title)}</a>` : e(d.title)}${d.reference ? `<div class="lt-meta">No. ${e(d.reference)}</div>` : ''}</div></td>
         <td data-label="To"><div>${e(d.to)}</div></td><td data-label="Priority"><div>${e(d.priority)}</div></td><td data-label="Approved"><div>${e(d.allotted)}<div class="lt-meta">${e(d.approvedBy || 'not yet approved')}</div></div></td>
-        <td data-label="Issue"${d.late && !d.issued ? ' style="color:#b42318;font-weight:700"' : ''}><div>${d.issued ? e(d.issued) + '<div class="lt-meta">' + e(d.mode) + '</div>' + issuedCopiesHtml(d) +
+        <td data-label="Issue"${d.late && !d.issued ? ' style="color:var(--danger-600);font-weight:700"' : ''}><div>${d.issued ? e(d.issued) + '<div class="lt-meta">' + e(d.mode) + '</div>' + issuedCopiesHtml(d) +
             (d.signed ? '' : '<div><button type="button" class="btn small" data-lt="final" data-doc="' + e(d.docId) + '">✍ Upload final letter</button></div>')
           : 'Not yet (by ' + e(d.issueBy) + ')<div><button type="button" class="btn small" data-lt="issue-reg" data-doc="' + e(d.docId) + '">📮 Record issue</button></div>'}</div></td></tr>`).join('') +
       '</tbody></table></div>' : '<div class="lt-empty">No letters to issue yet. A letter appears here when its action is reported with “Email the Dispatch Clerk” ticked, or when it is approved (Closed); its dispatch number is typed when its issue is recorded.</div>';
@@ -592,7 +592,7 @@ document.addEventListener('DOMContentLoaded', function() {
     });
     const rows = Object.entries(people).sort((a, b) => b[1].late - a[1].late || b[1].open - a[1].open);
     $('ltList').innerHTML = rows.length ? `<div><table class="lt-table stack"><thead><tr><th>Coordinator</th><th>To act</th><th>Overdue</th><th>Waiting for review</th></tr></thead><tbody>` +
-      rows.map(([email, p]) => `<tr><td data-label="" class="cellname">${e(p.name || email)}<div class="lt-meta">${e(email)}</div></td><td data-label="To act">${p.open}</td><td data-label="Overdue"${p.late ? ' style="color:#b42318;font-weight:700"' : ''}>${p.late}</td><td data-label="Waiting for review">${p.review}</td></tr>`).join('') +
+      rows.map(([email, p]) => `<tr><td data-label="" class="cellname">${e(p.name || email)}<div class="lt-meta">${e(email)}</div></td><td data-label="To act">${p.open}</td><td data-label="Overdue"${p.late ? ' style="color:var(--danger-600);font-weight:700"' : ''}>${p.late}</td><td data-label="Waiting for review">${p.review}</td></tr>`).join('') +
       '</tbody></table></div>' : '<div class="lt-empty">Nothing pending.</div>';
   }
 
@@ -706,7 +706,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
   function letterRow(n, i) {
     const kinds = data.kinds || [];
-    return `<fieldset class="lt-box lt-filerow" style="border:1px solid #e2e8f0;margin:0">
+    return `<fieldset class="lt-box lt-filerow" style="border:1px solid var(--n-200);margin:0">
       <legend class="lt-meta">Letter file ${n} <button type="button" class="btn secondary small ltRemoveRow" title="Remove this row">✕ Remove</button></legend>
       <div class="lt-form">
         <label class="lt-full">Choose the file (PDF, Word or photo) *<input class="ltFile" type="file" accept="${FILE_ACCEPT}"></label>
@@ -766,7 +766,7 @@ document.addEventListener('DOMContentLoaded', function() {
         <div class="lt-full lt-acts" id="ltAddRowBox" style="margin:0" hidden><button type="button" class="btn secondary" id="ltAddRow">📎 Upload another letter file</button></div>
         <div class="lt-full lt-form lt-finish" id="ltFinish" hidden>
           <label class="lt-full">${i.isReply ? 'Your reply in short' : 'What was done'} *<textarea id="ltActNote" required maxlength="2000" placeholder="e.g. Reply sent to SPD; all BEEOs asked to send the information by 24 Dec"></textarea></label>
-          ${i.overdue ? `<label class="lt-full" style="color:#b42318">Reason for the delay * <span class="lt-meta">(the letter was due ${e(i.due)})</span><input id="ltDelay" required maxlength="500"></label>` : ''}
+          ${i.overdue ? `<label class="lt-full" style="color:var(--danger-600)">Reason for the delay * <span class="lt-meta">(the letter was due ${e(i.due)})</span><input id="ltDelay" required maxlength="500"></label>` : ''}
           <details class="lt-full lt-box lt-more"><summary><strong>More</strong> <span class="lt-meta">(optional: verbal orders, documents already on the website)</span></summary>
             <div class="lt-form">
               <label class="lt-full">Verbal orders followed (one line)<input id="ltOrders" maxlength="500" placeholder="e.g. Principal (discussed 19 Dec): ask all BEEOs for the data by 24 Dec"></label>
@@ -1076,7 +1076,7 @@ document.addEventListener('DOMContentLoaded', function() {
     p.hidden = false;
     const kinds = fresh ? (data.newKinds || []) : (data.aiKinds || []);
     const blocks = data.blocks || [];
-    p.innerHTML = `<fieldset class="lt-box" style="border:1px solid #bfd3ea;margin:0;background:#f5f9fe">
+    p.innerHTML = `<fieldset class="lt-box" style="border:1px solid var(--info-200);margin:0;background:var(--info-50)">
       <legend><strong>Tell the AI about the letter</strong></legend>
       <div class="lt-form">
         <label>What kind of letter *<select id="aiKind">${kinds.map(k => `<option>${e(k)}</option>`).join('')}</select></label>
@@ -1294,7 +1294,7 @@ The Principal, GSSS Tissa"></textarea></label>
       makePdf($('aiAddBtn'), file => {
         aiFiles.push(file);
         const n = aiFiles.filter(Boolean).length;
-        $('ltRows').insertAdjacentHTML('beforeend', `<div class="lt-box lt-airow" style="border:1px solid #bbf7d0;background:#f0fdf4;margin:0">
+        $('ltRows').insertAdjacentHTML('beforeend', `<div class="lt-box lt-airow" style="border:1px solid var(--success-200);background:var(--success-50);margin:0">
           <strong>Letter written with AI ${n}:</strong> ${e(file.kind)} · to ${e(file.addressedTo)}<div class="lt-meta">${e(file.fileName)} · ${viewLinks(file)}</div>
           <button type="button" class="btn secondary small" data-airemove="${aiFiles.length - 1}">Remove</button></div>`);
         p.innerHTML = '';
@@ -1346,7 +1346,7 @@ The Principal, GSSS Tissa"></textarea></label>
       <div class="lt-form">
         ${wayHtml(ways)}
         <div class="lt-full" id="ltAiPanel" hidden></div>
-        <fieldset class="lt-full lt-box" id="nlUpload" hidden style="border:1px solid #e2e8f0;margin:0">
+        <fieldset class="lt-full lt-box" id="nlUpload" hidden style="border:1px solid var(--n-200);margin:0">
           <legend><strong>Your letter</strong></legend>
           <div class="lt-form">
             <label class="lt-full">Choose the file (PDF, Word or photo) *<input id="nlFile" type="file" accept="${FILE_ACCEPT}"></label>

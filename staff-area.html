@@ -19,6 +19,34 @@
      same design tokens (the :root block below): change a colour or size in both files together.
      Presentation only: no class or id here is used by the scripts to decide anything. -->
 <style>@font-face{font-family:"Inter";font-style:normal;font-weight:400 700;font-display:swap;src:url(fonts/inter-latin.woff2) format("woff2")}</style>
+<script>
+// Appearance (Auto, Light or Dark), chosen in the menu and kept on this device: the same as theme.js.
+(function() {
+  var KEY = 'diet-theme';
+  var system = window.matchMedia('(prefers-color-scheme: dark)');
+  var choice = 'auto';
+  function read() {
+    try { choice = localStorage.getItem(KEY) || 'auto'; } catch (e) { /* storage blocked: auto */ }
+    if (choice !== 'light' && choice !== 'dark') choice = 'auto';
+  }
+  function show() {
+    document.documentElement.dataset.theme = choice === 'auto' ? (system.matches ? 'dark' : 'light') : choice;
+    document.querySelectorAll('[data-look]').forEach(function(b) { b.setAttribute('aria-pressed', String(b.dataset.look === choice)); });
+  }
+  read();
+  show();
+  system.addEventListener('change', show);
+  window.addEventListener('storage', function(ev) { if (ev.key === KEY) { read(); show(); } });
+  document.addEventListener('DOMContentLoaded', show);
+  document.addEventListener('click', function(ev) {
+    var b = ev.target.closest && ev.target.closest('[data-look]');
+    if (!b) return;
+    choice = b.dataset.look;
+    try { localStorage.setItem(KEY, choice); } catch (e) { /* kept until the page closes */ }
+    show();
+  });
+})();
+</script>
 <style>
 /* ================================================================== */
 /*  1. Design tokens                                                   */
@@ -28,6 +56,8 @@
   /* Brand: deep navy-indigo */
   --primary-50:#eef2fa;--primary-100:#dde5f4;--primary-200:#bccbe8;--primary-300:#93a9d6;
   --primary-500:#3a5ba8;--primary-600:#2c4a92;--primary-700:#233c7a;--primary-800:#1c2f60;--primary-900:#14223f;
+  /* Filled buttons (white text) and the header */
+  --fill:#233c7a;--fill-2:#1c2f60;--fill-danger:#b42318;--head-1:#14223f;--head-2:#1c2f60;--head-3:#233c7a;
   /* Accent: refined teal */
   --accent-50:#e8f6f4;--accent-100:#cdece7;--accent-600:#0f766e;--accent-700:#0b5e58;
   /* Neutrals: cool slate */
@@ -58,6 +88,25 @@
   --navy:var(--primary-800);--blue:var(--primary-700);--ink:var(--n-900);--muted:var(--n-600);--line:var(--n-200);--bg:var(--n-50);--card:#fff;--radius:var(--r-lg)
 }
 
+/* Dark appearance: the same tokens, other values. Printing always uses the light ones. */
+@media screen{
+  :root[data-theme="dark"]{
+    color-scheme:dark;
+    --primary-50:#1d2b4a;--primary-100:#26385f;--primary-200:#38507f;--primary-300:#5672ab;
+    --primary-500:#7f9fe0;--primary-600:#9cb6ee;--primary-700:#adc4f4;--primary-800:#c3d4f8;--primary-900:#dbe5fb;
+    --fill:#3a5ba8;--fill-2:#4a6dc0;--fill-danger:#b42318;
+    --head-1:#0c1424;--head-2:#13203c;--head-3:#1b2d56;
+    --accent-50:#12332f;--accent-100:#1a4a44;--accent-600:#5fd0c3;--accent-700:#8be0d6;
+    --n-0:#172033;--n-25:#1a2438;--n-50:#0f1624;--n-100:#222d42;--n-200:#2d3950;--n-300:#3e4b65;
+    --n-400:#8a98b1;--n-500:#98a5bb;--n-600:#b3bdcf;--n-700:#c9d1de;--n-800:#dde3ec;--n-900:#eff2f7;
+    --success-50:#14301f;--success-200:#28573b;--success-700:#7fd6a1;
+    --warning-50:#35280f;--warning-200:#5f4818;--warning-700:#f0c069;
+    --danger-50:#3a1a18;--danger-200:#6d2f2a;--danger-600:#f58d82;--danger-700:#f9aca4;
+    --info-50:#17294a;--info-200:#2c4a7c;--info-700:#9cc3f5;
+    --ring:0 0 0 3px rgba(127,159,224,.35)
+  }
+}
+
 /* ================================================================== */
 /*  2. Base                                                            */
 /* ================================================================== */
@@ -82,7 +131,7 @@ h2[tabindex="-1"]:focus{outline:none}
 /* ================================================================== */
 /*  3. Header (staff pages)                                            */
 /* ================================================================== */
-header{position:relative;background:var(--primary-900);background:radial-gradient(1200px 300px at 85% -60%,rgba(94,129,204,.35),transparent 60%),linear-gradient(135deg,var(--primary-900) 0%,var(--primary-800) 55%,var(--primary-700) 100%);color:#fff;padding:var(--s-5) max(var(--s-5),calc((100% - var(--page))/2));border-bottom:1px solid rgba(255,255,255,.06)}
+header{position:relative;background:var(--head-1);background:radial-gradient(1200px 300px at 85% -60%,rgba(94,129,204,.35),transparent 60%),linear-gradient(135deg,var(--head-1) 0%,var(--head-2) 55%,var(--head-3) 100%);color:#fff;padding:var(--s-5) max(var(--s-5),calc((100% - var(--page))/2));border-bottom:1px solid rgba(255,255,255,.06)}
 header h1{display:flex;align-items:center;gap:var(--s-3);margin:0;color:#fff;font-size:var(--fs-xl);font-weight:650;letter-spacing:-.01em}
 header p{margin:0;color:rgba(226,232,245,.82)}
 header .hlogo{flex:0 0 auto;width:36px;height:36px;margin:0;border-radius:var(--r-md);background:#fff;padding:2px;box-shadow:0 1px 2px rgba(0,0,0,.2)}
@@ -103,11 +152,11 @@ header .hlogo{flex:0 0 auto;width:36px;height:36px;margin:0;border-radius:var(--
 .me-work{color:rgba(240,244,252,.95);font-size:var(--fs-base)}
 .me-email{color:rgba(226,232,245,.78);font-size:var(--fs-xs)}
 .acct{display:flex;flex-wrap:wrap;gap:var(--s-2);margin-top:var(--s-3)}
-.acct a{display:inline-flex;align-items:center;gap:6px;height:var(--ctl-h-sm);padding:0 var(--s-3);border-radius:var(--r-md);background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);color:#fff;text-decoration:none;font-weight:550;font-size:var(--fs-sm);transition:background var(--t) var(--ease),border-color var(--t) var(--ease)}
-.acct a:hover{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.3)}
-.acct a.signout{background:#fff;color:var(--primary-800);border-color:#fff}
-.acct a.signout:hover{background:var(--primary-50)}
-.acct a:focus-visible{outline-color:#fff}
+.acct>a{display:inline-flex;align-items:center;gap:6px;height:var(--ctl-h-sm);padding:0 var(--s-3);border-radius:var(--r-md);background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);color:#fff;text-decoration:none;font-weight:550;font-size:var(--fs-sm);transition:background var(--t) var(--ease),border-color var(--t) var(--ease)}
+.acct>a:hover{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.3)}
+.acct>a.signout{background:#fff;color:#1c2f60;border-color:#fff}
+.acct>a.signout:hover{background:#eef2fa}
+.acct>a:focus-visible{outline-color:#fff}
 /* Menu of the staff pages (MenuUi.html): on the left on computers, a bar at the bottom and a More
    page on phones and tablets. While #menu is hidden (not signed in yet) the account links show. */
 .acct:has(#menu:not([hidden])){margin:0}
@@ -119,6 +168,13 @@ header .hlogo{flex:0 0 auto;width:36px;height:36px;margin:0;border-radius:var(--
 .menulist svg{flex:none;width:20px;height:20px;fill:none;stroke:var(--n-500);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .menutext{display:flex;flex-direction:column;flex:1 1 auto;min-width:0}
 .menucount{flex:none;min-width:20px;padding:0 6px;border-radius:var(--r-full);background:#f59e0b;color:#1c2433;font-size:var(--fs-xs);font-weight:700;line-height:20px;text-align:center}
+/* Appearance: Auto, Light or Dark */
+.lookitem{display:flex;align-items:center;gap:var(--s-3)}
+.look{display:inline-flex;overflow:hidden;border:1px solid var(--n-300);border-radius:var(--r-lg)}
+.look button{min-height:40px;padding:0 var(--s-4);border:0;background:transparent;color:var(--n-600);font:inherit;font-size:var(--fs-base);font-weight:600;cursor:pointer}
+.look button:hover{color:var(--n-900)}
+.look button[aria-pressed="true"]{background:var(--fill);color:#fff}
+.look button:focus-visible{outline-offset:-3px}
 @media(min-width:1024px){
   body:has(> header>.acct){padding-left:var(--side-w)}
   .acct::before{content:"";position:fixed;z-index:39;left:0;top:0;bottom:0;width:var(--side-w);background:var(--n-0);border-right:1px solid var(--n-200)}
@@ -132,6 +188,9 @@ header .hlogo{flex:0 0 auto;width:36px;height:36px;margin:0;border-radius:var(--
   .menulist .menuitem{min-height:42px;padding:6px var(--s-3);border-radius:var(--r-md);font-size:var(--fs-base);font-weight:550}
   .acct .menulist .menuitem.active{background:var(--primary-50);color:var(--primary-700);font-weight:650;box-shadow:inset 3px 0 0 #f59e0b}
   .menulist .active svg{stroke:var(--primary-600)}
+  .lookitem{padding:6px var(--s-3);color:var(--n-800);font-weight:550}
+  .look{display:flex;margin:2px 0 0}
+  .look button{flex:1 1 0;min-height:34px;padding:0;font-size:var(--fs-sm)}
 }
 @media(max-width:1023.98px){
   /* Phones and tablets: a bar at the bottom of the screen with the most used items; More opens a page with the
@@ -157,6 +216,8 @@ header .hlogo{flex:0 0 auto;width:36px;height:36px;margin:0;border-radius:var(--
   .menulist .menuitem:not([data-bar]):not([hidden])~.menuitem{border-top:1px solid var(--n-200)}
   .menulist .menuitem::after{content:"";flex:none;width:9px;height:9px;margin-right:3px;border:solid var(--n-500);border-width:2px 2px 0 0;transform:rotate(45deg)}
   .menulist svg{width:24px;height:24px}
+  .lookitem{gap:var(--s-4);padding:var(--s-3) var(--s-4);color:var(--n-800);font-size:16px;font-weight:650}
+  .menugroup .look{align-self:flex-start;margin:0 var(--s-4) var(--s-4)}
   .menuhint{display:block;margin-top:2px;color:var(--n-600);font-size:var(--fs-sm);font-weight:400}
 }
 @media print{.tabbar,.menulist,.acct::before{display:none!important}body:has(> header>.acct){padding:0}}
@@ -205,8 +266,8 @@ footer{text-align:center;color:var(--n-500);font-size:var(--fs-sm);padding:var(-
 /*  .btn = primary · .secondary / .gray = secondary · .ghost = tertiary */
 /*  .red = destructive · .wa = WhatsApp · .small = compact             */
 /* ================================================================== */
-.btn,button.btn,a.btn,label.btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--s-2);height:var(--ctl-h);min-height:var(--ctl-h);padding:0 var(--s-4);border:1px solid var(--primary-700);border-radius:var(--r-md);background:var(--primary-700);color:#fff;font-size:var(--ctl-fs);font-weight:600;line-height:1;letter-spacing:.005em;text-decoration:none;white-space:nowrap;cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent;box-shadow:var(--sh-xs);transition:background-color var(--t) var(--ease),border-color var(--t) var(--ease),color var(--t) var(--ease),box-shadow var(--t) var(--ease),transform .08s var(--ease);vertical-align:middle}
-.btn:hover{background:var(--primary-800);border-color:var(--primary-800);filter:none}
+.btn,button.btn,a.btn,label.btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--s-2);height:var(--ctl-h);min-height:var(--ctl-h);padding:0 var(--s-4);border:1px solid var(--fill);border-radius:var(--r-md);background:var(--fill);color:#fff;font-size:var(--ctl-fs);font-weight:600;line-height:1;letter-spacing:.005em;text-decoration:none;white-space:nowrap;cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent;box-shadow:var(--sh-xs);transition:background-color var(--t) var(--ease),border-color var(--t) var(--ease),color var(--t) var(--ease),box-shadow var(--t) var(--ease),transform .08s var(--ease);vertical-align:middle}
+.btn:hover{background:var(--fill-2);border-color:var(--fill-2);filter:none}
 .btn:active{transform:translateY(1px);box-shadow:none}
 .btn:focus-visible{outline:2px solid var(--primary-500);outline-offset:2px}
 .btn:disabled,.btn[disabled],.btn[aria-disabled="true"]{opacity:.45;cursor:not-allowed;transform:none;box-shadow:none;pointer-events:none}
@@ -287,7 +348,7 @@ p.note.full{margin:0}
 .datebar .dblabel{font-size:var(--fs-sm);font-weight:600;color:var(--n-600);margin-right:var(--s-1)}
 .datebar button,.lt-chip{display:inline-flex;align-items:center;height:32px;min-height:32px;padding:0 var(--s-3);border:1px solid var(--n-300);border-radius:var(--r-full);background:var(--n-0);color:var(--n-700);font:inherit;font-size:var(--fs-sm);font-weight:550;white-space:nowrap;cursor:pointer;transition:background var(--t) var(--ease),border-color var(--t) var(--ease),color var(--t) var(--ease)}
 .datebar button:hover,.lt-chip:hover{border-color:var(--n-400);background:var(--n-50);color:var(--n-900)}
-.datebar button.on,.lt-chip.on{background:var(--primary-700);border-color:var(--primary-700);color:#fff}
+.datebar button.on,.lt-chip.on{background:var(--fill);border-color:var(--fill);color:#fff}
 .datebar label{display:inline-flex;align-items:center;gap:var(--s-2);font-size:var(--fs-sm);font-weight:600;color:var(--n-600)}
 .datebar label:first-of-type{margin-left:var(--s-2);padding-left:var(--s-3);border-left:1px solid var(--n-200)}
 .datebar input[type=date]{height:32px;min-height:32px;padding:0 var(--s-2);font-size:var(--fs-sm);width:150px}
@@ -314,7 +375,7 @@ p.note.full{margin:0}
 /* Search button: shows or hides the search box, year, sort and dates (like the public website) */
 .searchtoggle{display:inline-flex;align-items:center;gap:6px;height:34px;min-height:34px;padding:0 var(--s-4);border:1px solid var(--n-300);border-radius:var(--r-full);background:var(--n-0);color:var(--n-700);font:inherit;font-size:var(--fs-sm);font-weight:600;cursor:pointer;transition:background var(--t) var(--ease),border-color var(--t) var(--ease),color var(--t) var(--ease)}
 .searchtoggle:hover{border-color:var(--n-400);color:var(--n-900)}
-.searchtoggle[aria-expanded="true"],.searchtoggle.on{background:var(--primary-700);border-color:var(--primary-700);color:#fff}
+.searchtoggle[aria-expanded="true"],.searchtoggle.on{background:var(--fill);border-color:var(--fill);color:#fff}
 .kspanel[hidden]{display:none}
 /* Browse dropdowns (Category / Intervention / Coordinator) in one row, like the public website */
 .kpick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s-2)}
@@ -353,6 +414,8 @@ p.note.full{margin:0}
 .doc .actions{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:var(--s-2);margin-top:auto;padding-top:var(--s-4)}
 .doc .actions>*{width:100%;min-width:0;margin:0}
 .doc .actions .btn{height:var(--ctl-h-sm);min-height:var(--ctl-h-sm);padding:0 var(--s-2);font-size:var(--fs-sm)}
+/* A long label (Return with comment) wraps inside its button instead of running over the next one */
+.doc .actions .btn{height:auto;white-space:normal;line-height:1.2;text-align:center}
 .doc .actions select{height:var(--ctl-h-sm);min-height:var(--ctl-h-sm);font-size:var(--fs-sm);padding-left:var(--s-2)}
 .doc .actions .btn.ghost{grid-column:1/-1}
 .doc .uploader{margin:var(--s-4) 0 0;padding-top:var(--s-3);border-top:1px solid var(--n-100);font-size:var(--fs-xs);color:var(--n-500);overflow-wrap:anywhere}
@@ -443,7 +506,7 @@ dialog h2{font-size:var(--fs-lg);margin:0 0 var(--s-3)}
 dialog .dlgtitle{display:flex;align-items:center;gap:var(--s-3);margin:0 0 var(--s-3)}
 dialog .dlgtitle h2{margin:0}
 dialog .dlgtitle .serial{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:40px;height:40px;padding:0 8px;border:1.5px solid var(--danger-600);border-radius:var(--r-full);background:var(--danger-50);color:var(--danger-600);font-size:var(--fs-md);font-weight:700;font-variant-numeric:tabular-nums;line-height:1;text-decoration:none}
-dialog .dlgtitle a.serial[href]:hover,dialog .dlgtitle a.serial[href]:focus-visible{background:var(--danger-600);color:#fff}
+dialog .dlgtitle a.serial[href]:hover,dialog .dlgtitle a.serial[href]:focus-visible{background:var(--fill-danger);color:#fff}
 dialog .dlgtitle .serial[hidden]{display:none}
 dialog p{line-height:1.55;overflow-wrap:anywhere}
 dialog.msgbox,#errorDialog{width:min(460px,92vw)}
@@ -498,7 +561,7 @@ dialog.msgbox p,#errorDialog p{margin:0 0 var(--s-4)}
 .lt-pill.Action{background:var(--info-50);color:var(--info-700)}
 .lt-pill.Closed{background:var(--success-50);color:var(--success-700)}
 .lt-pill.No,.lt-pill.Unassigned{background:var(--n-100);color:var(--n-600)}
-.lt-pill.late{background:var(--danger-600);color:#fff}
+.lt-pill.late{background:var(--fill-danger);color:#fff}
 .lt-pill.chk{box-shadow:inset 0 0 0 1px var(--warning-200)}
 .lt-pill.prio{background:var(--n-0);color:var(--danger-600);box-shadow:inset 0 0 0 1px var(--danger-200);text-transform:uppercase;letter-spacing:.03em}
 .lt-desp{margin-top:var(--s-2);padding:var(--s-2) var(--s-3);border:1px solid var(--warning-200);border-radius:var(--r-md);background:var(--warning-50);font-size:var(--fs-sm);line-height:1.5}
@@ -537,7 +600,7 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
 .lt-pickx:hover{background:var(--n-100);color:var(--n-900)}
 .lt-pick .lt-picksearch{width:100%;flex:none}
 .lt-pickchips{display:flex;flex-wrap:wrap;gap:var(--s-2)}
-.lt-pickchips .lt-chip[aria-pressed="true"]{border-color:var(--primary-700);background:var(--primary-700);color:#fff}
+.lt-pickchips .lt-chip[aria-pressed="true"]{border-color:var(--fill);background:var(--fill);color:#fff}
 .lt-picklist{flex:1 1 auto;min-height:120px;overflow:auto;padding:0 var(--s-4) var(--s-3);border:1px solid var(--n-200);border-radius:var(--r-lg);background:var(--n-50)}
 .lt-picklist h4{margin:var(--s-4) 0 var(--s-1);padding-bottom:var(--s-1);border-bottom:1px solid var(--n-200);color:var(--n-600);font-size:var(--fs-xs);font-weight:700;letter-spacing:.05em;text-transform:uppercase}
 .lt-pickrows{display:grid;gap:0 var(--s-4)}.lt-pickrows.two{grid-template-columns:1fr 1fr}
@@ -581,8 +644,8 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
 .lt-encl{margin:var(--s-1) 0 0 18px;padding:0}.lt-encl li{margin:3px 0;line-height:1.45}
 .lt-steps{margin:6px 0 0 5px;padding:0;list-style:none;border-left:2px solid var(--n-200)}
 .lt-steps>li,.lt-steps li{position:relative;padding:3px 0 var(--s-3) var(--s-4);font-size:var(--fs-sm);line-height:1.5}
-.lt-steps>li::before,.lt-steps li::before{content:"";position:absolute;left:-6px;top:8px;width:10px;height:10px;border-radius:50%;background:var(--primary-600);box-shadow:0 0 0 3px var(--n-0)}
-.lt-steps li.ret::before{background:var(--danger-600)}.lt-steps li.done::before{background:var(--success-700)}
+.lt-steps>li::before,.lt-steps li::before{content:"";position:absolute;left:-6px;top:8px;width:10px;height:10px;border-radius:50%;background:var(--fill);box-shadow:0 0 0 3px var(--n-0)}
+.lt-steps li.ret::before{background:var(--fill-danger)}.lt-steps li.done::before{background:var(--success-700)}
 .lt-steps ul{margin:var(--s-1) 0 0 18px;padding:0}
 .lt-steps ul li{padding:0;font-size:inherit}.lt-steps ul li::before{content:none}
 
@@ -757,6 +820,7 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
       tools: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
       account: '<path d="M7 7h13l-4-4M17 17H4l4 4"/>',
       more: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>',
+      look: '<circle cx="12" cy="12" r="3.5"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>',
       exit: '<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 8l-4 4 4 4M6 12h10"/>'
     };
     const menu = document.getElementById('menu');
@@ -781,6 +845,15 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
       item.querySelector('.menulabel').textContent = label;
       item.querySelector('.menuhint').textContent = item.dataset.hint || '';
     });
+
+    // Appearance. Theme.html's script answers the buttons.
+    const look = document.createElement('div');
+    look.className = 'menugroup menulook';
+    look.innerHTML = '<div class="lookitem"><svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS.look +
+      '</svg><span class="menutext"><span id="lookLabel">Appearance</span><small class="menuhint">Auto follows your phone or computer</small></span></div>' +
+      '<div class="look" role="group" aria-labelledby="lookLabel"><button type="button" data-look="auto">Auto</button>' +
+      '<button type="button" data-look="light">Light</button><button type="button" data-look="dark">Dark</button></div>';
+    list.appendChild(look);
 
     // The bar at the bottom of a phone. Its buttons press the menu items they stand for.
     const bar = document.createElement('nav');
@@ -836,7 +909,7 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
 
     /** Marks the open section. "New letter" is an action, not a section, so it is never marked. */
     window.markMenu = function(tab) {
-      list.querySelectorAll('button').forEach(b => {
+      list.querySelectorAll('button.menuitem').forEach(b => {
         const on = b.dataset.tab === tab && !('newletter' in b.dataset);
         mark(b, on);
         if (on) current = b;
@@ -1069,7 +1142,7 @@ window.LetterActions = {
   // there is no Assign, only Reassign (until action is reported). Reply is always there; an office
   // reply takes the letter off the coordinator (user, 25 Dec 2026; unassignForReply_, Assign.gs).
   withHtml: list => (list || []).map(x => `<div class="lt-meta">📌 With <strong>${esc(x.coordinator)}</strong> · ${esc(x.status)} · due ${esc(x.due)}${
-    x.overdue ? ' · <span style="color:#b42318">overdue</span>' : ''}</div>`).join(''),
+    x.overdue ? ' · <span style="color:var(--danger-600)">overdue</span>' : ''}</div>`).join(''),
   buttons: (d, list) => (!(list || []).length ? [['assign', 'Assign']] : list.some(x => x.canReassign) ? [['reassign', 'Reassign']] : [])
     .concat([['reply', 'Reply']])
     .map(([k, label]) => `<button type="button" class="btn secondary" data-letter="${k}" data-id="${esc(d.id)}" aria-label="${label}: ${esc(d.title)}">${label}</button>`)
@@ -1270,9 +1343,9 @@ document.addEventListener('DOMContentLoaded', function() {
     const open = list.filter(d => !d.issued).length;
     return `<div class="lt-desp${open ? '' : ' ok'}"><strong>${open ? '📮 To issue' : '✅ Issued'}</strong><ul>${list.map(d => `<li>
       ${d.no ? `<strong class="lt-no">Despatch No. ${e(d.no)}</strong> ` : ''}<span class="lt-meta">(${e(d.office)})</span> · ${d.url ? `<a href="${e(d.url)}" target="_blank" rel="noopener">${e(d.title)}</a>` : e(d.title)}
-      ${d.issued ? `<div class="lt-meta">Issued ${e(d.issued)} · ${e(d.mode)}${d.reference ? ' · No. ' + e(d.reference) : ''}${d.late ? ' · <span style="color:#b42318">late</span>' : ''}</div>
+      ${d.issued ? `<div class="lt-meta">Issued ${e(d.issued)} · ${e(d.mode)}${d.reference ? ' · No. ' + e(d.reference) : ''}${d.late ? ' · <span style="color:var(--danger-600)">late</span>' : ''}</div>
           ${issuedCopiesHtml(d)}${canIssue && !d.signed ? `<button type="button" class="btn small" data-lt="final" data-doc="${e(d.docId)}">✍ Upload final letter</button>` : ''}`
-        : `<div class="lt-meta${d.late ? '" style="color:#b42318;font-weight:700' : ''}">Issue by ${e(d.issueBy)}${d.late ? ' (late)' : ''}. Get it signed, take its despatch number from the office register and issue it.</div>
+        : `<div class="lt-meta${d.late ? '" style="color:var(--danger-600);font-weight:700' : ''}">Issue by ${e(d.issueBy)}${d.late ? ' (late)' : ''}. Get it signed, take its despatch number from the office register and issue it.</div>
           ${canIssue ? `<button type="button" class="btn small" data-lt="issue" data-id="${e(i.id)}" data-doc="${e(d.docId)}">📮 Record issue</button>` : ''}`}
     </li>`).join('')}</ul></div>`;
   }
@@ -1293,7 +1366,7 @@ document.addEventListener('DOMContentLoaded', function() {
       reg.map(d => `<tr><td data-label="Despatch No."><div>${d.no ? `<strong class="lt-no">${e(d.no)}</strong>` : '<span class="lt-meta">not issued</span>'}<div class="lt-meta">${e(d.office)}</div></div></td>
         <td data-label="Letter"><div>${d.url ? `<a href="${e(d.url)}" target="_blank" rel="noopener">${e(d.title)}</a>` : e(d.title)}${d.reference ? `<div class="lt-meta">No. ${e(d.reference)}</div>` : ''}</div></td>
         <td data-label="To"><div>${e(d.to)}</div></td><td data-label="Priority"><div>${e(d.priority)}</div></td><td data-label="Approved"><div>${e(d.allotted)}<div class="lt-meta">${e(d.approvedBy || 'not yet approved')}</div></div></td>
-        <td data-label="Issue"${d.late && !d.issued ? ' style="color:#b42318;font-weight:700"' : ''}><div>${d.issued ? e(d.issued) + '<div class="lt-meta">' + e(d.mode) + '</div>' + issuedCopiesHtml(d) +
+        <td data-label="Issue"${d.late && !d.issued ? ' style="color:var(--danger-600);font-weight:700"' : ''}><div>${d.issued ? e(d.issued) + '<div class="lt-meta">' + e(d.mode) + '</div>' + issuedCopiesHtml(d) +
             (d.signed ? '' : '<div><button type="button" class="btn small" data-lt="final" data-doc="' + e(d.docId) + '">✍ Upload final letter</button></div>')
           : 'Not yet (by ' + e(d.issueBy) + ')<div><button type="button" class="btn small" data-lt="issue-reg" data-doc="' + e(d.docId) + '">📮 Record issue</button></div>'}</div></td></tr>`).join('') +
       '</tbody></table></div>' : '<div class="lt-empty">No letters to issue yet. A letter appears here when its action is reported with “Email the Dispatch Clerk” ticked, or when it is approved (Closed); its dispatch number is typed when its issue is recorded.</div>';
@@ -1565,7 +1638,7 @@ document.addEventListener('DOMContentLoaded', function() {
     });
     const rows = Object.entries(people).sort((a, b) => b[1].late - a[1].late || b[1].open - a[1].open);
     $('ltList').innerHTML = rows.length ? `<div><table class="lt-table stack"><thead><tr><th>Coordinator</th><th>To act</th><th>Overdue</th><th>Waiting for review</th></tr></thead><tbody>` +
-      rows.map(([email, p]) => `<tr><td data-label="" class="cellname">${e(p.name || email)}<div class="lt-meta">${e(email)}</div></td><td data-label="To act">${p.open}</td><td data-label="Overdue"${p.late ? ' style="color:#b42318;font-weight:700"' : ''}>${p.late}</td><td data-label="Waiting for review">${p.review}</td></tr>`).join('') +
+      rows.map(([email, p]) => `<tr><td data-label="" class="cellname">${e(p.name || email)}<div class="lt-meta">${e(email)}</div></td><td data-label="To act">${p.open}</td><td data-label="Overdue"${p.late ? ' style="color:var(--danger-600);font-weight:700"' : ''}>${p.late}</td><td data-label="Waiting for review">${p.review}</td></tr>`).join('') +
       '</tbody></table></div>' : '<div class="lt-empty">Nothing pending.</div>';
   }
 
@@ -1679,7 +1752,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
   function letterRow(n, i) {
     const kinds = data.kinds || [];
-    return `<fieldset class="lt-box lt-filerow" style="border:1px solid #e2e8f0;margin:0">
+    return `<fieldset class="lt-box lt-filerow" style="border:1px solid var(--n-200);margin:0">
       <legend class="lt-meta">Letter file ${n} <button type="button" class="btn secondary small ltRemoveRow" title="Remove this row">✕ Remove</button></legend>
       <div class="lt-form">
         <label class="lt-full">Choose the file (PDF, Word or photo) *<input class="ltFile" type="file" accept="${FILE_ACCEPT}"></label>
@@ -1739,7 +1812,7 @@ document.addEventListener('DOMContentLoaded', function() {
         <div class="lt-full lt-acts" id="ltAddRowBox" style="margin:0" hidden><button type="button" class="btn secondary" id="ltAddRow">📎 Upload another letter file</button></div>
         <div class="lt-full lt-form lt-finish" id="ltFinish" hidden>
           <label class="lt-full">${i.isReply ? 'Your reply in short' : 'What was done'} *<textarea id="ltActNote" required maxlength="2000" placeholder="e.g. Reply sent to SPD; all BEEOs asked to send the information by 24 Dec"></textarea></label>
-          ${i.overdue ? `<label class="lt-full" style="color:#b42318">Reason for the delay * <span class="lt-meta">(the letter was due ${e(i.due)})</span><input id="ltDelay" required maxlength="500"></label>` : ''}
+          ${i.overdue ? `<label class="lt-full" style="color:var(--danger-600)">Reason for the delay * <span class="lt-meta">(the letter was due ${e(i.due)})</span><input id="ltDelay" required maxlength="500"></label>` : ''}
           <details class="lt-full lt-box lt-more"><summary><strong>More</strong> <span class="lt-meta">(optional: verbal orders, documents already on the website)</span></summary>
             <div class="lt-form">
               <label class="lt-full">Verbal orders followed (one line)<input id="ltOrders" maxlength="500" placeholder="e.g. Principal (discussed 19 Dec): ask all BEEOs for the data by 24 Dec"></label>
@@ -2049,7 +2122,7 @@ document.addEventListener('DOMContentLoaded', function() {
     p.hidden = false;
     const kinds = fresh ? (data.newKinds || []) : (data.aiKinds || []);
     const blocks = data.blocks || [];
-    p.innerHTML = `<fieldset class="lt-box" style="border:1px solid #bfd3ea;margin:0;background:#f5f9fe">
+    p.innerHTML = `<fieldset class="lt-box" style="border:1px solid var(--info-200);margin:0;background:var(--info-50)">
       <legend><strong>Tell the AI about the letter</strong></legend>
       <div class="lt-form">
         <label>What kind of letter *<select id="aiKind">${kinds.map(k => `<option>${e(k)}</option>`).join('')}</select></label>
@@ -2267,7 +2340,7 @@ The Principal, GSSS Tissa"></textarea></label>
       makePdf($('aiAddBtn'), file => {
         aiFiles.push(file);
         const n = aiFiles.filter(Boolean).length;
-        $('ltRows').insertAdjacentHTML('beforeend', `<div class="lt-box lt-airow" style="border:1px solid #bbf7d0;background:#f0fdf4;margin:0">
+        $('ltRows').insertAdjacentHTML('beforeend', `<div class="lt-box lt-airow" style="border:1px solid var(--success-200);background:var(--success-50);margin:0">
           <strong>Letter written with AI ${n}:</strong> ${e(file.kind)} · to ${e(file.addressedTo)}<div class="lt-meta">${e(file.fileName)} · ${viewLinks(file)}</div>
           <button type="button" class="btn secondary small" data-airemove="${aiFiles.length - 1}">Remove</button></div>`);
         p.innerHTML = '';
@@ -2319,7 +2392,7 @@ The Principal, GSSS Tissa"></textarea></label>
       <div class="lt-form">
         ${wayHtml(ways)}
         <div class="lt-full" id="ltAiPanel" hidden></div>
-        <fieldset class="lt-full lt-box" id="nlUpload" hidden style="border:1px solid #e2e8f0;margin:0">
+        <fieldset class="lt-full lt-box" id="nlUpload" hidden style="border:1px solid var(--n-200);margin:0">
           <legend><strong>Your letter</strong></legend>
           <div class="lt-form">
             <label class="lt-full">Choose the file (PDF, Word or photo) *<input id="nlFile" type="file" accept="${FILE_ACCEPT}"></label>
