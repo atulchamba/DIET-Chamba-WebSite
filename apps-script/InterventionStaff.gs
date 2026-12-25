@@ -2,16 +2,16 @@
  * DIET Chamba WebSite - coordinators are Staff
  *
  * Every coordinator in the Interventions sheet is a staff member, so the Interventions sheet
- * decides who is in the Staff user group:
- *  - an email that appears in the Interventions sheet (on any row) joins the Staff group;
+ * decides who is in the DIET group:
+ *  - an email that appears in the Interventions sheet (on any row) joins the DIET group;
  *  - when that email no longer appears on any row (the coordinator was removed or changed),
- *    it leaves the Staff group, and the new email joins.
+ *    it leaves the DIET group, and the new email joins.
  * It only ever removes people it manages itself (Staff sheet column F "Source" = "Interventions").
  * People an Administrator put in another group, DEO-directory entries and managers
  * (Uploaders, Publishers, Administrators) are never changed.
  *
  * It is OFF until the owner turns it on in Admin > Owner tools ("Start syncing coordinators
- * into Staff"), which first copies the Staff group's current members into the Interventions
+ * into Staff"), which first copies the DIET group's current members into the Interventions
  * sheet so that nobody loses access. After that it runs after every change in the
  * Interventions tab and every 15 minutes (visibilityTick_), which also catches edits made
  * straight in the spreadsheet.
@@ -84,7 +84,7 @@ function planInterventionStaff_() {
       return;
     }
     if (!m) { plan.add.push(email); return; }
-    if (m.group !== 'Staff') {
+    if (m.group !== DIET_GROUP) {
       plan.skipped.push(email + ' stays in ' + m.group + (m.source === DIRECTORY_SOURCE ? ' (DEO directory)' : ' (put there by an administrator)'));
       return;
     }
@@ -92,7 +92,7 @@ function planInterventionStaff_() {
   });
   Object.keys(current).forEach(function(email) {
     const m = current[email];
-    if (m.source === INTERVENTIONS_SOURCE && m.group === 'Staff' && !wanted[email]) {
+    if (m.source === INTERVENTIONS_SOURCE && m.group === DIET_GROUP && !wanted[email]) {
       plan.remove.push({ email: email, row: m.row });
     }
   });
@@ -100,7 +100,7 @@ function planInterventionStaff_() {
 }
 
 /**
- * Applies the Interventions sheet to the Staff group. The caller holds the script lock.
+ * Applies the Interventions sheet to the DIET group. The caller holds the script lock.
  * At most `budget` Drive changes per run; the 15-minute timer does the rest.
  * Returns a short summary ('' when nothing changed).
  */
@@ -123,16 +123,16 @@ function syncInterventionStaff_(budget) {
     cell.setNumberFormat('@');
     cell.setValue(INTERVENTIONS_SOURCE);
   });
-  if (plan.adopt.length) log.push(plan.adopt.length + ' already in Staff now follow the Interventions sheet');
+  if (plan.adopt.length) log.push(plan.adopt.length + ' already in DIET now follow the Interventions sheet');
 
-  // Coordinators no longer in the sheet leave the Staff group first (bottom rows first), so
+  // Coordinators no longer in the sheet leave the DIET group first (bottom rows first), so
   // adds that keep failing can never use up the budget and leave old access in place.
   plan.remove.sort(function(a, b) { return b.row - a.row; }).forEach(function(r) {
     if (budget <= 0) { waiting++; return; }
     budget--;
     try { folder.removeViewer(r.email); } catch (e) { /* the folder may not be shared with them any more */ }
     dropMemberRow_(msh, r.row);
-    log.push(r.email + ' removed from Staff');
+    log.push(r.email + ' removed from DIET');
   });
 
   // New coordinators join, shared without Google's "shared with you" email (user, 20 Dec 2026:
@@ -147,8 +147,8 @@ function syncInterventionStaff_(budget) {
     if (budget <= 0) { waiting++; return; }
     try {
       shareFolderQuietly_(folder.getId(), email);
-      putMemberRow_(msh, email, 'Staff', INTERVENTIONS_SOURCE, '', names[email] || '');
-      log.push(email + ' added to Staff');
+      putMemberRow_(msh, email, DIET_GROUP, INTERVENTIONS_SOURCE, '', names[email] || '');
+      log.push(email + ' added to DIET');
       budget--;
     } catch (e) {
       failedNow[email] = Date.now();
@@ -166,7 +166,7 @@ function syncInterventionStaff_(budget) {
     log.length ? log.join('; ') + '.' : '',
     waiting ? waiting + ' more will follow within 15 minutes.' : '',
     skipped ? skipped + ' email(s) that are not Google accounts are tried again tomorrow.' : '',
-    failed.length ? 'Could not add to Staff: ' + failed.join('; ') + '.' : ''
+    failed.length ? 'Could not add to DIET: ' + failed.join('; ') + '.' : ''
   ].filter(Boolean).join(' ');
 }
 
@@ -177,17 +177,17 @@ function syncInterventionStaff_(budget) {
 function afterInterventionChange_() {
   if (!interventionStaffSyncOn_()) return '';
   const lock = LockService.getScriptLock();
-  if (!lock.tryLock(20000)) return ' The Staff group will follow within 15 minutes.';
+  if (!lock.tryLock(20000)) return ' The DIET group will follow within 15 minutes.';
   let note = '';
   try {
     note = syncInterventionStaff_(10);
   } catch (e) {
-    note = 'The Staff group could not be updated yet (' + e.message + '); it will retry within 15 minutes.';
+    note = 'The DIET group could not be updated yet (' + e.message + '); it will retry within 15 minutes.';
   } finally {
     lock.releaseLock();
   }
   refreshAccessListQuietly_();
-  return note ? ' Staff group: ' + note : '';
+  return note ? ' DIET group: ' + note : '';
 }
 
 /** Owner task. Shows what the sync would change. Changes nothing. */
@@ -197,30 +197,30 @@ function previewInterventionStaff() {
   const missing = missingStaffForInterventions_();
   Logger.log('The sync is ' + (interventionStaffSyncOn_() ? 'ON.' : 'OFF. Nothing below has happened yet.'));
   Logger.log('');
-  Logger.log('Staff members to copy into the Interventions sheet when you start (' + missing.length + '):');
+  Logger.log('DIET people to copy into the Interventions sheet when you start (' + missing.length + '):');
   missing.forEach(function(e) { Logger.log('  + ' + e); });
   Logger.log('');
-  Logger.log('Would ADD to the Staff group (' + plan.add.length + '): they get the Private documents ticked for Staff:');
+  Logger.log('Would ADD to the DIET group (' + plan.add.length + '): they get the Private documents ticked for DIET:');
   plan.add.forEach(function(e) { Logger.log('  + ' + e); });
-  Logger.log('Already in Staff, will follow the sheet from now on (' + plan.adopt.length + '):');
+  Logger.log('Already in DIET, will follow the sheet from now on (' + plan.adopt.length + '):');
   plan.adopt.forEach(function(a) { Logger.log('  = ' + a.email); });
-  Logger.log('Would REMOVE from the Staff group (' + plan.remove.length + '):');
+  Logger.log('Would REMOVE from the DIET group (' + plan.remove.length + '):');
   plan.remove.forEach(function(r) { Logger.log('  - ' + r.email); });
   Logger.log('Not changed (' + plan.skipped.length + '):');
   plan.skipped.forEach(function(s) { Logger.log('  . ' + s); });
 }
 
-/** Emails in the Staff group that are not on any row of the Interventions sheet. */
+/** Emails in the DIET group that are not on any row of the Interventions sheet. */
 function missingStaffForInterventions_() {
   const inSheet = interventionEmails_();
   return getMembersList_()
-    .filter(function(m) { return m.group === 'Staff'; })
+    .filter(function(m) { return m.group === DIET_GROUP; })
     .map(function(m) { return normaliseEmail_(m.email); })
     .filter(function(e) { return isValidEmail_(e) && !inSheet[e]; });
 }
 
 /**
- * Owner task. Copies the Staff group's current members into the Interventions sheet (a row with
+ * Owner task. Copies the DIET group's current members into the Interventions sheet (a row with
  * no intervention, so they keep their access), then turns the sync on and runs it once.
  * Safe to run again.
  */
@@ -244,7 +244,7 @@ function startInterventionStaffSync() {
         'Type their real names in the Coordinator column:');
       missing.forEach(function(e) { Logger.log('  + ' + e); });
     } else {
-      Logger.log('Everyone in the Staff group is already in the Interventions sheet.');
+      Logger.log('Everyone in the DIET group is already in the Interventions sheet.');
     }
     PropertiesService.getScriptProperties().setProperty(INTERVENTION_STAFF_PROP, 'on');
     audit_(actor, 'INTERVENTION_STAFF_SYNC_ON', '', '');
@@ -253,7 +253,7 @@ function startInterventionStaffSync() {
     lock.releaseLock();
   }
   refreshAccessListQuietly_();
-  Logger.log('The sync is ON. ' + (summary || 'The Staff group already matched the Interventions sheet.'));
+  Logger.log('The sync is ON. ' + (summary || 'The DIET group already matched the Interventions sheet.'));
 }
 
 /** Owner task. Turns the sync off. Nobody's access changes. */
@@ -261,12 +261,12 @@ function stopInterventionStaffSync() {
   const actor = requireRole_(['Administrator']).email;
   PropertiesService.getScriptProperties().deleteProperty(INTERVENTION_STAFF_PROP);
   audit_(actor, 'INTERVENTION_STAFF_SYNC_OFF', '', '');
-  Logger.log('The sync is OFF. The Staff group stays as it is now; the Interventions sheet no longer changes it.');
+  Logger.log('The sync is OFF. The DIET group stays as it is now; the Interventions sheet no longer changes it.');
 }
 
 /**
  * Administrators: removes the Interventions rows that have no intervention and this coordinator
- * (such rows list a staff member on their own). With the sync on, they leave the Staff group
+ * (such rows list a staff member on their own). With the sync on, they leave the DIET group
  * unless their email is still on another row.
  */
 function removeStaffOnlyCoordinator(coordinator, email) {

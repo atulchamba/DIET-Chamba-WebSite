@@ -6,7 +6,7 @@
  * their own staff may open the private ones.
  *
  * Office keys:
- *   DIET            the DIET office: group Staff (the Principal and the DPO are both here)
+ *   DIET            the DIET office: group DIET, all its employees (the Principal and the DPO are both here)
  *   SCHOOL:<udise>  a school: group GSSS, GHS, GMS or GPS with a UDISE code
  *   BPO:<block>     a BPO's office: group BPOs with a block
  *   BEEO:<block>    a BEEO's office: group BEEOs with a block
@@ -44,7 +44,7 @@ const OFFICE = {
 /** The office of a person of the Staff list { role, group, block, udise }, or ''. */
 function officeKeyOf_(p) {
   if (!p) return '';
-  if (p.role || p.group === 'Staff') return OFFICE.DIET;
+  if (p.role || p.group === DIET_GROUP) return OFFICE.DIET;
   if (DIRECTORY_SCHOOL_GROUPS.indexOf(p.group) !== -1) {
     const udise = udiseKey_(p.udise);
     return udise ? 'SCHOOL:' + udise : '';
@@ -75,7 +75,7 @@ function officePeople_() {
   return out;
 }
 
-function officeForget_() { OFFICE_PEOPLE_MEMO_ = null; }
+function officeForget_() { OFFICE_PEOPLE_MEMO_ = null; HEADS_MEMO_ = null; }
 
 /** The Office Head with this email { email, name, office }, or null. */
 function officeHead_(email) {
@@ -102,6 +102,123 @@ function officeName_(office) {
 function officeForUpload_(email) {
   const p = officePeople_().byEmail[normaliseEmail_(email)];
   return p && p.office !== OFFICE.DIET && officeHasHead_(p.office) ? p.office : OFFICE.DIET;
+}
+
+/* ---------------- "heads only" of a group ---------------- */
+/*
+ * A Private document ticked for BPOs, BEEOs or a school group is for everyone in it ("GSSS") or
+ * for the heads only ("GSSS heads"); whoever shares it chooses (user, 25 Dec 2026). The head of an
+ * office is its Office Head; where there is none, the person whose designation says so. A DEO's
+ * directory entry has no designation and is the office's one contact, so it counts as the head.
+ */
+
+const HEAD_WORDS = {
+  SCHOOL: '(?:(?:centre|center|central)\\s+)?head\\s*-?\\s*(?:master|mistress|teacher)|principal|hm|cht|ht',
+  BPOs: 'b\\.?\\s?p\\.?\\s?o|block\\s+(?:project|programme?)\\s+officer',
+  BEEOs: 'b\\.?\\s?e\\.?\\s?(?:e\\.?\\s?)?o|block\\s+(?:(?:elementary|primary)\\s+)?education\\s+officer'
+};
+
+/** True when a designation is that of the head of an office of this group ("Officiating Principal", not "Vice Principal"). */
+function isHeadDesignation_(group, designation) {
+  return new RegExp('^(?:the\\s+)?(?:(?:officiating|acting|offg\\.?|i\\s?/\\s?c|in-?\\s?charge)\\s+)*(?:' +
+    (HEAD_WORDS[group] || HEAD_WORDS.SCHOOL) + ')\\b(?!\\s*(?:office|clerk))', 'i').test(String(designation || '').trim());
+}
+
+let HEADS_MEMO_ = null;
+/** The heads of each group: { GSSS: { heads: [email], all: number of people } }. */
+function groupHeads_() {
+  if (HEADS_MEMO_) return HEADS_MEMO_;
+  const out = {};
+  headGroups_().forEach(function(g) { out[g] = { heads: [], all: 0 }; });
+  const ofOffice = officePeople_().byEmail;
+  getPeople_().forEach(function(p) {
+    if (!out[p.group] || !isValidEmail_(p.email)) return;
+    out[p.group].all++;
+    const office = officeKeyOf_({ group: p.group, block: p.block, udise: p.udise });
+    const head = office && officeHasHead_(office) ? !!(ofOffice[p.email] || {}).head
+      : p.designation ? isHeadDesignation_(p.group, p.designation) : p.source === DIRECTORY_SOURCE;
+    if (head) out[p.group].heads.push(p.email);
+  });
+  HEADS_MEMO_ = out;
+  return out;
+}
+
+/** For the page: { GSSS: { heads: 3, all: 12 } }. */
+function headCounts_() {
+  const by = groupHeads_();
+  const out = {};
+  Object.keys(by).forEach(function(g) { out[g] = { heads: by[g].heads.length, all: by[g].all }; });
+  return out;
+}
+
+/** Emails of the heads an audience ("GSSS heads", ...) is for. */
+function headsOfAudience_(audience) {
+  const groups = headGroups_().filter(function(g) { return (audience || []).indexOf(headsOnly_(g)) !== -1; });
+  if (!groups.length) return [];
+  const by = groupHeads_();
+  return groups.reduce(function(all, g) { return all.concat(by[g].heads); }, []);
+}
+
+/** True when a published Private document is open to this person as the head of an office. */
+function opensAsHead_(email, d) {
+  return d.status === 'Published' && isStaffOnly_(d.visibility) && headsOfAudience_(d.audience).indexOf(normaliseEmail_(email)) !== -1;
+}
+
+const HEADS_SHARED_PROP = 'HEADS_SHARED';
+/**
+ * Brings Drive sharing of "heads only" documents in step with who the heads are now. Works until
+ * budgetMs is used up and goes on from there next time. Returns true when finished.
+ */
+function headsSharingTick_(budgetMs) {
+  const started = Date.now();
+  officeForget_();
+  LETTER_HOLDERS_MEMO_ = null;
+  const props = PropertiesService.getScriptProperties();
+  let old = {};
+  try { old = JSON.parse(props.getProperty(HEADS_SHARED_PROP) || '{}') || {}; } catch (e) { old = {}; }
+  const by = groupHeads_();
+  const now = {};
+  Object.keys(by).forEach(function(g) {
+    now[g] = by[g].heads.length ? Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, by[g].heads.slice().sort().join(','))) : '';
+  });
+  const done = old.done || {};
+  const changed = Object.keys(now).filter(function(g) { return now[g] !== (done[g] || ''); });
+  if (!changed.length) {
+    if (old.run) props.setProperty(HEADS_SHARED_PROP, JSON.stringify({ done: now }));
+    return true;
+  }
+  const sig = JSON.stringify(now);
+  const sh = db_().getSheetByName(APP.SHEET);
+  const data = sh && sh.getLastRow() >= 2 ? sh.getDataRange().getValues().slice(1) : [];
+  const mine = data.map(function(r, i) { return { id: String(r[0] || ''), row: i + 2, r: r }; }).filter(function(x) {
+    const audience = matchGroups_(x.r[AUDIENCE_COL - 1]);
+    return x.id && isStaffOnly_(String(x.r[9])) && changed.some(function(g) { return audience.indexOf(headsOnly_(g)) !== -1; });
+  });
+  const run = old.run && old.run.sig === sig ? old.run : { sig: sig, last: '' };
+  let at = run.last ? mine.findIndex(function(x) { return x.id === run.last; }) + 1 : 0;
+  for (; at < mine.length && Date.now() - started < budgetMs; at++) {
+    const x = mine[at];
+    try {
+      // Read again: the document may have been changed since the list was read.
+      const r = sh.getRange(x.row, 1, 1, Math.max(sh.getLastColumn(), OFFICE.PRIVATE_BY_COL)).getValues()[0];
+      if (String(r[0]) === x.id) reshareRow_(r, []);
+    } catch (e) { console.warn('Sharing ' + x.id + ' with heads: ' + e.message); }
+    run.last = x.id;
+  }
+  const finished = at >= mine.length;
+  props.setProperty(HEADS_SHARED_PROP, JSON.stringify(finished ? { done: now } : { done: done, run: run }));
+  return finished;
+}
+
+/** Straight after a change to a person; what does not fit goes on every 15 minutes. Never throws. */
+function shareWithHeadsNow_() {
+  try { headsSharingTick_(20 * 1000); } catch (e) { console.warn('Sharing with heads: ' + e.message); }
+}
+
+/** True for someone in the DIET group whose details point to a school or a block office. */
+function looksLikeOtherOffice_(p) {
+  return p.group === DIET_GROUP && !p.role && (!!udiseKey_(p.udise) || !!p.block || (!!p.school && !/\bdiet\b/i.test(p.school)) ||
+    /\b(bpo|beeo|cht|jbt|tgt|pgt|head\s*-?\s*(master|mistress|teacher))\b/i.test(p.designation || ''));
 }
 
 /* ---------------- one document ---------------- */
@@ -135,11 +252,11 @@ function officeCanSee_(email, d) {
 
 /**
  * What the head chose as { who: 'staff' | 'head' | 'chosen', emails } -> { audience, to }.
- * The DIET office's "all staff" is the Staff group, as everywhere else on the website.
+ * The DIET office's "all staff" is the DIET group, as everywhere else on the website.
  */
 function officePrivacy_(head, privacy) {
   const who = String((privacy || {}).who || '');
-  if (who === 'staff') return { audience: head.office === OFFICE.DIET ? 'Staff' : OFFICE.OWN, to: '' };
+  if (who === 'staff') return { audience: head.office === OFFICE.DIET ? DIET_GROUP : OFFICE.OWN, to: '' };
   if (who === 'head') return { audience: OFFICE.OWN, to: OFFICE.HEAD_ONLY };
   if (who !== 'chosen') throw new Error('Choose who may open this private document.');
   const emails = (Array.isArray(privacy.emails) ? privacy.emails : []).map(normaliseEmail_).filter(Boolean);
@@ -149,6 +266,32 @@ function officePrivacy_(head, privacy) {
     throw new Error('You can only choose people of your own office. Reload the page and try again.');
   }
   return { audience: OFFICE.OWN, to: emails.filter(function(e, i) { return emails.indexOf(e) === i; }).join(', ') };
+}
+
+/** Who of the office may open a private document, in words: "the Office Head only", names, or "all staff of ...". */
+function officeWhoText_(office, to) {
+  if (to === OFFICE.HEAD_ONLY) return 'the Office Head only';
+  if (!to) return 'all staff of ' + officeName_(office);
+  return 'the Office Head and ' + (officeAllowed_(office, to).map(function(e) {
+    return (officePeople_().byEmail[e] || {}).name || e;
+  }).join(', ') || 'nobody else');
+}
+
+/**
+ * For "Edit document details": the offices with a document shown to their own staff,
+ * { office: { name, isDiet, heads: [name], staff: [{ email, name, designation, role }] } }.
+ */
+function officesForEdit_(documents) {
+  const out = {};
+  documents.forEach(function(d) {
+    if (out[d.office] || d.audience.indexOf(OFFICE.OWN) === -1) return;
+    const people = officeStaff_(d.office);
+    out[d.office] = { name: officeName_(d.office), isDiet: d.office === OFFICE.DIET,
+      heads: people.filter(function(p) { return p.head; }).map(function(p) { return p.name; }),
+      staff: people.filter(function(p) { return !p.head; })
+        .map(function(p) { return { email: p.email, name: p.name, designation: p.designation, role: p.role || '' }; }) };
+  });
+  return out;
 }
 
 /** True when only an Administrator or Publisher may make this row public (see "Fixed rule" above). */
@@ -185,7 +328,7 @@ function parentRows_(id, rowsById) {
 function officeChange_(who, r, vis, privacy, data) {
   const now = officeOfRow_(r);
   const out = { audience: r[AUDIENCE_COL - 1], to: now.to, privateBy: now.privateBy, ex: [] };
-  // Empty means DIET's Staff group, which is never meant for another office's document.
+  // Empty means the DIET group, which is never meant for another office's document.
   if (now.office !== OFFICE.DIET && !matchGroups_(out.audience).length) out.audience = OFFICE.OWN;
   if (!who.head) {
     out.privateBy = vis === 'Private' ? OFFICE.BY_ROLE : '';
@@ -277,7 +420,7 @@ function officeControls_(email, documents) {
     if (d.office !== h.office) return;
     const own = d.audience.indexOf(OFFICE.OWN) !== -1;
     out[d.id] = { status: d.status, visibility: d.visibility, locked: locked(d, {}),
-      who: !own ? (d.audience.length === 1 && d.audience[0] === 'Staff' ? 'staff' : 'groups')
+      who: !own ? (d.audience.length === 1 && d.audience[0] === DIET_GROUP ? 'staff' : 'groups')
         : d.officeTo === OFFICE.HEAD_ONLY ? 'head' : d.officeTo ? 'chosen' : 'staff',
       groups: d.audience.filter(function(g) { return g !== OFFICE.OWN; }),
       emails: own && d.officeTo && d.officeTo !== OFFICE.HEAD_ONLY ? officeAllowed_(d.office, d.officeTo) : [] };
@@ -292,7 +435,8 @@ function peopleWithHeads_() {
   return getPeople_().map(function(p) {
     const h = officeHead_(p.email);
     p.headOf = h ? officeName_(h.office) : '';
-    p.canHead = !p.role && (p.group === 'Staff' || p.group === 'BPOs' || p.group === 'BEEOs' || DIRECTORY_SCHOOL_GROUPS.indexOf(p.group) !== -1);
+    p.canHead = !p.role && (p.group === DIET_GROUP || p.group === 'BPOs' || p.group === 'BEEOs' || DIRECTORY_SCHOOL_GROUPS.indexOf(p.group) !== -1);
+    p.checkOffice = looksLikeOtherOffice_(p);
     return p;
   });
 }
@@ -313,7 +457,7 @@ function setOfficeHead(email, on) {
     if (!office) {
       throw new Error(DIRECTORY_SCHOOL_GROUPS.indexOf(p.group) !== -1 ? 'Add the school\'s UDISE code in Edit details first.'
         : p.group === 'BPOs' || p.group === 'BEEOs' ? 'Choose their block in Edit details first.'
-        : 'Only people in Staff, BPOs, BEEOs or a school group can be an Office Head.');
+        : 'Only people in DIET, BPOs, BEEOs or a school group can be an Office Head.');
     }
   }
   withScriptLock_(function() {
@@ -329,6 +473,7 @@ function setOfficeHead(email, on) {
   });
   officeForget_();
   const left = office ? officeSharingTick_(60 * 1000, office) : 0;
+  shareWithHeadsNow_();
   return { message: (on ? (p.name || email) + ' is now the Office Head of ' + officeName_(office) + '.'
       : (p.name || email) + ' is no longer an Office Head.') +
     (left ? ' The Google Drive sharing of the files is still being updated: it continues every 15 minutes until done.' : '') };

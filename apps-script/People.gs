@@ -6,7 +6,7 @@
  *   H Designation | I Mobile | J School | K UDISE   (contact details, user 20 Dec 2026)
  *   L Office Head Of   (written only by setOfficeHead, Offices.gs)
  *  - Role: Uploader, Publisher or Administrator (a "manager"), or blank.
- *  - Group: Staff, DEOs, BPOs, BEEOs, GSSS, GHS, GMS or GPS, or blank.
+ *  - Group: DIET (called Staff before), DEOs, BPOs, BEEOs, GSSS, GHS, GMS or GPS, or blank.
  *  - Source: "Interventions" (a coordinator, kept in step with the Interventions sheet),
  *    "Directory" (entered by a DEO in the DEO directory) or blank (added by an administrator).
  * A person has a role, a group, both, or neither: a row with neither is a contact only (for
@@ -70,7 +70,7 @@ function mergeMembersIntoStaff_(sh) {
       const e = normaliseEmail_(r[0]);
       if (!e || at[e] === -1) return;
       const g0 = String(r[2] || '').trim();
-      const g = APP.GROUPS.indexOf(g0) !== -1 ? g0 : 'Staff';   // older rows have no group: Staff
+      const g = groupName_(g0) || DIET_GROUP;   // older rows have no group: DIET
       const tail = [g, String(r[3] || '').trim(), String(r[4] || '').trim()];
       if (at[e] !== undefined) {
         const row = at[e];
@@ -118,7 +118,7 @@ function memberMap_() {
       const role = String(r[1] || '').trim();
       out[e] = {
         row: k + 2, role: APP.ROLES.indexOf(role) !== -1 ? role : '',
-        group: APP.GROUPS.indexOf(g) !== -1 ? g : '',
+        group: groupName_(g),
         source: String(r[5] || '').trim(), block: String(r[6] || '').trim(), name: String(r[3] || '').trim(),
         designation: String(r[7] == null ? '' : r[7]).trim(), mobile: String(r[8] == null ? '' : r[8]).trim(),
         school: String(r[9] == null ? '' : r[9]).trim(), udise: String(r[10] == null ? '' : r[10]).trim(),
@@ -133,7 +133,7 @@ function memberMap_() {
     const e = normaliseEmail_(r[0]);
     if (!e || out[e]) return;
     const g = String(r[2] || '').trim();
-    out[e] = { row: k + 2, role: '', group: APP.GROUPS.indexOf(g) !== -1 ? g : 'Staff',
+    out[e] = { row: k + 2, role: '', group: groupName_(g) || DIET_GROUP,
       source: String(r[3] || '').trim(), block: String(r[4] || '').trim(), name: '' };
   });
   return out;
@@ -143,7 +143,7 @@ function memberMap_() {
 function setMemberCells_(sh, row, group, source, block) {
   const range = sh.getRange(row, PC.group, 1, 3);
   // Moved to another group by an administrator, or out of it: no longer an Office Head.
-  if (sh.getMaxColumns() >= PC.head && String(range.getValues()[0][0] || '').trim() !== String(group || '')) sh.getRange(row, PC.head).setValue('');
+  if (sh.getMaxColumns() >= PC.head && groupName_(range.getValues()[0][0]) !== String(group || '')) sh.getRange(row, PC.head).setValue('');
   range.setNumberFormat('@');
   range.setValues([[group || '', source || '', block || '']]);
 }
@@ -175,6 +175,8 @@ function putMemberRow_(sh, email, group, source, block, name) {
  * [{ email, name, role, group, block, source, designation, mobile, school, udise }]
  */
 function getPeople_() {
+  // Read once per page load (Snapshot.gs); each caller gets its own copies.
+  if (SNAP_ && SNAP_[' people']) return SNAP_[' people'].map(function(p) { return Object.assign({}, p); });
   const names = peopleNames_();
   const map = memberMap_();
   const known = personDetailSources_();
@@ -187,7 +189,7 @@ function getPeople_() {
       else map[e] = { role: s.role, group: '', source: '', block: '', name: s.name };
     });
   }
-  return Object.keys(map)
+  const list = Object.keys(map)
     .filter(function(e) { const m = map[e]; return m.role || m.group || m.name || m.designation || m.mobile; })
     .map(function(e) {
       const m = map[e];
@@ -206,6 +208,8 @@ function getPeople_() {
       const rank = function(p) { return p.role ? APP.ROLES.length - APP.ROLES.indexOf(p.role) : p.group ? 10 : 20; };
       return rank(a) - rank(b) || (a.name || a.email).toLowerCase().localeCompare((b.name || b.email).toLowerCase());
     });
+  if (SNAP_) SNAP_[' people'] = list.map(function(p) { return Object.assign({}, p); });
+  return list;
 }
 
 /**
@@ -255,7 +259,7 @@ function writePersonDetails_(sh, row, d, block) {
 
 /**
  * Administrators: one form for everyone. access = a role (Uploader, Publisher, Administrator),
- * a group (Staff, DEOs, ...) or empty (a contact only: kept in the list, cannot sign in).
+ * a group (DIET, DEOs, ...) or empty (a contact only: kept in the list, cannot sign in).
  * Managers get the folder and database as before; others a group.
  * details = { designation, mobile, school, udise }: designation and mobile are required.
  */
@@ -272,7 +276,7 @@ function addPerson(email, access, name, block, details) {
   if (!access) return addContactPerson_(email, name, block, d);
   const result = APP.ROLES.indexOf(access) !== -1
     ? addAuthorisedStaff(email, access, name)
-    : addMember(email, access, block, name);
+    : addMember(email, access, block, name, d.udise);
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
@@ -282,6 +286,7 @@ function addPerson(email, access, name, block, details) {
   } finally {
     lock.releaseLock();
   }
+  shareWithHeadsNow_();
   return result;
 }
 
@@ -313,7 +318,7 @@ function checkAccess(email) {
   if (role) lines.push('Role ' + role + ': signs in to the administration area and sees every document.');
   if (m && m.group) {
     lines.push('In the ' + m.group + ' group' + (m.block ? ' (' + m.block + ' block)' : '') + ': ' +
-      (m.group === 'Staff' ? 'signs in to the Staff area and sees the Private documents ticked for Staff.'
+      (m.group === DIET_GROUP ? 'signs in to the Staff area and sees the Private documents ticked for DIET.'
         : 'signs in to the Staff area and sees the Private documents ticked for ' + m.group + '.'));
     lines.push(m.source === INTERVENTIONS_SOURCE ? 'Added automatically: their email is in the Interventions sheet.'
       : m.source === DIRECTORY_SOURCE ? 'Added automatically from the DEO directory.' : 'Added by an administrator.');
@@ -633,7 +638,7 @@ function changePersonEmail(oldEmail, newEmail) {
       DriveApp.getFolderById(prop_('ROOT_FOLDER_ID')).addEditor(newEmail);
       DriveApp.getFileById(db_().getId()).addEditor(newEmail);
     }
-    if (m.group === 'Staff') DriveApp.getFolderById(prop_('RESTRICTED_FOLDER_ID')).addViewer(newEmail);
+    if (m.group === DIET_GROUP) DriveApp.getFolderById(prop_('RESTRICTED_FOLDER_ID')).addViewer(newEmail);
     else if (m.group) groupIndexFile_(m.group).addViewer(newEmail);
 
     // 2. The Staff row (one row per person: every detail stays on it).
@@ -655,7 +660,7 @@ function changePersonEmail(oldEmail, newEmail) {
       try { DriveApp.getFolderById(prop_('ROOT_FOLDER_ID')).removeEditor(oldEmail); } catch (e) { warnings.push('documents folder'); }
       try { DriveApp.getFileById(db_().getId()).removeEditor(oldEmail); } catch (e) { warnings.push('database spreadsheet'); }
     }
-    if (m.group === 'Staff') {
+    if (m.group === DIET_GROUP) {
       try { DriveApp.getFolderById(prop_('RESTRICTED_FOLDER_ID')).removeViewer(oldEmail); } catch (e) { warnings.push('Staff folder'); }
     } else if (m.group) {
       try { groupIndexFile_(m.group).removeViewer(oldEmail); } catch (e) { warnings.push(m.group + ' list'); }
@@ -666,7 +671,7 @@ function changePersonEmail(oldEmail, newEmail) {
   }
   // Slower Drive work, outside the lock.
   let extra = '';
-  if (m.group && m.group !== 'Staff') {
+  if (m.group && m.group !== DIET_GROUP) {
     extra += syncMemberDocShares_(oldEmail, m.group, null);
     extra += syncMemberDocShares_(newEmail, null, m.group);
   }
@@ -676,6 +681,7 @@ function changePersonEmail(oldEmail, newEmail) {
   }
   if (m.role === 'Administrator') extra += applySheetLocks_();
   refreshAccessListQuietly_();
+  shareWithHeadsNow_();
   clearPublicCache_();
   return {
     email: newEmail,
