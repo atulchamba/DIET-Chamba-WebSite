@@ -921,8 +921,13 @@ function saveLetterFile_(f, meta) {
   try {
     const vis = meta.visibility || 'Private';
     const stat = meta.status || 'Draft';
-    const audience = isStaffOnly_(vis) ? (meta.audience || []) : [];
-    applyDocumentAccess_(file, vis, stat, audience, { intervention: meta.intervention || '' });
+    // The office of whoever wrote it, or of the letter it came with (Offices.gs).
+    const office = meta.office || officeForUpload_(meta.actor);
+    const officeTo = meta.officeTo || '';
+    const audience = office !== OFFICE.DIET ? matchGroups_((meta.audience || []).concat(OFFICE.OWN))
+      : isStaffOnly_(vis) ? (meta.audience || []) : [];
+    const privateBy = !isStaffOnly_(vis) ? '' : getStaffRole_(meta.actor) ? OFFICE.BY_ROLE : OFFICE.BY_OFFICE;
+    applyDocumentAccess_(file, vis, stat, audience, { intervention: meta.intervention || '', office: office, to: officeTo });
     describeDriveFile_(file, { title: meta.title, category: category, referenceNumber: meta.referenceNumber,
       issueDate: new Date(), sender: meta.sender, addressedTo: meta.addressedTo, intervention: meta.intervention || '' });
     const id = Utilities.getUuid();
@@ -934,7 +939,8 @@ function saveLetterFile_(f, meta) {
       appendTextRow_(docSheet, [id, clean_(meta.title, 500), category, meta.referenceNumber || '', meta.issueDate || new Date(),
         clean_(meta.description, 1500), storedName, mime, file.getId(), vis, stat, meta.actor,
         new Date(), '', '', '', '', '', clean_(meta.addressedTo, 300), clean_(meta.sender, 300),
-        meta.intervention || '', meta.coordinator || '', '', '', '', audience.join(', '), '', meta.enclosureOf || '']);
+        meta.intervention || '', meta.coordinator || '', '', '', '', audience.join(', '), '', meta.enclosureOf || '',
+        office === OFFICE.DIET ? '' : office, officeTo, privateBy]);
       if (source) appendTextRow_(letterSourcesSheet_(), [id, new Date(), source]);
       saved = true;
       audit_(meta.actor, 'UPLOAD_LETTER_FILE', id, storedName);
@@ -1721,8 +1727,8 @@ function addEnclosure(payload) {
   const parent = docs[String(payload.parentId || '')];
   if (!parent) throw new Error('That letter no longer exists. Reload the page.');
   if (parent.enclosureOf) throw new Error('This is an enclosure itself. Add the file to the letter it came with.');
-  if (!(me.isManager || normaliseEmail_(parent.uploadedBy) === me.email)) {
-    throw new Error('Only the person who uploaded this letter, a Publisher or an Administrator can add enclosures to it.');
+  if (!(me.isManager || normaliseEmail_(parent.uploadedBy) === me.email || isHeadOf_(me.email, parent.office))) {
+    throw new Error('Only the person who uploaded this letter, its Office Head, a Publisher or an Administrator can add enclosures to it.');
   }
   if (!payload.data) throw new Error('Choose the file of the enclosure.');
   const base = String(payload.fileName || 'enclosure').replace(/\.[^.]+$/, '');
@@ -1733,7 +1739,7 @@ function addEnclosure(payload) {
     category: parent.category, intervention: parent.intervention, coordinator: parent.coordinator,
     sender: parent.sender, addressedTo: parent.addressedTo, referenceNumber: parent.referenceNumber,
     issueDate: issued, actor: me.email, visibility: parent.visibility, status: parent.status,
-    audience: parent.audience, enclosureOf: parent.id
+    audience: parent.audience, enclosureOf: parent.id, office: parent.office, officeTo: parent.officeTo
   });
   let no = '';
   try {
@@ -1754,6 +1760,7 @@ function addEnclosure(payload) {
 function canSeeDoc_(me, d) {
   if (!d) return false;
   if (me.isManager || normaliseEmail_(d.uploadedBy) === me.email) return true;
+  if (officeCanSee_(me.email, d)) return true;   // its Office Head, or staff it is shown to (Offices.gs)
   if (d.status !== 'Published') return false;
   if (d.visibility === 'Public') return true;
   if (!isStaffOnly_(d.visibility)) return false;

@@ -76,6 +76,7 @@ function staffApi_() {
     setDiaryNumber: setDiaryNumber,
     addPerson: addPerson, removePerson: removePerson, checkAccess: checkAccess,
     changePersonEmail: changePersonEmail,
+    setOfficeHead: setOfficeHead, saveOfficeDocument: saveOfficeDocument, setOfficeDocument: setOfficeDocument,
     changeStamp: changeStamp   // asked every 30 seconds by the staff pages (Fresh.gs)
   };
 }

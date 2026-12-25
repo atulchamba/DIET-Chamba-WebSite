@@ -1,0 +1,466 @@
+/**
+ * DIET Chamba WebSite - Offices and Office Heads (user, 25 Dec 2026)
+ *
+ * Every document belongs to one office (Documents column AC, empty = DIET). An Office Head sees
+ * every document of their own office, uploads, publishes and unpublishes them, and chooses who of
+ * their own staff may open the private ones.
+ *
+ * Office keys:
+ *   DIET            the DIET office: group Staff (the Principal and the DPO are both here)
+ *   SCHOOL:<udise>  a school: group GSSS, GHS, GMS or GPS with a UDISE code
+ *   BPO:<block>     a BPO's office: group BPOs with a block
+ *   BEEO:<block>    a BEEO's office: group BEEOs with a block
+ *
+ * Who is a head: Staff sheet column L "Office Head Of", written only by an administrator
+ * (setOfficeHead). It holds the office key of that moment and counts only while it is still the
+ * person's office, so a change of group, block or UDISE code (also one made by a DEO in the
+ * directory) ends it and can never move a head to another office. People with a role (Uploader,
+ * Publisher, Administrator) are not Office Heads.
+ *
+ * Fixed rule (user, 25 Dec 2026): a document made Private by an Administrator, Publisher or
+ * Uploader cannot be made public by an Office Head or office staff. Documents column AE "Private
+ * Set By" says "Office" only when the office itself made it private; anything else, also empty
+ * (older documents), counts as made private by a role holder.
+ *
+ * Google Drive: a private document of an office is shared, file by file, with its heads and with
+ * the staff allowed on it (syncGroupShares_). When heads or staff change, officeSharingTick_
+ * brings the sharing of that office's files up to date, in steps when there are many.
+ */
+
+const OFFICE = {
+  DIET: 'DIET',
+  OWN: 'Own office',            // in Audience (column Z): this office's own staff, see "to" below
+  HEAD_ONLY: 'Head only',       // in column AD: nobody but the head; empty = all staff; else emails
+  COL: 29,                      // AC Office
+  TO_COL: 30,                   // AD Office Staff Allowed
+  PRIVATE_BY_COL: 31,           // AE Private Set By
+  BY_ROLE: 'Role holder',
+  BY_OFFICE: 'Office',
+  ROSTER_PREFIX: 'OFFICE_ROSTER_'
+};
+
+/* ---------------- who belongs to which office ---------------- */
+
+/** The office of a person of the Staff list { role, group, block, udise }, or ''. */
+function officeKeyOf_(p) {
+  if (!p) return '';
+  if (p.role || p.group === 'Staff') return OFFICE.DIET;
+  if (DIRECTORY_SCHOOL_GROUPS.indexOf(p.group) !== -1) {
+    const udise = udiseKey_(p.udise);
+    return udise ? 'SCHOOL:' + udise : '';
+  }
+  if (p.group === 'BPOs' || p.group === 'BEEOs') {
+    const block = getBlocks_().find(function(b) { return b.toLowerCase() === String(p.block || '').trim().toLowerCase(); });
+    return block ? (p.group === 'BPOs' ? 'BPO:' : 'BEEO:') + block : '';
+  }
+  return '';
+}
+
+let OFFICE_PEOPLE_MEMO_ = null;
+/** { byEmail: { email: { email, name, designation, role, office, head } }, byOffice: { key: [person] } }. */
+function officePeople_() {
+  if (OFFICE_PEOPLE_MEMO_) return OFFICE_PEOPLE_MEMO_;
+  const out = { byEmail: {}, byOffice: {} };
+  const map = memberMap_();
+  getPeople_().forEach(function(p) {
+    const office = officeKeyOf_(p);
+    if (!office || !isValidEmail_(p.email)) return;
+    const pinned = String((map[p.email] || {}).headOf || '');
+    const person = { email: p.email, name: p.name || p.email, designation: p.designation, school: p.school,
+      role: p.role, office: office, head: !p.role && !!pinned && pinned === office };
+    out.byEmail[p.email] = person;
+    (out.byOffice[office] = out.byOffice[office] || []).push(person);
+  });
+  OFFICE_PEOPLE_MEMO_ = out;
+  return out;
+}
+
+function officeForget_() { OFFICE_PEOPLE_MEMO_ = null; }
+
+/** The Office Head with this email { email, name, office }, or null. */
+function officeHead_(email) {
+  const p = officePeople_().byEmail[normaliseEmail_(email)];
+  return p && p.head ? p : null;
+}
+
+function officeStaff_(office) { return officePeople_().byOffice[office] || []; }
+function officeHasHead_(office) { return officeStaff_(office).some(function(p) { return p.head; }); }
+
+/** The office's name for people: "GSSS Tissa", "BPO office, Tissa", "DIET Chamba". */
+function officeName_(office) {
+  const m = String(office || OFFICE.DIET).match(/^(SCHOOL|BPO|BEEO):(.+)$/);
+  if (!m) return 'DIET Chamba';
+  if (m[1] !== 'SCHOOL') return m[1] + ' office, ' + m[2];
+  const named = officeStaff_(office).find(function(p) { return p.school; });
+  return named ? named.school : 'School ' + m[2];
+}
+
+/**
+ * The office a new document of this person belongs to. Offices without a head keep what they had
+ * before: their documents (replies to DIET) are DIET's.
+ */
+function officeForUpload_(email) {
+  const p = officePeople_().byEmail[normaliseEmail_(email)];
+  return p && p.office !== OFFICE.DIET && officeHasHead_(p.office) ? p.office : OFFICE.DIET;
+}
+
+/* ---------------- one document ---------------- */
+
+/** { office, to, privateBy } from a Documents row. */
+function officeOfRow_(r) {
+  return { office: String(r[OFFICE.COL - 1] || '').trim() || OFFICE.DIET, to: String(r[OFFICE.TO_COL - 1] || '').trim(),
+    privateBy: String(r[OFFICE.PRIVATE_BY_COL - 1] || '').trim() };
+}
+
+/** Emails the office's private document is shown to, among its present staff (its heads not counted). */
+function officeAllowed_(office, to) {
+  if (to === OFFICE.HEAD_ONLY) return [];
+  const staff = officeStaff_(office).map(function(p) { return p.email; });
+  if (!to) return staff;
+  const chosen = to.split(',').map(normaliseEmail_);
+  return staff.filter(function(e) { return chosen.indexOf(e) !== -1; });
+}
+
+function isHeadOf_(email, office) {
+  const h = officeHead_(email);
+  return !!h && h.office === (office || OFFICE.DIET);
+}
+
+/** True when the person may open the document as its Office Head, or as staff it is shown to. */
+function officeCanSee_(email, d) {
+  if (isHeadOf_(email, d.office)) return true;
+  return d.status === 'Published' && isStaffOnly_(d.visibility) && (d.audience || []).indexOf(OFFICE.OWN) !== -1 &&
+    officeAllowed_(d.office || OFFICE.DIET, d.officeTo || '').indexOf(normaliseEmail_(email)) !== -1;
+}
+
+/**
+ * What the head chose as { who: 'staff' | 'head' | 'chosen', emails } -> { audience, to }.
+ * The DIET office's "all staff" is the Staff group, as everywhere else on the website.
+ */
+function officePrivacy_(head, privacy) {
+  const who = String((privacy || {}).who || '');
+  if (who === 'staff') return { audience: head.office === OFFICE.DIET ? 'Staff' : OFFICE.OWN, to: '' };
+  if (who === 'head') return { audience: OFFICE.OWN, to: OFFICE.HEAD_ONLY };
+  if (who !== 'chosen') throw new Error('Choose who may open this private document.');
+  const emails = (Array.isArray(privacy.emails) ? privacy.emails : []).map(normaliseEmail_).filter(Boolean);
+  const staff = officeStaff_(head.office).map(function(p) { return p.email; });
+  if (!emails.length) throw new Error('Tick at least one person of your staff.');
+  if (emails.some(function(e) { return staff.indexOf(e) === -1; })) {
+    throw new Error('You can only choose people of your own office. Reload the page and try again.');
+  }
+  return { audience: OFFICE.OWN, to: emails.filter(function(e, i) { return emails.indexOf(e) === i; }).join(', ') };
+}
+
+/** True when only an Administrator or Publisher may make this row public (see "Fixed rule" above). */
+function privateByRole_(r) {
+  return normaliseVisibility_(r[9], 'Private') !== 'Public' && officeOfRow_(r).privateBy !== OFFICE.BY_OFFICE;
+}
+
+/** The rows (by id) a document belongs under: the letter it encloses or replies to, and so on up. */
+function parentRows_(id, rowsById) {
+  const replyTo = {};
+  replyOrder_().forEach(function(x) { replyTo[x.id] = (replyTo[x.id] || []).concat(x.root); });
+  const seen = {};
+  const out = [];
+  let next = [String(id)];
+  seen[next[0]] = true;
+  while (next.length) {
+    const here = next.pop();
+    const row = rowsById[here];
+    (replyTo[here] || []).concat(row ? String(row[ENCLOSURE_COL - 1] || '') : []).forEach(function(p) {
+      if (!p || seen[p]) return;
+      seen[p] = true;
+      if (rowsById[p]) out.push(rowsById[p]);
+      next.push(p);
+    });
+  }
+  return out;
+}
+
+/**
+ * Checks a status change of row r and says what else to save: { audience, to, privateBy, ex }.
+ * who: { email, head } with head null for a Publisher or Administrator. data: all rows of the
+ * Documents sheet (with the heading). privacy: null keeps who may open it. ex: people who may lose access.
+ */
+function officeChange_(who, r, vis, privacy, data) {
+  const now = officeOfRow_(r);
+  const out = { audience: r[AUDIENCE_COL - 1], to: now.to, privateBy: now.privateBy, ex: [] };
+  // Empty means DIET's Staff group, which is never meant for another office's document.
+  if (now.office !== OFFICE.DIET && !matchGroups_(out.audience).length) out.audience = OFFICE.OWN;
+  if (!who.head) {
+    out.privateBy = vis === 'Private' ? OFFICE.BY_ROLE : '';
+    return out;
+  }
+  if (now.office !== who.head.office) throw new Error('This document belongs to another office. Only that office or DIET can change it.');
+  if (vis === 'Public') {
+    if (privateByRole_(r)) {
+      throw new Error('DIET made this document private. Only an Administrator or Publisher can make it public.');
+    }
+    const byId = {};
+    data.slice(1).forEach(function(x) { byId[String(x[0])] = x; });
+    if (parentRows_(r[0], byId).some(privateByRole_)) {
+      throw new Error('This belongs to a letter that DIET made private. Only an Administrator or Publisher can make it public.');
+    }
+    out.privateBy = '';
+  } else if (normaliseVisibility_(r[9], 'Private') === 'Public') {
+    out.privateBy = OFFICE.BY_OFFICE;   // the office itself makes a public document private
+  }
+  if (vis === 'Private' && privacy) {
+    const p = officePrivacy_(who.head, privacy);
+    if (parseAudience_(r[AUDIENCE_COL - 1]).indexOf(OFFICE.OWN) !== -1) out.ex = officeAllowed_(now.office, now.to);
+    out.audience = p.audience;
+    out.to = p.to;
+  }
+  return out;
+}
+
+/** Office Heads: publish, unpublish, make public or private, and choose who may open a private one. */
+function setOfficeDocument(id, visibility, status, privacy) {
+  const head = requireOfficeHead_();
+  return updateDocumentStatusAs_({ email: head.email, head: head }, id, visibility, status, privacy || null);
+}
+
+function requireOfficeHead_() {
+  const email = currentUser_();
+  const head = email ? officeHead_(email) : null;
+  if (!head) throw new Error('Only an Office Head can do this.');
+  return head;
+}
+
+/**
+ * Office Heads: upload a document of their own office. payload: the same as saveDocument, plus
+ * privacy { who, emails } for a Private one.
+ */
+function saveOfficeDocument(payload) {
+  const head = requireOfficeHead_();
+  const p = payload && typeof payload === 'object' ? payload : {};
+  const vis = normaliseVisibility_(p.visibility, null);
+  if (!vis) throw new Error('Choose Public or Private.');
+  // Only these are taken from the page: nothing is sent to the diary or to a coordinator from here.
+  return saveDocumentAs_({ email: head.email, role: 'Office Head', head: head }, {
+    title: p.title, category: p.category, newCategoryRequest: p.newCategoryRequest, referenceNumber: p.referenceNumber,
+    issueDate: p.issueDate, description: p.description, sender: p.sender, addressedTo: p.addressedTo,
+    data: p.data, fileName: p.fileName, mimeType: p.mimeType, visibility: vis, status: p.status,
+    privacy: p.privacy
+  });
+}
+
+/* ---------------- Staff area ---------------- */
+
+/** For the Staff area page of an Office Head: { name, isDiet, staff: [{ email, name, designation }] }, or null. */
+function officeForClient_(email) {
+  const h = officeHead_(email);
+  return h ? { name: officeName_(h.office), isDiet: h.office === OFFICE.DIET,
+    staff: officeStaff_(h.office).filter(function(p) { return p.email !== h.email; })
+      .map(function(p) { return { email: p.email, name: p.name, designation: p.designation }; }) } : null;
+}
+
+/**
+ * What the page needs to manage each document of the head's office:
+ * { documentId: { status, visibility, who, emails, locked } }. locked: it cannot be made public here.
+ */
+function officeControls_(email, documents) {
+  const out = {};
+  const h = officeHead_(email);
+  if (!h) return out;
+  const docs = {};
+  documents.forEach(function(d) { docs[d.id] = d; });
+  const parentsOf = {};
+  replyOrder_().forEach(function(x) { parentsOf[x.id] = (parentsOf[x.id] || []).concat(x.root); });
+  const closed = function(d) { return d.visibility !== 'Public' && d.privateBy !== OFFICE.BY_OFFICE; };
+  const locked = function(d, seen) {
+    if (closed(d)) return true;
+    seen[d.id] = true;
+    return (parentsOf[d.id] || []).concat(d.enclosureOf || []).some(function(p) { return docs[p] && !seen[p] && locked(docs[p], seen); });
+  };
+  documents.forEach(function(d) {
+    if (d.office !== h.office) return;
+    const own = d.audience.indexOf(OFFICE.OWN) !== -1;
+    out[d.id] = { status: d.status, visibility: d.visibility, locked: locked(d, {}),
+      who: !own ? (d.audience.length === 1 && d.audience[0] === 'Staff' ? 'staff' : 'groups')
+        : d.officeTo === OFFICE.HEAD_ONLY ? 'head' : d.officeTo ? 'chosen' : 'staff',
+      groups: d.audience.filter(function(g) { return g !== OFFICE.OWN; }),
+      emails: own && d.officeTo && d.officeTo !== OFFICE.HEAD_ONLY ? officeAllowed_(d.office, d.officeTo) : [] };
+  });
+  return out;
+}
+
+/* ---------------- Administrators: who is an Office Head ---------------- */
+
+/** Administrators: makes a person the head of the office they are in, or ends it. */
+function setOfficeHead(email, on) {
+  const actor = requireRole_(['Administrator']).email;
+  email = normaliseEmail_(email);
+  const p = getPeople_().find(function(x) { return x.email === email; });
+  if (!p) throw new Error('Person not found. Refresh the page and try again.');
+  let office = '';
+  if (on) {
+    if (p.role) {
+      throw new Error((p.name || email) + ' has the role ' + p.role + '. ' + (p.role === 'Uploader'
+        ? 'Remove that role first, then make them Office Head.' : 'That role already lets them do all this for every office.'));
+    }
+    office = officeKeyOf_(p);
+    if (!office) {
+      throw new Error(DIRECTORY_SCHOOL_GROUPS.indexOf(p.group) !== -1 ? 'Add the school\'s UDISE code in Edit details first.'
+        : p.group === 'BPOs' || p.group === 'BEEOs' ? 'Choose their block in Edit details first.'
+        : 'Only people in Staff, BPOs, BEEOs or a school group can be an Office Head.');
+    }
+  }
+  withScriptLock_(function() {
+    const sh = peopleSheet_();
+    const m = memberMap_()[email];
+    if (!m) throw new Error('Person not found. Refresh the page and try again.');
+    const was = String(m.headOf || '');
+    if (!on) office = was;
+    // The office's staff as they are now, so that sharing knows what changes.
+    if (office) keepRoster_(office);
+    sh.getRange(m.row, PC.head).setNumberFormat('@').setValue(on ? office : '');
+    audit_(actor, on ? 'OFFICE_HEAD_ON' : 'OFFICE_HEAD_OFF', email, office);
+  });
+  officeForget_();
+  const left = office ? officeSharingTick_(60 * 1000, office) : 0;
+  return { message: (on ? (p.name || email) + ' is now the Office Head of ' + officeName_(office) + '.'
+      : (p.name || email) + ' is no longer an Office Head.') +
+    (left ? ' The Google Drive sharing of the files is still being updated: it continues every 15 minutes until done.' : '') };
+}
+
+/* ---------------- Google Drive sharing ---------------- */
+
+/**
+ * Who a document's file is shared with because of its office, for syncGroupShares_:
+ * { want: [emails], managed: [emails] }. managed people who are not wanted lose direct access.
+ * place: docPlace_ of its row (with ex: people who may lose access). groups: its audience while
+ * it is Private and visible, else []. isPublic: the file is open to everyone anyway.
+ */
+function officeShares_(place, groups, isPublic) {
+  const office = place.office || OFFICE.DIET;
+  const people = officeStaff_(office).filter(function(p) { return !p.role; });   // role holders reach every file through the folder
+  const heads = people.filter(function(p) { return p.head; }).map(function(p) { return p.email; });
+  const own = groups.indexOf(OFFICE.OWN) !== -1;
+  const plain = {};
+  people.forEach(function(p) { plain[p.email] = true; });
+  const allowed = own ? officeAllowed_(office, place.to || '').filter(function(e) { return plain[e]; }) : [];
+  const managed = (place.ex || []).concat(heads);
+  if (own || office !== OFFICE.DIET) people.forEach(function(p) { managed.push(p.email); });
+  return { want: isPublic ? [] : heads.concat(allowed), managed: isPublic ? [] : managed };
+}
+
+let LETTER_HOLDERS_MEMO_ = null;
+/** People with an unfinished letter on this document: they keep the file they must act on. */
+function letterHolders_(docId) {
+  if (!LETTER_HOLDERS_MEMO_) {
+    LETTER_HOLDERS_MEMO_ = {};
+    readLetterItems_().forEach(function(x) {
+      if (isDoneStatus_(x.r[LC['Status']])) return;
+      const id = String(x.r[LC['Document ID']]);
+      (LETTER_HOLDERS_MEMO_[id] = LETTER_HOLDERS_MEMO_[id] || []).push(normaliseEmail_(x.r[LC['Assignee Email']]));
+    });
+  }
+  return LETTER_HOLDERS_MEMO_[String(docId || '')] || [];
+}
+
+/** { h: heads, s: other staff } of an office, sorted, without role holders. */
+function rosterOf_(office) {
+  const people = officeStaff_(office).filter(function(p) { return !p.role; });
+  const pick = function(head) { return people.filter(function(p) { return p.head === head; }).map(function(p) { return p.email; }).sort(); };
+  return { h: pick(true), s: pick(false) };
+}
+
+/** Notes the office's present people once, before its first change. */
+function keepRoster_(office) {
+  const props = PropertiesService.getScriptProperties();
+  const key = OFFICE.ROSTER_PREFIX + office;
+  if (!props.getProperty(key)) props.setProperty(key, JSON.stringify(rosterOf_(office)));
+}
+
+/**
+ * Brings Drive sharing in step with the people of each office that has, or had, a head: a new
+ * head gets the office's files, someone who left loses them. Works through the documents until
+ * budgetMs is used up and goes on from there next time. onlyOffice: just that one.
+ * The website itself follows such changes at once; only Drive links wait for this.
+ * Returns how many offices are not finished.
+ */
+function officeSharingTick_(budgetMs, onlyOffice) {
+  const started = Date.now();
+  officeForget_();
+  LETTER_HOLDERS_MEMO_ = null;
+  const props = PropertiesService.getScriptProperties();
+  const known = {};
+  Object.keys(props.getProperties()).forEach(function(k) {
+    if (k.indexOf(OFFICE.ROSTER_PREFIX) === 0) known[k.slice(OFFICE.ROSTER_PREFIX.length)] = true;
+  });
+  Object.keys(officePeople_().byOffice).forEach(function(k) { if (officeHasHead_(k)) known[k] = true; });
+  let unfinished = 0;
+  let data = null;
+  Object.keys(known).filter(function(k) { return !onlyOffice || k === onlyOffice; }).forEach(function(office) {
+    const key = OFFICE.ROSTER_PREFIX + office;
+    let old = {};
+    try { old = JSON.parse(props.getProperty(key) || '{}') || {}; } catch (e) { old = {}; }
+    const now = rosterOf_(office);
+    const sig = JSON.stringify(now);
+    if (JSON.stringify({ h: old.h || [], s: old.s || [] }) === sig && !old.sig) {
+      if (!props.getProperty(key)) props.setProperty(key, sig);
+      return;
+    }
+    // Everyone who was here before this change, and since, may have to lose a file.
+    let ex = (old.h || []).concat(old.s || [], old.ex || []);
+    if (old.sig && old.sig !== sig) {
+      try { const mid = JSON.parse(old.sig); ex = ex.concat(mid.h, mid.s); } catch (e) { /* only a help */ }
+    }
+    ex = ex.filter(function(e, i) { return ex.indexOf(e) === i; });
+    const sh = db_().getSheetByName(APP.SHEET);
+    if (!data) data = sh && sh.getLastRow() >= 2 ? sh.getDataRange().getValues().slice(1) : [];
+    // DIET's ordinary staff open its files through the Staff folder: when only they changed, just
+    // the documents shown to chosen people matter.
+    const all = office !== OFFICE.DIET || !!old.all || JSON.stringify(old.h || []) !== JSON.stringify(now.h);
+    const mine = data.map(function(r, i) { return { id: String(r[0] || ''), row: i + 2, r: r }; })
+      .filter(function(x) {
+        return x.id && officeOfRow_(x.r).office === office && (all || matchGroups_(x.r[AUDIENCE_COL - 1]).indexOf(OFFICE.OWN) !== -1);
+      });
+    // Where the last run stopped, when nothing changed since.
+    let at = 0;
+    if (old.sig === sig && old.last) at = mine.findIndex(function(x) { return x.id === old.last; }) + 1;
+    let last = at ? old.last : '';
+    for (; at < mine.length && Date.now() - started < budgetMs; at++) {
+      const x = mine[at];
+      try {
+        // Read again: the document may have been changed since the list was read.
+        const r = sh.getRange(x.row, 1, 1, Math.max(sh.getLastColumn(), OFFICE.PRIVATE_BY_COL)).getValues()[0];
+        if (String(r[0]) === x.id) reshareRow_(r, ex);
+      } catch (e) { console.warn('Office sharing of ' + x.id + ': ' + e.message); }
+      last = x.id;
+    }
+    if (at >= mine.length) props.setProperty(key, sig);
+    else {
+      unfinished++;
+      props.setProperty(key, JSON.stringify({ h: old.h || [], s: old.s || [], ex: ex, sig: sig, last: last, all: all }));
+    }
+  });
+  return unfinished;
+}
+
+/** Direct sharing of one Documents row's file (and its other issued copy), without moving it. */
+function reshareRow_(r, ex) {
+  const access = windowAccess_(String(r[10]), toDate_(r[14]), toDate_(r[15]), Date.now());
+  const isPrivate = isStaffOnly_(String(r[9]));
+  const place = docPlace_(r);
+  place.ex = ex;
+  const groups = access.live && isPrivate ? parseAudience_(r[AUDIENCE_COL - 1]) : [];
+  [String(r[8])].concat(issueCompanionFiles_(String(r[8]))).forEach(function(id) {
+    const warning = syncGroupShares_(DriveApp.getFileById(id), groups, place.coordinatorEmail, place, access.live && !isPrivate);
+    if (warning) console.warn('Office sharing:' + warning);
+  });
+}
+
+/** A person's email changed (changePersonEmail, holding the lock): also where they are chosen on documents. */
+function replaceOfficeStaffEmail_(oldEmail, newEmail) {
+  const sh = db_().getSheetByName(APP.SHEET);
+  if (!sh || sh.getLastRow() < 2 || sh.getMaxColumns() < OFFICE.TO_COL) return;
+  const range = sh.getRange(2, OFFICE.TO_COL, sh.getLastRow() - 1, 1);
+  range.getValues().forEach(function(r, i) {
+    const list = String(r[0] || '').split(',').map(function(e) { return e.trim(); });
+    if (list.map(normaliseEmail_).indexOf(oldEmail) === -1) return;
+    sh.getRange(i + 2, OFFICE.TO_COL).setNumberFormat('@')
+      .setValue(list.map(function(e) { return normaliseEmail_(e) === oldEmail ? newEmail : e; }).join(', '));
+  });
+}
