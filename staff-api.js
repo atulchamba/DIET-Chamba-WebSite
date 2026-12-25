@@ -10,7 +10,12 @@
 (function() {
   // The website's Apps Script web app (runs as the website owner; checks every sign-in session).
   const API_URL = 'https://script.google.com/macros/s/AKfycbwB2rDUAMR5ONnpwNdgiE5Jr6ok-08Ypo_eV1PlsrAzHpPRcyENtN0wGoZQpcHjLbJk/exec';
-  const STORE = 'dietStaff';   // { session, page, email } after "Sign in with Google" (staff.js)
+  // Shared with staff.js: this device's sign-in { session, page, email, seen }, the email to offer
+  // when it runs out, and the first page's data that came with the sign-in.
+  const STORE = 'dietStaff';
+  const HINT = 'dietStaffHint';
+  const FIRST = 'dietStaffFirst';
+  const SESSION_MS = (6 * 60 - 5) * 60000;   // the server keeps a sign-in 6 hours after its last use
   const PAGES = { admin: 'admin.html', members: 'staff-area.html' };
 
   function saved() {
@@ -19,8 +24,11 @@
   function forget() {
     try { localStorage.removeItem(STORE); } catch (e) { /* nothing saved */ }
   }
+  /** The sign-in has run out: the sign-in page offers the same account again. */
   function toSignIn() {
+    const email = saved().email;
     forget();
+    try { if (email) localStorage.setItem(HINT, JSON.stringify(email)); } catch (e) { /* only a help */ }
     location.replace('staff.html');
   }
 
@@ -49,6 +57,34 @@
 
   const session = String(saved().session || '');
   if (!/^[a-f0-9]{64}$/.test(session)) { toSignIn(); return; }
+  if (saved().seen && Date.now() - saved().seen > SESSION_MS) { toSignIn(); return; }
+
+  /** Notes that the server has just accepted this sign-in, which keeps it alive 6 more hours. */
+  function noteSeen() {
+    const s = saved();
+    if (s.session !== session) return;   // signed out or switched account in another tab
+    s.seen = Date.now();
+    try { localStorage.setItem(STORE, JSON.stringify(s)); } catch (e) { /* only a help */ }
+  }
+
+  // The data that came with the sign-in (staff.js), used once, for this page's first request.
+  let first = null;
+  try {
+    first = JSON.parse(sessionStorage.getItem(FIRST) || 'null');
+    sessionStorage.removeItem(FIRST);
+  } catch (e) { first = null; }
+  if (first && (first.session !== session || Date.now() - first.at > 60000)) first = null;
+
+  /** One server function: from the data that came with the sign-in when it is there, else the server. */
+  function call(request) {
+    if (first && request.fn === first.fn && !request.args.length) {
+      const answer = { ok: true, result: first.result };
+      first = null;
+      return Promise.resolve(answer);
+    }
+    return api(request).then(function(answer) { noteSeen(); return answer; });
+  }
+
   // Staff without a role have the Staff area only.
   if (window.STAFF_PAGE === 'admin' && saved().page === 'members') { location.replace(PAGES.members); return; }
 
@@ -82,7 +118,7 @@
           const request = name === 'staffCall'
             ? { api: 'call', session: args[0], fn: args[1], args: args[2] || [] }
             : { api: 'call', session: session, fn: name, args: args };
-          api(request).then(function(answer) {
+          call(request).then(function(answer) {
             if (ok) ok(answer.result, user);
           }, function(err) {
             if (/sign-in has run out/i.test(err.message)) { toSignIn(); return; }
