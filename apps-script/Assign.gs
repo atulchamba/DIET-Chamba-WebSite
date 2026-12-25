@@ -268,3 +268,46 @@ function startReply_(me, itemId) {
     lock.releaseLock();
   }
 }
+
+/**
+ * After an office reply: takes the letter off everyone who still had to act on it, so their
+ * reminders stop, and tells them (user, 25 Dec 2026). The history stays. Only items this person
+ * may reassign: a letter whose action is already reported keeps waiting for its review.
+ * replied: the reply's own item. Returns a sentence for the message. Never throws: the reply is saved.
+ */
+function unassignForReply_(me, replied) {
+  const docId = String(replied[LC['Document ID']]);
+  const freed = [];
+  try {
+    const by = assignerFor_(me.email);
+    if (!by || by.mode !== 'office') return '';
+    const who = peopleNames_()[me.email] || me.email;
+    const sh = lettersSheet_();
+    const lock = LockService.getScriptLock();
+    lock.waitLock(30000);
+    try {
+      readLetterItems_().forEach(function(x) {
+        const r = x.r;
+        if (String(r[LC['Document ID']]) !== docId || String(r[LC['ID']]) === String(replied[LC['ID']]) || !canReassign_(r, me)) return;
+        r[LC['Status']] = 'Unassigned';
+        addHistory_(r, me.email, 'Unassigned from ' + String(r[LC['Assignee Name']] || r[LC['Assignee Email']]) + ': ' + who + ' replied to the letter', '');
+        writeLetterItem_(sh, x.row, r);
+        freed.push(r);
+        audit_(me.email, 'LETTER_UNASSIGNED', String(r[LC['ID']]), String(r[LC['Assignee Name']]) + ' | replied by ' + who);
+      });
+    } finally {
+      lock.releaseLock();
+    }
+    if (!freed.length) return '';
+    const doc = documentsById_()[docId] || {};
+    freed.forEach(function(r) {
+      const to = normaliseEmail_(r[LC['Assignee Email']]);
+      if (to !== me.email) sendLetterMail_(to, 'No longer with you: ' + (doc.title || 'letter'),
+        who + ' has replied to this letter. It is no longer assigned to you, and you need not act on it.\n\n' + letterSummary_(doc, r));
+    });
+    return ' The letter is no longer assigned to ' + freed.map(function(r) { return String(r[LC['Assignee Name']] || r[LC['Assignee Email']]); }).join(', ') + '.';
+  } catch (e) {
+    console.error('Not unassigned after the reply: ' + e.message);
+    return ' WARNING: the letter could not be taken off the coordinator (' + e.message + '). It is still with them.';
+  }
+}

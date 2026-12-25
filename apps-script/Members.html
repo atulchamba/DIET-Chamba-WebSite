@@ -521,7 +521,7 @@ var ListTools = (function() {
       if (b && b.dataset.scope !== scope) setScope(b.dataset.scope);
     });
 
-    // Assign, Reassign and Take action on a document (LettersUi.html).
+    // Assign, Reassign and Reply on a document (LettersUi.html).
     document.getElementById('docs').addEventListener('click', event => {
       const b = event.target.closest('button[data-letter]');
       const d = b && allDocs.find(x => x.id === b.dataset.id);
