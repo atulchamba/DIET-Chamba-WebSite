@@ -708,14 +708,50 @@ document.addEventListener('DOMContentLoaded', function() {
     return `<fieldset class="lt-box lt-filerow" style="border:1px solid #e2e8f0;margin:0">
       <legend class="lt-meta">Letter file ${n} <button type="button" class="btn secondary small ltRemoveRow" title="Remove this row">✕ Remove</button></legend>
       <div class="lt-form">
+        <label class="lt-full">Choose the file (PDF, Word or photo) *<input class="ltFile" type="file" accept="${FILE_ACCEPT}"></label>
         <label>What is it *<select class="ltKind">${kinds.map(k => `<option>${e(k)}</option>`).join('')}</select></label>
         <label>Addressed to *<input class="ltTo" maxlength="300" value="${n === 1 ? e(i.sender) : ''}" placeholder="e.g. SPD Samagra Shiksha / all BEEOs / GHS Sarol"></label>
-        <label>Reference number<input class="ltRef" maxlength="100"></label>
-        <label>File *<input class="ltFile" type="file" accept="${FILE_ACCEPT}"></label>
+        <label>Reference number (optional)<input class="ltRef" maxlength="100"></label>
       </div></fieldset>`;
   }
 
+  /* ---------- The first step of every letter: one question, big buttons ----------
+     (user, 25 Dec 2026: the start of a new letter or a reply confused most people.)
+     Only the part of the chosen way is shown after that; "Change" comes back to the question
+     and keeps what was typed. */
+  const WAYS = {
+    ai: ['✍️', 'Write it with AI', 'Say it in simple words, Hindi or English. AI writes the formal letter on the office letterhead.'],
+    upload: ['📎', 'Upload my own letter', 'The letter is already written. Choose the file or a photo of it.'],
+    none: ['📝', 'No letter needed', 'Only write in a line what was done.']
+  };
+  function wayHtml(ways) {
+    return `<div class="lt-full" id="ltWay">
+        <p class="lt-ask" id="ltWayAsk"></p>
+        <div class="lt-ways" role="group" aria-labelledby="ltWayAsk">${ways.map(w => `<button type="button" class="lt-way${w === 'none' ? ' small' : ''}" data-way="${w}">
+          <span class="lt-wayicon" aria-hidden="true">${WAYS[w][0]}</span><span><strong>${WAYS[w][1]}</strong><span class="lt-meta">${WAYS[w][2]}</span></span></button>`).join('')}</div>
+      </div>
+      <div class="lt-full lt-waynow" id="ltWayNow" hidden><strong id="ltWayName"></strong>${ways.length > 1 ? '<button type="button" class="btn secondary small" id="ltWayChange">← Change</button>' : ''}</div>`;
+  }
+  // Returns { get(): the chosen way ('' while the question is shown), set(way), ask(question) }.
+  function bindWay(question, onChange) {
+    let way = '';
+    const set = w => {
+      way = w;
+      $('ltWay').hidden = !!w;
+      $('ltWayNow').hidden = !w;
+      if (w) $('ltWayName').textContent = WAYS[w][0] + ' ' + WAYS[w][1];
+      dlgMsg('', true);
+      onChange(w);
+    };
+    const ask = q => { $('ltWayAsk').textContent = q; set(''); };
+    $('ltWay').addEventListener('click', ev => { const b = ev.target.closest('[data-way]'); if (b) set(b.dataset.way); });
+    if ($('ltWayChange')) $('ltWayChange').addEventListener('click', () => { set(''); $('ltWay').querySelector('[data-way]').focus(); });
+    $('ltWayAsk').textContent = question;
+    return { get: () => way, set: set, ask: ask };
+  }
+
   function actDialog(i, done) {
+    const ways = (data.canUseAi && !i.isSchool ? ['ai'] : []).concat(['upload', 'none']);
     openDialog(`<h2>${i.isReply ? 'Reply to this letter' : i.isNew ? "Send the corrected letter" : "Report ATR (action taken report)"}</h2>
       <p class="lt-meta">${e(i.title)}${i.due ? ' · due ' + e(i.due) : ''}</p>
       ${i.unassigns ? `<p class="lt-box">This letter is with <strong>${e(i.unassigns)}</strong>. When you send your reply it is unassigned from them, and they are told by email.</p>` : ''}
@@ -723,23 +759,60 @@ document.addEventListener('DOMContentLoaded', function() {
       ${i.docUrl ? `<p><a class="btn secondary" href="${e(i.docUrl)}" target="_blank" rel="noopener">📄 Open the letter</a> <span class="lt-meta">opens in a new tab, this form stays here</span></p>` : ''}
       ${i.status === 'Returned' && i.reviewComment ? `<p class="lt-box"><strong>Returned:</strong> ${e(i.reviewComment)}</p>` : ''}
       <form id="ltActForm" class="lt-form">
-        <label class="lt-full">${i.isReply ? 'Your reply in short' : 'What was done'} *<textarea id="ltActNote" required maxlength="2000" placeholder="e.g. Reply sent to SPD; all BEEOs asked to send the information by 24 Dec"></textarea></label>
-        <label class="lt-full">Verbal orders followed (optional, one line)<input id="ltOrders" maxlength="500" placeholder="e.g. Principal (discussed 19 Dec): ask all BEEOs for the data by 24 Dec"></label>
-        ${i.overdue ? `<label class="lt-full" style="color:#b42318">Reason for the delay * <span class="lt-meta">(the letter was due ${e(i.due)})</span><input id="ltDelay" required maxlength="500"></label>` : ''}
-        <div class="lt-full" id="ltRows" style="display:grid;gap:10px">${letterRow(1, i)}</div>
-        <div class="lt-full lt-acts" style="margin:0">
-          <button type="button" class="btn secondary" id="ltAddRow">📎 Upload another letter file</button>
-          ${data.canUseAi && !i.isSchool ? '<button type="button" class="btn secondary" id="ltAiOpen">✍️ Write a letter with AI</button>' : ''}
-          <label style="flex-direction:row;font-weight:400;align-items:center"><input type="checkbox" id="ltNoFile"> No letter to attach</label>
-        </div>
+        ${wayHtml(ways)}
         <div class="lt-full" id="ltAiPanel" hidden></div>
-        ${linkerHtml()}
-        <p class="lt-full lt-meta">Each letter is saved on the website as a private draft linked to this letter. ${i.isReply
-          ? (i.isSchool ? 'Your reply goes to DIET Chamba, who will accept it or return it with a comment.' : 'Your reply then waits in “My letters” (To review): press Close there to approve it for issue.')
-          : 'A Publisher can publish it if it should be on the website.'}</p>
-        ${(data.despatchClerks || []).length && !i.isSchool ? `<label class="lt-full" style="flex-direction:row;font-weight:400;align-items:center;gap:6px"><input type="checkbox" id="ltEmailDespatch" checked> Email the letter(s) I wrote to ${e(data.despatchClerks.map(p => p.name).join(', '))} (Dispatch) for dispatch numbers</label>` : ''}
-        <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltActBtn">${i.isReply ? 'Send reply' : 'Send for review'}</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div>
+        <div class="lt-full" id="ltRows" style="display:grid;gap:10px" hidden></div>
+        <div class="lt-full lt-acts" id="ltAddRowBox" style="margin:0" hidden><button type="button" class="btn secondary" id="ltAddRow">📎 Upload another letter file</button></div>
+        <div class="lt-full lt-form lt-finish" id="ltFinish" hidden>
+          <label class="lt-full">${i.isReply ? 'Your reply in short' : 'What was done'} *<textarea id="ltActNote" required maxlength="2000" placeholder="e.g. Reply sent to SPD; all BEEOs asked to send the information by 24 Dec"></textarea></label>
+          ${i.overdue ? `<label class="lt-full" style="color:#b42318">Reason for the delay * <span class="lt-meta">(the letter was due ${e(i.due)})</span><input id="ltDelay" required maxlength="500"></label>` : ''}
+          <details class="lt-full lt-box lt-more"><summary><strong>More</strong> <span class="lt-meta">(optional: verbal orders, documents already on the website)</span></summary>
+            <div class="lt-form">
+              <label class="lt-full">Verbal orders followed (one line)<input id="ltOrders" maxlength="500" placeholder="e.g. Principal (discussed 19 Dec): ask all BEEOs for the data by 24 Dec"></label>
+              ${linkerHtml()}
+            </div></details>
+          ${(data.despatchClerks || []).length && !i.isSchool ? `<label class="lt-full" id="ltEmailDespatchBox" style="flex-direction:row;font-weight:400;align-items:center;gap:6px"><input type="checkbox" id="ltEmailDespatch" checked> Email the letter(s) I wrote to ${e(data.despatchClerks.map(p => p.name).join(', '))} (Dispatch) for dispatch numbers</label>` : ''}
+          <p class="lt-full lt-meta" style="margin:0"><span id="ltSavedNote">Each letter is saved on the website as a private draft linked to this letter. </span>${i.isReply
+            ? (i.isSchool ? 'Your reply goes to DIET Chamba, who will accept it or return it with a comment.' : 'Your reply then waits in “My letters” (To review): press Close there to approve it for issue.')
+            : 'A Publisher can publish it if it should be on the website.'}</p>
+        </div>
+        <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltActBtn" hidden>${i.isReply ? 'Send reply' : 'Send for review'}</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div>
       </form><p id="ltDlgMsg" class="lt-msg"></p>`);
+    const rowsNow = () => Array.from(document.querySelectorAll('.lt-filerow'));
+    const hasFile = row => row.querySelector('.ltFile').files.length > 0;
+    let ai = null;        // the AI part, made when it is first chosen
+    let autoNote = '';    // "What was done" filled in from the AI letter, until the person changes it
+    const fillNote = text => {
+      const el = $('ltActNote');
+      if (!text || (el.value.trim() && el.value !== autoNote)) return;
+      el.value = autoNote = text;
+    };
+    // Shows the part of the chosen way. Letters already added always stay in view: they are sent too.
+    const show = () => {
+      const w = way.get();
+      if (w === 'upload' && !rowsNow().length) $('ltRows').insertAdjacentHTML('beforeend', letterRow(1, i));
+      if (w === 'ai' && !ai) {
+        ai = aiPanel(i, aiFiles, { linked: linker.docs, addLabel: '➕ Add another letter', onDraft: show,
+          onKept: () => { ai = null; way.ask('Another letter: how will you make it? If there is none, send it below.'); } });
+      }
+      $('ltAiPanel').hidden = w !== 'ai';
+      rowsNow().forEach(r => { r.hidden = w !== 'upload' && !hasFile(r); });
+      const added = aiFiles.some(Boolean) || rowsNow().some(hasFile);
+      $('ltRows').hidden = w !== 'upload' && !added;
+      $('ltWay').querySelector('[data-way=none]').hidden = added;   // a letter is there already
+      $('ltAddRowBox').hidden = w !== 'upload';
+      const ready = w === 'upload' || w === 'none' || added || (w === 'ai' && ai.drafted());
+      $('ltFinish').hidden = !ready;
+      $('ltActBtn').hidden = !ready;
+      const letters = w !== 'none' || added;
+      $('ltSavedNote').hidden = !letters;
+      if ($('ltEmailDespatchBox')) $('ltEmailDespatchBox').hidden = !letters;
+      if (w === 'ai' && ai.drafted()) fillNote(ai.summary());
+    };
+    const aiFiles = [];
+    const linker = bindLinker(docs => { if (ai) ai.linkedChanged(docs); });
+    const way = bindWay(i.isReply ? 'How do you want to reply?' : i.isNew ? 'How will you make the corrected letter?' : 'How do you want to answer this letter?', show);
+    if (ways.length === 1) way.set(ways[0]);
     $('ltAddRow').addEventListener('click', () => {
       const n = document.querySelectorAll('.lt-filerow').length + 1;
       if (n > (data.maxFiles || 6)) { dlgMsg('At most ' + (data.maxFiles || 6) + ' letters at a time.', false); return; }
@@ -747,18 +820,24 @@ document.addEventListener('DOMContentLoaded', function() {
       const rows = document.querySelectorAll('.lt-filerow');
       rows[rows.length - 1].querySelector('.ltKind').selectedIndex = 1;
     });
-    // "✕ Remove" on an upload row; the rows left are numbered again.
+    // "✕ Remove" on an upload row (the rows left are numbered again), "Remove" on an AI letter.
     $('ltRows').addEventListener('click', ev => {
+      const a = ev.target.closest('[data-airemove]');
+      if (a) { aiFiles[Number(a.dataset.airemove)] = null; a.closest('.lt-airow').remove(); show(); return; }
       const b = ev.target.closest('.ltRemoveRow');
       if (!b) return;
       b.closest('.lt-filerow').remove();
+      show();
       document.querySelectorAll('.lt-filerow legend').forEach((l, n) => { l.firstChild.textContent = 'Letter file ' + (n + 1) + ' '; });
     });
-    const aiFiles = [];
-    const linker = bindLinker();
-    if ($('ltAiOpen')) $('ltAiOpen').addEventListener('click', () => aiPanel(i, aiFiles, { linked: linker.docs }));
+    // Enter in a box of the AI part must not send the half-made letter.
+    $('ltAiPanel').addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.tagName === 'INPUT') ev.preventDefault(); });
     $('ltActForm').addEventListener('submit', async ev => {
       ev.preventDefault();
+      if ($('ltActBtn').hidden || $('ltActBtn').disabled) return;
+      if (way.get() === 'ai' && ai && !ai.drafted() && $('aiPoints').value.trim()) {
+        dlgMsg('Press “Write the letter” first, or “← Change” to leave this letter out.', false); return;
+      }
       const files = aiFiles.filter(Boolean);
       try {
         for (const row of document.querySelectorAll('.lt-filerow')) {
@@ -771,16 +850,23 @@ document.addEventListener('DOMContentLoaded', function() {
       } catch (err) { dlgMsg(errText(err), false); return; }
       let linked = [];
       try { linked = await linker.get(); } catch (err) { dlgMsg(errText(err), false); return; }
-      if ($('aiDraft') && !$('ltAiPanel').hidden && !$('aiDraft').hidden) {
-        dlgMsg('Your AI letter is not added yet: press “Add this letter (PDF)” under it, or “Close” to drop it.', false); return;
+      $('ltActBtn').disabled = true;
+      // The AI letter on the screen goes with the report: its PDF is made now.
+      if (way.get() === 'ai' && ai && ai.drafted()) {
+        if (files.length >= (data.maxFiles || 6)) { $('ltActBtn').disabled = false; dlgMsg('At most ' + (data.maxFiles || 6) + ' letters at a time.', false); return; }
+        fillNote(ai.summary());
+        dlgMsg('Making the PDF… (fitting it to the pages can take up to half a minute)', true);
+        try { files.push(await ai.pdf()); } catch (err) { $('ltActBtn').disabled = false; dlgMsg(errText(err), false); return; }
       }
-      if (!files.length && !linked.length && !$('ltNoFile').checked) {
-        dlgMsg('No letter is attached. Choose a file in a “Letter file” row, write one with AI, or tick “No letter to attach”. Rows you do not need can be removed with ✕ Remove.', false); return;
+      const none = way.get() === 'none';
+      if (!files.length && !linked.length && !none) {
+        $('ltActBtn').disabled = false;
+        dlgMsg('No letter is attached. Choose the file of your letter, or press “← Change” to write it with AI or to send without a letter.', false); return;
       }
       $('ltActBtn').disabled = true; dlgMsg('Saving' + (files.length ? ' ' + files.length + ' letter(s)' : '') + '…', true);
       staffRun().withSuccessHandler(res => finished(res, done))
         .withFailureHandler(err => { $('ltActBtn').disabled = false; dlgMsg(errText(err), false); })
-        .submitLetterAction({ itemId: i.id, reply: !!i.fromList, note: $('ltActNote').value, files: files, noFile: $('ltNoFile').checked,
+        .submitLetterAction({ itemId: i.id, reply: !!i.fromList, note: $('ltActNote').value, files: files, noFile: none,
           linkedIds: linked.map(d => d.id), orders: $('ltOrders').value, delayReason: $('ltDelay') ? $('ltDelay').value : '',
           emailDespatchClerk: !!($('ltEmailDespatch') && $('ltEmailDespatch').checked) });
     });
@@ -788,8 +874,10 @@ document.addEventListener('DOMContentLoaded', function() {
 
   /* ---------- Write a letter with AI: simple words in, formal letter (PDF) out ---------- */
   // opts: { fresh: true for a new letter (no original letter), linked(): documents attached by
-  //         number (listed as enclosures), onAdd(file): instead of adding the PDF to the report,
-  //         addLabel: that button's text }.
+  //         number (listed as enclosures), onDraft(): a draft is ready to check, addLabel and
+  //         onKept(): the button that keeps this letter and starts another (not on a new letter) }.
+  // Returns { drafted(), summary(), subject(), priority(), pdf(): Promise of the file,
+  //           linkedChanged(docs) }. The dialog's own Send button sends the letter.
   function aiPanel(i, aiFiles, opts) {
     opts = opts || {};
     const fresh = !!opts.fresh;
@@ -800,11 +888,10 @@ document.addEventListener('DOMContentLoaded', function() {
     // One list of offices for "Send to" and "Copy to" (sheet "Addressees"), most senior first.
     const offices = (data.aiCopyTo || []).map(k => typeof k === 'string' ? { name: k } : k);
     p.innerHTML = `<fieldset class="lt-box" style="border:1px solid #bfd3ea;margin:0;background:#f5f9fe">
-      <legend><strong>Write a letter with AI</strong></legend>
+      <legend><strong>Tell the AI about the letter</strong></legend>
       <div class="lt-form">
         <label>What kind of letter *<select id="aiKind">${kinds.map(k => `<option>${e(k)}</option>`).join('')}</select></label>
         <label>Letter from (letterhead and signature)<select id="aiSender">${(data.aiSenders || []).map(x => `<option>${e(x.name)}</option>`).join('')}</select></label>
-        <label>Language<select id="aiLang"><option>English</option><option value="Hindi">हिन्दी (Hindi)</option></select></label>
         <label class="lt-full" id="aiToSender">To *<textarea id="aiTo" rows="2" maxlength="1500">${e(i.sender || '')}</textarea></label>
         <div class="lt-full" id="aiToField" hidden>
           <button type="button" class="btn secondary lt-pickbtn" data-pick="aiWhoDlg">📋 Send to * <span class="lt-meta">(tap to choose)</span></button>
@@ -826,6 +913,13 @@ document.addEventListener('DOMContentLoaded', function() {
 The Headmaster, GHS Sarol
 The Principal, GSSS Tissa"></textarea></label>
         </div>
+        <label id="aiByField" hidden>Information needed by<input id="aiBy" type="date" min="${today()}"></label>
+        <label class="lt-full">What should the letter say? (simple words, Hindi or English) *
+          <textarea id="aiPoints" maxlength="3000" rows="5" placeholder="e.g. All BEEOs to send the number of SC/ST students school-wise by 24 Dec. Reply to Deputy Commissioner that the review report has been sent to all blocks."></textarea></label>
+        <p class="lt-full lt-meta" style="margin:0">Tip: on a phone, tap the microphone on your keyboard to speak instead of typing.</p>
+        <details class="lt-full lt-box lt-more"><summary><strong>More</strong> <span class="lt-meta">(language, copies to other offices${fresh ? '' : ', original letter'})</span><span class="lt-meta lt-moresum" id="aiMoreSum"></span></summary>
+          <div class="lt-form">
+        <label>Language<select id="aiLang"><option>English</option><option value="Hindi">हिन्दी (Hindi)</option></select></label>
         <div class="lt-full">
           <button type="button" class="btn secondary lt-pickbtn" data-pick="aiCopyDlg">📋 Copy for information to <span class="lt-meta">(optional, tap to choose)</span></button>
           <div id="aiCopySum" class="lt-picksum">No copies.</div>
@@ -843,14 +937,10 @@ The Principal, GSSS Tissa"></textarea></label>
           <label style="margin-top:6px">Other offices for a copy (one per line)<textarea id="aiCopyOther" rows="2" maxlength="600" placeholder="e.g. The Joint Director (Samagra Shiksha), Shimla"></textarea></label>
         </div>
         <label class="lt-full" style="flex-direction:row;font-weight:400;align-items:center;gap:6px" id="aiEncloseField"${fresh ? ' hidden' : ''}><input type="checkbox" id="aiEnclose"> Send a copy of the original letter with it (listed under “Encl.” below the signature)</label>
-        <label id="aiByField" hidden>Information needed by<input id="aiBy" type="date" min="${today()}"></label>
-        <label class="lt-full">What should the letter say? (simple words, Hindi or English) *
-          <textarea id="aiPoints" maxlength="3000" rows="5" placeholder="e.g. All BEEOs to send the number of SC/ST students school-wise by 24 Dec. Reply to Deputy Commissioner that the review report has been sent to all blocks."></textarea></label>
-        <p class="lt-full lt-meta" style="margin:0">Tip: on a phone, tap the microphone on your keyboard to speak instead of typing.</p>
-        <div class="lt-full lt-acts" style="margin:0"><button type="button" class="btn" id="aiDraftBtn">Draft with AI</button>
-          <button type="button" class="btn secondary" id="aiClose">Close</button></div>
+          </div></details>
+        <div class="lt-full lt-acts" style="margin:0"><button type="button" class="btn" id="aiDraftBtn">Write the letter</button></div>
         <div class="lt-full" id="aiDraft" hidden>
-          <p class="lt-meta">Check and correct the draft. Nothing is saved until you press “Add this letter”.</p>
+          <p class="lt-meta">Check and correct the letter. Nothing is saved until you send it with the button at the bottom.</p>
           <div class="lt-form">
             <label>Letter no. <span class="lt-meta" id="aiPrefix"></span><input id="aiRef" maxlength="100" placeholder="rest of the number, e.g. 2026-27/123"></label>
             <label>Dated<input id="aiDated" type="date" value="${today()}"></label>
@@ -867,8 +957,8 @@ The Principal, GSSS Tissa"></textarea></label>
             <label class="lt-full">Earlier letters on this subject (optional, one per line; printed as “In this context also read the earlier communications”)<textarea id="aiEarlier" rows="2" maxlength="1500" placeholder="Ref. No. EDN-CHM-DIET-123/2026 dated 01-10-2026"></textarea></label>
           </div>
           <div class="lt-acts"><button type="button" class="btn secondary" id="aiViewBtn">👁 View PDF</button>
-            <button type="button" class="btn" id="aiAddBtn">${e(opts.addLabel || 'Add this letter (PDF)')}</button>
-            <button type="button" class="btn secondary" id="aiAgain">Draft again</button></div>
+            <button type="button" class="btn secondary" id="aiAgain">↻ Write it again</button>
+            ${opts.onKept ? `<button type="button" class="btn secondary" id="aiAddBtn">${e(opts.addLabel)}</button>` : ''}</div>
           <p id="aiPdfLink" class="lt-meta" hidden></p>
         </div>
         <p id="aiMsg" class="lt-msg lt-full"></p>
@@ -950,8 +1040,15 @@ The Principal, GSSS Tissa"></textarea></label>
     });
     $('aiKind').addEventListener('change', field);
     $('aiAllBlocks').addEventListener('change', () => { $('aiBlocks').hidden = $('aiAllBlocks').checked; });
-    $('aiClose').addEventListener('click', () => { p.hidden = true; p.innerHTML = ''; });
+    // The closed "More" part says what is chosen inside it.
+    const moreSummary = () => {
+      const n = document.querySelectorAll('.aiCopy:checked').length + $('aiCopyOther').value.split('\n').filter(x => x.trim()).length;
+      $('aiMoreSum').textContent = 'Now: ' + [$('aiLang').value, n ? n + (n === 1 ? ' copy' : ' copies') : 'no copies']
+        .concat($('aiEnclose').checked && !fresh ? ['original letter goes with it'] : []).join(' · ');
+    };
+    p.addEventListener('change', moreSummary);
     field();
+    moreSummary();
     const draft = () => {
       const to = recipients();
       if (!$('aiPoints').value.trim()) { aiMsg('Write in simple words what the letter should say.', false); return; }
@@ -972,6 +1069,7 @@ The Principal, GSSS Tissa"></textarea></label>
           $('aiRefLine').value = (typedTo() ? 'Your letter No. ' : 'Letter No. ') + i.reference + (i.dated ? ' dated ' + i.dated : '') +
             (typedTo() || !i.sender ? '' : ' of the ' + i.sender.replace(/^the\s+/i, '')) + '.';
         }
+        if (opts.onDraft) opts.onDraft();
         $('aiDraft').scrollIntoView({ behavior: 'smooth', block: 'start' });
       }).withFailureHandler(err => { $('aiDraftBtn').disabled = false; aiMsg(errText(err), false); })
         .draftLetterWithAi({ itemId: i.id, kind: $('aiKind').value, points: $('aiPoints').value, to: to,
@@ -980,8 +1078,8 @@ The Principal, GSSS Tissa"></textarea></label>
     };
     $('aiDraftBtn').addEventListener('click', draft);
     $('aiAgain').addEventListener('click', draft);
-    // The PDF is made on the server; "View PDF" shows it before it is added to the report.
-    // A PDF already made for exactly these words is reused by "Add this letter".
+    // The PDF is made on the server; "View PDF" shows it before it is sent.
+    // A PDF already made for exactly these words is reused when the letter is sent.
     const pdfPayload = () => ({ itemId: i.id, kind: $('aiKind').value, to: $('aiDTo').value, subject: $('aiSubject').value,
       body: $('aiBody').value, signature: $('aiSign').value, copyTo: $('aiDCopy').value, enclosures: $('aiEncl').value,
       sender: $('aiSender').value, language: $('aiLang').value, referenceNumber: $('aiRef').value, dated: $('aiDated').value,
@@ -998,24 +1096,25 @@ The Principal, GSSS Tissa"></textarea></label>
       const url = pdfUrl(file);
       return `<a href="${url}" target="_blank" rel="noopener">Open the PDF</a> · <a href="${url}" download="${e(file.fileName)}">Download</a>`;
     };
-    const makePdf = (busyBtn, done) => {
+    const makePdf = (busyBtn, done, failed) => {
       const payload = pdfPayload();
       const key = JSON.stringify(payload);
       if (made && made.key === key) { done(made.file); return; }
-      busyBtn.disabled = true; aiMsg('Making the PDF… (fitting it to the pages can take up to half a minute)', true);
+      if (busyBtn) busyBtn.disabled = true;
+      aiMsg('Making the PDF… (fitting it to the pages can take up to half a minute)', true);
       staffRun().withSuccessHandler(file => {
-        busyBtn.disabled = false; aiMsg('', true);
+        if (busyBtn) busyBtn.disabled = false;
+        aiMsg('', true);
         made = { key: key, file: file };
         done(file);
-      }).withFailureHandler(err => { busyBtn.disabled = false; aiMsg(errText(err), false); })
+      }).withFailureHandler(err => { if (busyBtn) busyBtn.disabled = false; aiMsg(errText(err), false); if (failed) failed(err); })
         .makeLetterPdf(payload);
     };
     $('aiViewBtn').addEventListener('click', () => makePdf($('aiViewBtn'), file => {
       $('aiPdfLink').hidden = false;
       $('aiPdfLink').innerHTML = '📄 ' + viewLinks(file) + ' — if it needs a change, correct the text above and press “View PDF” again.';
     }));
-    $('aiAddBtn').addEventListener('click', () => {
-      if (opts.onAdd) { makePdf($('aiAddBtn'), file => opts.onAdd(file, { subject: $('aiSubject').value, ref: $('aiRef').value })); return; }
+    if ($('aiAddBtn')) $('aiAddBtn').addEventListener('click', () => {
       const chosen = Array.from(document.querySelectorAll('.lt-filerow .ltFile')).filter(x => x.files.length).length;
       if (aiFiles.filter(Boolean).length + chosen >= (data.maxFiles || 6)) { aiMsg('At most ' + (data.maxFiles || 6) + ' letters at a time.', false); return; }
       makePdf($('aiAddBtn'), file => {
@@ -1023,20 +1122,28 @@ The Principal, GSSS Tissa"></textarea></label>
         const n = aiFiles.filter(Boolean).length;
         $('ltRows').insertAdjacentHTML('beforeend', `<div class="lt-box lt-airow" style="border:1px solid #bbf7d0;background:#f0fdf4;margin:0">
           <strong>Letter written with AI ${n}:</strong> ${e(file.kind)} · to ${e(file.addressedTo)}<div class="lt-meta">${e(file.fileName)} · ${viewLinks(file)}</div>
-          <div class="lt-meta">Press “Write a letter with AI” again for another letter (e.g. a reply and a request for data).</div>
           <button type="button" class="btn secondary small" data-airemove="${aiFiles.length - 1}">Remove</button></div>`);
-        if (!$('ltActNote').value.trim()) $('ltActNote').value = file.kind + ': ' + $('aiSubject').value;
-        p.hidden = true; p.innerHTML = '';
-        msg('');
+        p.innerHTML = '';
+        opts.onKept();
       });
     });
-    if ($('ltRows')) $('ltRows').onclick = ev => {
-      const b = ev.target.closest('[data-airemove]');
-      if (!b) return;
-      aiFiles[Number(b.dataset.airemove)] = null;
-      b.closest('.lt-airow').remove();
+    // Documents attached by number after the draft was written are added to its "Encl.:" list.
+    const linkedLine = d => d.title + (d.reference ? ' (No. ' + d.reference + ')' : '');
+    let listed = (opts.linked ? opts.linked() : []).map(linkedLine);
+    return {
+      drafted: () => !$('aiDraft').hidden,
+      summary: () => $('aiKind').value + ': ' + $('aiSubject').value,
+      subject: () => $('aiSubject').value,
+      priority: () => $('aiPrio').value,
+      pdf: () => new Promise((resolve, reject) => makePdf(null, resolve, reject)),
+      linkedChanged: docs => {
+        const now = docs.map(linkedLine);
+        if (!$('aiDraft').hidden) {
+          $('aiEncl').value = $('aiEncl').value.split('\n').filter(x => x.trim() && listed.indexOf(x) < 0).concat(now).join('\n');
+        }
+        listed = now;
+      }
     };
-    p.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   function reviewDialog(i, decision) {
@@ -1060,77 +1167,96 @@ The Principal, GSSS Tissa"></textarea></label>
   function newLetterDialog() {
     const reviewers = data.reviewers || [];
     const cats = data.categories || [];
+    const ways = (data.canUseAi ? ['ai'] : []).concat(['upload']);
     openDialog(`<h2>✍ New letter</h2>
-      <p class="lt-meta">Write a new letter (not a reply to a letter on the website). It gets its own document number and goes to the person you choose for review: they Close it (approved) or Return it with a comment.</p>
       <div class="lt-form">
-        <label>Send for review to *<select id="nlReviewer"><option value="">Choose…</option>${reviewers.map(r =>
-          `<option value="${e(r.email)}">${e(r.name)}${r.role ? ' (' + e(r.role) + ')' : ''}</option>`).join('')}</select></label>
-        <label>Priority<select id="nlPriority">${prioOptions('Ordinary')}</select></label>
-        <label>Category<select id="nlCategory">${cats.map(c => `<option${/^miscellaneous$/i.test(c) ? ' selected' : ''}>${e(c)}</option>`).join('')}</select></label>
-        ${linkerHtml()}
-        <label class="lt-full">Enclosure files (optional: annexures, lists, sheets)<input id="nlEncl" type="file" multiple accept="${FILE_ACCEPT}"></label>
-        <label class="lt-full">Note for the reviewer (optional)<textarea id="nlNote" rows="2" maxlength="2000"></textarea></label>
-        <div class="lt-full lt-acts" style="margin:0">
-          ${data.canUseAi ? '<button type="button" class="btn" id="nlAi">✍️ Write it with AI</button>' : ''}
-          <button type="button" class="btn secondary" id="nlUploadOpen">📎 Upload a letter I wrote</button>
-          <button type="button" class="btn secondary" data-lt="cancel">Cancel</button>
-        </div>
+        ${wayHtml(ways)}
+        <div class="lt-full" id="ltAiPanel" hidden></div>
         <fieldset class="lt-full lt-box" id="nlUpload" hidden style="border:1px solid #e2e8f0;margin:0">
-          <legend class="lt-meta">The letter's file</legend>
+          <legend><strong>Your letter</strong></legend>
           <div class="lt-form">
-            <label>What is it *<select id="nlKind">${(data.newKinds || []).concat(['Other']).map(k => `<option>${e(k)}</option>`).join('')}</select></label>
-            <label>Subject *<input id="nlSubject" maxlength="400"></label>
+            <label class="lt-full">Choose the file (PDF, Word or photo) *<input id="nlFile" type="file" accept="${FILE_ACCEPT}"></label>
+            <label class="lt-full">Subject *<input id="nlSubject" maxlength="400"></label>
             <label>Addressed to *<input id="nlTo" maxlength="300"></label>
-            <label>Reference number<input id="nlRef" maxlength="100"></label>
-            <label class="lt-full">File *<input id="nlFile" type="file" accept="${FILE_ACCEPT}"></label>
-            <div class="lt-full lt-acts" style="margin:0"><button type="button" class="btn" id="nlSend">Send for review</button></div>
+            <label>What is it *<select id="nlKind">${(data.newKinds || []).concat(['Other']).map(k => `<option>${e(k)}</option>`).join('')}</select></label>
+            <label>Reference number (optional)<input id="nlRef" maxlength="100"></label>
           </div>
         </fieldset>
-        <div class="lt-full" id="ltAiPanel" hidden></div>
+        <div class="lt-full lt-form lt-finish" id="nlFinish" hidden>
+          <label class="lt-full">Send for review to *<select id="nlReviewer"><option value="">Choose…</option>${reviewers.map(r =>
+            `<option value="${e(r.email)}">${e(r.name)}${r.role ? ' (' + e(r.role) + ')' : ''}</option>`).join('')}</select>
+            <span class="lt-meta">They approve the letter (Close) or return it to you with a comment.</span></label>
+          <details class="lt-full lt-box lt-more"><summary><strong>More</strong> <span class="lt-meta">(optional: category, note, enclosures)</span></summary>
+            <div class="lt-form">
+              <label id="nlPriorityBox">Priority<select id="nlPriority">${prioOptions('Ordinary')}</select></label>
+              <label>Category<select id="nlCategory">${cats.map(c => `<option${/^miscellaneous$/i.test(c) ? ' selected' : ''}>${e(c)}</option>`).join('')}</select></label>
+              <label class="lt-full">Note for the reviewer<textarea id="nlNote" rows="2" maxlength="2000"></textarea></label>
+              <label class="lt-full">Enclosure files (annexures, lists, sheets)<input id="nlEncl" type="file" multiple accept="${FILE_ACCEPT}"></label>
+              ${linkerHtml()}
+            </div></details>
+        </div>
+        <div class="lt-full lt-acts"><button type="button" class="btn" id="nlSend" hidden>Send for review</button><button type="button" class="btn secondary" data-lt="cancel">Cancel</button></div>
       </div>
       <p id="ltDlgMsg" class="lt-msg"></p>`);
-    const linker = bindLinker();
+    let ai = null;   // the AI part, made when it is first chosen
+    const linker = bindLinker(docs => { if (ai) ai.linkedChanged(docs); });
+    const show = () => {
+      const w = way.get();
+      if (w === 'ai' && !ai) {
+        ai = aiPanel({ id: '', sender: '', title: '', reference: '', priority: 'Ordinary' }, [], { fresh: true, linked: linker.docs, onDraft: show });
+      }
+      $('ltAiPanel').hidden = w !== 'ai';
+      $('nlUpload').hidden = w !== 'upload';
+      $('nlPriorityBox').hidden = w === 'ai';   // the AI letter has its own priority mark
+      const ready = w === 'upload' || (w === 'ai' && ai.drafted());
+      $('nlFinish').hidden = !ready;
+      $('nlSend').hidden = !ready;
+    };
+    const way = bindWay('How do you want to make the letter?', show);
+    if (ways.length === 1) way.set(ways[0]);
     let busy = false;
     // Saves the letter, then its enclosure files one by one.
-    const send = (file, meta, btn) => {
-      if (busy) return;
-      if (!$('nlReviewer').value) { dlgMsg('Choose who should review the letter.', false); $('nlReviewer').focus(); return; }
-      linker.get().then(linked => {
-        busy = true; if (btn) btn.disabled = true;
-        dlgMsg('Saving the letter…', true);
-        staffRun().withSuccessHandler(res => {
-          const files = Array.from($('nlEncl').files || []);
-          const notes = [res.message];
-          const next = () => {
-            const f = files.shift();
-            if (!f) { closeDialog(); msg(notes.join(' '), true); view = 'done'; load(); return; }
-            dlgMsg('Adding enclosure ' + f.name + '…', true);
-            readFile(f).then(r => staffRun().withSuccessHandler(x => { notes.push(x.message); next(); })
-              .withFailureHandler(err => { notes.push(f.name + ': ' + errText(err)); next(); })
-              .addEnclosure({ parentId: res.docId, data: r.data, fileName: r.fileName, mimeType: r.mimeType, title: f.name.replace(/\.[^.]+$/, '') }))
-              .catch(err => { notes.push(errText(err)); next(); });
-          };
-          next();
-        }).withFailureHandler(err => { busy = false; if (btn) btn.disabled = false; dlgMsg(errText(err), false); })
-          .createNewLetter(Object.assign({ reviewer: $('nlReviewer').value, category: $('nlCategory').value, priority: $('nlPriority').value,
-            note: $('nlNote').value, linkedIds: linked.map(d => d.id) }, meta, { file: file }));
-      }).catch(err => dlgMsg(errText(err), false));
+    const send = (file, meta, linked) => {
+      dlgMsg('Saving the letter…', true);
+      staffRun().withSuccessHandler(res => {
+        const files = Array.from($('nlEncl').files || []);
+        const notes = [res.message];
+        const next = () => {
+          const f = files.shift();
+          if (!f) { closeDialog(); msg(notes.join(' '), true); view = 'done'; load(); return; }
+          dlgMsg('Adding enclosure ' + f.name + '…', true);
+          readFile(f).then(r => staffRun().withSuccessHandler(x => { notes.push(x.message); next(); })
+            .withFailureHandler(err => { notes.push(f.name + ': ' + errText(err)); next(); })
+            .addEnclosure({ parentId: res.docId, data: r.data, fileName: r.fileName, mimeType: r.mimeType, title: f.name.replace(/\.[^.]+$/, '') }))
+            .catch(err => { notes.push(errText(err)); next(); });
+        };
+        next();
+      }).withFailureHandler(err => { busy = false; $('nlSend').disabled = false; dlgMsg(errText(err), false); })
+        .createNewLetter(Object.assign({ reviewer: $('nlReviewer').value, category: $('nlCategory').value, priority: $('nlPriority').value,
+          note: $('nlNote').value, linkedIds: linked.map(d => d.id) }, meta, { file: file }));
     };
-    if ($('nlAi')) $('nlAi').addEventListener('click', () => {
-      $('nlUpload').hidden = true;
-      aiPanel({ id: '', sender: '', title: '', reference: '', priority: $('nlPriority').value }, [], { fresh: true, linked: linker.docs,
-        addLabel: 'Save and send for review',
-        onAdd: (file, m) => send({ data: file.data, fileName: file.fileName, mimeType: file.mimeType, source: file.source, sourceSig: file.sourceSig },
-          { kind: file.kind, subject: m.subject, addressedTo: file.addressedTo, referenceNumber: file.referenceNumber }, $('aiAddBtn')) });
-    });
-    $('nlUploadOpen').addEventListener('click', () => { $('nlUpload').hidden = false; $('ltAiPanel').hidden = true; });
     $('nlSend').addEventListener('click', async () => {
-      const f = $('nlFile').files[0];
-      if (!f) { dlgMsg('Choose the letter\'s file.', false); return; }
-      if (!$('nlSubject').value.trim() || !$('nlTo').value.trim()) { dlgMsg('Write the subject and whom the letter is addressed to.', false); return; }
-      let r;
-      try { r = await readFile(f); } catch (err) { dlgMsg(errText(err), false); return; }
-      send(r, { kind: $('nlKind').value, subject: $('nlSubject').value, addressedTo: $('nlTo').value, referenceNumber: $('nlRef').value }, $('nlSend'));
+      if (busy) return;
+      const withAi = way.get() === 'ai';
+      if (!withAi) {
+        if (!$('nlFile').files[0]) { dlgMsg('Choose the letter\'s file.', false); return; }
+        if (!$('nlSubject').value.trim() || !$('nlTo').value.trim()) { dlgMsg('Write the subject and whom the letter is addressed to.', false); return; }
+      }
+      if (!$('nlReviewer').value) { dlgMsg('Choose who should review the letter.', false); $('nlReviewer').focus(); return; }
+      busy = true; $('nlSend').disabled = true;
+      try {
+        const linked = await linker.get();   // before the PDF: they are listed as its enclosures
+        if (withAi) {
+          dlgMsg('Making the PDF… (fitting it to the pages can take up to half a minute)', true);
+          const subject = ai.subject(), priority = ai.priority();
+          const f = await ai.pdf();
+          send({ data: f.data, fileName: f.fileName, mimeType: f.mimeType, source: f.source, sourceSig: f.sourceSig },
+            { kind: f.kind, subject: subject, addressedTo: f.addressedTo, referenceNumber: f.referenceNumber, priority: priority }, linked);
+        } else {
+          send(await readFile($('nlFile').files[0]), { kind: $('nlKind').value, subject: $('nlSubject').value,
+            addressedTo: $('nlTo').value, referenceNumber: $('nlRef').value }, linked);
+        }
+      } catch (err) { busy = false; $('nlSend').disabled = false; dlgMsg(errText(err), false); }
     });
   }
   // The "✍ New letter" item in the page's top menu.
