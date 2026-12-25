@@ -360,10 +360,13 @@ function saveDocumentAs_(ctx, payload) {
     const hit = findIntervention_(payload.intervention);
     if (!hit) throw new Error('Select a valid intervention from the list.');
     interventionName = hit.name;
-    coordinatorName = hit.coordinator;
-    coordinatorDesignation = hit.designation;
-    coordinatorPhone = hit.phone;
-    coordinatorEmail = hit.email;
+    // The coordinators are DIET's: a school's or block office's document names none.
+    if (office === OFFICE.DIET) {
+      coordinatorName = hit.coordinator;
+      coordinatorDesignation = hit.designation;
+      coordinatorPhone = hit.phone;
+      coordinatorEmail = hit.email;
+    }
   }
   const chosenCoordinator = String(payload.coordinator || '').trim();
   if (chosenCoordinator && chosenCoordinator.toLowerCase() !== coordinatorName.toLowerCase()) {
@@ -3215,7 +3218,8 @@ function validateDocumentPayload_(p) {
   if (!p || typeof p !== 'object') throw new Error('Invalid upload request.');
   if (!String(p.title || '').trim()) throw new Error('The subject is required.');
   if (String(p.title).length > 500) throw new Error('The subject is too long (500 characters at most).');
-  if (!String(p.category || '').trim()) throw new Error('Category is required.');
+  // "Ask for a new category" comes without one (saveDocumentAs_ files it under Miscellaneous).
+  if (!String(p.category || '').trim() && !String(p.newCategoryRequest || '').trim()) throw new Error('Category is required.');
   if (!String(p.data || '').trim()) throw new Error('Please select a file.');
   if (!String(p.fileName || '').trim()) throw new Error('File name is missing.');
   if (String(p.data).length > Math.ceil(APP.MAX_FILE_BYTES * 4 / 3) + 16) {
@@ -3276,7 +3280,7 @@ function validateFileType_(fileName, mime, bytes) {
  * to Gemini. The API key remains in Script Properties; suggestions require review.
  */
 function suggestDocumentMetadata(payload) {
-  const actor = requireRole_(['Uploader','Publisher','Administrator']).email;
+  const actor = requireUploader_();   // Office Heads too (Offices.gs)
   if (!payload || !payload.data) throw new Error('Select a document first.');
 
   const fileName = safeFileName_(payload.fileName || 'document');
@@ -3984,8 +3988,9 @@ function saveIntervention(name, coordinator, designation, phone, email, mode) {
       // Staff area and Google Drive search show who is responsible today. A letter where
       // someone chose a different coordinator by hand keeps that choice.
       const oldCoord = String(rows[index][1] || '').trim().toLowerCase();
+      // Documents of other offices name no coordinator: those are DIET's (Offices.gs).
       linked = updateLinkedDocuments_(r => String(r[20] || '').trim().toLowerCase() === ivName.toLowerCase() &&
-        (!String(r[21] || '').trim() || String(r[21] || '').trim().toLowerCase() === oldCoord),
+        officeOfRow_(r).office === OFFICE.DIET && (!String(r[21] || '').trim() || String(r[21] || '').trim().toLowerCase() === oldCoord),
         { 22: coordinator, 23: letterDetails.designation, 24: letterDetails.phone, 25: letterDetails.email });
       message = (coordinator ? 'Coordinator details updated for "' + ivName + '".' : '"' + ivName + '" now has no coordinator.') +
         (linked.length ? ' ' + linked.length + ' letter' + (linked.length === 1 ? '' : 's') + ' filed under it now show' +
