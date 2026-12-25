@@ -197,17 +197,22 @@ document.addEventListener('DOMContentLoaded', function() {
   function render() {
     const L = lists();
     const jobs = clerkJobs();
-    const tabs = [['todo', 'To do'], ['review', 'To review'], ['assigned', 'Assigned by me'], ['done', 'Done']];
-    if (L.issue.length) tabs.push(['issue', 'To issue']);
-    if (data.isManager) tabs.push(['all', 'All letters'], ['overdue', 'Overdue'], ['people', 'Pending by coordinator']);
+    // Three groups: the person's own work, the whole office and the registers. Most people have the
+    // first one only, and then its name is not shown.
+    const own = [['todo', 'To do'], ['review', 'To review'], ['assigned', 'Assigned by me'], ['done', 'Done']];
+    if (L.issue.length) own.splice(2, 0, ['issue', 'To issue']);
+    const groups = [['My work', own]];
+    if (data.isManager) groups.push(['Whole office', [['all', 'All letters'], ['overdue', 'Overdue'], ['people', 'By coordinator']]]);
     // The diary and despatch coordinator (and Publishers / Administrators) keep the two registers.
     if (data.isManager || data.isClerk) {
       const noDy = (data.diary || []).filter(d => !d.no).length;
       const toIssue = (data.register || []).filter(d => !d.issued).length;
-      tabs.push(['diary', 'Diary register' + (noDy ? ' (' + noDy + ' without no.)' : '')], ['register', 'Despatch register' + (toIssue ? ' (' + toIssue + ' to issue)' : '')]);
+      groups.push(['Registers', [['diary', 'Diary' + (noDy ? ' (' + noDy + ' without no.)' : '')], ['register', 'Despatch' + (toIssue ? ' (' + toIssue + ' to issue)' : '')]]]);
     }
-    $('ltBar').innerHTML = tabs.map(([k, label]) =>
-      `<button type="button" class="lt-chip${view === k ? ' on' : ''}" data-ltview="${k}">${label}${k === 'people' || k === 'register' || k === 'diary' ? '' : ' (' + (L[k].length + (k === 'todo' ? jobs.length : 0)) + ')'}</button>`).join('');
+    const chip = ([k, label]) =>
+      `<button type="button" class="lt-chip${view === k ? ' on' : ''}" data-ltview="${k}" aria-pressed="${view === k}">${label}${k === 'people' || k === 'register' || k === 'diary' ? '' : ' (' + (L[k].length + (k === 'todo' ? jobs.length : 0)) + ')'}</button>`;
+    $('ltBar').innerHTML = groups.map(([name, chips]) =>
+      `<div class="lt-group" role="group" aria-label="${name}">${groups.length > 1 ? `<span class="lt-groupname" aria-hidden="true">${name}</span>` : ''}${chips.map(chip).join('')}</div>`).join('');
     $('ltCount').textContent = L.todo.length + jobs.length ? (L.todo.length + jobs.length) + ' waiting for your action' : '';
     const pending = L.todo.length + L.review.length + L.issue.filter(i => i.mine).length + jobs.length;
     document.querySelectorAll('[data-tab="letters"]:not([data-newletter]), [data-tab="lettersPanel"]:not([data-newletter])').forEach(b => {
