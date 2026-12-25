@@ -99,14 +99,45 @@ header .hlogo{flex:0 0 auto;width:36px;height:36px;margin:0;border-radius:var(--
 .menubtn{display:inline-flex;align-items:center;gap:6px;height:var(--ctl-h-sm);padding:0 var(--s-3);border-radius:var(--r-md);background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);color:#fff;font:inherit;font-weight:600;font-size:var(--fs-sm);cursor:pointer;transition:background var(--t) var(--ease),border-color var(--t) var(--ease)}
 .menubtn:hover,.menubtn[aria-expanded="true"]{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.3)}
 .menubtn:focus-visible{outline-color:#fff}
-.menubtn.hasnews::after{content:"";width:8px;height:8px;border-radius:50%;background:#f59e0b;box-shadow:0 0 0 2px rgba(245,158,11,.3)}
-.menulist{position:absolute;z-index:50;top:calc(100% + 6px);left:0;display:flex;flex-direction:column;gap:2px;width:max-content;min-width:220px;max-width:calc(100vw - 2 * var(--s-4));padding:6px;background:var(--n-0);border:1px solid var(--n-200);border-radius:var(--r-lg);box-shadow:var(--sh-lg)}
-.menulist[hidden]{display:none}
-.menulist button{display:flex;align-items:center;gap:6px;min-height:var(--ctl-h-sm);padding:6px var(--s-3);border:0;border-radius:var(--r-md);background:transparent;color:var(--n-700);font:inherit;font-size:var(--fs-base);font-weight:550;text-align:left;white-space:normal;cursor:pointer}
-.menulist button[hidden]{display:none}
-.menulist button:hover,.menulist button:focus-visible{background:var(--n-100);color:var(--n-900)}
-.menulist button.active{background:var(--primary-50);color:var(--primary-700);font-weight:650}
-.menulist button:focus-visible{outline-offset:-2px}
+.menulist{position:absolute;z-index:50;top:calc(100% + 6px);left:0;width:max-content;min-width:240px;max-width:calc(100vw - 2 * var(--s-4));padding:6px;background:var(--n-0);border:1px solid var(--n-200);border-radius:var(--r-lg);box-shadow:var(--sh-lg)}
+.menugroup{display:flex;flex-direction:column;gap:2px}
+/* A line between groups; a group with nothing to show takes no space */
+.menugroup:not(:has(button:not([hidden]),a)){display:none}
+.menugroup+.menugroup{margin-top:6px;padding-top:6px;border-top:1px solid var(--n-200)}
+.menuhead,.menuaccount{display:none}
+.menulist [role=menuitem]{display:flex;align-items:center;gap:var(--s-3);width:100%;min-height:40px;height:auto;padding:6px var(--s-3);border:0;border-radius:var(--r-md);background:transparent;color:var(--n-800);font:inherit;font-size:var(--fs-base);font-weight:550;text-align:left;text-decoration:none;white-space:normal;cursor:pointer}
+.menulist [role=menuitem][hidden]{display:none}
+.menulist [role=menuitem]:hover{background:var(--n-100)}
+.menulist [role=menuitem].active{background:var(--primary-50);color:var(--primary-700);font-weight:650}
+.menulist [role=menuitem]:focus-visible{outline:2px solid var(--primary-500);outline-offset:-2px}
+.menulist svg{flex:none;width:20px;height:20px;fill:none;stroke:var(--n-500);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.acct .menulist a.signout{color:var(--n-800)}
+.menulist .active svg{stroke:var(--primary-600)}
+.menulabel{flex:1 1 auto;min-width:0}
+.menucount{flex:none;min-width:20px;padding:0 6px;border-radius:var(--r-full);background:#f59e0b;color:#1c2433;font-size:var(--fs-xs);font-weight:700;line-height:20px;text-align:center}
+@media(max-width:759.98px){
+  /* Phones: Menu sits beside the title and opens as a panel at the bottom of the screen, within
+     reach of the thumb, with the account links inside it. */
+  header:has(#menu:not([hidden])){display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:var(--s-3);align-items:center}
+  header:has(#menu:not([hidden]))>#who{grid-column:1/-1;grid-row:2}
+  header:has(#menu:not([hidden]))>.acct{grid-column:2;grid-row:1;margin:0}
+  .acct:has(#menu:not([hidden]))>a{display:none}
+  header:has(> .acct) h1{font-size:var(--fs-lg)}
+  header .logo{width:46px;height:46px}
+  header .brand,header>h1{gap:var(--s-2);min-width:0}
+  .menubtn{height:44px;padding:0 var(--s-4);font-size:var(--fs-md)}
+  body:has(#tabs:not([hidden])){overflow:hidden}
+  .menu:has(#tabs:not([hidden]))::before{content:"";position:fixed;inset:0;z-index:90;background:rgba(16,24,40,.5)}
+  .menulist{position:fixed;z-index:91;top:auto;left:0;right:0;bottom:0;width:auto;max-width:none;max-height:85vh;overflow-y:auto;overscroll-behavior:contain;padding:0 var(--s-3) calc(var(--s-3) + env(safe-area-inset-bottom));border:0;border-radius:var(--r-xl) var(--r-xl) 0 0;animation:menuup .2s var(--ease)}
+  .menuhead{position:sticky;top:0;display:flex;align-items:center;justify-content:space-between;padding:var(--s-2) 0 var(--s-1) var(--s-3);background:var(--n-0);color:var(--n-900);font-size:var(--fs-lg)}
+  .menuhead button{width:48px;height:48px;border:0;border-radius:var(--r-full);background:transparent;color:var(--n-600);font-size:18px;cursor:pointer}
+  .menuaccount{display:flex}
+  .menulist [role=menuitem]{min-height:52px;gap:var(--s-4);font-size:16px}
+  .menulist svg{width:22px;height:22px}
+  .menucount{min-width:24px;line-height:24px;font-size:var(--fs-sm)}
+  @keyframes menuup{from{transform:translateY(40px);opacity:0}}
+}
+@media(prefers-reduced-motion:reduce){.menulist{animation:none}}
 @media(min-width:760px){
   /* Wide screens: title on the left, account on the right */
   header:has(> .acct){display:grid;grid-template-columns:1fr auto;grid-template-rows:auto auto;column-gap:var(--s-6);align-items:center}

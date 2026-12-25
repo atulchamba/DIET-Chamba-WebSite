@@ -113,14 +113,45 @@ header .hlogo{flex:0 0 auto;width:36px;height:36px;margin:0;border-radius:var(--
 .menubtn{display:inline-flex;align-items:center;gap:6px;height:var(--ctl-h-sm);padding:0 var(--s-3);border-radius:var(--r-md);background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);color:#fff;font:inherit;font-weight:600;font-size:var(--fs-sm);cursor:pointer;transition:background var(--t) var(--ease),border-color var(--t) var(--ease)}
 .menubtn:hover,.menubtn[aria-expanded="true"]{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.3)}
 .menubtn:focus-visible{outline-color:#fff}
-.menubtn.hasnews::after{content:"";width:8px;height:8px;border-radius:50%;background:#f59e0b;box-shadow:0 0 0 2px rgba(245,158,11,.3)}
-.menulist{position:absolute;z-index:50;top:calc(100% + 6px);left:0;display:flex;flex-direction:column;gap:2px;width:max-content;min-width:220px;max-width:calc(100vw - 2 * var(--s-4));padding:6px;background:var(--n-0);border:1px solid var(--n-200);border-radius:var(--r-lg);box-shadow:var(--sh-lg)}
-.menulist[hidden]{display:none}
-.menulist button{display:flex;align-items:center;gap:6px;min-height:var(--ctl-h-sm);padding:6px var(--s-3);border:0;border-radius:var(--r-md);background:transparent;color:var(--n-700);font:inherit;font-size:var(--fs-base);font-weight:550;text-align:left;white-space:normal;cursor:pointer}
-.menulist button[hidden]{display:none}
-.menulist button:hover,.menulist button:focus-visible{background:var(--n-100);color:var(--n-900)}
-.menulist button.active{background:var(--primary-50);color:var(--primary-700);font-weight:650}
-.menulist button:focus-visible{outline-offset:-2px}
+.menulist{position:absolute;z-index:50;top:calc(100% + 6px);left:0;width:max-content;min-width:240px;max-width:calc(100vw - 2 * var(--s-4));padding:6px;background:var(--n-0);border:1px solid var(--n-200);border-radius:var(--r-lg);box-shadow:var(--sh-lg)}
+.menugroup{display:flex;flex-direction:column;gap:2px}
+/* A line between groups; a group with nothing to show takes no space */
+.menugroup:not(:has(button:not([hidden]),a)){display:none}
+.menugroup+.menugroup{margin-top:6px;padding-top:6px;border-top:1px solid var(--n-200)}
+.menuhead,.menuaccount{display:none}
+.menulist [role=menuitem]{display:flex;align-items:center;gap:var(--s-3);width:100%;min-height:40px;height:auto;padding:6px var(--s-3);border:0;border-radius:var(--r-md);background:transparent;color:var(--n-800);font:inherit;font-size:var(--fs-base);font-weight:550;text-align:left;text-decoration:none;white-space:normal;cursor:pointer}
+.menulist [role=menuitem][hidden]{display:none}
+.menulist [role=menuitem]:hover{background:var(--n-100)}
+.menulist [role=menuitem].active{background:var(--primary-50);color:var(--primary-700);font-weight:650}
+.menulist [role=menuitem]:focus-visible{outline:2px solid var(--primary-500);outline-offset:-2px}
+.menulist svg{flex:none;width:20px;height:20px;fill:none;stroke:var(--n-500);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.acct .menulist a.signout{color:var(--n-800)}
+.menulist .active svg{stroke:var(--primary-600)}
+.menulabel{flex:1 1 auto;min-width:0}
+.menucount{flex:none;min-width:20px;padding:0 6px;border-radius:var(--r-full);background:#f59e0b;color:#1c2433;font-size:var(--fs-xs);font-weight:700;line-height:20px;text-align:center}
+@media(max-width:759.98px){
+  /* Phones: Menu sits beside the title and opens as a panel at the bottom of the screen, within
+     reach of the thumb, with the account links inside it. */
+  header:has(#menu:not([hidden])){display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:var(--s-3);align-items:center}
+  header:has(#menu:not([hidden]))>#who{grid-column:1/-1;grid-row:2}
+  header:has(#menu:not([hidden]))>.acct{grid-column:2;grid-row:1;margin:0}
+  .acct:has(#menu:not([hidden]))>a{display:none}
+  header:has(> .acct) h1{font-size:var(--fs-lg)}
+  header .logo{width:46px;height:46px}
+  header .brand,header>h1{gap:var(--s-2);min-width:0}
+  .menubtn{height:44px;padding:0 var(--s-4);font-size:var(--fs-md)}
+  body:has(#tabs:not([hidden])){overflow:hidden}
+  .menu:has(#tabs:not([hidden]))::before{content:"";position:fixed;inset:0;z-index:90;background:rgba(16,24,40,.5)}
+  .menulist{position:fixed;z-index:91;top:auto;left:0;right:0;bottom:0;width:auto;max-width:none;max-height:85vh;overflow-y:auto;overscroll-behavior:contain;padding:0 var(--s-3) calc(var(--s-3) + env(safe-area-inset-bottom));border:0;border-radius:var(--r-xl) var(--r-xl) 0 0;animation:menuup .2s var(--ease)}
+  .menuhead{position:sticky;top:0;display:flex;align-items:center;justify-content:space-between;padding:var(--s-2) 0 var(--s-1) var(--s-3);background:var(--n-0);color:var(--n-900);font-size:var(--fs-lg)}
+  .menuhead button{width:48px;height:48px;border:0;border-radius:var(--r-full);background:transparent;color:var(--n-600);font-size:18px;cursor:pointer}
+  .menuaccount{display:flex}
+  .menulist [role=menuitem]{min-height:52px;gap:var(--s-4);font-size:16px}
+  .menulist svg{width:22px;height:22px}
+  .menucount{min-width:24px;line-height:24px;font-size:var(--fs-sm)}
+  @keyframes menuup{from{transform:translateY(40px);opacity:0}}
+}
+@media(prefers-reduced-motion:reduce){.menulist{animation:none}}
 @media(min-width:760px){
   /* Wide screens: title on the left, account on the right */
   header:has(> .acct){display:grid;grid-template-columns:1fr auto;grid-template-rows:auto auto;column-gap:var(--s-6);align-items:center}
@@ -677,20 +708,134 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
       <div class="menu" id="menu">
         <button type="button" class="menubtn" id="menuBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="tabs" title="Upload, documents, letters and other staff work">☰ Menu</button>
         <div class="menulist" id="tabs" role="menu" hidden>
-          <button type="button" role="menuitem" data-tab="manage">Manage documents</button>
-          <button type="button" role="menuitem" data-tab="upload">Upload document</button>
-          <button type="button" role="menuitem" data-tab="letters">My letters</button>
-          <button type="button" role="menuitem" data-tab="letters" data-newletter>✍ New letter</button>
-          <button type="button" role="menuitem" data-tab="categories" data-admin-only>Categories</button>
-          <button type="button" role="menuitem" data-tab="members" data-admin-only>👥 Staff</button>
-          <button type="button" role="menuitem" data-tab="interventions" data-admin-only>Interventions</button>
-          <button type="button" role="menuitem" data-tab="ownertools" hidden>Owner tools</button>
+          <div class="menuhead" role="none"><strong>Menu</strong><button type="button" id="menuClose" aria-label="Close menu">✕</button></div>
+          <div class="menugroup" role="none">
+            <button type="button" role="menuitem" data-tab="manage" data-icon="docs">Manage documents</button>
+            <button type="button" role="menuitem" data-tab="upload" data-icon="upload">Upload document</button>
+            <button type="button" role="menuitem" data-tab="letters" data-icon="mail">My letters</button>
+            <button type="button" role="menuitem" data-tab="letters" data-newletter data-icon="write">New letter</button>
+          </div>
+          <div class="menugroup" role="none">
+            <button type="button" role="menuitem" data-tab="categories" data-admin-only data-icon="folder">Categories</button>
+            <button type="button" role="menuitem" data-tab="members" data-admin-only data-icon="staff">Staff</button>
+            <button type="button" role="menuitem" data-tab="interventions" data-admin-only data-icon="list">Interventions</button>
+            <button type="button" role="menuitem" data-tab="ownertools" hidden data-icon="tools">Owner tools</button>
+          </div>
         </div>
       </div>
       <a href="staff.html?switch=1" target="_top" title="Choose another Google account for the staff area. You stay signed in to your other Google apps.">Switch account</a>
       <a class="signout" href="./" target="_top" title="Leave the staff area and go back to the public website">Exit to website</a>
     </div>
   </header>
+  <!-- The ☰ Menu of the staff pages: shared by Admin.html and Members.html (included by
+     include_('MenuUi') right after the header). On a computer it is a list under the button; on a
+     phone it opens as a panel at the bottom of the screen, and "Switch account" and "Exit to
+     website" move into it. Styles: Theme.html, section 3. Each page handles the item presses. -->
+<script>
+  (function() {
+    const ICONS = {
+      docs: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
+      upload: '<path d="M12 16V4M7 9l5-5 5 5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>',
+      mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
+      write: '<path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/>',
+      folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+      staff: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/>',
+      list: '<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>',
+      tools: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+      account: '<path d="M7 7h13l-4-4M17 17H4l4 4"/>',
+      exit: '<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 8l-4 4 4 4M6 12h10"/>'
+    };
+    const menu = document.getElementById('menu');
+    const list = document.getElementById('tabs');
+    const btn = document.getElementById('menuBtn');
+    const hint = btn.title;
+
+    // The phone panel's own copies of the header's account links.
+    const account = document.createElement('div');
+    account.className = 'menugroup menuaccount';
+    document.querySelectorAll('.acct > a').forEach(link => {
+      const copy = link.cloneNode(true);
+      copy.setAttribute('role', 'menuitem');
+      copy.dataset.icon = link.classList.contains('signout') ? 'exit' : 'account';
+      account.appendChild(copy);
+    });
+    list.appendChild(account);
+
+    list.querySelectorAll('[data-icon]').forEach(item => {
+      const label = item.textContent.trim();
+      item.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS[item.dataset.icon] + '</svg><span class="menulabel"></span>';
+      item.querySelector('.menulabel').textContent = label;
+    });
+
+    const items = () => Array.from(list.querySelectorAll('button,a')).filter(x => x.getClientRects().length);
+
+    window.setMenuOpen = function(open, focusButton) {
+      list.hidden = !open;
+      btn.setAttribute('aria-expanded', String(open));
+      if (open) (list.querySelector('button.active:not([hidden])') || items()[0] || btn).focus();
+      else if (focusButton) btn.focus({ preventScroll: true });
+    };
+
+    /** Marks the open section. "New letter" is an action, not a section, so it is never marked. */
+    window.markMenu = function(tab) {
+      list.querySelectorAll('button').forEach(b => {
+        const on = b.dataset.tab === tab && !('newletter' in b.dataset);
+        b.classList.toggle('active', on);
+        if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+      });
+    };
+
+    /** A number beside an item (0 = none); the Menu button shows the total. */
+    window.setMenuCount = function(item, count, title) {
+      let badge = item.querySelector('.menucount');
+      if (badge) badge.remove();
+      if (count) {
+        badge = document.createElement('span');
+        badge.className = 'menucount';
+        badge.textContent = count;
+        item.appendChild(badge);
+      }
+      item.title = title || '';
+      showTotal();
+    };
+
+    function showTotal() {
+      const waiting = Array.from(list.querySelectorAll('button:not([hidden]) .menucount'));
+      const total = waiting.reduce((sum, b) => sum + Number(b.textContent), 0);
+      const old = btn.querySelector('.menucount');
+      if (old) old.remove();
+      if (total) {
+        const badge = document.createElement('span');
+        badge.className = 'menucount';
+        badge.textContent = total;
+        btn.appendChild(badge);
+      }
+      btn.title = total ? 'Waiting: ' + waiting.map(b => b.parentNode.querySelector('.menulabel').textContent + ' (' + b.textContent + ')').join(', ') : hint;
+    }
+    new MutationObserver(showTotal).observe(list, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
+
+    btn.addEventListener('click', () => window.setMenuOpen(list.hidden));
+    document.getElementById('menuClose').addEventListener('click', () => window.setMenuOpen(false, true));
+    document.addEventListener('click', event => {
+      // The dimmed background of the phone panel belongs to #menu itself.
+      if (!list.hidden && (event.target === menu || !event.target.closest('#menu'))) window.setMenuOpen(false);
+    });
+    menu.addEventListener('focusout', event => {
+      if (!list.hidden && event.relatedTarget && !menu.contains(event.relatedTarget)) window.setMenuOpen(false);
+    });
+    menu.addEventListener('keydown', event => {
+      if (list.hidden) return;
+      if (event.key === 'Escape') { event.preventDefault(); window.setMenuOpen(false, true); return; }
+      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+      event.preventDefault();
+      const all = items();
+      const i = all.indexOf(document.activeElement);
+      const next = event.key === 'ArrowDown' ? (i + 1) % all.length : (i - 1 + all.length) % all.length;
+      if (all[next]) all[next].focus();
+    });
+  })();
+</script>
+
 
   <div class="wrap">
     <div id="message" class="msg" role="status" aria-live="polite"></div>
@@ -1057,8 +1202,7 @@ document.addEventListener('DOMContentLoaded', function() {
     $('ltCount').textContent = L.todo.length + jobs.length ? (L.todo.length + jobs.length) + ' waiting for your action' : '';
     const pending = L.todo.length + L.review.length + L.issue.filter(i => i.mine).length + jobs.length;
     document.querySelectorAll('[data-tab="letters"]:not([data-newletter]), [data-tab="lettersPanel"]:not([data-newletter])').forEach(b => {
-      b.textContent = 'My letters' + (pending ? ' (' + pending + ')' : '');
-      b.title = pending ? (L.todo.length + jobs.length) + ' to act on, ' + L.review.length + ' to review, ' + L.issue.filter(i => i.mine).length + ' to issue' : '';
+      setMenuCount(b, pending, pending ? (L.todo.length + jobs.length) + ' to act on, ' + L.review.length + ' to review, ' + L.issue.filter(i => i.mine).length + ' to issue' : '');
     });
     $('ltTrack').hidden = !data.isManager;
     if (data.isManager) fillAssignForm();
@@ -3059,7 +3203,7 @@ var ListTools = (function() {
       const list = state.categoryRequests || [];
       const pending = list.filter(r => r.status === 'Pending');
       const tab = document.querySelector('[data-tab="categories"]');
-      tab.textContent = pending.length ? 'Categories (' + pending.length + ' new)' : 'Categories';
+      setMenuCount(tab, pending.length, pending.length ? pending.length + ' new category request(s)' : '');
       document.getElementById('catRequestsBox').hidden = !list.length;
       document.getElementById('catRequestRows').innerHTML = list.map(r =>
         `<li class="catrow"><div><strong>${esc(r.askedFor)}</strong>
@@ -3605,9 +3749,7 @@ var ListTools = (function() {
       if (tabButton && tabButton.hidden) return;
       activeTab = id;
       document.querySelectorAll('.panel').forEach(panel => panel.hidden = panel.id !== id);
-      document.querySelectorAll('#tabs button').forEach(button =>
-        button.classList.toggle('active', button.dataset.tab === id)
-      );
+      markMenu(id);
     }
 
     function setAiStatus(message, kind) {
@@ -4136,40 +4278,6 @@ var ListTools = (function() {
       if (button && !button.hidden) { activateTab(button.dataset.tab); setMenuOpen(false, true); }
     });
 
-    // The top Menu (next to Switch account) holds the page's sections.
-    function setMenuOpen(open, focusButton) {
-      const list = document.getElementById('tabs'), btn = document.getElementById('menuBtn');
-      list.hidden = !open;
-      btn.setAttribute('aria-expanded', String(open));
-      if (open) (list.querySelector('button.active:not([hidden])') || list.querySelector('button:not([hidden])') || btn).focus();
-      else if (focusButton) btn.focus();
-    }
-    document.getElementById('menuBtn').addEventListener('click', () =>
-      setMenuOpen(document.getElementById('tabs').hidden));
-    document.addEventListener('click', event => {
-      if (!document.getElementById('tabs').hidden && !event.target.closest('#menu')) setMenuOpen(false);
-    });
-    document.getElementById('menu').addEventListener('keydown', event => {
-      const list = document.getElementById('tabs');
-      if (list.hidden) return;
-      if (event.key === 'Escape') { event.preventDefault(); setMenuOpen(false, true); return; }
-      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
-      event.preventDefault();
-      const items = Array.from(list.querySelectorAll('button:not([hidden])'));
-      const i = items.indexOf(document.activeElement);
-      const next = event.key === 'ArrowDown' ? (i + 1) % items.length : (i - 1 + items.length) % items.length;
-      if (items[next]) items[next].focus();
-    });
-    // A dot on the Menu button when an item shows a count, such as "My letters (3)".
-    function updateMenuDot() {
-      const news = Array.from(document.querySelectorAll('#tabs button:not([hidden])'))
-        .filter(b => /\(\d/.test(b.textContent)).map(b => b.textContent.trim());
-      const btn = document.getElementById('menuBtn');
-      btn.classList.toggle('hasnews', news.length > 0);
-      btn.title = news.length ? 'Waiting: ' + news.join(', ') : 'Upload, documents, letters and other staff work';
-    }
-    new MutationObserver(updateMenuDot).observe(document.getElementById('tabs'),
-      { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden'] });
     document.getElementById('uploadForm').addEventListener('submit', uploadFile);
     document.getElementById('visibility').addEventListener('change', updateAudienceField);
     document.getElementById('file').addEventListener('change', event => {

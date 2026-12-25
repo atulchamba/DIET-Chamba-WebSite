@@ -1,0 +1,108 @@
+<!-- The ☰ Menu of the staff pages: shared by Admin.html and Members.html (included by
+     include_('MenuUi') right after the header). On a computer it is a list under the button; on a
+     phone it opens as a panel at the bottom of the screen, and "Switch account" and "Exit to
+     website" move into it. Styles: Theme.html, section 3. Each page handles the item presses. -->
+<script>
+  (function() {
+    const ICONS = {
+      docs: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
+      upload: '<path d="M12 16V4M7 9l5-5 5 5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>',
+      mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
+      write: '<path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/>',
+      folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+      staff: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/>',
+      list: '<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>',
+      tools: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+      account: '<path d="M7 7h13l-4-4M17 17H4l4 4"/>',
+      exit: '<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 8l-4 4 4 4M6 12h10"/>'
+    };
+    const menu = document.getElementById('menu');
+    const list = document.getElementById('tabs');
+    const btn = document.getElementById('menuBtn');
+    const hint = btn.title;
+
+    // The phone panel's own copies of the header's account links.
+    const account = document.createElement('div');
+    account.className = 'menugroup menuaccount';
+    document.querySelectorAll('.acct > a').forEach(link => {
+      const copy = link.cloneNode(true);
+      copy.setAttribute('role', 'menuitem');
+      copy.dataset.icon = link.classList.contains('signout') ? 'exit' : 'account';
+      account.appendChild(copy);
+    });
+    list.appendChild(account);
+
+    list.querySelectorAll('[data-icon]').forEach(item => {
+      const label = item.textContent.trim();
+      item.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS[item.dataset.icon] + '</svg><span class="menulabel"></span>';
+      item.querySelector('.menulabel').textContent = label;
+    });
+
+    const items = () => Array.from(list.querySelectorAll('button,a')).filter(x => x.getClientRects().length);
+
+    window.setMenuOpen = function(open, focusButton) {
+      list.hidden = !open;
+      btn.setAttribute('aria-expanded', String(open));
+      if (open) (list.querySelector('button.active:not([hidden])') || items()[0] || btn).focus();
+      else if (focusButton) btn.focus({ preventScroll: true });
+    };
+
+    /** Marks the open section. "New letter" is an action, not a section, so it is never marked. */
+    window.markMenu = function(tab) {
+      list.querySelectorAll('button').forEach(b => {
+        const on = b.dataset.tab === tab && !('newletter' in b.dataset);
+        b.classList.toggle('active', on);
+        if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+      });
+    };
+
+    /** A number beside an item (0 = none); the Menu button shows the total. */
+    window.setMenuCount = function(item, count, title) {
+      let badge = item.querySelector('.menucount');
+      if (badge) badge.remove();
+      if (count) {
+        badge = document.createElement('span');
+        badge.className = 'menucount';
+        badge.textContent = count;
+        item.appendChild(badge);
+      }
+      item.title = title || '';
+      showTotal();
+    };
+
+    function showTotal() {
+      const waiting = Array.from(list.querySelectorAll('button:not([hidden]) .menucount'));
+      const total = waiting.reduce((sum, b) => sum + Number(b.textContent), 0);
+      const old = btn.querySelector('.menucount');
+      if (old) old.remove();
+      if (total) {
+        const badge = document.createElement('span');
+        badge.className = 'menucount';
+        badge.textContent = total;
+        btn.appendChild(badge);
+      }
+      btn.title = total ? 'Waiting: ' + waiting.map(b => b.parentNode.querySelector('.menulabel').textContent + ' (' + b.textContent + ')').join(', ') : hint;
+    }
+    new MutationObserver(showTotal).observe(list, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
+
+    btn.addEventListener('click', () => window.setMenuOpen(list.hidden));
+    document.getElementById('menuClose').addEventListener('click', () => window.setMenuOpen(false, true));
+    document.addEventListener('click', event => {
+      // The dimmed background of the phone panel belongs to #menu itself.
+      if (!list.hidden && (event.target === menu || !event.target.closest('#menu'))) window.setMenuOpen(false);
+    });
+    menu.addEventListener('focusout', event => {
+      if (!list.hidden && event.relatedTarget && !menu.contains(event.relatedTarget)) window.setMenuOpen(false);
+    });
+    menu.addEventListener('keydown', event => {
+      if (list.hidden) return;
+      if (event.key === 'Escape') { event.preventDefault(); window.setMenuOpen(false, true); return; }
+      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+      event.preventDefault();
+      const all = items();
+      const i = all.indexOf(document.activeElement);
+      const next = event.key === 'ArrowDown' ? (i + 1) % all.length : (i - 1 + all.length) % all.length;
+      if (all[next]) all[next].focus();
+    });
+  })();
+</script>
