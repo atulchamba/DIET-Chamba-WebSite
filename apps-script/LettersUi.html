@@ -211,8 +211,7 @@ document.addEventListener('DOMContentLoaded', function() {
     $('ltCount').textContent = L.todo.length + jobs.length ? (L.todo.length + jobs.length) + ' waiting for your action' : '';
     const pending = L.todo.length + L.review.length + L.issue.filter(i => i.mine).length + jobs.length;
     document.querySelectorAll('[data-tab="letters"]:not([data-newletter]), [data-tab="lettersPanel"]:not([data-newletter])').forEach(b => {
-      b.textContent = 'My letters' + (pending ? ' (' + pending + ')' : '');
-      b.title = pending ? (L.todo.length + jobs.length) + ' to act on, ' + L.review.length + ' to review, ' + L.issue.filter(i => i.mine).length + ' to issue' : '';
+      setMenuCount(b, pending, pending ? (L.todo.length + jobs.length) + ' to act on, ' + L.review.length + ' to review, ' + L.issue.filter(i => i.mine).length + ' to issue' : '');
     });
     $('ltTrack').hidden = !data.isManager;
     if (data.isManager) fillAssignForm();

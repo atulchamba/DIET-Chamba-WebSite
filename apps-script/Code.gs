@@ -248,6 +248,7 @@ function getAdminData_() {
   return {
     stamp: stamp,
     email: ctx.email,
+    me: signedInDetails_(ctx.email),   // for the header (People.gs)
     role: role,
     permissions: {
       upload: ['Uploader','Publisher','Administrator'].includes(role),
@@ -2730,7 +2731,7 @@ function getMembersPageData_() {
   if (!myGroups.length && !access.role) {
     // Only here for letters to act on: the public documents, and "My letters".
     const publicCats = Array.from(new Set(documents.map(d => d.category).filter(Boolean))).sort();
-    return { stamp: stamp, email: email, groups: [], categories: publicCats, documents: documents, canEditDirectory: false, lettersOnly: true };
+    return { stamp: stamp, email: email, me: signedInDetails_(email), groups: [], categories: publicCats, documents: documents, canEditDirectory: false, lettersOnly: true };
   }
 
   // Assign, Reassign and Reply on each document, for the DIET Principal, school heads and managers.
@@ -2739,7 +2740,7 @@ function getMembersPageData_() {
   const categories = Array.from(new Set(documents.map(d => d.category).filter(Boolean))).sort();
   const canEditDirectory = !!PropertiesService.getScriptProperties().getProperty('DIRECTORY_ID') &&
     (access.groups.indexOf('DEOs') !== -1 || !!access.role);
-  return { stamp: stamp, email: email, groups: myGroups, categories: categories, documents: documents,
+  return { stamp: stamp, email: email, me: signedInDetails_(email), groups: myGroups, categories: categories, documents: documents,
            office: officeForClient_(email), officeDocs: officeControls_(email, allDocuments),
            canEditDirectory: canEditDirectory, canAssign: canAssign };
 }

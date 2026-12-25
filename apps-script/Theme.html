@@ -39,7 +39,7 @@
   /* Controls */
   --ctl-h:40px;--ctl-h-sm:34px;--ctl-fs:14px;
   --ease:cubic-bezier(.2,.7,.3,1);--t:.16s;
-  --page:1120px;
+  --page:1120px;--side-w:232px;
   /* Older names, kept so any inline style that uses them still works */
   --navy:var(--primary-800);--blue:var(--primary-700);--ink:var(--n-900);--muted:var(--n-600);--line:var(--n-200);--bg:var(--n-50);--card:#fff;--radius:var(--r-lg)
 }
@@ -79,32 +79,83 @@ header .hlogo{flex:0 0 auto;width:36px;height:36px;margin:0;border-radius:var(--
 #who,.badge{display:inline-flex;align-items:center;gap:var(--s-2);margin-top:var(--s-3);font-size:var(--fs-sm);color:rgba(226,232,245,.9)}
 .badge{padding:4px 12px;border-radius:var(--r-full);background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.14)}
 #who::before{content:"";width:8px;height:8px;border-radius:50%;background:#5fd3a3;box-shadow:0 0 0 3px rgba(95,211,163,.2)}
+/* The signed-in person (SignedInUi.html): name, designation and office, email */
+#who.me{display:block;position:relative;max-width:100%;min-width:0;padding-left:20px;line-height:1.45;overflow-wrap:anywhere}
+#who.me::before{position:absolute;left:3px;top:9px}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.me-top{display:flex;flex-wrap:wrap;align-items:center;gap:2px var(--s-2)}
+.me-name{color:#fff;font-size:var(--fs-lg);font-weight:700;letter-spacing:-.01em}
+.me-tag{padding:1px 9px;border-radius:var(--r-full);background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.2);color:#fff;font-size:var(--fs-xs);font-weight:600}
+.me-work{color:rgba(240,244,252,.95);font-size:var(--fs-base)}
+.me-email{color:rgba(226,232,245,.78);font-size:var(--fs-xs)}
 .acct{display:flex;flex-wrap:wrap;gap:var(--s-2);margin-top:var(--s-3)}
 .acct a{display:inline-flex;align-items:center;gap:6px;height:var(--ctl-h-sm);padding:0 var(--s-3);border-radius:var(--r-md);background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);color:#fff;text-decoration:none;font-weight:550;font-size:var(--fs-sm);transition:background var(--t) var(--ease),border-color var(--t) var(--ease)}
 .acct a:hover{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.3)}
 .acct a.signout{background:#fff;color:var(--primary-800);border-color:#fff}
 .acct a.signout:hover{background:var(--primary-50)}
 .acct a:focus-visible{outline-color:#fff}
-/* Staff page Menu (Admin): sits first in .acct, before Switch account */
-.menu{position:relative}
-.menubtn{display:inline-flex;align-items:center;gap:6px;height:var(--ctl-h-sm);padding:0 var(--s-3);border-radius:var(--r-md);background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);color:#fff;font:inherit;font-weight:600;font-size:var(--fs-sm);cursor:pointer;transition:background var(--t) var(--ease),border-color var(--t) var(--ease)}
-.menubtn:hover,.menubtn[aria-expanded="true"]{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.3)}
-.menubtn:focus-visible{outline-color:#fff}
-.menubtn.hasnews::after{content:"";width:8px;height:8px;border-radius:50%;background:#f59e0b;box-shadow:0 0 0 2px rgba(245,158,11,.3)}
-.menulist{position:absolute;z-index:50;top:calc(100% + 6px);left:0;display:flex;flex-direction:column;gap:2px;width:max-content;min-width:220px;max-width:calc(100vw - 2 * var(--s-4));padding:6px;background:var(--n-0);border:1px solid var(--n-200);border-radius:var(--r-lg);box-shadow:var(--sh-lg)}
-.menulist[hidden]{display:none}
-.menulist button{display:flex;align-items:center;gap:6px;min-height:var(--ctl-h-sm);padding:6px var(--s-3);border:0;border-radius:var(--r-md);background:transparent;color:var(--n-700);font:inherit;font-size:var(--fs-base);font-weight:550;text-align:left;white-space:normal;cursor:pointer}
-.menulist button[hidden]{display:none}
-.menulist button:hover,.menulist button:focus-visible{background:var(--n-100);color:var(--n-900)}
-.menulist button.active{background:var(--primary-50);color:var(--primary-700);font-weight:650}
-.menulist button:focus-visible{outline-offset:-2px}
+/* Menu of the staff pages (MenuUi.html): on the left on computers, a bar at the bottom and a More
+   page on phones and tablets. While #menu is hidden (not signed in yet) the account links show. */
+.acct:has(#menu:not([hidden])){margin:0}
+.acct:has(#menu:not([hidden]))>a{display:none}
+.acct .menulist .menuitem{color:var(--n-800)}
+.menulist .menuitem{display:flex;align-items:center;gap:var(--s-3);width:100%;height:auto;border:0;background:transparent;font:inherit;text-align:left;text-decoration:none;white-space:normal;cursor:pointer}
+.menulist .menuitem:hover{background:var(--n-100)}
+.menulist .menuitem:focus-visible{outline:2px solid var(--primary-500);outline-offset:-2px}
+.menulist svg{flex:none;width:20px;height:20px;fill:none;stroke:var(--n-500);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.menutext{display:flex;flex-direction:column;flex:1 1 auto;min-width:0}
+.menucount{flex:none;min-width:20px;padding:0 6px;border-radius:var(--r-full);background:#f59e0b;color:#1c2433;font-size:var(--fs-xs);font-weight:700;line-height:20px;text-align:center}
+@media(min-width:1024px){
+  body:has(> header>.acct){padding-left:var(--side-w)}
+  .acct::before{content:"";position:fixed;z-index:39;left:0;top:0;bottom:0;width:var(--side-w);background:var(--n-0);border-right:1px solid var(--n-200)}
+  #tabs[hidden]{display:block!important}
+  .menulist{position:fixed;z-index:40;left:0;top:0;bottom:0;width:calc(var(--side-w) - 1px);padding:var(--s-5) var(--s-3);overflow-y:auto}
+  .menuhead,.menuhint,.tabbar{display:none}
+  .menugroup{display:flex;flex-direction:column;gap:2px}
+  /* A line between groups; a group with nothing to show takes no space */
+  .menugroup:not(:has(button:not([hidden]),a)){display:none}
+  .menugroup+.menugroup{margin-top:var(--s-3);padding-top:var(--s-3);border-top:1px solid var(--n-200)}
+  .menulist .menuitem{min-height:42px;padding:6px var(--s-3);border-radius:var(--r-md);font-size:var(--fs-base);font-weight:550}
+  .acct .menulist .menuitem.active{background:var(--primary-50);color:var(--primary-700);font-weight:650;box-shadow:inset 3px 0 0 #f59e0b}
+  .menulist .active svg{stroke:var(--primary-600)}
+}
+@media(max-width:1023.98px){
+  /* Phones and tablets: a bar at the bottom of the screen with the most used items; More opens a page with the
+     rest. The bar is there once the Menu is (the Staff area shows it after signing in). */
+  :root{--bar-h:64px}
+  body:has(#menu:not([hidden])){padding-bottom:calc(var(--bar-h) + env(safe-area-inset-bottom,0px))}
+  body:has(#menu:not([hidden])) .tabbar{position:fixed;z-index:92;left:0;right:0;bottom:0;display:flex;padding-bottom:env(safe-area-inset-bottom,0px);background:var(--n-0);border-top:1px solid var(--n-200);box-shadow:0 -4px 16px -8px rgba(16,24,40,.18)}
+  .tabbar button{position:relative;flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:var(--bar-h);padding:0 2px;border:0;background:transparent;color:var(--n-600);font:inherit;font-size:var(--fs-xs);font-weight:600;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .tabbar svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .tabbar .active{color:var(--primary-700)}
+  .tabbar .active::before{content:"";position:absolute;top:-1px;left:22%;right:22%;height:4px;border-radius:0 0 4px 4px;background:#f59e0b}
+  .tabbar button:focus-visible{outline-offset:-3px}
+  .tabbar .menucount{position:absolute;top:6px;left:calc(50% + 6px);min-width:18px;padding:0 5px;font-size:11px;line-height:18px}
+  /* More: a full page above the bar */
+  body:has(#tabs:not([hidden])){overflow:hidden}
+  .menulist{position:fixed;z-index:91;top:0;left:0;right:0;bottom:calc(var(--bar-h) + env(safe-area-inset-bottom,0px));width:auto;max-width:none;overflow-y:auto;overscroll-behavior:contain;padding:var(--s-5) var(--s-4);border:0;border-radius:0;box-shadow:none;background:var(--n-50)}
+  .menuhead{margin-bottom:var(--s-4);color:var(--n-900);font-size:28px;line-height:1.2}
+  .menugroup{display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--n-200);border-radius:var(--r-xl);background:var(--n-0)}
+  .menugroup+.menugroup{margin-top:var(--s-4);padding-top:0;border-top:1px solid var(--n-200)}
+  .menugroup:not(:has(button:not([hidden]):not([data-bar]),a)){display:none}
+  .menulist .menuitem[data-bar]{display:none}
+  .menulist .menuitem{min-height:68px;gap:var(--s-4);padding:var(--s-3) var(--s-4);border-radius:0;font-size:16px;font-weight:650}
+  .menulist .menuitem:not([data-bar]):not([hidden])~.menuitem{border-top:1px solid var(--n-200)}
+  .menulist .menuitem::after{content:"";flex:none;width:9px;height:9px;margin-right:3px;border:solid var(--n-500);border-width:2px 2px 0 0;transform:rotate(45deg)}
+  .menulist svg{width:24px;height:24px}
+  .menuhint{display:block;margin-top:2px;color:var(--n-600);font-size:var(--fs-sm);font-weight:400}
+}
+@media print{.tabbar,.menulist,.acct::before{display:none!important}body:has(> header>.acct){padding:0}}
+@media(max-width:600px){
+  header:has(> .acct) h1{font-size:var(--fs-lg)}
+  header .logo{width:46px;height:46px}
+}
 @media(min-width:760px){
   /* Wide screens: title on the left, account on the right */
   header:has(> .acct){display:grid;grid-template-columns:1fr auto;grid-template-rows:auto auto;column-gap:var(--s-6);align-items:center}
   header:has(> .acct)>h1,header:has(> .acct)>.brand{grid-column:1;grid-row:1}
   header:has(> .acct)>#who,header:has(> .acct)>.badge{grid-column:1;grid-row:2;justify-self:start}
   header:has(> .acct)>.acct{grid-column:2;grid-row:1/3;margin:0}
-  .menulist{left:auto;right:0}
 }
 
 /* ================================================================== */
@@ -572,8 +623,8 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
   .managebar{justify-content:space-between}
 }
 
-/* Below 900 px, tables marked .stack become one card per row, each value with its heading */
-@media(max-width:900px){
+/* Where the page is under 900 px wide (on small computers the menu takes 232 of it), tables marked .stack become one card per row, each value with its heading */
+@media(max-width:900px),(min-width:1024px) and (max-width:1131.98px){
   /* Tables marked .stack become one card per row, each value with its heading */
   .tablewrap:has(> table.stack){border:0;background:transparent;overflow:visible}
   .tablewrap table.stack{min-width:0}
