@@ -89,13 +89,16 @@ function renderLetterTrail(steps, opts) {
   }).join('') + '</ol>';
 }
 
-// Assign, Reassign and Reply on the documents of a list (Manage documents, Staff area).
+// Assign or Reassign, and Take action, on the documents of a list (Manage documents, Staff area).
 // LetterActions.open is set below, once the page has loaded.
 window.LetterActions = {
-  // "With <name> · due ..." lines, and the Assign / Reassign / Reply buttons of one document.
+  // "With <name> · due ..." lines, and the buttons of one document. Once a letter is with someone
+  // there is no Assign, only Reassign (until action is reported). Take action: the person answers
+  // the letter themselves (user, 25 Dec 2026).
   withHtml: list => (list || []).map(x => `<div class="lt-meta">📌 With <strong>${esc(x.coordinator)}</strong> · ${esc(x.status)} · due ${esc(x.due)}${
     x.overdue ? ' · <span style="color:#b42318">overdue</span>' : ''}</div>`).join(''),
-  buttons: (d, list) => [['assign', 'Assign']].concat((list || []).some(x => x.canReassign) ? [['reassign', 'Reassign']] : [], [['reply', 'Reply']])
+  buttons: (d, list) => (!(list || []).length ? [['assign', 'Assign']] : list.some(x => x.canReassign) ? [['reassign', 'Reassign']] : [])
+    .concat([['reply', 'Take action']])
     .map(([k, label]) => `<button type="button" class="btn secondary" data-letter="${k}" data-id="${esc(d.id)}" aria-label="${label}: ${esc(d.title)}">${label}</button>`)
 };
 
@@ -469,7 +472,8 @@ document.addEventListener('DOMContentLoaded', function() {
         // Their own open item on this letter, or a reply that gets its item when it is sent.
         const mine = (data.items || []).find(i => i.docId === d.id && i.mine && i.canAct);
         actDialog(mine || { id: 'doc:' + d.id, isReply: true, isSchool: isSchoolHead(), title: d.title, sender: d.sender || '',
-          reference: d.referenceNumber || '', dated: String(d.issueDateIso || '').split('-').reverse().join('-'), docUrl: d.viewUrl || '' }, done);
+          reference: d.referenceNumber || '', dated: String(d.issueDateIso || '').split('-').reverse().join('-'), docUrl: d.viewUrl || '',
+          alsoWith: (list || []).map(x => x.coordinator).join(', ') }, done);
       }
   });
 
@@ -710,8 +714,9 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 
   function actDialog(i, done) {
-    openDialog(`<h2>${i.isReply ? 'Reply to this letter' : i.isNew ? "Send the corrected letter" : "Report ATR (action taken report)"}</h2>
+    openDialog(`<h2>${i.isReply ? 'Take action: reply to this letter' : i.isNew ? "Send the corrected letter" : "Report ATR (action taken report)"}</h2>
       <p class="lt-meta">${e(i.title)}${i.due ? ' · due ' + e(i.due) : ''}</p>
+      ${i.alsoWith ? `<p class="lt-box">This letter is with <strong>${e(i.alsoWith)}</strong> and stays with them. Your reply is saved as your own action.</p>` : ''}
       ${i.docUrl ? `<p><a class="btn secondary" href="${e(i.docUrl)}" target="_blank" rel="noopener">📄 Open the letter</a> <span class="lt-meta">opens in a new tab, this form stays here</span></p>` : ''}
       ${i.status === 'Returned' && i.reviewComment ? `<p class="lt-box"><strong>Returned:</strong> ${e(i.reviewComment)}</p>` : ''}
       <form id="ltActForm" class="lt-form">

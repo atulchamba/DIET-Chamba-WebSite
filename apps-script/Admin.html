@@ -1380,7 +1380,7 @@ var ListTools = (function() {
 
       document.getElementById('docRows').innerHTML = slice.map(d => {
         // Order agreed with the user (20 Dec 2026): View, Edit, Public/Private, Publish/Unpublish,
-        // Share, Delete, then Assign, Reassign, Reply (24 Dec 2026; Assign was "Needs action").
+        // Share, Delete, then Assign (or Reassign, once assigned) and Take action (25 Dec 2026).
         const actions = [
           `<a class="btn" href="${esc(d.viewUrl)}" target="_blank" rel="noopener noreferrer" aria-label="View ${esc(d.title)} (opens in a new tab)">View</a>`
         ];
