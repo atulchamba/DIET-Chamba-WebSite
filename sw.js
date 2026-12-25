@@ -2,12 +2,14 @@
 
 // Change this number whenever you want every device to drop its old cached files,
 // and change the ?v= number on app.js and styles.css here and in index.html to match.
-const CACHE = 'diet-chamba-v28';
+const CACHE = 'diet-chamba-v30';
 const SHELL = [
   './',
   './index.html',
-  './styles.css?v=28',
-  './app.js?v=28',
+  './styles.css?v=30',
+  './app.js?v=30',
+  './staff.js?v=30',
+  './staff-api.js?v=3',
   './fonts/inter-latin.woff2',
   './manifest.webmanifest',
   './icons/icon-192.png',
@@ -37,7 +39,8 @@ self.addEventListener('activate', function(event) {
   );
 });
 
-// Network first, so updates you publish reach people straight away.
+// Files whose address names their version (?v=...) and the font never change: from the saved copy
+// at once. Everything else is network first, so updates you publish reach people straight away.
 // If the network fails, fall back to the saved copy so the site still opens offline.
 // Only this site's own files are handled: the document list (Apps Script) and the
 // Google Drive links always go straight to the network.
@@ -47,10 +50,28 @@ self.addEventListener('fetch', function(event) {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
+  if (/[?&]v=\d/.test(url.search) || /\.woff2$/.test(url.pathname)) {
+    event.respondWith(
+      caches.open(CACHE).then(function(cache) {
+        return cache.match(req).then(function(hit) {
+          return hit || fetch(req).then(function(res) {
+            if (res && res.ok) cache.put(req, res.clone());
+            return res;
+          });
+        });
+      })
+    );
+    return;
+  }
+
+  // The sign-in page fetches the staff pages ahead (staff.js): the browser's own copy will do while
+  // it is fresh (GitHub Pages says 10 minutes), exactly as when the page itself is opened.
+  const ahead = /\/(admin|staff-area)\.html$/.test(url.pathname);
+
   event.respondWith(
     // 'no-cache' asks the server whether a file changed, so a new page never runs old code.
     // (A page navigation can't take extra options, and browsers revalidate those anyway.)
-    fetch(req.mode === 'navigate' ? req : new Request(req, { cache: 'no-cache' }))
+    fetch(req.mode === 'navigate' || ahead ? req : new Request(req, { cache: 'no-cache' }))
       .then(function(res) {
         if (res && res.ok) {
           const copy = res.clone();

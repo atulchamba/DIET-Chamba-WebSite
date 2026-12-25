@@ -104,6 +104,14 @@ const SIGNIN = {
     location.assign(SIGNIN.GOOGLE_URL + '?' + q.toString());
   }
 
+  /**
+   * Fetches the staff pages while the person is still choosing an account, so that the one they
+   * need is already on the device when the server answers. (sw.js keeps this to a fresh copy.)
+   */
+  function getPagesReady() {
+    Object.keys(PAGES).forEach(function(k) { fetch(PAGES[k]).catch(function() { /* only a help */ }); });
+  }
+
   button.addEventListener('click', function() { goToGoogle(hint); });
   other.addEventListener('click', function() { goToGoogle(''); });
   // Back from Google's page can show this page again exactly as it was left.
@@ -170,10 +178,7 @@ const SIGNIN = {
     other.hidden = true;
     retry.hidden = true;
     msg('Checking your account and opening the staff area…', true);
-    // The page to open is fetched meanwhile, so it is ready when the server answers.
-    const last = read(HINT + 'Page');
-    fetch(PAGES[last] || PAGES.members).catch(function() { /* only a help */ });
-
+    getPagesReady();   // no download when they came a few minutes ago
     ask(idToken).then(function(answer) {
       if (!answer || answer.ok !== true) {
         // The server said no (not registered, or Google's token has run out): start afresh.
@@ -188,12 +193,10 @@ const SIGNIN = {
         return;
       }
       drop(HINT);
-      write(HINT + 'Page', answer.page);
       try {
         sessionStorage.removeItem(FIRST);
-        if (answer.first) {
-          sessionStorage.setItem(FIRST, JSON.stringify({ session: answer.session, at: Date.now(),
-            fn: answer.first.fn, result: answer.first.result }));
+        if (Array.isArray(answer.first)) {
+          sessionStorage.setItem(FIRST, JSON.stringify({ session: answer.session, at: Date.now(), answers: answer.first }));
         }
       } catch (e) { /* too big or not allowed: the page asks the server itself */ }
       location.replace(PAGES[answer.page] || PAGES.members);
@@ -206,6 +209,7 @@ const SIGNIN = {
 
   /* ---------------- start ---------------- */
 
+  drop(HINT + 'Page');   // no longer used
   const token = tokenFromGoogle();
   if (token) { openStaffArea(token); return; }
 
@@ -227,4 +231,5 @@ const SIGNIN = {
     hint = String(read(HINT) || '');
   }
   showButton();
+  getPagesReady();
 })();
