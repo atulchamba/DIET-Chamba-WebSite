@@ -15,9 +15,9 @@ function setView(next) {
   view = next;
   document.body.dataset.view = view;
   if (view === 'about') renderSitePage(); else document.title = HOME_TITLE;
-  // On the bar, the branches' pages have their own item.
+  // On the bar and the left menu, some pages have their own item.
   const page = view === 'about' && sitePageFromAddress();
-  const tab = page && page.group === 'Branches of DIET' ? 'branches' : view;
+  const tab = !page ? view : page.group === 'Branches of DIET' ? 'branches' : page.id === 'links' || page.id === 'contact' ? page.id : view;
   document.querySelectorAll('#tabs a').forEach(function(a) {
     if (a.dataset.view === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });

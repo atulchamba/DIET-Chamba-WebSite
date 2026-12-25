@@ -224,7 +224,7 @@ function emailDocumentToCoordinator_(actor, name, email, blob, d) {
     'A document concerning you has been uploaded to the DIET Chamba website by ' + actor + '.' +
     (d.category ? '\nCategory: ' + d.category : '') + (d.intervention ? '\nIntervention: ' + d.intervention : '') +
     (d.referenceNumber ? '\nReference number: ' + d.referenceNumber : '') +
-    '\n\nStaff area: ' + staffSignInLink_());
+    '\n\nUsers’ area: ' + staffSignInLink_());
   try {
     const left = MailApp.getRemainingDailyQuota();
     if (left < 5) {
@@ -246,8 +246,8 @@ function emailDocumentToCoordinator_(actor, name, email, blob, d) {
     if (d.sender) lines.push('Sender: ' + d.sender);
     lines.push('On the website: ' + (d.status === 'Published' ? d.visibility : 'Draft, waiting for review'));
     const attach = blob && blob.getBytes().length <= COORDINATOR_MAIL_MAX_ATTACHMENT;
-    lines.push('', attach ? 'The document is attached.' : 'The file is too large to attach; sign in to the staff area to open it.');
-    lines.push('', 'Staff area: ' + staffSignInLink_(), '', 'This is an automatic message from the DIET Chamba website.');
+    lines.push('', attach ? 'The document is attached.' : 'The file is too large to attach; sign in to the users’ area to open it.');
+    lines.push('', 'Users’ area: ' + staffSignInLink_(), '', 'This is an automatic message from the DIET Chamba website.');
     const options = { name: 'DIET Chamba WebSite' };
     if (attach) options.attachments = [blob];
     MailApp.sendEmail(email, '[DIET Chamba] ' + d.title.slice(0, 150), lines.join('\n'), options);

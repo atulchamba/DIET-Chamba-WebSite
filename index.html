@@ -18,15 +18,15 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="DIET Chamba">
-  <script src="theme.js?v=34"></script>
-  <script src="signed-in.js?v=34"></script>
-  <link rel="stylesheet" href="styles.css?v=34">
-  <script src="pages.js?v=34" defer></script>
-  <script src="app.js?v=34" defer></script>
+  <script src="theme.js?v=35"></script>
+  <script src="signed-in.js?v=35"></script>
+  <link rel="stylesheet" href="styles.css?v=35">
+  <script src="pages.js?v=35" defer></script>
+  <script src="app.js?v=35" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to the page</a>
-  <!-- The text menu at the top, for visitors: hidden while someone is signed in to the staff area (signed-in.js). A name opens its list; app.js fills the lists from pages.js. -->
+  <!-- The text menu at the top, for visitors: hidden while someone is signed in (signed-in.js). A name opens its list; app.js fills the lists from pages.js. -->
   <nav class="menubar" id="menubar" aria-label="Website menu">
    <ul class="menunames">
     <li class="wideonly"><a class="menuname" href="#home" data-view="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 4l8 7.5M6 10v10h12V10"/></svg>Home</a></li>
@@ -40,6 +40,7 @@
       <li><button type="button" data-look="dark">Dark</button></li>
       <li class="line"><a href="#more">Help and more</a></li>
     </ul></li>
+    <li class="wideonly loginitem"><a class="stafflink" href="staff.html">User login</a></li>
    </ul>
   </nav>
 
@@ -50,7 +51,6 @@
         <h1>DIET Chamba</h1>
         <p class="subtitle">District Institute of Education and Training · Chamba, Himachal Pradesh</p>
       </div>
-      <a href="staff.html" id="staffLink" class="stafflink" data-staff-text="Staff area">Staff login</a>
     </div>
     <div class="hero">
       <h2>Welcome to DIET Chamba</h2>
@@ -58,26 +58,27 @@
     </div>
   </header>
 
-  <!-- Phones and tablets: the bar at the bottom, Home in the centre. On computers it is the left
-       menu, only while someone is signed in to the staff area. -->
+  <!-- Phones and tablets: the bar at the bottom, Home in the centre and the link to the users' area
+       fourth (that side has "Website" there). On computers it is the left menu, only while someone is
+       signed in, with the items marked sideonly too. The users' area's own menu: apps-script/MenuUi.html. -->
   <nav class="tabbar" id="tabs" aria-label="Main">
-    <a href="#about" data-view="about"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10 12 4l9 6M5 10v9M19 10v9M9.5 11v8M14.5 11v8M3 20h18"/></svg><span>About</span></a>
+    <a href="#about" data-view="about"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10 12 4l9 6M5 10v9M19 10v9M9.5 11v8M14.5 11v8M3 20h18"/></svg><span>About Us</span></a>
     <a href="#about/branches" data-view="branches"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/></svg><span>Branches</span></a>
     <a href="#home" data-view="home" class="homebtn"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 4l8 7.5M6 10v10h12V10"/></svg></i><span>Home</span></a>
-    <a href="staff.html"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/></svg><span data-staff-text="Staff area">Staff login</span></a>
+    <a href="staff.html" class="switchsite"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/></svg><span data-staff-text="Users’ area">User login</span></a>
+    <a href="#about/links" data-view="links" class="sideonly"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 6 .5l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2M14 10a4 4 0 0 0-6-.5l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2"/></svg><span>Useful Links</span></a>
+    <a href="#about/contact" data-view="contact" class="sideonly"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg><span>Contact Us</span></a>
     <a href="#more" data-view="more"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></svg><span>More</span></a>
   </nav>
   <main id="main" tabindex="-1">
-    <p id="status" class="status" hidden><span>Documents are now open to everyone who has a login. Please sign in to see them.</span> <a class="btn" href="staff.html" data-staff-text="Open the staff area">Staff login</a></p>
+    <p id="status" class="status" hidden><span>Documents are now open to everyone who has a login. Please sign in to see them.</span> <a class="btn" href="staff.html" data-staff-text="Open the users’ area">User login</a></p>
 
     <section id="more" class="more" aria-labelledby="moreTitle">
       <h2 id="moreTitle">More</h2>
       <p class="moresub">District Institute of Education and Training, Chamba (H.P.)</p>
-      <div class="morecard">
-        <a class="moreitem" href="staff.html"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/></svg><span><span data-staff-text="Staff area">Staff login</span><small data-staff-text="You are signed in on this device">Sign in with Google to see the documents</small></span></a>
+      <div class="morecard signedonly">
         <a class="moreitem" href="#about/contact"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg><span>Contact Us<small>Phone, email and how to reach the institute</small></span></a>
         <a class="moreitem" href="#about/links"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 6 .5l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2M14 10a4 4 0 0 0-6-.5l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2"/></svg><span>Useful Links<small>NCTE and the education departments</small></span></a>
-        <button type="button" class="moreitem" id="installMore" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12M7 11l5 5 5-5M4 20h16"/></svg><span>Install app<small>Open this website from its own icon</small></span></button>
       </div>
       <div class="morecard">
         <div class="moreitem static"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.5"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/></svg><span><span id="lookLabel">Appearance</span><small>Auto follows your phone or computer</small></span></div>
@@ -86,6 +87,7 @@
           <button type="button" data-look="light">Light</button>
           <button type="button" data-look="dark">Dark</button>
         </div>
+        <button type="button" class="moreitem" id="installMore" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12M7 11l5 5 5-5M4 20h16"/></svg><span>Install app<small>Open this website from its own icon</small></span></button>
       </div>
     </section>
 
@@ -97,7 +99,7 @@
       <h2 id="helpTitle">Help</h2>
       <details>
         <summary>Where are the letters and circulars?</summary>
-        <p>Documents are open only to people who can sign in. Press Staff login and choose your registered Google account. To be registered, contact the institute.</p>
+        <p>Documents are open only to people who can sign in. Press User login and choose your registered Google account. To be registered, contact the institute.</p>
       </details>
       <details class="installhelp">
         <summary>Install this website like an app</summary>
@@ -108,7 +110,6 @@
 
   <footer>
     <button type="button" id="installBtn" class="btn secondary" hidden>Install app</button>
-    <div class="footerlinks"><a href="staff.html" data-staff-text="Staff area">Staff login</a></div>
     <p>© <span id="yearNow">2026</span> District Institute of Education and Training, Chamba (H.P.)</p>
   </footer>
 </body>

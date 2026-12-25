@@ -177,7 +177,7 @@ const SIGNIN = {
     button.hidden = true;
     other.hidden = true;
     retry.hidden = true;
-    msg('Checking your account and opening the staff area…', true);
+    msg('Checking your account and opening the users’ area…', true);
     getPagesReady();   // no download when they came a few minutes ago
     ask(idToken).then(function(answer) {
       if (!answer || answer.ok !== true) {

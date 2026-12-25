@@ -208,7 +208,7 @@ function signInPage_() {
   const url = signinUrl_();
   if (!url) {
     return messagePage_('Staff sign-in is being set up',
-      'The staff area will open again shortly. Please try later or contact the website administrator.');
+      'The users’ area will open again shortly. Please try later or contact the website administrator.');
   }
   return messagePage_('Staff sign-in',
     'Sign in with the Google account that is registered with DIET Chamba. Google will only tell the website your email address.',
@@ -231,7 +231,7 @@ function doPost(e) {
       session = startSession_(email);
     } else if (p.session && String(p.signout || '') === '1') {
       endSession_(p.session);
-      return messagePage_('Signed out', 'You have left the staff area.');
+      return messagePage_('Signed out', 'You have left the users’ area.');
     } else if (p.session) {
       session = String(p.session);
       try { email = sessionEmail_(session); } catch (err) { return signInPage_(); }
@@ -278,7 +278,7 @@ function websiteApi_(req) {
       const email = verifyIdToken_(req.id_token, '');
       const page = staffPageName_(email);
       if (!page) {
-        throw new Error('Your Google account (' + email + ') is not registered for the staff area. ' +
+        throw new Error('Your Google account (' + email + ') is not registered for the users’ area. ' +
           'If you think it should be, please contact the website administrator.');
       }
       out = { session: startSession_(email), page: page, email: email };
@@ -336,9 +336,9 @@ function staffPageFor_(email, session, page) {
   const access = accessFor_(email);
   if (access.role && page !== 'members') return staffTemplate_('Admin', 'DIET Chamba | Administration', session);
   // People with a letter to act on (Letters.gs) may open the Staff area for "My letters".
-  if (access.role || access.groups.length || access.letters) return staffTemplate_('Members', 'DIET Chamba | Staff area', session);
+  if (access.role || access.groups.length || access.letters) return staffTemplate_('Members', 'DIET Chamba | Users’ area', session);
   return messagePage_('Access restricted',
-    'Your Google account (' + email + ') is not registered for the staff area. If you think it should be, please contact the website administrator.');
+    'Your Google account (' + email + ') is not registered for the users’ area. If you think it should be, please contact the website administrator.');
 }
 
 function staffTemplate_(file, title, session) {

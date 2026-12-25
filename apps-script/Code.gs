@@ -589,7 +589,7 @@ function statusChangeMessage_(title, oldVis, oldStat, vis, stat, audience, offic
     const more = audience.filter(g => g !== OFFICE.OWN);
     who = 'It is Private: only ' + officeWhoText_(office, officeTo).replace(/ only$/, '').replace(/^all staff/, 'the staff') + (more.length ? ', and ' + more.join(', ') + ',' : '') + ' can open it in the staff area.';
   } else {
-    who = 'It is Private: only these groups can open it in the staff area: ' + (audience || [DIET_GROUP]).join(', ') + '.';
+    who = 'It is Private: only these groups can open it in the users’ area: ' + (audience || [DIET_GROUP]).join(', ') + '.';
   }
   return first + ' ' + who;
 }
@@ -816,7 +816,7 @@ function updateDocumentMetadata(id, fields) {
         let warning = restricted && published ? trySyncMembersIndex_() : '';
         if (restricted && !published) {
           warning += ' NOTE: it is still a ' + (String(data[i][10]) || 'Draft') +
-            ', so the ticked groups cannot see it yet. Press Publish to show it in the staff area.';
+            ', so the ticked groups cannot see it yet. Press Publish to show it in the users’ area.';
         }
         return { message: summary + renameWarning + windowWarning + warning };
       }
@@ -1205,7 +1205,7 @@ function trySyncMembersIndex_(onlyGroups) {
   try { syncMembersIndex_(onlyGroups); return ''; }
   catch (e) {
     console.error('Members index sync failed: ' + e.message);
-    return ' WARNING: the Staff area list could not be refreshed (' + e.message + '). An administrator can run rebuildMembersIndex().';
+    return ' WARNING: the Users’ area list could not be refreshed (' + e.message + '). An administrator can run rebuildMembersIndex().';
   }
 }
 
@@ -1827,7 +1827,7 @@ function addMemberImpl_(email, group, block, name, udise) {
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
-    if (!PropertiesService.getScriptProperties().getProperty('RESTRICTED_FOLDER_ID')) throw new Error('The Staff area is not set up yet. Run setupMembers() once.');
+    if (!PropertiesService.getScriptProperties().getProperty('RESTRICTED_FOLDER_ID')) throw new Error('The Users’ area is not set up yet. Run setupMembers() once.');
     const sh = peopleSheet_();
     if (getStaffRole_(email)) throw new Error('This person has a role (Uploader, Publisher or Administrator) and can already view Private documents.');
     if (getMembersList_().some(m => normaliseEmail_(m.email) === email)) {
@@ -2596,7 +2596,7 @@ function getMembersPageData_() {
   }
 
   const props = PropertiesService.getScriptProperties();
-  if (!props.getProperty('MEMBERS_INDEX_ID')) throw new Error('The Staff area has not been set up yet.');
+  if (!props.getProperty('MEMBERS_INDEX_ID')) throw new Error('The Users’ area has not been set up yet.');
 
   // Each group has its own list, shared only with that group. Read every list this person can open.
   const myGroups = [];
@@ -2653,7 +2653,7 @@ function getMembersPageData_() {
     });
 
   if (!myGroups.length && !access.role && !access.letters && !coordinatorDocs.length) {
-    throw new Error('Your Google account (' + email + ') is not registered for the Staff area. Please contact the website administrator.');
+    throw new Error('Your Google account (' + email + ') is not registered for the Users’ area. Please contact the website administrator.');
   }
 
   const tz = Session.getScriptTimeZone();
