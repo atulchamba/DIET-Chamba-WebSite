@@ -111,6 +111,7 @@ header p{margin:0;color:rgba(226,232,245,.82)}
 .menubar .drawer{position:absolute;z-index:1;padding:6px;border:1px solid var(--n-300);box-shadow:var(--sh-lg)}
 .drawer a,.drawer button{display:flex;align-items:center;gap:var(--s-3);width:100%;min-height:36px;padding:6px var(--s-3);border:0;border-radius:var(--r-sm);background:transparent;color:var(--n-800);font:inherit;font-size:var(--fs-base);font-weight:500;line-height:1.35;text-align:left;text-decoration:none;cursor:pointer}
 .drawer a:hover,.drawer button:hover{background:var(--primary-50);color:var(--primary-800)}
+.drawer .group{padding:10px var(--s-3) 4px;color:var(--n-600);font-size:var(--fs-sm);font-weight:650}
 .drawer .line{margin-top:6px;padding-top:6px;border-top:1px solid var(--n-200)}
 .drawer [aria-current],.drawer [data-look][aria-pressed="true"]{color:var(--primary-700);font-weight:650}
 .drawer [data-look]::before{content:"";flex:none;width:6px;height:11px;margin:-3px 4px 0;border:solid transparent;border-width:0 2px 2px 0;transform:rotate(45deg)}
@@ -148,6 +149,7 @@ header p{margin:0;color:rgba(226,232,245,.82)}
   @media(max-width:350px){.tabbar a{font-size:11px}}
   .tabbar a[aria-current]{color:var(--primary-700)}
   .tabbar .sideonly{display:none}
+  .tabbar a>span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .tabbar a:focus-visible{outline-offset:-3px}
   .tabbar a[aria-current]:not(.homebtn)::before{content:"";position:absolute;top:-1px;left:22%;right:22%;height:4px;border-radius:0 0 4px 4px;background:#f59e0b}
   /* Home: a round button that stands a little above the bar */
@@ -196,7 +198,7 @@ body:not([data-view="more"]) .more,body:not([data-view="more"]) .help{display:no
 .moreitem::after{content:"";flex:none;width:9px;height:9px;margin-right:3px;border:solid var(--n-500);border-width:2px 2px 0 0;transform:rotate(45deg)}
 .help{max-width:640px}
 
-/* About DIET: the institute's information pages (pages.js) */
+/* About DIET: the institute's information pages (Edit website, or pages.js) */
 body:not([data-view="about"]) #aboutPages,body:not([data-view="home"]) #homePage{display:none}
 .about{max-width:760px}
 .about h2{margin:0;font-size:28px;font-weight:650;overflow-wrap:break-word}
@@ -215,10 +217,11 @@ body:not([data-view="about"]) #aboutPages,body:not([data-view="home"]) #homePage
 .sitepage img{display:block;width:100%;height:auto;margin:var(--s-4) 0;border-radius:var(--r-lg)}
 .sitepage table{width:100%;margin:var(--s-4) 0;border-collapse:collapse}
 .sitepage th,.sitepage td{padding:var(--s-2) var(--s-3);border:1px solid var(--n-200);text-align:left;vertical-align:top}
-.sitepage th:not(:last-child),.sitepage td:not(:last-child){width:1%;white-space:nowrap}
 .sitepage th{background:var(--n-50);font-weight:650}
+.sitepage th,.sitepage td{overflow-wrap:normal}
+.sitepage .tight th,.sitepage .tight td{overflow-wrap:anywhere;hyphens:auto}
 .sitepage img.plain{width:auto;max-width:100%}
-@media(max-width:600px){.about h2{font-size:var(--fs-2xl)}.sitepage{padding:var(--s-4)}.sitepage li>ul,.sitepage li>ol{padding-left:var(--s-4)}}
+@media(max-width:600px){.sitepage th,.sitepage td{padding:6px}.about h2{font-size:var(--fs-2xl)}.sitepage{padding:var(--s-4)}.sitepage li>ul,.sitepage li>ol{padding-left:var(--s-4)}}
 
 /* Home: the welcome page and, beside it on computers, the list of the other pages */
 .sitepage>img:first-child{margin-top:0}
