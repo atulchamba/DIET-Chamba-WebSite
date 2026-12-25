@@ -45,6 +45,7 @@
     </div>
   </header>
   <?!= include_('MenuUi') ?>
+  <?!= include_('SavedUi') ?>
 
   <div class="wrap">
     <div id="message" class="msg" role="status" aria-live="polite"></div>
@@ -1425,7 +1426,7 @@ var ListTools = (function() {
 
     function filteredDocs() {
       const reviewOnly = document.getElementById('reviewOnly').checked;
-      return ListTools.apply(listableDocs().filter(d => !reviewOnly || d.needsReview), d =>
+      return ListTools.apply(Saved.filter(listableDocs()).filter(d => !reviewOnly || d.needsReview), d =>
         [d.title, d.category, d.referenceNumber, d.fileName, d.sender, d.addressedTo, d.intervention, d.coordinator,
           d.description, d.issueDate, d.uploadedBy, d.uploadedByName].join(' '));
     }
@@ -1468,7 +1469,7 @@ var ListTools = (function() {
           actions.push(...LetterActions.buttons(d, assignedOf(d)));
         }
         return `<article class="doc">
-          ${CardKit.serialHtml(d)}
+          ${Saved.button(d)}${CardKit.serialHtml(d)}
           <div class="tags">${docTags(d)}</div>
           <h3>${esc(d.title)}</h3>
           <dl class="facts">${docFacts(d)}</dl>
@@ -1480,7 +1481,7 @@ var ListTools = (function() {
           <div class="actions rowactions">${actions.join('')}</div>
           ${uploaderNote(d)}
         </article>`;
-      }).join('') || '<div class="empty">No documents found.</div>';
+      }).join('') || `<div class="empty">${Saved.emptyText(listableDocs()) || 'No documents found.'}</div>`;
 
       document.getElementById('manageCount').textContent = docs.length + ' record(s)';
       document.getElementById('pageInfo').textContent = 'Page ' + managePage + ' of ' + pages;
@@ -2092,6 +2093,7 @@ var ListTools = (function() {
     document.getElementById('catList').addEventListener('click', handleTableAction);
     document.getElementById('catRequestRows').addEventListener('click', handleTableAction);
     ListTools.mount(document.getElementById('listTools'), () => { managePage = 1; renderManage(); });
+    Saved.mount(document.getElementById('listTools'), () => { managePage = 1; renderManage(); });
     document.getElementById('reviewOnly').addEventListener('change', () => { managePage = 1; renderManage(); });
 
     // Choosing an intervention fills in its coordinator; any other coordinator can then be chosen.

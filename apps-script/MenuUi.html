@@ -1,11 +1,12 @@
 <!-- The menu of the staff pages: shared by Admin.html and Members.html (included by
      include_('MenuUi') right after the header). On a computer it is always there, on the left. On a
-     phone a bar at the bottom of the screen has the most used items (data-bar="short name") and
-     More, a full page with the other items, "Switch account" and "Exit to website".
+     phone a bar at the bottom of the screen has the most used items (data-bar="short name"), Home
+     (the public website) in the centre and More, a full page with the other items, "Switch account" and "Exit to website".
      Styles: Theme.html, section 3. Each page handles the item presses. -->
 <script>
   (function() {
     const ICONS = {
+      home: '<path d="M4 11.5 12 4l8 7.5M6 10v10h12V10"/>',
       docs: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
       upload: '<path d="M12 16V4M7 9l5-5 5 5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>',
       mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
@@ -72,6 +73,20 @@
     const more = barButton('more', 'More');
     more.setAttribute('aria-expanded', 'false');
     more.addEventListener('click', () => window.setMenuOpen(list.hidden, true));
+    // Home, in the centre: the public website. The sign-in stays, so Staff login comes straight back.
+    const home = document.createElement('a');
+    home.className = 'homebtn';
+    home.href = document.querySelector('.acct > a.signout').href;
+    home.target = '_top';
+    home.innerHTML = '<i><svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS.home + '</svg></i><span>Home</span>';
+    home.addEventListener('click', event => {
+      // A chosen file counts even where its own box is hidden behind a drop area.
+      const seen = x => (x.type === 'file' ? x.form : x).getClientRects().length > 0;
+      const typed = Array.from(document.querySelectorAll('form input,form textarea')).some(x =>
+        !/^(checkbox|radio|hidden|search|date|button|submit)$/.test(x.type) && seen(x) && x.value.trim() && x.value !== x.defaultValue);
+      if (typed && !confirm('Leave the staff area? What you have filled in on this page is lost.')) event.preventDefault();
+    });
+    bar.insertBefore(home, barItems[Math.ceil(barItems.length / 2)].button);
     document.body.appendChild(bar);
 
     // The open page is marked on the bar: More while it is open, or for a section that is under it.

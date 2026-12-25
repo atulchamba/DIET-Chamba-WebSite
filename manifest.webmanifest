@@ -1,7 +1,7 @@
 {
   "name": "DIET Chamba",
   "short_name": "DIET Chamba",
-  "description": "Official letters, circulars, office orders and academic resources of DIET Chamba, Himachal Pradesh.",
+  "description": "District Institute of Education and Training (DIET), Chamba, Himachal Pradesh.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
