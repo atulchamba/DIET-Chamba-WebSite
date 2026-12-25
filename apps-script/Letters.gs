@@ -671,7 +671,7 @@ function letterTrailsForAdmin_(docs, viewerEmail) {
 }
 
 /**
- * For the public website and the Staff area: the action history of each listed document, with
+ * For the Staff area: the action history of each listed document, with
  * only the letters this reader may see (canSee(doc)) and no notes or email addresses.
  * Returns { trails: { originalId: [steps] }, uploads: { letterId: originalId } }.
  */
@@ -717,7 +717,7 @@ function attachReaderTrails_(list, docs, canSee, viewerEmail) {
  *            referenceNumber }] }
  * reply: true when sent with Reply in a document list: the letter is then taken off the coordinator.
  * kind is one of LETTERS.LETTER_KINDS. Each file is saved as a Private draft document linked
- * to the letter; a Publisher can publish the ones meant for the website.
+ * to the letter; a Publisher can publish the ones others should see.
  */
 function submitLetterAction(payload) {
   const me = letterUser_();
@@ -955,7 +955,7 @@ function saveLetterFile_(f, meta) {
 }
 
 function shareDocWith_(doc, emails) {
-  if (!doc || !doc.fileId || doc.visibility === 'Public' && doc.status === 'Published') return '';
+  if (!doc || !doc.fileId || isAllUsers_(doc.visibility) && doc.status === 'Published') return '';
   return shareFileIdWith_(doc.fileId, emails);
 }
 
@@ -1751,7 +1751,6 @@ function addEnclosure(payload) {
   } catch (e) { console.warn('Enclosure number not saved yet: ' + e.message); }
   let warning = '';
   if (isStaffOnly_(parent.visibility) && parent.status === 'Published') warning = trySyncMembersIndex_() || '';
-  clearPublicCache_();
   audit_(me.email, 'ADD_ENCLOSURE', saved.id, parent.id + ' | ' + title);
   return { id: saved.id, no: no, message: 'Enclosure added' + (no ? ' as No. ' + no : '') + ' to "' + parent.title +
     '". It has the letter\'s visibility (' + parent.visibility + ', ' + parent.status + ').' + warning };
@@ -1763,7 +1762,7 @@ function canSeeDoc_(me, d) {
   if (me.isManager || normaliseEmail_(d.uploadedBy) === me.email) return true;
   if (officeCanSee_(me.email, d)) return true;   // its Office Head, or staff it is shown to (Offices.gs)
   if (d.status !== 'Published') return false;
-  if (d.visibility === 'Public') return true;
+  if (isAllUsers_(d.visibility)) return true;
   if (!isStaffOnly_(d.visibility)) return false;
   if (isConcernedCoordinator_(me.email, d)) return true;
   const groups = (accessFor_(me.email).groups || []);

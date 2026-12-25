@@ -135,7 +135,6 @@ function approveCategoryRequest(requestId, categoryName) {
     cells.setNumberFormats([['@', '@', 'yyyy-mm-dd hh:mm:ss', '@']]);
     cells.setValues([['Approved', actor, new Date(), category]]);
     audit_(actor, 'APPROVE_CATEGORY_REQUEST', docId, req.values[3] + ' -> ' + category);
-    clearPublicCache_();
   } finally {
     lock.releaseLock();
   }
