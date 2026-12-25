@@ -251,8 +251,8 @@ function doPost(e) {
  * The staff pages also live on the website (GitHub Pages), so that they open full screen in the
  * installed app instead of on script.google.com with Chrome's address bar. Those pages send
  * JSON as text/plain (no CORS preflight; Google answers with Access-Control-Allow-Origin: *):
- *   { api: 'signin',  id_token, first } -> { session, page, email, first: { fn, result } }
- *     (first: true also sends the data the opened page asks for first, which saves a second trip)
+ *   { api: 'signin',  id_token, first } -> { session, page, email, first: [{ fn, result }] }
+ *     (first: true also sends the data the opened page asks for first, which saves two more trips)
  *   { api: 'call',    session, fn, args } -> { result }   (same door as staffCall())
  *   { api: 'signout', session }         -> {}
  * Every answer is { ok: true, ... } or { ok: false, error }.
@@ -281,13 +281,7 @@ function websiteApi_(req) {
           'If you think it should be, please contact the website administrator.');
       }
       out = { session: startSession_(email), page: page, email: email };
-      if (req.first === true) {
-        const fn = page === 'admin' ? 'getAdminData' : 'getMembersPageData';
-        // If this fails the sign-in still counts: the page asks again itself and shows the problem.
-        try { out.first = { fn: fn, result: staffCall(out.session, fn, []) }; } catch (err) {
-          console.warn('First page data not sent with the sign-in: ' + err.message);
-        }
-      }
+      if (req.first === true) out.first = firstAnswers_(out.session, page);
     } else if (req.api === 'call') {
       out = { result: staffCall(req.session, req.fn, req.args) };
     } else if (req.api === 'signout') {
@@ -307,6 +301,25 @@ function websiteApi_(req) {
     text = JSON.stringify({ ok: false, error: 'The answer could not be sent: ' + err.message });
   }
   return ContentService.createTextOutput(text).setMimeType(ContentService.MimeType.JSON);
+}
+
+/**
+ * What the staff page asks for as it opens: its documents and "My letters". Read together, so each
+ * sheet is read once for both (Snapshot.gs). If one fails the sign-in still counts: the page then
+ * asks for it itself and shows the problem.
+ */
+function firstAnswers_(session, page) {
+  const answers = [];
+  withSnapshot_(function() {
+    [page === 'admin' ? 'getAdminData' : 'getMembersPageData', 'getMyLetters'].forEach(function(fn) {
+      try {
+        answers.push({ fn: fn, result: staffCall(session, fn, []) });
+      } catch (err) {
+        console.warn('Not sent with the sign-in: ' + fn + ': ' + err.message);
+      }
+    });
+  });
+  return answers;
 }
 
 /** 'admin' for staff with a role, 'members' for the Staff area, '' for no access (as staffPageFor_). */

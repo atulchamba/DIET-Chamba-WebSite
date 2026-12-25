@@ -67,21 +67,19 @@
     try { localStorage.setItem(STORE, JSON.stringify(s)); } catch (e) { /* only a help */ }
   }
 
-  // The data that came with the sign-in (staff.js), used once, for this page's first request.
+  // The data that came with the sign-in (staff.js), used once, for this page's first requests.
   let first = null;
   try {
     first = JSON.parse(sessionStorage.getItem(FIRST) || 'null');
     sessionStorage.removeItem(FIRST);
   } catch (e) { first = null; }
-  if (first && (first.session !== session || Date.now() - first.at > 60000)) first = null;
+  if (!first || first.session !== session || Date.now() - first.at > 60000) first = null;
+  const ready = first && Array.isArray(first.answers) ? first.answers : [];
 
   /** One server function: from the data that came with the sign-in when it is there, else the server. */
   function call(request) {
-    if (first && request.fn === first.fn && !request.args.length) {
-      const answer = { ok: true, result: first.result };
-      first = null;
-      return Promise.resolve(answer);
-    }
+    const i = request.args.length ? -1 : ready.findIndex(function(a) { return a.fn === request.fn; });
+    if (i !== -1) return Promise.resolve({ ok: true, result: ready.splice(i, 1)[0].result });
     return api(request).then(function(answer) { noteSeen(); return answer; });
   }
 
