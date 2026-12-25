@@ -5,7 +5,7 @@
  *   Administrators, Publishers and the DIET Principal -> any coordinator ("office")
  *   The head of a school                              -> people of the same school ("school")
  *
- * The DIET Principal: group Staff, designation starting "Principal", no UDISE code.
+ * The DIET Principal: group DIET, designation starting "Principal", no UDISE code.
  * A school head: in a school group (GSSS, GHS, GMS, GPS) with a UDISE code. The directory keeps
  * one entry per school and no designation, so an entry without a designation counts as the head;
  * with one, it must be a head's (Principal, Headmaster, Head Teacher ...). The people of a school
@@ -60,7 +60,7 @@ function findAssigner_(email) {
   }
   const m = memberMap_()[email];
   const designation = m ? String(m.designation || '') : '';
-  if (m && m.group === 'Staff' && !udiseKey_(m.udise) && ASSIGN.DIET_HEAD.test(designation)) {
+  if (m && m.group === DIET_GROUP && !udiseKey_(m.udise) && ASSIGN.DIET_HEAD.test(designation)) {
     return { mode: 'office', any: true, udise: '', office: OFFICE.DIET };
   }
   if (role === 'Publisher') return { mode: 'office', any: false, udise: '', office: OFFICE.DIET };

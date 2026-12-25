@@ -11,6 +11,10 @@
     .officewho{display:grid;gap:var(--s-3);padding:var(--s-3) var(--s-4);border:1px solid var(--n-200);border-radius:var(--r-md);background:var(--n-25)}
     .officepeople{display:grid;gap:var(--s-2);margin-left:var(--s-6);max-height:200px;overflow:auto}
     .officepeople[hidden]{display:none}
+    .headrow{flex:1 0 100%;display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2) var(--s-5);padding-top:var(--s-2);border-top:1px solid var(--n-200)}
+    .headrow[hidden]{display:none}
+    .headrow>strong{flex:0 0 64px}
+    @media (max-width:600px){.headrow>strong{flex-basis:100%}}
   </style>
 </head>
 <body>
@@ -147,7 +151,7 @@
           <div class="field full" id="audienceField" hidden>
             <span class="label">Who may open it (Private documents) *</span>
             <div class="groupchecks" id="audienceChecks" role="group" aria-label="Groups that may open this document"></div>
-            <span class="note">Only the ticked groups see this document in the Staff area. "Concerned Coordinator" is the coordinator chosen above. Uploaders, Publishers and Administrators can always see it.</span>
+            <span class="note">Only the ticked groups see this document in the Staff area. "Heads only" is the BPO, the BEEO, or the Principal, Headmaster or Head Teacher; they can still assign the letter to their own staff. "Concerned Coordinator" is the coordinator chosen above. Uploaders, Publishers and Administrators can always see it.</span>
           </div>
           <div class="field" data-publish-only>
             <label for="status">Publication status</label>
@@ -240,7 +244,7 @@
           <input id="memberEmail" type="email" placeholder="name@gmail.com">
         </div>
       </div>
-      <p class="note">Optional</p>
+      <p class="note">Optional, unless marked *</p>
       <div class="grid">
         <div class="field">
           <label for="memberGroup">Group / access</label>
@@ -255,7 +259,7 @@
           <input id="personSchool" maxlength="200" placeholder="e.g. GSSS Sarol">
         </div>
         <div class="field">
-          <label for="personUdise">UDISE code</label>
+          <label for="personUdise">UDISE code <span id="personUdiseReq"></span></label>
           <input id="personUdise" inputmode="numeric" maxlength="11" placeholder="11 digits">
         </div>
       </div>
@@ -271,7 +275,7 @@
           <tbody id="memberRows"></tbody>
         </table>
       </div>
-      <p class="note"><strong>Staff</strong> group: opens the Private documents ticked for Staff, and their letters; cannot upload. <strong>DEOs, BPOs, BEEOs, GSSS, GHS, GMS, GPS</strong>: open the Private documents ticked for their group. <strong>Uploader</strong>: also uploads (saved as Private Drafts). <strong>Publisher</strong>: also publishes and edits documents. <strong>Administrator</strong>: everything, including this page. Anyone with a role (Uploader, Publisher, Administrator) gets editor access to the website's Drive folder and database.</p>
+      <p class="note"><strong>DIET</strong> group (called Staff before): all DIET employees. They open the Private documents ticked for DIET, and their letters; they cannot upload. People of other offices belong in the group of their own office, with its block or UDISE code. <strong>DEOs, BPOs, BEEOs, GSSS, GHS, GMS, GPS</strong>: open the Private documents ticked for their group. <strong>Uploader</strong>: also uploads (saved as Private Drafts). <strong>Publisher</strong>: also publishes and edits documents. <strong>Administrator</strong>: everything, including this page. Anyone with a role (Uploader, Publisher, Administrator) gets editor access to the website's Drive folder and database.</p>
       <p class="note">DEOs can enter BEEOs, BPOs and schools in the <strong>DEO directory</strong> on their Staff area page. They are added here automatically within 15 minutes and are marked "DEO directory". To change or remove them, ask a DEO to edit the directory: changes made here are put back on the next run.</p>
     </section>
 
@@ -301,7 +305,7 @@
         </table>
       </div>
       <p class="note">When a letter is filed under an intervention, its coordinator is filled in automatically. Changing a coordinator here also updates every letter already filed under that intervention, and its Google Drive details. Rename keeps the letters linked under the new name. To load the whole list from your spreadsheet, run importInterventions() in the Apps Script editor.</p>
-      <p class="note" id="ivStaffNote" hidden>Every email in this list is in the Staff user group. Adding a coordinator's email here adds them to Staff; removing or changing it takes the old email out of Staff (within a minute, or 15 minutes for edits made straight in the spreadsheet).</p>
+      <p class="note" id="ivStaffNote" hidden>Every email in this list is in the DIET group. Adding a coordinator's email here adds them to DIET; removing or changing it takes the old email out of DIET (within a minute, or 15 minutes for edits made straight in the spreadsheet).</p>
     </section>
   </div>
 
@@ -839,11 +843,11 @@ var ListTools = (function() {
         (state.interventions || []).map(i => i.coordinator).filter(Boolean));
       renderManage();
       const upChecks = document.getElementById('audienceChecks');
-      if (!upChecks.children.length) upChecks.innerHTML = groupChecks('aud', ['Staff'], true);
+      if (!upChecks.children.length) upChecks.innerHTML = groupChecks('aud', ['DIET'], true);
 
       const p = state.permissions || {};
       if (p.manageMembers) {
-        const groups = state.groups || ['Staff'];
+        const groups = state.groups || ['DIET'];
         const pick = document.getElementById('memberGroup');
         const keepGroup = pick.value;
         pick.innerHTML = `<option value="">No sign-in (contact only)</option><optgroup label="Staff area (sees documents)">${groups.map(g => `<option>${esc(g)}</option>`).join('')}</optgroup>
@@ -864,16 +868,25 @@ var ListTools = (function() {
     // "Staff" tab: one row per person of the Staff sheet (managers and groups together).
     const ACCESS_HELP = {
       '': 'Kept in the list (for example as a coordinator) but cannot sign in. You can give access later by adding them again with a group.',
-      Staff: 'Opens the Private documents ticked for Staff, and their letters. Cannot upload.',
+      DIET: 'All DIET employees: opens the Private documents ticked for DIET, and their letters. Cannot upload.',
       DEOs: 'Block-level: opens the Private documents ticked for DEOs and enters BEEOs, BPOs and schools of their block in the DEO directory.',
       Uploader: 'Uploads documents (saved as Private Drafts) and sees every document.',
       Publisher: 'Uploads, publishes and edits documents.',
       Administrator: 'Everything, including this page.'
     };
+    // How the website knows which office a person belongs to: block offices by block, schools by UDISE code.
+    function officeNeeds(group) {
+      return ['DEOs', 'BPOs', 'BEEOs'].includes(group) ? 'block' : ['GSSS', 'GHS', 'GMS', 'GPS'].includes(group) ? 'udise' : '';
+    }
     function updateAccessHelp() {
       const v = val('memberGroup');
-      document.getElementById('memberBlockReq').textContent = v === 'DEOs' ? '* (DEOs)' : '';
-      document.getElementById('accessHelp').textContent = ACCESS_HELP[v] || ('Opens the Private documents ticked for ' + v + '.');
+      const needs = officeNeeds(v);
+      document.getElementById('memberBlockReq').textContent = needs === 'block' ? '*' : '';
+      document.getElementById('personUdiseReq').textContent = needs === 'udise' ? '*' : '';
+      document.getElementById('memberBlock').required = needs === 'block';
+      document.getElementById('personUdise').required = needs === 'udise';
+      document.getElementById('accessHelp').textContent = ACCESS_HELP[v] || ('Opens the Private documents ticked for ' + v + '. ' +
+        (needs === 'block' ? 'Choose the block' : 'Enter the UDISE code') + ', so that the website knows their office.');
     }
     function sourceTag(p) {
       if (p.source === 'Interventions') return ' <span class="tag" title="Kept in step with the Interventions sheet">Coordinator · automatic</span>';
@@ -894,11 +907,11 @@ var ListTools = (function() {
       return `<div>${block}${school ? `<div class="note wrapnote">${esc(school)}</div>` : ''}</div>`;
     }
     function renderPeople() {
-      const groups = state.groups || ['Staff'];
+      const groups = state.groups || ['DIET'];
       const blocks = state.blocks || [];
       const q = (document.getElementById('peopleFilter').value || '').trim().toLowerCase();
       const all = state.signIns || [];
-      const people = all.filter(p => !q || [p.name, p.email, p.role, p.group || (p.role ? '' : 'no sign-in'), p.block, p.designation, p.mobile, p.school, p.udise, p.headOf ? 'office head ' + p.headOf : '', p.source === 'Interventions' ? 'coordinator' : p.source]
+      const people = all.filter(p => !q || [p.name, p.email, p.role, p.group || (p.role ? '' : 'no sign-in'), p.block, p.designation, p.mobile, p.school, p.udise, p.headOf ? 'office head ' + p.headOf : '', p.checkOffice ? 'another office' : '', p.source === 'Interventions' ? 'coordinator' : p.source]
         .join(' ').toLowerCase().includes(q));
       document.getElementById('peopleCount').textContent = all.length;
       document.getElementById('memberRows').innerHTML = people.map(m =>
@@ -909,7 +922,7 @@ var ListTools = (function() {
           <td data-label="Access">${!m.role && !m.group ? '<span class="note">No sign-in</span>' : ''}${m.role ? `<strong>${esc(m.role)}</strong>${m.group ? '<br>' : ''}` : ''}${m.group
             ? `<select class="grpSelect" data-email="${esc(m.email)}" aria-label="Group">
                 ${groups.map(g => `<option${g === m.group ? ' selected' : ''}>${esc(g)}</option>`).join('')}
-              </select>` : ''}${m.headOf ? `<div class="note wrapnote">Office Head: ${esc(m.headOf)}</div>` : ''}</td>
+              </select>` : ''}${m.headOf ? `<div class="note wrapnote">Office Head: ${esc(m.headOf)}</div>` : ''}${m.checkOffice ? '<div class="note wrapnote">⚠ Looks like another office. Should they be in DIET?</div>' : ''}</td>
           <td data-label="Block">${blockCell(m, blocks)}</td>
           <td data-label="" class="cellactions"><div class="rowactions">
             <button type="button" class="btn gray" data-action="name-staff" data-email="${esc(m.email)}">Edit details</button>
@@ -1100,16 +1113,36 @@ var ListTools = (function() {
     }
 
     // forAudience: "Who may open it" lists the groups and then "Concerned Coordinator" (the
-    // coordinator named on the document, even when the Staff group is not ticked).
+    // coordinator named on the document, even when the DIET group is not ticked).
     function groupChecks(name, selected, forAudience) {
-      const options = forAudience ? (state.audienceOptions || state.groups || ['Staff']) : (state.groups || ['Staff']);
+      const options = forAudience ? (state.audienceOptions || state.groups || ['DIET']) : (state.groups || ['DIET']);
       return options.map(g =>
-        `<label class="checkline"><input type="checkbox" name="${name}" value="${esc(g)}"${selected.includes(g) ? ' checked' : ''}> ${esc(g)}</label>`
-      ).join('');
+        `<label class="checkline"><input type="checkbox" name="${name}" value="${esc(g)}"${selected.includes(g) || (forAudience && selected.includes(g + ' heads')) ? ' checked' : ''}> ${esc(g)}</label>`
+      ).join('') + (forAudience ? headRows(name, selected) : '');
+    }
+
+    // For each ticked group of offices: everyone in it, or the heads only ("GSSS heads"; Offices.gs).
+    function headRows(name, selected) {
+      const counts = state.headGroups || {};
+      return Object.keys(counts).map(g => {
+        const all = selected.includes(g);
+        const row = (value, label, n, on) => `<label class="checkline"><input type="radio" name="${name}-${esc(g)}" value="${value}"${on ? ' checked' : ''}> <span>${label} <span class="note">(${n})</span></span></label>`;
+        return `<div class="headrow" data-group="${esc(g)}" role="radiogroup" aria-label="Who in ${esc(g)}"${all || selected.includes(g + ' heads') ? '' : ' hidden'}><strong>${esc(g)}</strong>` +
+          row('heads', 'Heads only', counts[g].heads, !all) + row('all', 'Everyone', counts[g].all, all) + '</div>';
+      }).join('');
+    }
+    function showHeadRows(box) {
+      box.querySelectorAll('.headrow').forEach(row => {
+        row.hidden = !Array.from(box.querySelectorAll('input[type=checkbox]')).some(c => c.value === row.dataset.group && c.checked);
+      });
     }
 
     function checkedGroups(containerId) {
-      return Array.from(document.querySelectorAll('#' + containerId + ' input:checked')).map(el => el.value);
+      const box = document.getElementById(containerId);
+      return Array.from(box.querySelectorAll('input[type=checkbox]:checked')).map(el => {
+        const row = Array.from(box.querySelectorAll('.headrow')).find(r => r.dataset.group === el.value);
+        return row && row.querySelector('input:checked').value === 'heads' ? el.value + ' heads' : el.value;
+      });
     }
 
     function updateAudienceField() {
@@ -1134,7 +1167,7 @@ var ListTools = (function() {
         fact('Ref. no.', d.referenceNumber) +
         fact('From', d.sender) +
         fact('To', d.addressedTo) +
-        (d.visibility === 'Private' ? fact('For', (d.audience || ['Staff']).map(g => g !== 'Own office' ? g
+        (d.visibility === 'Private' ? fact('For', (d.audience || ['DIET']).map(g => g !== 'Own office' ? g
           : d.officeTo === 'Head only' ? 'Office Head only' : d.officeTo ? 'Office Head and ' + (officeChosen(d).map(x => x.name).join(', ') || 'nobody else')
           : 'all staff of the office').join(', ')) : '') +
         fact('File', d.fileName);
@@ -1615,6 +1648,7 @@ var ListTools = (function() {
     // Empties the upload form (after an upload, or on Cancel).
     function resetUploadForm() {
       document.getElementById('uploadForm').reset();
+      showHeadRows(document.getElementById('audienceChecks'));
       updateAudienceField();
       updateNewCategoryField();
       document.getElementById('coordDetails').textContent = '';
@@ -1736,7 +1770,7 @@ var ListTools = (function() {
       } else if (action === 'remove-staff-coord') {
         const who = button.dataset.coord || button.dataset.email;
         if (!confirm('Remove ' + who + ' from the Interventions list?' +
-          (state.interventionStaffSync ? ' They also leave the Staff group unless their email is on another row.' : ''))) return;
+          (state.interventionStaffSync ? ' They also leave the DIET group unless their email is on another row.' : ''))) return;
         staffRun().withSuccessHandler(result => {
           showOk(result.message);
           init();
@@ -1744,13 +1778,13 @@ var ListTools = (function() {
       } else if (action === 'remove-person') {
         const email = button.dataset.email;
         if (button.dataset.coord && button.dataset.role) {
-          if (!confirm(email + ' stops being ' + button.dataset.role + '. As a coordinator in the Interventions sheet they stay in the Staff group. Continue?')) return;
+          if (!confirm(email + ' stops being ' + button.dataset.role + '. As a coordinator in the Interventions sheet they stay in the DIET group. Continue?')) return;
           staffRun().withSuccessHandler(result => { showOk(result.message); init(); })
             .withFailureHandler(showError).removeAuthorisedStaff(email);
           return;
         }
         if (button.dataset.coord) {
-          alert(email + ' is a coordinator: the Interventions sheet decides who is in Staff. Remove or change their email in the Interventions tab (or the sheet), and they leave within 15 minutes.');
+          alert(email + ' is a coordinator: the Interventions sheet decides who is in the DIET group. Remove or change their email in the Interventions tab (or the sheet), and they leave within 15 minutes.');
           return;
         }
         if (!confirm('Remove all website access for ' + email + '?')) return;
@@ -1785,8 +1819,8 @@ var ListTools = (function() {
       const o = officeOf(d);
       const chosen = officeChosen(d).map(x => x.email);
       // People with a role can open every document anyway, so they are not offered below.
-      // In the DIET office "all staff" is the Staff group, so that tick is not shown twice.
-      const now = !d.officeTo || (o.isDiet && d.audience.includes('Staff')) ? 'staff' : d.officeTo === 'Head only' ? 'head' : 'chosen';
+      // In the DIET office "all staff" is the DIET group, so that tick is not shown twice.
+      const now = !d.officeTo || (o.isDiet && d.audience.includes('DIET')) ? 'staff' : d.officeTo === 'Head only' ? 'head' : 'chosen';
       document.getElementById('editOfficeLabel').textContent = 'Who in ' + o.name + ' may open it (when Private)';
       const row = (value, label) => `<label class="checkline"><input type="radio" name="editOw" value="${value}"${now === value ? ' checked' : ''}> <span>${label}</span></label>`;
       document.getElementById('editOfficeWho').innerHTML = row('staff', 'All staff') +
@@ -1824,14 +1858,14 @@ var ListTools = (function() {
       document.getElementById('editFileName').value = String(d.fileName || '').replace(/\.[^.]+$/, '');
       document.getElementById('editFrom').value = d.visibleFromInput || '';
       document.getElementById('editUntil').value = d.visibleUntilInput || '';
-      document.getElementById('editAudienceChecks').innerHTML = groupChecks('editAud', d.audience || ['Staff'], true);
+      document.getElementById('editAudienceChecks').innerHTML = groupChecks('editAud', d.audience || ['DIET'], true);
       renderEditOffice(d);
       if (editOffice && editOffice.isDiet) {
-        const staffTick = document.querySelector('#editAudienceChecks input[value="Staff"]');
+        const staffTick = document.querySelector('#editAudienceChecks input[value="DIET"]');
         if (staffTick) staffTick.closest('label').remove();
       }
       document.getElementById('editAudienceNote').textContent = (d.audience || []).includes('Own office')
-        ? 'Everyone in a ticked group can open it too. DIET\'s Uploaders, Publishers and Administrators always can.' +
+        ? 'The ticked groups can open it too. DIET\'s Uploaders, Publishers and Administrators always can.' +
           (d.visibility !== 'Private' ? ' This document is ' + d.visibility + ' now: these choices are used if you make it Private.'
             : d.status !== 'Published' ? ' It is a Draft now: nobody else sees it until it is published.' : '')
         : d.visibility !== 'Private'
@@ -1869,7 +1903,7 @@ var ListTools = (function() {
             return;
           }
           officePrivacy = choice;
-        } else if (editOffice.isDiet && choice.who === 'staff') audience.push('Staff');
+        } else if (editOffice.isDiet && choice.who === 'staff') audience.push('DIET');
       }
       button.disabled = true;
       staffRun()
@@ -1908,7 +1942,9 @@ var ListTools = (function() {
       const labels = ['name', 'designation', 'WhatsApp number', 'email ID'];
       const missing = fields.map((id, i) => val(id).trim() ? '' : labels[i]).filter(Boolean);
       if (missing.length) { showError({message:'Enter the person’s ' + missing.join(', ') + '.'}); return; }
-      if (val('memberGroup') === 'DEOs' && !val('memberBlock')) { showError({message:'Choose the DEO’s block.'}); return; }
+      const needs = officeNeeds(val('memberGroup'));
+      if (needs === 'block' && !val('memberBlock')) { showError({message:'Choose the block, so that the website knows their office.'}); return; }
+      if (needs === 'udise' && !val('personUdise').trim()) { showError({message:'Enter the school’s UDISE code, so that the website knows their school.'}); return; }
       const button = document.getElementById('addMemberBtn');
       button.disabled = true;
       staffRun().withSuccessHandler(result => {
@@ -2079,6 +2115,9 @@ var ListTools = (function() {
     });
     document.getElementById('addMemberBtn').addEventListener('click', addMemberUi);
     document.getElementById('memberGroup').addEventListener('change', updateAccessHelp);
+    ['audienceChecks', 'editAudienceChecks'].forEach(id => {
+      document.getElementById(id).addEventListener('change', event => showHeadRows(event.currentTarget));
+    });
     document.getElementById('addCategoryBtn').addEventListener('click', addCat);
     document.getElementById('ownerTasks').addEventListener('click', handleTableAction);
     document.getElementById('catList').addEventListener('click', handleTableAction);

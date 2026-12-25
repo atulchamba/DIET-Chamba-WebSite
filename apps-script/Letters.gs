@@ -1767,7 +1767,8 @@ function canSeeDoc_(me, d) {
   if (!isStaffOnly_(d.visibility)) return false;
   if (isConcernedCoordinator_(me.email, d)) return true;
   const groups = (accessFor_(me.email).groups || []);
-  return (d.audience || ['Staff']).some(function(g) { return groups.indexOf(g) !== -1; });
+  if (opensAsHead_(me.email, d)) return true;
+  return (d.audience || [DIET_GROUP]).some(function(g) { return groups.indexOf(g) !== -1; });
 }
 
 /**
