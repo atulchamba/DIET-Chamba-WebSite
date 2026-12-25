@@ -646,7 +646,7 @@ var ListTools = (function() {
       if (!c) return '';
       const cls = 'btn secondary' + (small ? ' small' : '');
       const live = c.status === 'Published';
-      const html = `<button type="button" class="${cls}" data-office="status" data-id="${esc(id)}">${live ? 'Unpublish' : c.visibility === 'Public' ? 'Publish on the website' : 'Publish'}</button>` +
+      const html = `<button type="button" class="${cls}" data-office="status" data-id="${esc(id)}">${live ? 'Unpublish' : 'Publish'}</button>` +
         `<button type="button" class="${cls}" data-office="who" data-id="${esc(id)}">Privacy</button>`;
       return small ? ` <span class="meta">(${esc(c.status)}, ${esc(c.visibility)})</span><div class="lt-docact">${html}</div>` : html;
     }
