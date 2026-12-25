@@ -571,17 +571,18 @@ function statusChangeMessage_(title, oldVis, oldStat, vis, stat, audience, offic
   if (oldStat !== stat) changes.push({ now: stat, was: oldStat });
   if (oldVis !== vis) changes.push({ now: vis, was: oldVis });
   let first;
+  const say = w => w === APP.ALL_USERS || w === APP.OLD_PUBLIC ? 'open to All users' : w || 'not set';
   if (!changes.length) {
-    first = name + ' was already ' + stat + ' and ' + vis + '. Nothing changed.';
+    first = name + ' was already ' + stat + ' and ' + say(vis) + '. Nothing changed.';
   } else {
-    first = name + ' is now ' + changes.map(c => c.now).join(' and ') +
-      ' (was ' + changes.map(c => c.was || 'not set').join(' and ') + ').';
+    first = name + ' is now ' + changes.map(c => say(c.now)).join(' and ') +
+      ' (was ' + changes.map(c => say(c.was)).join(' and ') + ').';
   }
   let who;
   if (stat !== 'Published') {
     who = office && office !== OFFICE.DIET
-      ? 'It is a Draft: only the Office Head and DIET\'s Uploaders, Publishers and Administrators can see it until it is published as ' + vis + '.'
-      : 'It is a Draft, so only Uploaders, Publishers and Administrators can see it until it is published as ' + vis + '.';
+      ? 'It is a Draft: only the Office Head and DIET\'s Uploaders, Publishers and Administrators can see it until it is published.'
+      : 'It is a Draft, so only Uploaders, Publishers and Administrators can see it until it is published.';
   } else if (isAllUsers_(vis)) {
     who = 'Everyone who can sign in can open it, whatever their role or group. The public cannot.';
   } else if ((audience || []).indexOf(OFFICE.OWN) !== -1) {
