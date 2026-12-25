@@ -8,6 +8,9 @@
   <style>
     /* Page-specific additions to Theme.html */
     #message{display:none;margin:0 0 var(--s-4)}
+    .officewho{display:grid;gap:var(--s-3);padding:var(--s-3) var(--s-4);border:1px solid var(--n-200);border-radius:var(--r-md);background:var(--n-25)}
+    .officepeople{display:grid;gap:var(--s-2);margin-left:var(--s-6);max-height:200px;overflow:auto}
+    .officepeople[hidden]{display:none}
   </style>
 </head>
 <body>
@@ -449,8 +452,12 @@
           <input id="editUntil" type="datetime-local">
         </div>
         <p class="note full">Times are in Indian Standard Time. Clear both to show the document for as long as it is Published.</p>
+        <div class="field full" id="editOfficeField" hidden>
+          <span class="label" id="editOfficeLabel"></span>
+          <div class="officewho" id="editOfficeWho" role="radiogroup" aria-labelledby="editOfficeLabel"></div>
+        </div>
         <div class="field full">
-          <span class="label">Who may open it (when Private)</span>
+          <span class="label" id="editAudienceLabel">Who may open it (when Private)</span>
           <div class="groupchecks" id="editAudienceChecks" role="group" aria-label="Groups that may open this document"></div>
           <span class="note" id="editAudienceNote"></span>
         </div>
@@ -1128,7 +1135,8 @@ var ListTools = (function() {
         fact('From', d.sender) +
         fact('To', d.addressedTo) +
         (d.visibility === 'Private' ? fact('For', (d.audience || ['Staff']).map(g => g !== 'Own office' ? g
-          : d.officeTo === 'Head only' ? 'Office Head only' : d.officeTo ? 'chosen staff of the office' : 'all staff of the office').join(', ')) : '') +
+          : d.officeTo === 'Head only' ? 'Office Head only' : d.officeTo ? 'Office Head and ' + (officeChosen(d).map(x => x.name).join(', ') || 'nobody else')
+          : 'all staff of the office').join(', ')) : '') +
         fact('File', d.fileName);
     }
     // "Uploaded by Name (email) · 18 Dec 2026 14:11" (CardKit, same on every list)
@@ -1760,6 +1768,42 @@ var ListTools = (function() {
       }
     }
 
+    // ---- An office's own private document: who of its staff may open it (Offices.gs) ----
+    let editOffice = null;   // { isDiet, was } while such a document is edited, else null
+    function officeOf(d) { return (state.offices || {})[d.office] || { name: d.officeName || 'the office', heads: [], staff: [] }; }
+    // The chosen staff who are still in the office.
+    function officeChosen(d) {
+      const to = String(d.officeTo || '').toLowerCase().split(',').map(e => e.trim());
+      return officeOf(d).staff.filter(x => to.includes(x.email));
+    }
+    function renderEditOffice(d) {
+      const own = (d.audience || []).includes('Own office');
+      document.getElementById('editOfficeField').hidden = !own;
+      document.getElementById('editAudienceLabel').textContent = own ? 'Also show it to (when Private)' : 'Who may open it (when Private)';
+      editOffice = null;
+      if (!own) return;
+      const o = officeOf(d);
+      const chosen = officeChosen(d).map(x => x.email);
+      // People with a role can open every document anyway, so they are not offered below.
+      // In the DIET office "all staff" is the Staff group, so that tick is not shown twice.
+      const now = !d.officeTo || (o.isDiet && d.audience.includes('Staff')) ? 'staff' : d.officeTo === 'Head only' ? 'head' : 'chosen';
+      document.getElementById('editOfficeLabel').textContent = 'Who in ' + o.name + ' may open it (when Private)';
+      const row = (value, label) => `<label class="checkline"><input type="radio" name="editOw" value="${value}"${now === value ? ' checked' : ''}> <span>${label}</span></label>`;
+      document.getElementById('editOfficeWho').innerHTML = row('staff', 'All staff') +
+        row('head', 'Office Head only' + (o.heads.length ? ' (' + esc(o.heads.join(', ')) + ')' : '')) +
+        row('chosen', 'Office Head and chosen staff') +
+        `<div class="officepeople"${now === 'chosen' ? '' : ' hidden'}>` + (o.staff.filter(x => !x.role || chosen.includes(x.email)).map(x =>
+          `<label class="checkline"><input type="checkbox" value="${esc(x.email)}"${chosen.includes(x.email) ? ' checked' : ''}> <span>${esc(x.name)}${x.designation ? ' <span class="note">· ' + esc(x.designation) + '</span>' : ''}</span></label>`).join('') ||
+          '<span class="note">Nobody else of this office is in the Staff list yet.</span>') + '</div>';
+      editOffice = { isDiet: o.isDiet };
+      editOffice.was = JSON.stringify(officeChoice());
+    }
+    function officeChoice() {
+      const box = document.getElementById('editOfficeWho');
+      const who = box.querySelector('input[type=radio]:checked').value;
+      return { who: who, emails: who === 'chosen' ? Array.from(box.querySelectorAll('.officepeople input:checked')).map(x => x.value) : [] };
+    }
+
     function openEdit(id) {
       const d = (state.documents || []).find(x => x.id === id);
       if (!d) return;
@@ -1781,8 +1825,15 @@ var ListTools = (function() {
       document.getElementById('editFrom').value = d.visibleFromInput || '';
       document.getElementById('editUntil').value = d.visibleUntilInput || '';
       document.getElementById('editAudienceChecks').innerHTML = groupChecks('editAud', d.audience || ['Staff'], true);
+      renderEditOffice(d);
+      if (editOffice && editOffice.isDiet) {
+        const staffTick = document.querySelector('#editAudienceChecks input[value="Staff"]');
+        if (staffTick) staffTick.closest('label').remove();
+      }
       document.getElementById('editAudienceNote').textContent = (d.audience || []).includes('Own office')
-        ? 'This document belongs to ' + (d.officeName || 'the office') + ': the staff its Office Head chose can open it. Tick groups only to show it to them too.'
+        ? 'Everyone in a ticked group can open it too. DIET\'s Uploaders, Publishers and Administrators always can.' +
+          (d.visibility !== 'Private' ? ' This document is ' + d.visibility + ' now: these choices are used if you make it Private.'
+            : d.status !== 'Published' ? ' It is a Draft now: nobody else sees it until it is published.' : '')
         : d.visibility !== 'Private'
         ? 'This document is ' + d.visibility + ' now. The ticked groups are used if you make it Private.'
         : d.status !== 'Published'
@@ -1806,6 +1857,20 @@ var ListTools = (function() {
     function saveEdit(event) {
       event.preventDefault();
       const button = document.getElementById('editSave');
+      const audience = checkedGroups('editAudienceChecks');
+      let officePrivacy = null;   // sent only when changed, so that other edits leave it alone
+      if (editOffice) {
+        const choice = officeChoice();
+        if (JSON.stringify(choice) !== editOffice.was) {
+          if (choice.who === 'chosen' && !choice.emails.length) {
+            const first = document.querySelector('#editOfficeWho .officepeople input') || document.querySelector('#editOfficeWho input');
+            first.setCustomValidity('Tick at least one person, or choose Office Head only.');
+            first.reportValidity();
+            return;
+          }
+          officePrivacy = choice;
+        } else if (editOffice.isDiet && choice.who === 'staff') audience.push('Staff');
+      }
       button.disabled = true;
       staffRun()
         .withSuccessHandler(result => {
@@ -1833,7 +1898,8 @@ var ListTools = (function() {
           sender: val('editSender'),
           intervention: val('editIntervention'),
           coordinator: val('editCoordinator'),
-          audience: checkedGroups('editAudienceChecks')
+          audience: audience,
+          officePrivacy: officePrivacy
         });
     }
 
@@ -2095,6 +2161,11 @@ var ListTools = (function() {
     document.getElementById('ivDlgCancel').addEventListener('click', () => document.getElementById('ivDialog').close());
     document.getElementById('pdSave').addEventListener('click', savePersonDialog);
     document.getElementById('pdHead').addEventListener('click', toggleOfficeHead);
+    document.getElementById('editOfficeWho').addEventListener('change', event => {
+      const box = event.currentTarget;
+      box.querySelectorAll('input').forEach(x => x.setCustomValidity(''));
+      box.querySelector('.officepeople').hidden = box.querySelector('input[type=radio]:checked').value !== 'chosen';
+    });
     document.getElementById('pdCancel').addEventListener('click', () => document.getElementById('personDialog').close());
 
     // A dropdown you can type into to search. The original <select> stays in the page (hidden) so

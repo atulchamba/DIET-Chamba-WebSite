@@ -260,6 +260,7 @@ function getAdminData_() {
     },
     categories: getCategories_(),
     documents: allDocs.map(function(d) { d.officeName = d.office === OFFICE.DIET ? '' : officeName_(d.office); return d; }),
+    offices: officesForEdit_(allDocs),   // names for the cards and the Edit window (Offices.gs)
     letterTrails: letterTrailsForAdmin_(docsById, ctx.email),
     enclosures: enclosuresByParent_(docsById, function() { return true; }, ctx.email),
     staff: role === 'Administrator' ? getStaffList_() : [],
@@ -582,12 +583,8 @@ function statusChangeMessage_(title, oldVis, oldStat, vis, stat, audience, offic
   } else if (vis === 'Public') {
     who = 'Anyone can see it on the public website.';
   } else if ((audience || []).indexOf(OFFICE.OWN) !== -1) {
-    const names = officeTo && officeTo !== OFFICE.HEAD_ONLY ? officeAllowed_(office, officeTo).map(function(e) {
-      return (officePeople_().byEmail[e] || {}).name || e;
-    }) : [];
     const more = audience.filter(g => g !== OFFICE.OWN);
-    who = 'It is Private: only ' + (officeTo === OFFICE.HEAD_ONLY ? 'the Office Head' : officeTo ? 'the Office Head and ' + (names.join(', ') || 'nobody else')
-      : 'the staff of ' + officeName_(office)) + (more.length ? ', and ' + more.join(', ') + ',' : '') + ' can open it in the staff area.';
+    who = 'It is Private: only ' + officeWhoText_(office, officeTo).replace(/ only$/, '').replace(/^all staff/, 'the staff') + (more.length ? ', and ' + more.join(', ') + ',' : '') + ' can open it in the staff area.';
   } else {
     who = 'It is Private: only these groups can open it in the staff area: ' + (audience || ['Staff']).join(', ') + '.';
   }
@@ -680,15 +677,24 @@ function updateDocumentMetadata(id, fields) {
         // Check the groups before saving anything. A Restricted document needs at least one.
         const oldAudience = parseAudience_(data[i][25]).join(', ');
         let newAudience = oldAudience;
-        if (hasAudience && matchGroups_(oldAudience).indexOf(OFFICE.OWN) !== -1) {
+        const oldPlace = docPlace_(data[i]);
+        const isOwn = matchGroups_(oldAudience).indexOf(OFFICE.OWN) !== -1;
+        // officePrivacy: who of the office's own staff may open it; only sent when it was changed.
+        if (fields.officePrivacy && !isOwn) {
+          throw new Error('Who may open this document was changed by someone else. Reload the page and try again.');
+        }
+        const picked = fields.officePrivacy ? officePrivacy_({ office: oldPlace.office }, fields.officePrivacy) : null;
+        const newTo = picked ? picked.to : oldPlace.to;
+        if (hasAudience && isOwn) {
           // An office's own document stays with its own staff; groups can be ticked besides them.
-          newAudience = [OFFICE.OWN].concat(audienceFromInput_(fields.audience, true).filter(g => g !== OFFICE.OWN)).join(', ');
+          newAudience = matchGroups_([picked ? picked.audience : OFFICE.OWN]
+            .concat(audienceFromInput_(fields.audience, true).filter(g => g !== OFFICE.OWN))).join(', ');
         } else if (hasAudience) {
           newAudience = isStaffOnly_(String(data[i][9]))
             ? audienceFromInput_(fields.audience).join(', ')
             : audienceFromInput_(fields.audience, true).join(', ');
         }
-        const audienceChanged = hasAudience && newAudience !== oldAudience;
+        const audienceChanged = (hasAudience && newAudience !== oldAudience) || newTo !== oldPlace.to;
 
         const range = sh.getRange(i + 1, 2, 1, 5); // columns B..F
         range.setNumberFormats([['@', '@', '@', issueDate ? 'yyyy-mm-dd hh:mm:ss' : '@', '@']]);
@@ -707,13 +713,14 @@ function updateDocumentMetadata(id, fields) {
           ac.setNumberFormat('@');
           ac.setValue(newAudience);
         }
+        if (picked) sh.getRange(i + 1, OFFICE.TO_COL).setNumberFormat('@').setValue(newTo);
         if (hasWindow) {
           const wr = sh.getRange(i + 1, 15, 1, 2);
           wr.setNumberFormats([[fromD ? DATETIME_FORMAT : '@', untilD ? DATETIME_FORMAT : '@']]);
           wr.setValues([[fromD || '', untilD || '']]);
         }
-        const oldPlace = docPlace_(data[i]);
-        const newPlace = hasLetter ? Object.assign({}, oldPlace, { intervention: letterName, coordinatorEmail: String(letterContact[2] || '') }) : oldPlace;
+        const newPlace = Object.assign({}, oldPlace, hasLetter ? { intervention: letterName, coordinatorEmail: String(letterContact[2] || '') } : {},
+          picked ? { to: newTo, ex: officeAllowed_(oldPlace.office, oldPlace.to) } : {});
         const placeChanged = newPlace.intervention !== oldPlace.intervention ||
           normaliseEmail_(newPlace.coordinatorEmail) !== normaliseEmail_(oldPlace.coordinatorEmail);
         if (hasWindow || audienceChanged || placeChanged) {
@@ -783,7 +790,10 @@ function updateDocumentMetadata(id, fields) {
         if (hasWindow && (msOf(fromD) !== msOf(toDate_(data[i][14])) || msOf(untilD) !== msOf(toDate_(data[i][15])))) {
           changed.push('visibility period');
         }
-        if (audienceChanged) changed.push('groups (now ' + newAudience + ')');
+        if (audienceChanged) {
+          changed.push('who may open it (now ' + matchGroups_(newAudience)
+            .map(g => g === OFFICE.OWN ? officeWhoText_(oldPlace.office, newTo) : g).join(', ') + ')');
+        }
         if (hasLetter) {
           if (newSender !== String(data[i][19] || '')) changed.push('sender');
           if (newAddressedTo !== String(data[i][18] || '')) changed.push('addressed to');

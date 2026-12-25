@@ -151,6 +151,32 @@ function officePrivacy_(head, privacy) {
   return { audience: OFFICE.OWN, to: emails.filter(function(e, i) { return emails.indexOf(e) === i; }).join(', ') };
 }
 
+/** Who of the office may open a private document, in words: "the Office Head only", names, or "all staff of ...". */
+function officeWhoText_(office, to) {
+  if (to === OFFICE.HEAD_ONLY) return 'the Office Head only';
+  if (!to) return 'all staff of ' + officeName_(office);
+  return 'the Office Head and ' + (officeAllowed_(office, to).map(function(e) {
+    return (officePeople_().byEmail[e] || {}).name || e;
+  }).join(', ') || 'nobody else');
+}
+
+/**
+ * For "Edit document details": the offices with a document shown to their own staff,
+ * { office: { name, isDiet, heads: [name], staff: [{ email, name, designation, role }] } }.
+ */
+function officesForEdit_(documents) {
+  const out = {};
+  documents.forEach(function(d) {
+    if (out[d.office] || d.audience.indexOf(OFFICE.OWN) === -1) return;
+    const people = officeStaff_(d.office);
+    out[d.office] = { name: officeName_(d.office), isDiet: d.office === OFFICE.DIET,
+      heads: people.filter(function(p) { return p.head; }).map(function(p) { return p.name; }),
+      staff: people.filter(function(p) { return !p.head; })
+        .map(function(p) { return { email: p.email, name: p.name, designation: p.designation, role: p.role || '' }; }) };
+  });
+  return out;
+}
+
 /** True when only an Administrator or Publisher may make this row public (see "Fixed rule" above). */
 function privateByRole_(r) {
   return normaliseVisibility_(r[9], 'Private') !== 'Public' && officeOfRow_(r).privateBy !== OFFICE.BY_OFFICE;
