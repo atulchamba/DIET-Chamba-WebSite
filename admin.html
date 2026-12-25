@@ -2844,9 +2844,8 @@ The Principal, GSSS Tissa"></textarea></label>
       <p class="note">Choose the coordinator now, or later with <strong>Edit</strong> below the intervention. The coordinator list comes from the Staff tab.</p>
       <div class="khead">
         <h3>All interventions (<span id="ivCount">0</span>)</h3>
-        <button type="button" class="searchtoggle" id="ivSearchBtn" aria-expanded="false" aria-controls="ivSearchPanel"><span aria-hidden="true">🔍</span> Search</button>
       </div>
-      <div id="ivSearchPanel" class="field" role="search" hidden>
+      <div class="field" role="search">
         <input id="ivFind" type="search" placeholder="Search intervention, coordinator, number or email" aria-label="Search interventions" autocomplete="off" enterkeyhint="search">
       </div>
       <p id="ivFound" class="note" role="status" hidden></p>
@@ -3678,7 +3677,6 @@ var ListTools = (function() {
       const found = document.getElementById('ivFound');
       found.hidden = !words.length;
       found.textContent = shown.length + others.length + ' found';
-      document.getElementById('ivSearchBtn').classList.toggle('on', !!words.length);
     }
 
     // forAudience: "Who may open it" lists the groups and then "Concerned Coordinator" (the
@@ -4708,12 +4706,6 @@ var ListTools = (function() {
     document.getElementById('saveIvBtn').addEventListener('click', saveInterventionUi);
     document.getElementById('ivNewPick').addEventListener('change', showIvNewDetails);
     document.getElementById('ivFind').addEventListener('input', renderIvRows);
-    document.getElementById('ivSearchBtn').addEventListener('click', () => {
-      const panel = document.getElementById('ivSearchPanel');
-      panel.hidden = !panel.hidden;
-      document.getElementById('ivSearchBtn').setAttribute('aria-expanded', String(!panel.hidden));
-      if (!panel.hidden) document.getElementById('ivFind').focus();
-    });
     document.getElementById('ivRows').addEventListener('click', handleTableAction);
 
     // ---- Drag and drop for the upload form ----
