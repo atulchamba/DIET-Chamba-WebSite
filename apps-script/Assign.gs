@@ -11,12 +11,18 @@
  * with one, it must be a head's (Principal, Headmaster, Head Teacher ...). The people of a school
  * are those in the Staff sheet or the DEO directory with the same UDISE code.
  *
+ * An Office Head (Offices.gs) may do this for their whole office: a DIET head like the DIET
+ * Principal, the head of a school, BPO or BEEO office for their own staff. In a school that has an
+ * Office Head, only that head may. The items of a BPO or BEEO office are kept apart like a school's.
+ *
  * A school's items stay out of the DIET office's diary and despatch registers and letterheads.
  */
 
 const ASSIGN = {
   SCHOOL_STAFF: 'School staff',     // Assignee Type: assigned by a school head
   SCHOOL_REPLY: 'School reply',     // a school head's reply, reviewed at DIET
+  OFFICE_STAFF: 'Office staff',     // the same two for a BPO or BEEO office
+  OFFICE_REPLY: 'Office reply',
   OWN_REPLY: 'Own reply',           // a reply by an office assigner, approved by themselves
   REPLY_ID: 'doc:',                 // item id of a reply that is not saved yet: 'doc:<document id>'
   REPLY_DAYS: 3,
@@ -33,8 +39,9 @@ function udiseKey_(v) {
 
 let ASSIGNERS_ = {};
 /**
- * What this person may assign, or null: { mode: 'office' | 'school', any, udise }.
- * any: may reassign every office letter, not only the ones they assigned.
+ * What this person may assign, or null: { mode: 'office' | 'school', any, udise, office }.
+ * mode 'office' is the DIET office, 'school' any other office (office: its key, Offices.gs).
+ * any: may reassign every letter of the office, not only the ones they assigned.
  */
 function assignerFor_(email) {
   email = normaliseEmail_(email);
@@ -45,22 +52,28 @@ function assignerFor_(email) {
 function findAssigner_(email) {
   if (!email) return null;
   const role = getStaffRole_(email);
-  if (role === 'Administrator') return { mode: 'office', any: true, udise: '' };
+  if (role === 'Administrator') return { mode: 'office', any: true, udise: '', office: OFFICE.DIET };
+  const head = officeHead_(email);
+  if (head) {
+    return head.office === OFFICE.DIET ? { mode: 'office', any: true, udise: '', office: OFFICE.DIET }
+      : { mode: 'school', any: true, udise: /^SCHOOL:/.test(head.office) ? head.office.slice(7) : '', office: head.office };
+  }
   const m = memberMap_()[email];
   const designation = m ? String(m.designation || '') : '';
   if (m && m.group === 'Staff' && !udiseKey_(m.udise) && ASSIGN.DIET_HEAD.test(designation)) {
-    return { mode: 'office', any: true, udise: '' };
+    return { mode: 'office', any: true, udise: '', office: OFFICE.DIET };
   }
-  if (role === 'Publisher') return { mode: 'office', any: false, udise: '' };
+  if (role === 'Publisher') return { mode: 'office', any: false, udise: '', office: OFFICE.DIET };
   if (!m || DIRECTORY_SCHOOL_GROUPS.indexOf(m.group) === -1) return null;
   if (designation && (!ASSIGN.SCHOOL_HEAD.test(designation) || ASSIGN.NOT_HEAD.test(designation))) return null;
   const udise = udiseKey_(m.udise || (personDetailSources_()[email] || {}).udise);
-  return udise ? { mode: 'school', any: false, udise: udise } : null;
+  const office = 'SCHOOL:' + udise;
+  return udise && !officeHasHead_(office) ? { mode: 'school', any: false, udise: udise, office: office } : null;
 }
 
 function requireAssigner_(me) {
   const by = assignerFor_(me.email);
-  if (!by) throw new Error('Only administrators, publishers, the DIET Principal and school heads can do this.');
+  if (!by) throw new Error('Only administrators, publishers, the DIET Principal, Office Heads and school heads can do this.');
   return by;
 }
 
@@ -71,7 +84,7 @@ function assigneesFor_(by, me) {
       .map(function(c) { return { value: c.name, name: c.name, designation: c.designation, email: normaliseEmail_(c.email) }; });
   }
   return getPeople_().filter(function(p) {
-    return udiseKey_(p.udise) === by.udise && p.email !== me.email && isValidEmail_(p.email);
+    return (by.udise ? udiseKey_(p.udise) === by.udise : officeKeyOf_(p) === by.office) && p.email !== me.email && isValidEmail_(p.email);
   }).map(function(p) { return { value: p.email, name: p.name || p.email, designation: p.designation, email: p.email }; });
 }
 
@@ -80,7 +93,7 @@ function findAssignee_(by, me, value) {
   value = String(value || '').trim().toLowerCase();
   if (by.mode === 'school') {
     const p = value && assigneesFor_(by, me).find(function(x) { return x.value === value; });
-    if (!p) throw new Error('Choose a person of your own school.');
+    if (!p) throw new Error('Choose a person of your own ' + (by.udise ? 'school.' : 'office.'));
     return p;
   }
   const c = findCoordinator_(value);
@@ -93,18 +106,30 @@ function findAssignee_(by, me, value) {
 /** True when this person can open the document now (its visible period counts for everyone but managers). */
 function canOpenLetter_(me, d) {
   const now = Date.now();
-  return canSeeDoc_(me, d) && (me.isManager || ((!d.fromMs || now >= d.fromMs) && (!d.untilMs || now <= d.untilMs)));
+  return canSeeDoc_(me, d) && (me.isManager || isHeadOf_(me.email, d.office) || ((!d.fromMs || now >= d.fromMs) && (!d.untilMs || now <= d.untilMs)));
 }
 
 function isSchoolItem_(r) {
   const type = String(r[LC['Assignee Type']]);
-  return type === ASSIGN.SCHOOL_STAFF || type === ASSIGN.SCHOOL_REPLY;
+  return [ASSIGN.SCHOOL_STAFF, ASSIGN.SCHOOL_REPLY, ASSIGN.OFFICE_STAFF, ASSIGN.OFFICE_REPLY].indexOf(type) !== -1;
+}
+
+/** The office an item was assigned in: DIET, a school (its UDISE code) or a BPO or BEEO office (kept in "Block"). */
+function itemOffice_(r) {
+  if (!isSchoolItem_(r)) return OFFICE.DIET;
+  const udise = udiseKey_(r[LC['UDISE Code']]);
+  return udise ? 'SCHOOL:' + udise : String(r[LC['Block']] || '');
+}
+
+/** What newItemRow_ keeps of the assigner's office: { block, udise }. */
+function itemOfficeCells_(by) {
+  return { block: by.mode === 'school' && !by.udise ? by.office : '', udise: by.udise };
 }
 
 /** An unfinished letter that someone was asked to act on (not a new letter or a reply of one's own). */
 function isAssignment_(r) {
   return !isDoneStatus_(r[LC['Status']]) &&
-    [LETTERS.NEW_LETTER_TYPE, ASSIGN.OWN_REPLY, ASSIGN.SCHOOL_REPLY].indexOf(String(r[LC['Assignee Type']])) === -1;
+    [LETTERS.NEW_LETTER_TYPE, ASSIGN.OWN_REPLY, ASSIGN.SCHOOL_REPLY, ASSIGN.OFFICE_REPLY].indexOf(String(r[LC['Assignee Type']])) === -1;
 }
 
 /** Before action is reported: whoever assigned it, an Administrator or the DIET Principal. */
@@ -112,21 +137,21 @@ function canReassign_(r, me) {
   const status = String(r[LC['Status']]);
   if (!isAssignment_(r) || !(isOpenStatus_(status) || status === DIARY.NOT_MINE)) return false;
   const by = assignerFor_(me.email);
-  if (!by || (by.mode === 'school') !== isSchoolItem_(r)) return false;
+  if (!by || by.office !== itemOffice_(r)) return false;
   return by.any || normaliseEmail_(r[LC['Assigned By']]) === me.email;
 }
 
 /** For the page: { mode, people: [{ value, name, designation }] }, or null. */
 function assignForClient_(me) {
   const by = assignerFor_(me.email);
-  return by ? { mode: by.mode, people: assigneesFor_(by, me).map(function(p) {
+  return by ? { mode: by.mode, word: by.mode === 'school' && !by.udise ? 'office' : 'school', people: assigneesFor_(by, me).map(function(p) {
     return { value: p.value, name: p.name, designation: p.designation };
   }) } : null;
 }
 
 /**
  * Staff area list: puts on each document who has it for action (d.assigned), for people who may
- * assign. A school head sees only what they assigned. Returns whether this person may assign.
+ * assign. A school head sees only what they assigned, an Office Head all of their office's. Returns whether this person may assign.
  */
 function attachAssignments_(documents) {
   try {
@@ -136,8 +161,8 @@ function attachAssignments_(documents) {
     const byDoc = {};
     readLetterItems_().forEach(function(x) {
       const r = x.r;
-      if (!isAssignment_(r) || (by.mode === 'school') !== isSchoolItem_(r)) return;
-      if (by.mode === 'school' && normaliseEmail_(r[LC['Assigned By']]) !== me.email) return;
+      if (!isAssignment_(r) || by.office !== itemOffice_(r)) return;
+      if (by.mode === 'school' && !by.any && normaliseEmail_(r[LC['Assigned By']]) !== me.email) return;
       const id = String(r[LC['Document ID']]);
       (byDoc[id] = byDoc[id] || []).push({ id: String(r[LC['ID']]),
         coordinator: String(r[LC['Assignee Name']] || r[LC['Assignee Email']]), status: String(r[LC['Status']]),
@@ -202,6 +227,7 @@ function reassignLetter(payload) {
     lock.releaseLock();
   }
   const doc = documentsById_()[String(r[LC['Document ID']])] || {};
+  if (by.mode === 'school' && person.email !== oldEmail) dropLetterShare_(doc.id, oldEmail);
   const share = shareDocWith_(doc, [person.email]);
   const dueNow = toDate_(r[LC['Due Date']]);
   const sent = sendLetterMail_(person.email, 'Action needed' + (dueNow ? ' by ' + formatDay_(dueNow) : '') + ': ' + (doc.title || 'letter'),
@@ -216,6 +242,18 @@ function reassignLetter(payload) {
   refreshAccessListFor_(person.email);
   return { message: 'Assigned to ' + person.name + (dueNow ? ', due ' + formatDay_(dueNow) : '') + '.' +
     (sent ? '' : ' The email could not be sent today; it goes out with tomorrow morning\'s summary.') + share };
+}
+
+/**
+ * An office's letter was given to someone else: the earlier person's file access ends, unless the
+ * document is shown to them anyway. (DIET's own coordinators keep it, as before.)
+ */
+function dropLetterShare_(docId, email) {
+  try {
+    LETTER_HOLDERS_MEMO_ = null;
+    const r = db_().getSheetByName(APP.SHEET).getDataRange().getValues().find(function(x) { return String(x[0]) === String(docId); });
+    if (r) reshareRow_(r, [email]);
+  } catch (e) { console.warn('Earlier access not ended: ' + e.message); }
 }
 
 /* ---- Reply from a document list, also when the letter is not assigned to the person ---- */
@@ -238,7 +276,8 @@ function replyItem_(me, itemId) {
   });
   if (mine) return mine;
   let reviewer = me.email;
-  if (by.mode === 'school') {
+  // On a document of their own office a head's reply is theirs to approve; otherwise DIET reviews it.
+  if (by.mode === 'school' && !(by.any && doc.office === by.office)) {
     const all = letterReviewers_();
     const rev = all.find(function(x) { return x.email === normaliseEmail_(doc.uploadedBy); }) ||
       all.find(function(x) { return x.role === 'Administrator'; });
@@ -248,8 +287,9 @@ function replyItem_(me, itemId) {
   const due = startOfToday_();
   due.setDate(due.getDate() + ASSIGN.REPLY_DAYS);
   const id = Utilities.getUuid();
+  const cells = itemOfficeCells_(by);
   return { row: 0, r: newItemRow_(id, '', id, doc.id, me.email, peopleNames_()[me.email] || me.email,
-    by.mode === 'school' ? ASSIGN.SCHOOL_REPLY : ASSIGN.OWN_REPLY, '', by.udise, reviewer, due) };
+    by.mode !== 'school' ? ASSIGN.OWN_REPLY : by.udise ? ASSIGN.SCHOOL_REPLY : ASSIGN.OFFICE_REPLY, cells.block, cells.udise, reviewer, due) };
 }
 
 /** Saves the reply's item, just before its letters are saved (submitLetterAction). */
