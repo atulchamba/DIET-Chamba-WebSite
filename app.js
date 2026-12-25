@@ -251,7 +251,8 @@ function showSavedCount() {
 /* ------------------------------------------------------------------ */
 /*  Home, Browse, Saved and More (the menu)                            */
 /* ------------------------------------------------------------------ */
-const VIEWS = ['home', 'browse', 'saved', 'more'];
+const VIEWS = ['home', 'browse', 'saved', 'about', 'more'];
+const HOME_TITLE = document.title;
 let view = 'home';
 let loaded = false;   // a list of documents has arrived (or was saved on this device)
 
@@ -260,17 +261,19 @@ function setView(next) {
   document.body.dataset.view = view;
   document.querySelectorAll('#tabs a').forEach(function(a) {
     if (a.dataset.view === view) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    a.classList.toggle('within', view === 'about' && a.dataset.view === 'more');   // on phones About DIET is under More
   });
   if (view === 'browse') {
     $('searchPanel').hidden = false;
     $('searchToggle').setAttribute('aria-expanded', 'true');
   }
+  if (view === 'about') renderSitePage(); else document.title = HOME_TITLE;
   if (view !== 'home') docFromLink = '';
   if (loaded) renderDocs();
 }
 
 function viewFromAddress() {
-  const name = location.hash.slice(1);
+  const name = location.hash.slice(1).split('/')[0];   // #about/<page> belongs to About DIET
   return VIEWS.indexOf(name) !== -1 ? name : '';
 }
 
