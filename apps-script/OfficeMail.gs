@@ -306,11 +306,29 @@ function letterEmailData(documentId) {
         sent: list.length > 0 && list.every(function(e) { return before.indexOf('<' + e + '>') !== -1; }) };
     };
   };
+  // All blocks of one kind chosen: first a row for their one Google Group address (user, 25 Dec 2026).
+  // When it is saved the letter goes there instead of to the 15 offices; "of" ties them together.
+  const part = function(kind, names) {
+    const list = names.map(row(kind));
+    LETTER_BLOCK_OFFICES.forEach(function(o) {
+      const its = getBlocks_().map(function(b) { return o.short + ' ' + b; });
+      if (!its.length || !its.every(function(n) { return names.indexOf(n) !== -1; })) return;
+      const members = list.filter(function(r) { return its.indexOf(r.office) !== -1; });
+      const group = row(kind)('All ' + o.short + 's');
+      group.group = o.short;
+      members.forEach(function(r) { r.of = o.short; if (group.sent) r.sent = true; });
+      // Some offices have it already: the rest get it at their own addresses, not all of them again.
+      group.on = !!group.email && !members.some(function(r) { return r.sent; }) && !group.sent;
+      if (group.on) members.forEach(function(r) { r.on = false; });
+      list.splice(list.indexOf(members[0]), 0, group);
+    });
+    return list;
+  };
   const docs = documentsById_();
   return {
     documentId: docId, title: title, from: box.address || status.address, left: status.left,
     max: OFFICE_MAIL.MAX_PER_MESSAGE,
-    rows: offices.to.map(row('to')).concat(offices.cc.map(row('cc'))),
+    rows: part('to', offices.to).concat(part('cc', offices.cc)),
     subject: ('Letter No. ' + no + ' dated ' + dated + ': ' + title).slice(0, 240),
     message: 'Sir/Madam,\n\nPlease find attached letter No. ' + no + ' dated ' + dated + ' on the subject "' + title + '".\n\n' + letterOfficeName_(r[DC['Office']]),
     extras: letterEmailExtras_(docId, x.item, docs),
@@ -345,6 +363,12 @@ function emailLetter(payload) {
     return { office: office, kind: k.kind === 'cc' ? 'cc' : 'to', emails: emailList_(k.email, office) };
   });
   if (!rows.length) throw new Error('Tick at least one office.');
+  LETTER_BLOCK_OFFICES.forEach(function(o) {
+    const has = function(test) { return rows.some(function(k) { return test(k.office); }); };
+    if (has(function(n) { return n === 'All ' + o.short + 's'; }) && has(function(n) { return n.indexOf(o.short + ' ') === 0; })) {
+      throw new Error('Tick either "All ' + o.short + 's" or the single ' + o.short + ' offices, so nobody gets the letter twice.');
+    }
+  });
   const seen = {};
   const to = [], cc = [];
   ['to', 'cc'].forEach(function(kind) {

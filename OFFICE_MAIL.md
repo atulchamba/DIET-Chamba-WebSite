@@ -43,6 +43,10 @@ To stop using it: **Disconnect** in the same place. If someone saw the key: run
 2. The window lists the offices in "To" and "Copy to". "All BPOs" becomes one line
    per block. Type any missing address once; it is kept in the sheet "Office Emails".
    A BPO or BEEO with a group and block in the Staff sheet is filled in from there.
+   When all BPOs (or all BEEOs) are chosen, the first line, "All BPOs", takes one Google
+   Group address. Once it is saved, such letters go to the group; letters to only some
+   blocks still go to those offices' own addresses. The office address must be allowed to
+   post in the group.
 3. Check the list and press **Send**. The despatch register and the letter's history
    keep the time and the addresses.
 

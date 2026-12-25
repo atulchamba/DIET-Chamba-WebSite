@@ -1408,14 +1408,14 @@ document.addEventListener('DOMContentLoaded', function() {
       .withFailureHandler(err => { if ($('ltDlgMsg') === token) dlgMsg(errText(err), false); }).letterEmailData(docId);
   }
   function emailForm(d) {
-    const row = (r, own) => `<div class="lt-mailrow" data-kind="${r.kind}">
-      <label class="lt-mailwho"><input type="checkbox" class="lt-mailon"${r.email && !r.sent ? ' checked' : ''} aria-label="Send to ${e(r.office || 'this office')}">
-        ${own ? '' : `<span>${e(r.office)}${r.sent ? ' <span class="lt-meta">(already sent)</span>' : ''}</span>`}</label>
+    const row = (r, own) => `<div class="lt-mailrow" data-kind="${r.kind}"${r.group ? ` data-group="${e(r.group)}"` : ''}${r.of ? ` data-of="${e(r.of)}"` : ''}${r.sent ? ' data-sent="1"' : ''}>
+      <label class="lt-mailwho"><input type="checkbox" class="lt-mailon"${r.on === undefined ? (r.email && !r.sent ? ' checked' : '') : (r.on ? ' checked' : '')} aria-label="Send to ${e(r.office || 'this office')}">
+        ${own ? '' : `<span>${e(r.office)}${r.sent ? ' <span class="lt-meta">(already sent)</span>' : r.group ? ' <span class="lt-meta">(one Google Group address, instead of the offices below)</span>' : ''}</span>`}</label>
       ${own ? '<input class="lt-mailname" maxlength="300" aria-label="Name of the office" placeholder="Name of the office">' : ''}
-      <input class="lt-mailto" maxlength="2000" inputmode="email" autocapitalize="off" autocomplete="off" aria-label="Email of ${e(r.office || 'this office')}" placeholder="email address" value="${e(r.email)}"></div>`;
+      <input class="lt-mailto" maxlength="2000" inputmode="email" autocapitalize="off" autocomplete="off" aria-label="Email of ${e(r.office || 'this office')}" placeholder="${r.group ? 'group address, if you have one' : 'email address'}" value="${e(r.email)}"></div>`;
     const part = (kind, title) => {
       const of = d.rows.filter(r => r.kind === kind);
-      return of.length ? `<h3>${title} (${of.length})</h3>${of.map(r => row(r)).join('')}` : '';
+      return of.length ? `<h3>${title} (${of.filter(r => !r.group).length})</h3>${of.map(r => row(r)).join('')}` : '';
     };
     openDialog(`<h2>✉ Email this letter</h2>
       <p class="lt-meta">${e(d.title)}<br>From <strong>${e(d.from)}</strong> · ${e(d.left)} recipients left today</p>
@@ -1446,7 +1446,16 @@ document.addEventListener('DOMContentLoaded', function() {
     });
     $('ltMailRows').addEventListener('input', ev => {
       // Typing an address ticks its office; emptying it unticks it.
-      if (ev.target.classList.contains('lt-mailto')) ev.target.closest('.lt-mailrow').querySelector('.lt-mailon').checked = !!ev.target.value.trim();
+      const r = ev.target.closest('.lt-mailrow'), on = r.querySelector('.lt-mailon');
+      const was = on.checked;
+      if (ev.target.classList.contains('lt-mailto')) on.checked = !!ev.target.value.trim();
+      // Either the group address or the single offices, so nobody gets the letter twice.
+      const others = r.dataset.group ? '[data-of="' + r.dataset.group + '"]' : r.dataset.of ? '[data-group="' + r.dataset.of + '"]' : '';
+      if (others && (ev.target === on || on.checked !== was)) {
+        document.querySelectorAll('.lt-mailrow' + others).forEach(x => {
+          x.querySelector('.lt-mailon').checked = !!r.dataset.group && !on.checked && !!x.querySelector('.lt-mailto').value.trim() && !x.dataset.sent;
+        });
+      }
       paint();
     });
     paint();
