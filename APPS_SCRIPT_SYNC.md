@@ -98,6 +98,11 @@ that forgot this. On the website, `staff-api.js` sends the pages' server calls t
 Script as JSON (`websiteApi_` in `StaffSignIn.gs`); the server must be put live for it to work.
 Until then, `staff.html` opens the older pages on script.google.com.
 
+## Emails from the office address
+
+`apps-script-mailer/` is a separate small project in the office Gmail account. It is
+pasted there by hand (not synced). Steps: [`OFFICE_MAIL.md`](OFFICE_MAIL.md).
+
 ## If something goes wrong
 
 - A red cross on the Actions tab means the sync failed; open it to see why.

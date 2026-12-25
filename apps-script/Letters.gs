@@ -426,6 +426,7 @@ function getMyLetters_() {
     despatchClerks: clerks_().despatch,   // for "Email the Dispatch Clerk" in Report ATR
     diary: me.isManager || isDiaryClerk_(me.email) ? diaryRegisterForClient_() : [],
     despatchModes: DESPATCH.MODES,
+    officeMail: !!officeMail_(),          // "Email this letter" is offered (OfficeMail.gs)
     register: me.isManager || isDiaryClerk_(me.email) ? despatchRegisterForClient_(docs, me) : [],
     reviewers: letterReviewers_(),
     categories: getCategories_(),
@@ -995,10 +996,10 @@ function sendLetterMail_(to, subject, body, attachments) {
     if (!to) return false;
     // The same message is offered on WhatsApp to whoever did the action (WhatsApp.gs).
     whatsAppNote_(to, subject, body + '\n\nStaff area: ' + lettersLink_());
-    if (MailApp.getRemainingDailyQuota() < 5) return false;
+    if (!canSendMail_(5)) return false;
     const options = { name: 'DIET Chamba WebSite' };
     if (attachments && attachments.length) options.attachments = attachments;
-    MailApp.sendEmail(to, '[DIET Chamba] ' + subject,
+    sendWebsiteMail_(to, '[DIET Chamba] ' + subject,
       body + '\n\nSign in to the staff area: ' + lettersLink_() +
       '\n\nThis is an automatic message from the DIET Chamba website.', options);
     return true;

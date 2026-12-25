@@ -110,7 +110,7 @@ function ownerToolsFor_() {
   ].filter(l => l.url);
   const tasks = OWNER_TASKS.filter(t => typeof GLOBAL_[t.fn] === 'function')
     .map(t => ({ fn: t.fn, label: t.label, note: t.note, confirm: t.confirm || '' }));
-  return { links: links, tasks: tasks };
+  return { links: links, tasks: tasks, officeMail: officeMailForOwner_() };
 }
 
 /**

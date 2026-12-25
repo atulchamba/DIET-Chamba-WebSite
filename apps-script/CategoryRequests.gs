@@ -42,7 +42,7 @@ function recordCategoryRequest_(actor, askedFor, docId, title) {
   try {
     const to = websiteOwnerEmail_() || normaliseEmail_(Session.getEffectiveUser().getEmail());
     if (to) {
-      MailApp.sendEmail(to, '[DIET Chamba WebSite] New category requested: ' + askedFor,
+      sendWebsiteMail_(to, '[DIET Chamba WebSite] New category requested: ' + askedFor,
         actor + ' uploaded a document and asked for a new category.\n\n' +
         'Category asked for: ' + askedFor + '\n' +
         'Document: ' + title + '\n' +
@@ -227,9 +227,8 @@ function emailDocumentToCoordinator_(actor, name, email, blob, d) {
     (d.referenceNumber ? '\nReference number: ' + d.referenceNumber : '') +
     '\n\nStaff area: ' + staffSignInLink_());
   try {
-    const left = MailApp.getRemainingDailyQuota();
-    if (left < 5) {
-      return skip('daily quota ' + left, ' The email to ' + name + ' was not sent: the daily email limit is used up. Send it tomorrow or by hand.');
+    if (!canSendMail_(5)) {
+      return skip('daily quota', ' The email to ' + name + ' was not sent: the daily email limit is used up. Send it tomorrow or by hand.');
     }
     const tz = Session.getScriptTimeZone();
     const issued = d.issueDate instanceof Date ? Utilities.formatDate(d.issueDate, tz, 'dd MMM yyyy') : '';
@@ -251,7 +250,7 @@ function emailDocumentToCoordinator_(actor, name, email, blob, d) {
     lines.push('', 'Staff area: ' + staffSignInLink_(), '', 'This is an automatic message from the DIET Chamba website.');
     const options = { name: 'DIET Chamba WebSite' };
     if (attach) options.attachments = [blob];
-    MailApp.sendEmail(email, '[DIET Chamba] ' + d.title.slice(0, 150), lines.join('\n'), options);
+    sendWebsiteMail_(email, '[DIET Chamba] ' + d.title.slice(0, 150), lines.join('\n'), options);
     audit_(actor, 'EMAIL_COORDINATOR', d.id, name + ' <' + email + '>');
     return ' It was emailed to ' + name + ' (' + email + ').';
   } catch (e) {

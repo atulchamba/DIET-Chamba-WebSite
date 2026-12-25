@@ -312,7 +312,7 @@ function askDiaryNumber_(actor, d, blob) {
     }
     const to = clerks.map(function(p) { return p.email; }).filter(function(e) { return e !== normaliseEmail_(actor); });
     if (!to.length) return ' It is in the diary register; you are the Diary Clerk, so add its diary number there.';
-    if (MailApp.getRemainingDailyQuota() < 5) {
+    if (!canSendMail_(5)) {
       return note('daily quota', ' It is in the diary register, but the email to the Diary Clerk was not sent: the daily email limit is used up.');
     }
     const attach = blob && blob.getBytes().length <= COORDINATOR_MAIL_MAX_ATTACHMENT;
@@ -329,7 +329,7 @@ function askDiaryNumber_(actor, d, blob) {
       '', 'Staff area: ' + lettersLink_(), '', 'This is an automatic message from the DIET Chamba website.');
     const options = { name: 'DIET Chamba WebSite' };
     if (attach) options.attachments = [blob];
-    MailApp.sendEmail(to.join(','), '[DIET Chamba] Diary number needed: ' + String(d.title).slice(0, 150), lines.join('\n'), options);
+    sendWebsiteMail_(to.join(','), '[DIET Chamba] Diary number needed: ' + String(d.title).slice(0, 150), lines.join('\n'), options);
     // The same message is offered on WhatsApp to the person uploading (WhatsApp.gs).
     whatsAppNote_(to.join(','), 'Diary number needed: ' + String(d.title).slice(0, 150),
       lines.filter(function(l) { return !/^(The letter is attached|The file is too large|This is an automatic)/.test(l); }).join('\n'));

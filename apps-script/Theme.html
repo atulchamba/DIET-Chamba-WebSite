@@ -446,6 +446,11 @@ dialog.msgbox p,#errorDialog p{margin:0 0 var(--s-4)}
 details.lt-box{border:1px solid var(--n-200);background:var(--n-0);margin-bottom:var(--s-4)}
 details.lt-box[open]>summary{margin-bottom:var(--s-2)}
 fieldset.lt-box{min-width:0}
+.lt-mailrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--s-2) var(--s-3);align-items:center;padding:var(--s-2) 0;border-bottom:1px solid var(--n-200)}
+.lt-mailrow:has(.lt-mailname){grid-template-columns:auto minmax(0,1fr) minmax(0,1fr)}
+.lt-mailwho{overflow-wrap:anywhere}
+.lt-mailwho>span{font-weight:400}
+.lt-sentto{white-space:pre-line;overflow-wrap:anywhere}
 .lt-form{display:grid;gap:var(--s-3) var(--s-4);grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));align-items:end}
 .lt-form .lt-full{grid-column:1/-1}
 .lt-ask{margin:0 0 var(--s-3);font-size:var(--fs-md);font-weight:650;color:var(--n-900)}
@@ -564,6 +569,9 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
   .sectionhead{align-items:flex-start}
   .pager{justify-content:space-between}
   .taskrow{flex-direction:column;align-items:stretch}
+  .lt-mailrow{grid-template-columns:minmax(0,1fr)}
+  .lt-mailrow:has(.lt-mailname){grid-template-columns:auto minmax(0,1fr)}
+  .lt-mailrow:has(.lt-mailname) .lt-mailto{grid-column:2}
   dialog{padding:var(--s-5)}
   .dialogactions{flex-wrap:nowrap}
   .dialogactions .btn{flex:1 1 0}
