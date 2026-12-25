@@ -7,6 +7,7 @@
  *   Action taken -> whoever assigned it reviews: Close, or Return with a comment
  *   Returned     -> back to the coordinator, who reports again
  *   Closed       -> finished
+ *   Unassigned   -> finished for this person: an administrator replied to the letter themselves (Assign.gs)
  *
  * The uploaded letters are ordinary Documents rows (Private drafts, linked to the original letter
  * by the item), filed in the letter's intervention folder. A Publisher can publish them as usual.
@@ -27,7 +28,7 @@ const LETTERS = {
   DEFAULT_PRIORITY: 'Ordinary',
   OPEN: ['Assigned', 'Returned'],            // waiting for the coordinator
   WAITING_REVIEW: 'Action taken',            // waiting for whoever assigned it
-  DONE: ['Closed'],
+  DONE: ['Closed', 'Unassigned'],
   LETTER_KINDS: ['Reply to the sender', 'Letter to block / school officials', 'Request for information / data',
     'Letter to an office', 'Other'],
   // "Write it with AI": the kinds of letter, and who block / school letters can go to.
@@ -208,6 +209,12 @@ function addHistory_(r, by, what, note, docIds, linkedIds, extra) {
 }
 
 function isOpenStatus_(s) { return LETTERS.OPEN.indexOf(String(s)) !== -1; }
+/** Stops when action can no longer be reported on an item with this status. */
+function requireOpen_(s) {
+  if (isOpenStatus_(s)) return;
+  throw new Error(String(s) === 'Unassigned' ? 'This letter is no longer assigned to you: an administrator has replied to it.'
+    : 'Action on this letter has already been reported.');
+}
 function isDoneStatus_(s) { return LETTERS.DONE.indexOf(String(s)) !== -1; }
 
 function startOfToday_() {
@@ -681,6 +688,7 @@ function attachReaderTrails_(list, docs, canSee, viewerEmail) {
 /**
  * payload: { itemId, note, files: [{ data (base64), fileName, mimeType, kind, addressedTo,
  *            referenceNumber }] }
+ * reply: true when sent with Reply in a document list: the letter is then taken off the coordinator.
  * kind is one of LETTERS.LETTER_KINDS. Each file is saved as a Private draft document linked
  * to the letter; a Publisher can publish the ones meant for the website.
  */
@@ -709,7 +717,7 @@ function submitLetterAction(payload) {
   const assignee = normaliseEmail_(r[LC['Assignee Email']]);
   const sender = normaliseEmail_(r[LC['Assigned By']]);
   if (!(assignee === me.email || me.isAdmin)) throw new Error('Only the coordinator this letter was assigned to can report action on it.');
-  if (!isOpenStatus_(r[LC['Status']])) throw new Error('Action on this letter has already been reported.');
+  requireOpen_(r[LC['Status']]);
   // Office Manual 11.3.5 (c): a late case says why it was late.
   const delay = clean_(payload.delayReason, 500);
   if (isOverdue_(r) && !delay) throw new Error('This letter is past its due date. Write the reason for the delay.');
@@ -738,7 +746,7 @@ function submitLetterAction(payload) {
     if (String(fresh[LC['ID']]) !== String(r[LC['ID']]) || normaliseEmail_(fresh[LC['Assignee Email']]) !== assignee) {
       throw new Error('This letter was reassigned while you were writing. Reload the page.');
     }
-    if (!isOpenStatus_(fresh[LC['Status']])) throw new Error('Action on this letter has already been reported.');
+    requireOpen_(fresh[LC['Status']]);
     fresh[LC['Action Note']] = note;
     // A returned letter keeps the earlier letters and adds the new ones.
     fresh[LC['Reply Document ID']] = splitIds_(fresh[LC['Reply Document ID']]).concat(ids).join(', ');
@@ -788,9 +796,10 @@ function submitLetterAction(payload) {
       audit_(me.email, sent ? 'EMAIL_DISPATCH_CLERK' : 'EMAIL_DISPATCH_CLERK_NOT_SENT', String(r[LC['ID']]), clerks.join(', '));
     }
   }
+  const unassigned = payload.reply === true || isReplyId_(payload.itemId) ? unassignForReply_(me, r) : '';
   return { message: (own ? 'Saved. It is in "My letters" (To review): press Close there to approve it.'
     : 'Action reported. ' + sender + ' has been told and will review it.') +
-    (files.length ? ' Your letter(s) are saved as private drafts linked to this letter.' : '') + despatchNote + share };
+    (files.length ? ' Your letter(s) are saved as private drafts linked to this letter.' : '') + unassigned + despatchNote + share };
 }
 
 /* ------------------------------------------------------------------ */
@@ -1069,7 +1078,7 @@ function openItemFor_(me, itemId) {
   if (!found) throw new Error('That letter is no longer in the list. Reload the page.');
   const assignee = normaliseEmail_(found.r[LC['Assignee Email']]);
   if (!(assignee === me.email || me.isAdmin)) throw new Error('Only the coordinator this letter was assigned to can write letters for it.');
-  if (!isOpenStatus_(found.r[LC['Status']])) throw new Error('Action on this letter has already been reported.');
+  requireOpen_(found.r[LC['Status']]);
   if (isSchoolItem_(found.r)) throw new Error(school);
   return found;
 }
