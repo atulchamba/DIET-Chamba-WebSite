@@ -1058,7 +1058,7 @@ document.addEventListener('DOMContentLoaded', function() {
       numbered: () => saved.numbered,
       drop: names => names.forEach(n => { delete saved.sel[n]; }),
       summary: () => grouped().map(k => k.label + (k.na ? ' (for n/a)' : '')).join('; '),
-      lines: words => grouped().map(k => words(k) + (k.na ? ' for necessary action please' : ''))
+      lines: words => grouped().map(k => words(k) + (k.na ? ' for n/a please' : ''))
     };
   }
 

@@ -45,7 +45,7 @@ const LETTERS = {
     'Head Teachers, Government Primary Schools (GPS)', 'Heads of all schools'],
   // The one list of offices for "Send to" and "Copy for information to": the sheet "Addressees"
   // (made on first use). The sheet decides the wording, the order (seniority), which offices get
-  // "for necessary action please" at first, and which are block-level; administrators edit it there.
+  // "for n/a please" at first, and which are block-level; administrators edit it there.
   COPY_TO_SHEET: 'Addressees',
   COPY_TO_OLD_SHEET: 'Letter Copy To',   // its earlier name: renamed to Addressees on first use
   COPY_TO_HEADERS: ['Order', 'Office', 'For necessary action (Yes/No)', 'By block (Yes/No)'],
@@ -104,7 +104,7 @@ function letterPriority_(value) {
 
 /**
  * The offices offered under "Send to" and "Copy for information to", from the sheet "Addressees":
- * [{ name, action, block }] sorted by Order (most senior first). action = "for necessary action
+ * [{ name, action, block }] sorted by Order (most senior first). action = "for n/a
  * please" is ticked at first; block = a block-level group (the letter asks which blocks).
  * The sheet is made with LETTERS.AI_COPY_TO + AI_RECIPIENTS the first time; a sheet from before the
  * "By block" column gets that column and the block / school groups added once, after its last office.
@@ -1605,8 +1605,8 @@ function letterDocxParts_(o, fit, logo) {
       { before: gap + 280, line: 240, keepNext: true, keepLines: true, tabs: '<w:tab w:val="right" w:pos="' + textW + '"/>' }));
     out.push(para(run('Copy forwarded for information to:'), { before: gap + 40, keepNext: true }));
     o.copies.forEach(function(c, n) {
-      // "for necessary action please" becomes "for n/a please" when the line would not fit on one line.
-      const line = c.length > 84 ? c.replace(/\bfor necessary action please\b/i, 'for n/a please') : c;
+      // Always "for n/a please" (user, 25 Dec 2026), also in letters drafted earlier with the full words.
+      const line = c.replace(/\bfor\s+necessary\s+action(\s+please)?\b/i, 'for n/a please');
       const text = endWith_(line, o.hindi ? '।' : '.');
       out.push(o.copyPlain ? para(run(text), { before: 40, left: 720, keepNext: true, keepLines: true })
         : para(run((n + 1) + '.\t' + text), { before: 40, left: 1080, hanging: 360, tabs: '<w:tab w:val="left" w:pos="1080"/>', keepNext: true, keepLines: true }));
