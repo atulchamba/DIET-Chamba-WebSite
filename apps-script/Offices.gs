@@ -250,7 +250,7 @@ function saveOfficeDocument(payload) {
 /** For the Staff area page of an Office Head: { name, isDiet, staff: [{ email, name, designation }] }, or null. */
 function officeForClient_(email) {
   const h = officeHead_(email);
-  return h ? { name: officeName_(h.office), isDiet: h.office === OFFICE.DIET,
+  return h ? { name: officeName_(h.office), isDiet: h.office === OFFICE.DIET, categories: getCategories_(),
     staff: officeStaff_(h.office).filter(function(p) { return p.email !== h.email; })
       .map(function(p) { return { email: p.email, name: p.name, designation: p.designation }; }) } : null;
 }
@@ -286,6 +286,16 @@ function officeControls_(email, documents) {
 }
 
 /* ---------------- Administrators: who is an Office Head ---------------- */
+
+/** getPeople_ for the Staff tab, with headOf (the office a person heads, or '') and canHead. */
+function peopleWithHeads_() {
+  return getPeople_().map(function(p) {
+    const h = officeHead_(p.email);
+    p.headOf = h ? officeName_(h.office) : '';
+    p.canHead = !p.role && (p.group === 'Staff' || p.group === 'BPOs' || p.group === 'BEEOs' || DIRECTORY_SCHOOL_GROUPS.indexOf(p.group) !== -1);
+    return p;
+  });
+}
 
 /** Administrators: makes a person the head of the office they are in, or ends it. */
 function setOfficeHead(email, on) {

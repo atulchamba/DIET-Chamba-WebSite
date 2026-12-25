@@ -386,11 +386,13 @@ document.addEventListener('DOMContentLoaded', function() {
 
   /* ---------- Assign / Reassign (also from the document lists) ---------- */
   const assignPeople = () => (data.assign && data.assign.people) || [];
-  const isSchoolHead = () => !!data.assign && data.assign.mode === 'school';
+  const isSchoolHead = () => !!data.assign && data.assign.mode === 'school';   // a school's, or a BPO or BEEO office's
+  const officeWord = () => (data.assign && data.assign.word) || 'school';
   const peopleOptions = () => '<option value="">Choose…</option>' + assignPeople().map(c =>
     `<option value="${e(c.value)}">${e(c.name)}${c.designation ? ' (' + e(c.designation) + ')' : ''}</option>`).join('');
   const noPeopleHtml = () => assignPeople().length ? '' : `<p class="lt-msg bad">${isSchoolHead()
-    ? 'Nobody else of your school is in the Staff list yet. Ask the DIET website administrator to add your staff with their email and your school’s UDISE code.'
+    ? 'Nobody else of your ' + officeWord() + ' is in the Staff list yet. Ask the DIET website administrator to add your staff with their email and ' +
+      (officeWord() === 'school' ? 'your school’s UDISE code.' : 'the same group and block as you.')
     : 'No coordinator with an email was found in the Interventions list.'}</p>`;
 
   // After a dialog saved something: the document list that opened it shows the message, else My letters.
@@ -405,7 +407,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const school = isSchoolHead();
     openDialog(`<h2>Assign this letter</h2><p class="lt-meta">${e(d.title)}</p>${noPeopleHtml()}
       <form id="ltAsgForm" class="lt-form">
-        <label class="lt-full">${school ? 'Assign to (your school)' : 'Coordinator'} *<select id="ltAsgWho" required>${peopleOptions()}</select></label>
+        <label class="lt-full">${school ? 'Assign to (your ' + officeWord() + ')' : 'Coordinator'} *<select id="ltAsgWho" required>${peopleOptions()}</select></label>
         <label>Priority<select id="ltAsgPrio">${prioOptions('Ordinary')}</select></label>
         <label>Due date *<input id="ltAsgDue" type="date" required min="${today()}"></label>
         ${school ? '' : `<label>Diary No. <span class="lt-meta">(from the office diary)</span><input id="ltAsgDiary" maxlength="60" placeholder="e.g. 1234"></label>
@@ -474,7 +476,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const names = rows => rows.map(x => x.coordinator).join(', ');
         const others = (list || []).filter(x => !mine || x.id !== mine.id);
         const freed = x => x.canReassign && !isSchoolHead();
-        actDialog(Object.assign({ fromList: true, unassigns: names(others.filter(freed)), staysWith: names(others.filter(x => !freed(x))) }, mine || { id: 'doc:' + d.id, isReply: true, isSchool: isSchoolHead(), title: d.title, sender: d.sender || '',
+        actDialog(Object.assign({ fromList: true, unassigns: names(others.filter(freed)), staysWith: names(others.filter(x => !freed(x))) }, mine || { id: 'doc:' + d.id, isReply: true, isSchool: isSchoolHead(), ownOffice: !!d.ownOffice, title: d.title, sender: d.sender || '',
           reference: d.referenceNumber || '', dated: String(d.issueDateIso || '').split('-').reverse().join('-'), docUrl: d.viewUrl || '' }), done);
       }
   });
@@ -773,7 +775,7 @@ document.addEventListener('DOMContentLoaded', function() {
             </div></details>
           ${(data.despatchClerks || []).length && !i.isSchool ? `<label class="lt-full" id="ltEmailDespatchBox" style="flex-direction:row;font-weight:400;align-items:center;gap:6px"><input type="checkbox" id="ltEmailDespatch" checked> Email the letter(s) I wrote to ${e(data.despatchClerks.map(p => p.name).join(', '))} (Dispatch) for dispatch numbers</label>` : ''}
           <p class="lt-full lt-meta" style="margin:0"><span id="ltSavedNote">Each letter is saved on the website as a private draft linked to this letter. </span>${i.isReply
-            ? (i.isSchool ? 'Your reply goes to DIET Chamba, who will accept it or return it with a comment.' : 'Your reply then waits in “My letters” (To review): press Close there to approve it for issue.')
+            ? (i.isSchool && !i.ownOffice ? 'Your reply goes to DIET Chamba, who will accept it or return it with a comment.' : 'Your reply then waits in “My letters” (To review): press Close there to approve it for issue.')
             : 'A Publisher can publish it if it should be on the website.'}</p>
         </div>
         <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltActBtn" hidden>${i.isReply ? 'Send reply' : 'Send for review'}</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div>

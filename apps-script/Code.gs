@@ -259,12 +259,12 @@ function getAdminData_() {
       deleteDocuments: role === 'Administrator'
     },
     categories: getCategories_(),
-    documents: allDocs,
+    documents: allDocs.map(function(d) { d.officeName = d.office === OFFICE.DIET ? '' : officeName_(d.office); return d; }),
     letterTrails: letterTrailsForAdmin_(docsById, ctx.email),
     enclosures: enclosuresByParent_(docsById, function() { return true; }, ctx.email),
     staff: role === 'Administrator' ? getStaffList_() : [],
     members: role === 'Administrator' ? getMembersList_() : [],
-    signIns: role === 'Administrator' ? getPeople_() : [],   // everyone who can sign in (People.gs)
+    signIns: role === 'Administrator' ? peopleWithHeads_() : [],   // everyone who can sign in (People.gs)
     groups: APP.GROUPS,
     audienceOptions: audienceOptions_(),   // "Who may open it": the groups and Concerned Coordinator
     blocks: getBlocks_(),
@@ -2472,6 +2472,7 @@ function addCardDetails_(documents) {
     const full = all[d.id];
     if (!full) return;
     d.serial = full.serial;
+    d.office = full.office === OFFICE.DIET ? '' : officeName_(full.office);
     d.uploadedAt = full.uploadedAt;
     d.uploadedAtIso = full.uploadedAtIso;
     const inbox = full.uploadedBy === 'Drive inbox';
@@ -2676,6 +2677,7 @@ function getPublicData_() {
           category: d.category,
           intervention: d.intervention,
           coordinator: d.coordinator,
+          office: d.office === OFFICE.DIET ? '' : officeName_(d.office),   // whose document it is, when not DIET's
           referenceNumber: d.referenceNumber,
           issueDate: d.issueDate,
           issueDateIso: d.issueDateIso,

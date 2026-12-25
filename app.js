@@ -428,6 +428,7 @@ function renderDocs() {
       '</div>' +
       '<h3>' + esc(d.title) + '</h3>' +
       '<dl class="facts">' +
+        (d.office ? '<div><dt>Office</dt><dd>' + esc(d.office) + '</dd></div>' : '') +
         (d.issueDate ? '<div><dt>Dated:</dt><dd>' + esc(d.issueDate) + '</dd></div>' : '') +
         (d.referenceNumber ? '<div><dt>Ref. no.</dt><dd>' + esc(d.referenceNumber) + '</dd></div>' : '') +
       '</dl>' +

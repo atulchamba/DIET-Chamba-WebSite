@@ -334,7 +334,7 @@ var ListTools = (function() {
           ${CardKit.serialHtml(d)}
           <div class="tags">${d.category ? `<span class="tag">${esc(d.category)}</span>` : ''}${d.intervention ? `<span class="tag soft">${esc(d.intervention)}</span>` : ''}</div>
           <h3>${esc(d.title)}</h3>
-          <dl class="facts">${fact('Dated:', d.issueDate)}${fact('Ref. no.', d.referenceNumber)}${fact('Available until', d.availableUntil)}</dl>
+          <dl class="facts">${fact('Office', d.office)}${fact('Dated:', d.issueDate)}${fact('Ref. no.', d.referenceNumber)}${fact('Available until', d.availableUntil)}</dl>
           ${d.description ? `<p class="desc">${esc(d.description)}</p>` : ''}
           ${CardKit.trailHtml(d)}
           <div class="actions">

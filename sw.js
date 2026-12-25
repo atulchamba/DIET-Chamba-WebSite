@@ -2,13 +2,13 @@
 
 // Change this number whenever you want every device to drop its old cached files,
 // and change the ?v= number on app.js and styles.css here and in index.html to match.
-const CACHE = 'diet-chamba-v30';
+const CACHE = 'diet-chamba-v31';
 const SHELL = [
   './',
   './index.html',
-  './styles.css?v=30',
-  './app.js?v=30',
-  './staff.js?v=30',
+  './styles.css?v=31',
+  './app.js?v=31',
+  './staff.js?v=31',
   './staff-api.js?v=3',
   './fonts/inter-latin.woff2',
   './manifest.webmanifest',
