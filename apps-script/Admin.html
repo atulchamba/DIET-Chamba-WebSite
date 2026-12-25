@@ -18,8 +18,8 @@
       <div class="menu" id="menu">
         <button type="button" class="menubtn" id="menuBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="tabs" title="Upload, documents, letters and other staff work">☰ Menu</button>
         <div class="menulist" id="tabs" role="menu" hidden>
-          <button type="button" role="menuitem" data-tab="upload">Upload document</button>
           <button type="button" role="menuitem" data-tab="manage">Manage documents</button>
+          <button type="button" role="menuitem" data-tab="upload">Upload document</button>
           <button type="button" role="menuitem" data-tab="letters">My letters</button>
           <button type="button" role="menuitem" data-tab="letters" data-newletter>✍ New letter</button>
           <button type="button" role="menuitem" data-tab="categories" data-admin-only>Categories</button>
@@ -171,6 +171,7 @@
       <h2>Manage documents</h2>
       <p class="note" id="manageNote"></p>
       <div id="listTools"></div>
+      <h3>Latest documents</h3>
       <div class="managebar">
         <label class="checkline"><input type="checkbox" id="reviewOnly"> Needs review only (<span id="reviewCount">0</span>)</label>
         <span class="note" id="manageCount"></span>
@@ -805,8 +806,8 @@ var ListTools = (function() {
           : 'You can view document records. New uploads under the Uploader role are automatically saved as Private Drafts for review by a Publisher or Administrator.';
 
       // Stay on the tab the user was using; only choose a default the first time.
-      const firstTab = p.upload ? 'upload' : 'manage';
-      activateTab(activeTab || firstTab);
+      // Signing in opens the latest documents, as on the public website (user, 25 Dec 2026).
+      activateTab(activeTab || 'manage');
     }
 
     function refresh() {
