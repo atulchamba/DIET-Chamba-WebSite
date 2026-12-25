@@ -251,7 +251,8 @@ function doPost(e) {
  * The staff pages also live on the website (GitHub Pages), so that they open full screen in the
  * installed app instead of on script.google.com with Chrome's address bar. Those pages send
  * JSON as text/plain (no CORS preflight; Google answers with Access-Control-Allow-Origin: *):
- *   { api: 'signin',  id_token }        -> { session, page, email }
+ *   { api: 'signin',  id_token, first } -> { session, page, email, first: { fn, result } }
+ *     (first: true also sends the data the opened page asks for first, which saves a second trip)
  *   { api: 'call',    session, fn, args } -> { result }   (same door as staffCall())
  *   { api: 'signout', session }         -> {}
  * Every answer is { ok: true, ... } or { ok: false, error }.
@@ -280,6 +281,13 @@ function websiteApi_(req) {
           'If you think it should be, please contact the website administrator.');
       }
       out = { session: startSession_(email), page: page, email: email };
+      if (req.first === true) {
+        const fn = page === 'admin' ? 'getAdminData' : 'getMembersPageData';
+        // If this fails the sign-in still counts: the page asks again itself and shows the problem.
+        try { out.first = { fn: fn, result: staffCall(out.session, fn, []) }; } catch (err) {
+          console.warn('First page data not sent with the sign-in: ' + err.message);
+        }
+      }
     } else if (req.api === 'call') {
       out = { result: staffCall(req.session, req.fn, req.args) };
     } else if (req.api === 'signout') {

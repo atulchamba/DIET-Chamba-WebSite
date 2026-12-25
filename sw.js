@@ -2,12 +2,12 @@
 
 // Change this number whenever you want every device to drop its old cached files,
 // and change the ?v= number on app.js and styles.css here and in index.html to match.
-const CACHE = 'diet-chamba-v27';
+const CACHE = 'diet-chamba-v28';
 const SHELL = [
   './',
   './index.html',
-  './styles.css?v=27',
-  './app.js?v=27',
+  './styles.css?v=28',
+  './app.js?v=28',
   './fonts/inter-latin.woff2',
   './manifest.webmanifest',
   './icons/icon-192.png',
@@ -54,7 +54,8 @@ self.addEventListener('fetch', function(event) {
       .then(function(res) {
         if (res && res.ok) {
           const copy = res.clone();
-          caches.open(CACHE).then(function(cache) { cache.put(req, copy); });
+          // Saved without the # part: after signing in it holds Google's token for a moment.
+          caches.open(CACHE).then(function(cache) { cache.put(url.href.split('#')[0], copy); });
         }
         return res;
       })
