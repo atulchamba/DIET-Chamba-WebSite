@@ -1188,11 +1188,13 @@ document.addEventListener('DOMContentLoaded', function() {
 
   /* ---------- Assign / Reassign (also from the document lists) ---------- */
   const assignPeople = () => (data.assign && data.assign.people) || [];
-  const isSchoolHead = () => !!data.assign && data.assign.mode === 'school';
+  const isSchoolHead = () => !!data.assign && data.assign.mode === 'school';   // a school's, or a BPO or BEEO office's
+  const officeWord = () => (data.assign && data.assign.word) || 'school';
   const peopleOptions = () => '<option value="">Choose…</option>' + assignPeople().map(c =>
     `<option value="${e(c.value)}">${e(c.name)}${c.designation ? ' (' + e(c.designation) + ')' : ''}</option>`).join('');
   const noPeopleHtml = () => assignPeople().length ? '' : `<p class="lt-msg bad">${isSchoolHead()
-    ? 'Nobody else of your school is in the Staff list yet. Ask the DIET website administrator to add your staff with their email and your school’s UDISE code.'
+    ? 'Nobody else of your ' + officeWord() + ' is in the Staff list yet. Ask the DIET website administrator to add your staff with their email and ' +
+      (officeWord() === 'school' ? 'your school’s UDISE code.' : 'the same group and block as you.')
     : 'No coordinator with an email was found in the Interventions list.'}</p>`;
 
   // After a dialog saved something: the document list that opened it shows the message, else My letters.
@@ -1207,7 +1209,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const school = isSchoolHead();
     openDialog(`<h2>Assign this letter</h2><p class="lt-meta">${e(d.title)}</p>${noPeopleHtml()}
       <form id="ltAsgForm" class="lt-form">
-        <label class="lt-full">${school ? 'Assign to (your school)' : 'Coordinator'} *<select id="ltAsgWho" required>${peopleOptions()}</select></label>
+        <label class="lt-full">${school ? 'Assign to (your ' + officeWord() + ')' : 'Coordinator'} *<select id="ltAsgWho" required>${peopleOptions()}</select></label>
         <label>Priority<select id="ltAsgPrio">${prioOptions('Ordinary')}</select></label>
         <label>Due date *<input id="ltAsgDue" type="date" required min="${today()}"></label>
         ${school ? '' : `<label>Diary No. <span class="lt-meta">(from the office diary)</span><input id="ltAsgDiary" maxlength="60" placeholder="e.g. 1234"></label>
@@ -1276,7 +1278,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const names = rows => rows.map(x => x.coordinator).join(', ');
         const others = (list || []).filter(x => !mine || x.id !== mine.id);
         const freed = x => x.canReassign && !isSchoolHead();
-        actDialog(Object.assign({ fromList: true, unassigns: names(others.filter(freed)), staysWith: names(others.filter(x => !freed(x))) }, mine || { id: 'doc:' + d.id, isReply: true, isSchool: isSchoolHead(), title: d.title, sender: d.sender || '',
+        actDialog(Object.assign({ fromList: true, unassigns: names(others.filter(freed)), staysWith: names(others.filter(x => !freed(x))) }, mine || { id: 'doc:' + d.id, isReply: true, isSchool: isSchoolHead(), ownOffice: !!d.ownOffice, title: d.title, sender: d.sender || '',
           reference: d.referenceNumber || '', dated: String(d.issueDateIso || '').split('-').reverse().join('-'), docUrl: d.viewUrl || '' }), done);
       }
   });
@@ -1575,7 +1577,7 @@ document.addEventListener('DOMContentLoaded', function() {
             </div></details>
           ${(data.despatchClerks || []).length && !i.isSchool ? `<label class="lt-full" id="ltEmailDespatchBox" style="flex-direction:row;font-weight:400;align-items:center;gap:6px"><input type="checkbox" id="ltEmailDespatch" checked> Email the letter(s) I wrote to ${e(data.despatchClerks.map(p => p.name).join(', '))} (Dispatch) for dispatch numbers</label>` : ''}
           <p class="lt-full lt-meta" style="margin:0"><span id="ltSavedNote">Each letter is saved on the website as a private draft linked to this letter. </span>${i.isReply
-            ? (i.isSchool ? 'Your reply goes to DIET Chamba, who will accept it or return it with a comment.' : 'Your reply then waits in “My letters” (To review): press Close there to approve it for issue.')
+            ? (i.isSchool && !i.ownOffice ? 'Your reply goes to DIET Chamba, who will accept it or return it with a comment.' : 'Your reply then waits in “My letters” (To review): press Close there to approve it for issue.')
             : 'A Publisher can publish it if it should be on the website.'}</p>
         </div>
         <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltActBtn" hidden>${i.isReply ? 'Send reply' : 'Send for review'}</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div>
@@ -2457,6 +2459,7 @@ The Principal, GSSS Tissa"></textarea></label>
         <input id="pdUdise" inputmode="numeric" maxlength="11">
       </div>
     </div>
+    <div class="formactions"><button type="button" class="btn gray" id="pdHead" hidden></button></div>
     <p class="note">The name is shown as "Uploaded by" on their documents, also on the public website. A new email gets the same access at once and the old email can no longer sign in; documents they already uploaded keep the old email.</p>
     <div class="dialogactions">
       <button type="button" class="btn gray" id="pdCancel">Cancel</button>
@@ -2969,7 +2972,7 @@ var ListTools = (function() {
       const blocks = state.blocks || [];
       const q = (document.getElementById('peopleFilter').value || '').trim().toLowerCase();
       const all = state.signIns || [];
-      const people = all.filter(p => !q || [p.name, p.email, p.role, p.group || (p.role ? '' : 'no sign-in'), p.block, p.designation, p.mobile, p.school, p.udise, p.source === 'Interventions' ? 'coordinator' : p.source]
+      const people = all.filter(p => !q || [p.name, p.email, p.role, p.group || (p.role ? '' : 'no sign-in'), p.block, p.designation, p.mobile, p.school, p.udise, p.headOf ? 'office head ' + p.headOf : '', p.source === 'Interventions' ? 'coordinator' : p.source]
         .join(' ').toLowerCase().includes(q));
       document.getElementById('peopleCount').textContent = all.length;
       document.getElementById('memberRows').innerHTML = people.map(m =>
@@ -2980,7 +2983,7 @@ var ListTools = (function() {
           <td data-label="Access">${!m.role && !m.group ? '<span class="note">No sign-in</span>' : ''}${m.role ? `<strong>${esc(m.role)}</strong>${m.group ? '<br>' : ''}` : ''}${m.group
             ? `<select class="grpSelect" data-email="${esc(m.email)}" aria-label="Group">
                 ${groups.map(g => `<option${g === m.group ? ' selected' : ''}>${esc(g)}</option>`).join('')}
-              </select>` : ''}</td>
+              </select>` : ''}${m.headOf ? `<div class="note wrapnote">Office Head: ${esc(m.headOf)}</div>` : ''}</td>
           <td data-label="Block">${blockCell(m, blocks)}</td>
           <td data-label="" class="cellactions"><div class="rowactions">
             <button type="button" class="btn gray" data-action="name-staff" data-email="${esc(m.email)}">Edit details</button>
@@ -3201,11 +3204,12 @@ var ListTools = (function() {
     }
     function docFacts(d) {
       const fact = (label, value) => value ? `<div><dt>${label}</dt><dd>${esc(value)}</dd></div>` : '';
-      return fact('Dated:', d.issueDate) +
+      return fact('Office', d.officeName) + fact('Dated:', d.issueDate) +
         fact('Ref. no.', d.referenceNumber) +
         fact('From', d.sender) +
         fact('To', d.addressedTo) +
-        (d.visibility === 'Private' ? fact('For', (d.audience || ['Staff']).join(', ')) : '') +
+        (d.visibility === 'Private' ? fact('For', (d.audience || ['Staff']).map(g => g !== 'Own office' ? g
+          : d.officeTo === 'Head only' ? 'Office Head only' : d.officeTo ? 'chosen staff of the office' : 'all staff of the office').join(', ')) : '') +
         fact('File', d.fileName);
     }
     // "Uploaded by Name (email) · 18 Dec 2026 14:11" (CardKit, same on every list)
@@ -3333,7 +3337,25 @@ var ListTools = (function() {
       // A DEO's block is changed with the Block list on their row.
       document.getElementById('pdBlockField').hidden = pdEditing.group === 'DEOs';
       set('pdBlock', (state.blocks || []).includes(pdEditing.block) ? pdEditing.block : '');
+      const head = document.getElementById('pdHead');
+      head.hidden = !pdEditing.canHead;
+      head.disabled = false;
+      head.textContent = pdEditing.headOf ? 'End Office Head' : 'Make Office Head';
       document.getElementById('personDialog').showModal();
+    }
+    // Office Head: sees and publishes their own office's documents (Offices.gs).
+    function toggleOfficeHead() {
+      const p = pdEditing, on = !p.headOf, who = p.name || p.email;
+      if (!confirm(on
+        ? 'Make ' + who + ' the Office Head?\n\nThey will see every document of their own office, drafts too, and can upload, publish and unpublish them, choose who of their staff sees them, and assign letters to their staff. What they make public appears on the website at once.'
+        : 'End Office Head for ' + who + '?\n\nThey keep the access of their group.')) return;
+      const button = document.getElementById('pdHead');
+      button.disabled = true;
+      staffRun().withSuccessHandler(result => {
+        document.getElementById('personDialog').close();
+        showOk(result.message);
+        init();
+      }).withFailureHandler(error => { button.disabled = false; showError(error); }).setOfficeHead(p.email, on);
     }
     function confirmEmailChange(from, to) {
       return confirm('Change the email from ' + from + ' to ' + to + '?\n\nThe new email gets the same access at once, and ' + from + ' can no longer sign in.');
@@ -3840,7 +3862,9 @@ var ListTools = (function() {
       document.getElementById('editFrom').value = d.visibleFromInput || '';
       document.getElementById('editUntil').value = d.visibleUntilInput || '';
       document.getElementById('editAudienceChecks').innerHTML = groupChecks('editAud', d.audience || ['Staff'], true);
-      document.getElementById('editAudienceNote').textContent = d.visibility !== 'Private'
+      document.getElementById('editAudienceNote').textContent = (d.audience || []).includes('Own office')
+        ? 'This document belongs to ' + (d.officeName || 'the office') + ': the staff its Office Head chose can open it. Tick groups only to show it to them too.'
+        : d.visibility !== 'Private'
         ? 'This document is ' + d.visibility + ' now. The ticked groups are used if you make it Private.'
         : d.status !== 'Published'
           ? 'Tick at least one group. Not visible yet: this document is a ' + (d.status || 'Draft') +
@@ -4151,6 +4175,7 @@ var ListTools = (function() {
     document.getElementById('ivDlgSave').addEventListener('click', saveInterventionDialog);
     document.getElementById('ivDlgCancel').addEventListener('click', () => document.getElementById('ivDialog').close());
     document.getElementById('pdSave').addEventListener('click', savePersonDialog);
+    document.getElementById('pdHead').addEventListener('click', toggleOfficeHead);
     document.getElementById('pdCancel').addEventListener('click', () => document.getElementById('personDialog').close());
 
     // A dropdown you can type into to search. The original <select> stays in the page (hidden) so

@@ -624,6 +624,13 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
     /* Page-specific additions to Theme.html */
     .msg{margin:var(--s-3) 0 0}
     #dImportErrors:empty{display:none}
+    .form .ofwide{grid-column:1/-1}
+    .form textarea{width:100%;min-width:0}
+    .whobox{display:grid;gap:var(--s-2);margin:0 0 var(--s-4)}
+    .whobox .checkline{display:flex;align-items:flex-start;gap:var(--s-2)}
+    .whobox .checkline input{flex:none;margin-top:3px}
+    .whopeople{display:grid;gap:var(--s-2);margin-left:var(--s-6);max-height:220px;overflow:auto}
+    .whopeople[hidden],#officeScope[hidden]{display:none}
   </style>
 </head>
 <body>
@@ -641,6 +648,7 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
         <button type="button" class="menubtn" id="menuBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="tabs" title="Documents, letters and other staff work">☰ Menu</button>
         <div class="menulist" id="tabs" role="menu" hidden>
           <button type="button" role="menuitem" class="active" data-tab="docsPanel">Documents</button>
+          <button type="button" role="menuitem" data-tab="officePanel" id="officeTab" hidden>Upload for my office</button>
           <button type="button" role="menuitem" data-tab="lettersPanel">My letters</button>
           <button type="button" role="menuitem" data-tab="lettersPanel" data-newletter>✍ New letter</button>
           <button type="button" role="menuitem" data-tab="dirPanel" id="dirTab" hidden>DEO directory</button>
@@ -703,6 +711,31 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
             <tbody id="dRows"><tr><td colspan="9">Loading…</td></tr></tbody>
           </table>
         </div>
+      </div>
+    </section>
+    <section id="officePanel" hidden>
+      <div class="panel">
+        <h2>Upload for my office</h2>
+        <p class="meta" id="ofName"></p>
+        <form id="ofForm" autocomplete="off">
+          <div class="form">
+            <label class="ofwide">Subject *<input id="ofTitle" required maxlength="500"></label>
+            <label>Category *<select id="ofCategory" required></select></label>
+            <label>Reference number<input id="ofRef" maxlength="100"></label>
+            <label>Date on the document<input id="ofDate" type="date"></label>
+            <label>From<input id="ofFrom" maxlength="300"></label>
+            <label>To<input id="ofTo" maxlength="300"></label>
+            <label class="ofwide">Description<textarea id="ofDesc" maxlength="1500" rows="3"></textarea></label>
+            <label class="ofwide">File * <span class="meta">(up to 10 MB)</span><input id="ofFile" type="file" required accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.odt,.ods,.zip"></label>
+          </div>
+          <h3>Who can see it</h3>
+          <div id="ofWho"></div>
+          <div class="formactions">
+            <button type="submit" class="btn" value="Published">Upload and publish</button>
+            <button type="submit" class="btn secondary" value="Draft">Save as draft</button>
+          </div>
+        </form>
+        <p id="ofMsg" class="msg" role="status" aria-live="polite"></p>
       </div>
     </section>
     <section id="lettersPanel" hidden>
@@ -1094,11 +1127,13 @@ document.addEventListener('DOMContentLoaded', function() {
 
   /* ---------- Assign / Reassign (also from the document lists) ---------- */
   const assignPeople = () => (data.assign && data.assign.people) || [];
-  const isSchoolHead = () => !!data.assign && data.assign.mode === 'school';
+  const isSchoolHead = () => !!data.assign && data.assign.mode === 'school';   // a school's, or a BPO or BEEO office's
+  const officeWord = () => (data.assign && data.assign.word) || 'school';
   const peopleOptions = () => '<option value="">Choose…</option>' + assignPeople().map(c =>
     `<option value="${e(c.value)}">${e(c.name)}${c.designation ? ' (' + e(c.designation) + ')' : ''}</option>`).join('');
   const noPeopleHtml = () => assignPeople().length ? '' : `<p class="lt-msg bad">${isSchoolHead()
-    ? 'Nobody else of your school is in the Staff list yet. Ask the DIET website administrator to add your staff with their email and your school’s UDISE code.'
+    ? 'Nobody else of your ' + officeWord() + ' is in the Staff list yet. Ask the DIET website administrator to add your staff with their email and ' +
+      (officeWord() === 'school' ? 'your school’s UDISE code.' : 'the same group and block as you.')
     : 'No coordinator with an email was found in the Interventions list.'}</p>`;
 
   // After a dialog saved something: the document list that opened it shows the message, else My letters.
@@ -1113,7 +1148,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const school = isSchoolHead();
     openDialog(`<h2>Assign this letter</h2><p class="lt-meta">${e(d.title)}</p>${noPeopleHtml()}
       <form id="ltAsgForm" class="lt-form">
-        <label class="lt-full">${school ? 'Assign to (your school)' : 'Coordinator'} *<select id="ltAsgWho" required>${peopleOptions()}</select></label>
+        <label class="lt-full">${school ? 'Assign to (your ' + officeWord() + ')' : 'Coordinator'} *<select id="ltAsgWho" required>${peopleOptions()}</select></label>
         <label>Priority<select id="ltAsgPrio">${prioOptions('Ordinary')}</select></label>
         <label>Due date *<input id="ltAsgDue" type="date" required min="${today()}"></label>
         ${school ? '' : `<label>Diary No. <span class="lt-meta">(from the office diary)</span><input id="ltAsgDiary" maxlength="60" placeholder="e.g. 1234"></label>
@@ -1182,7 +1217,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const names = rows => rows.map(x => x.coordinator).join(', ');
         const others = (list || []).filter(x => !mine || x.id !== mine.id);
         const freed = x => x.canReassign && !isSchoolHead();
-        actDialog(Object.assign({ fromList: true, unassigns: names(others.filter(freed)), staysWith: names(others.filter(x => !freed(x))) }, mine || { id: 'doc:' + d.id, isReply: true, isSchool: isSchoolHead(), title: d.title, sender: d.sender || '',
+        actDialog(Object.assign({ fromList: true, unassigns: names(others.filter(freed)), staysWith: names(others.filter(x => !freed(x))) }, mine || { id: 'doc:' + d.id, isReply: true, isSchool: isSchoolHead(), ownOffice: !!d.ownOffice, title: d.title, sender: d.sender || '',
           reference: d.referenceNumber || '', dated: String(d.issueDateIso || '').split('-').reverse().join('-'), docUrl: d.viewUrl || '' }), done);
       }
   });
@@ -1481,7 +1516,7 @@ document.addEventListener('DOMContentLoaded', function() {
             </div></details>
           ${(data.despatchClerks || []).length && !i.isSchool ? `<label class="lt-full" id="ltEmailDespatchBox" style="flex-direction:row;font-weight:400;align-items:center;gap:6px"><input type="checkbox" id="ltEmailDespatch" checked> Email the letter(s) I wrote to ${e(data.despatchClerks.map(p => p.name).join(', '))} (Dispatch) for dispatch numbers</label>` : ''}
           <p class="lt-full lt-meta" style="margin:0"><span id="ltSavedNote">Each letter is saved on the website as a private draft linked to this letter. </span>${i.isReply
-            ? (i.isSchool ? 'Your reply goes to DIET Chamba, who will accept it or return it with a comment.' : 'Your reply then waits in “My letters” (To review): press Close there to approve it for issue.')
+            ? (i.isSchool && !i.ownOffice ? 'Your reply goes to DIET Chamba, who will accept it or return it with a comment.' : 'Your reply then waits in “My letters” (To review): press Close there to approve it for issue.')
             : 'A Publisher can publish it if it should be on the website.'}</p>
         </div>
         <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltActBtn" hidden>${i.isReply ? 'Send reply' : 'Send for review'}</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div>
@@ -2179,6 +2214,7 @@ The Principal, GSSS Tissa"></textarea></label>
       <div class="scope" role="group" aria-label="Which documents to show">
         <button type="button" data-scope="restricted" aria-pressed="false">Private</button>
         <button type="button" data-scope="all" aria-pressed="true">All Documents</button>
+        <button type="button" data-scope="office" aria-pressed="false" id="officeScope" hidden>My office</button>
       </div>
       <span id="count" class="meta"></span>
     </div>
@@ -2186,6 +2222,16 @@ The Principal, GSSS Tissa"></textarea></label>
     <div id="docs" class="docs"><div class="empty">Loading documents…</div></div>
     </section>
   </main>
+  <dialog id="officeDialog">
+    <h2>Who can see it</h2>
+    <p id="ofdTitle" class="meta"></p>
+    <form id="ofdForm">
+      <div id="ofdWho"></div>
+      <p id="ofdNote" class="meta"></p>
+      <p id="ofdMsg" class="msg bad" role="status" aria-live="polite"></p>
+      <div class="dialogactions"><button type="button" class="btn secondary" id="ofdCancel">Cancel</button><button type="submit" class="btn" id="ofdSave">Save</button></div>
+    </form>
+  </dialog>
   <dialog id="errorDialog">
     <h2 id="errorTitle">Access problem</h2>
     <p id="errorText"></p>
@@ -2308,7 +2354,7 @@ var CardKit = (function() {
     var list = (d && d.enclosures) || [];
     if (!list.length) return '';
     return '<details class="lt-trail"><summary>Enclosures (' + list.length + ')</summary><ul class="lt-encl">' +
-      list.map(function(x) { return '<li>' + docLink(x) + '</li>'; }).join('') + '</ul></details>';
+      list.map(function(x) { return '<li>' + docLink(x) + officeButtons(x.id, true) + '</li>'; }).join('') + '</ul></details>';
   }
   function trailHtml(d) {
     var steps = (d && d.trail) || [];
@@ -2321,7 +2367,7 @@ var CardKit = (function() {
             var url = /^https:\/\/drive\.google\.com\//i.test(String(l.url || '')) ? l.url : '';
             return '<li>' + (l.no ? '<strong class="lt-no">' + h(l.no) + '</strong> ' : '') +
               (url ? '<a href="' + h(url) + '" target="_blank" rel="noopener noreferrer">' + h(l.title) + '</a>' : h(l.title)) +
-              (l.to ? ' <span class="lt-meta">· to ' + h(l.to) + '</span>' : '') + '</li>';
+              (l.to ? ' <span class="lt-meta">· to ' + h(l.to) + '</span>' : '') + officeButtons(l.id, true) + '</li>';
           }).join('') +
           ((st.linked || []).length ? '<li><span class="lt-meta">Documents attached:</span> ' +
             st.linked.map(docLink).join(', ') + '</li>' : '') + '</ul></li>';
@@ -2491,10 +2537,11 @@ var ListTools = (function() {
     let canAssign = false;   // the DIET Principal, school heads and managers (Assign.gs)
     let scope = 'all';   // 'restricted' or 'all'
 
-    // "Private" shows the staff-only documents; "All Documents" adds the public ones.
-    function scopedDocs() { return scope === 'all' ? allDocs : allDocs.filter(d => !d.isPublic); }
+    // "Private" shows the staff-only documents; "All Documents" adds the public ones; "My office"
+    // is an Office Head's own office's, drafts too.
+    function scopedDocs() { return scope === 'office' ? allDocs.filter(d => officeDocs[d.id]) : scope === 'all' ? allDocs : allDocs.filter(d => !d.isPublic); }
     function setScope(next) {
-      scope = next === 'all' ? 'all' : 'restricted';
+      scope = next === 'all' || (next === 'office' && office) ? next : 'restricted';
       document.querySelectorAll('.scope button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.scope === scope)));
       ListTools.setData(scopedDocs(), allCats, []);
       renderDocs();
@@ -2514,13 +2561,15 @@ var ListTools = (function() {
             // A quiet re-read (see keepFresh): only the list changes, nothing the person is doing.
             allDocs = data.documents || [];
             allCats = data.categories || [];
+            setOffice(data);
             setScope(scope);
             return;
           }
           firstLoadDone = true;
           allDocs = data.documents || [];
+          setOffice(data);
           document.getElementById('who').textContent = 'Signed in as ' + data.email +
-            ((data.groups || []).length ? ' · ' + data.groups.join(', ') : '');
+            ((data.groups || []).length ? ' · ' + data.groups.join(', ') : '') + (data.office ? ' · Office Head' : '');
           allCats = data.categories || [];
           // Start on every document this person may open, newest first (user, 25 Dec 2026).
           setScope('all');
@@ -2573,19 +2622,21 @@ var ListTools = (function() {
       document.getElementById('docs').innerHTML = docs.length ? docs.map(d => `
         <article class="doc">
           ${CardKit.serialHtml(d)}
-          <div class="tags">${d.isPublic ? '' : '<span class="tag vis">Private</span>'}${d.category ? `<span class="tag">${esc(d.category)}</span>` : ''}${d.intervention ? `<span class="tag soft">${esc(d.intervention)}</span>` : ''}</div>
+          <div class="tags">${officeTags(d)}${d.isPublic || (officeDocs[d.id] || {}).visibility === 'Public' ? '' : '<span class="tag vis">Private</span>'}${d.category ? `<span class="tag">${esc(d.category)}</span>` : ''}${d.intervention ? `<span class="tag soft">${esc(d.intervention)}</span>` : ''}</div>
           <h3>${esc(d.title)}</h3>
-          <dl class="facts">${fact('Dated:', d.issueDate)}${fact('Ref. no.', d.referenceNumber)}${fact('From', d.sender)}${fact('To', d.addressedTo)}</dl>
+          <dl class="facts">${fact('Office', d.office)}${fact('Dated:', d.issueDate)}${fact('Ref. no.', d.referenceNumber)}${fact('From', d.sender)}${fact('To', d.addressedTo)}${fact('For', officeFor(d.id))}</dl>
           ${d.description ? `<p class="desc">${esc(d.description)}</p>` : ''}
           ${canAssign ? LetterActions.withHtml(d.assigned) : ''}
           ${CardKit.trailHtml(d)}
           <div class="actions">
             <a class="btn" href="${esc(d.viewUrl)}" target="_blank" rel="noopener noreferrer" aria-label="View ${esc(d.title)} (opens in a new tab)">View</a>
             ${canAssign ? LetterActions.buttons(d, d.assigned).join('') : ''}
+            ${officeButtons(d.id)}
           </div>
           ${CardKit.uploaderHtml(d.uploadedBy, d.uploaderEmail, d.uploadedAt)}
         </article>`).join('') :
-        (scope === 'restricted' && !scopedDocs().length ? '<div class="empty">There are no Private documents for you yet. Press All Documents to see the public ones.</div>' : '<div class="empty">No documents to show. Try another keyword, category or date, or check back later.</div>');
+        (scope === 'office' && !scopedDocs().length ? '<div class="empty">Your office has no documents yet. Open ☰ Menu and press Upload for my office.</div>'
+          : scope === 'restricted' && !scopedDocs().length ? '<div class="empty">There are no Private documents for you yet. Press All Documents to see the public ones.</div>' : '<div class="empty">No documents to show. Try another keyword, category or date, or check back later.</div>');
     }
 
     function esc(value) {
@@ -2611,6 +2662,153 @@ var ListTools = (function() {
       });
     });
 
+
+    // ---- Office Head: the documents of their own office (Offices.gs) ----
+    let office = null;       // { name, isDiet, categories, staff } for an Office Head, else null
+    let officeDocs = {};     // document id -> { status, visibility, who, groups, emails, locked }
+    let officeEditing = '';
+
+    function setOffice(data) {
+      office = data.office || null;
+      officeDocs = office ? data.officeDocs || {} : {};
+      allDocs.forEach(d => { d.ownOffice = !!officeDocs[d.id]; });
+      document.getElementById('officeTab').hidden = !office;
+      document.getElementById('officeScope').hidden = !office;
+      if (!office && scope === 'office') scope = 'all';
+      if (!office) return;
+      document.getElementById('ofName').textContent = 'These documents belong to ' + office.name + '.';
+      const cat = document.getElementById('ofCategory');
+      if (cat.options.length !== office.categories.length + 1) {
+        cat.innerHTML = '<option value="">Choose…</option>' + office.categories.map(c => `<option>${esc(c)}</option>`).join('');
+      }
+      const who = document.getElementById('ofWho');
+      if (!who.innerHTML) who.innerHTML = whoHtml('ofw', { visibility: 'Private', who: 'staff', emails: [] });
+    }
+    // The choices of "Who can see it". c: what is chosen now (one of officeDocs).
+    function whoHtml(name, c) {
+      const now = c.visibility === 'Public' ? 'public' : c.who;
+      const row = (value, label, note, off) => `<label class="checkline"><input type="radio" name="${name}" value="${value}"${now === value ? ' checked' : ''}${off ? ' disabled' : ''}> <span>${label}${note ? `<br><span class="meta">${note}</span>` : ''}</span></label>`;
+      return '<div class="whobox">' +
+        row('public', 'Everyone, on the public website', c.locked ? 'DIET made this private. Only an Administrator or Publisher can make it public.' : 'It appears there as soon as it is published.', c.locked) +
+        (c.who === 'groups' && c.visibility !== 'Public' ? row('groups', 'As it is now: ' + esc(c.groups.join(', ')), '') : '') +
+        row('staff', 'All staff of ' + esc(office.name), '') +
+        row('chosen', 'Only the staff I choose', office.staff.length ? '' : 'Nobody else of your office is in the Staff list yet.', !office.staff.length) +
+        `<div class="whopeople"${now === 'chosen' ? '' : ' hidden'}>` + office.staff.map(p =>
+          `<label class="checkline"><input type="checkbox" value="${esc(p.email)}"${(c.emails || []).includes(p.email) ? ' checked' : ''}> <span>${esc(p.name)}${p.designation ? ` <span class="meta">· ${esc(p.designation)}</span>` : ''}</span></label>`).join('') + '</div>' +
+        row('head', 'Only the Office Head', office.isDiet ? 'the Principal and DPO, if both are Office Heads' : '') + '</div>';
+    }
+    function whoChosen(box) {
+      const r = box.querySelector('input[type=radio]:checked');
+      if (!r) throw new Error('Choose who can see it.');
+      const emails = Array.from(box.querySelectorAll('.whopeople input:checked')).map(x => x.value);
+      if (r.value === 'chosen' && !emails.length) throw new Error('Tick at least one person of your staff.');
+      return { visibility: r.value === 'public' ? 'Public' : 'Private',
+        privacy: r.value === 'public' || r.value === 'groups' ? null : { who: r.value, emails: r.value === 'chosen' ? emails : [] } };
+    }
+    document.addEventListener('change', ev => {
+      const box = ev.target.type === 'radio' && ev.target.closest('.whobox');
+      if (box) box.querySelector('.whopeople').hidden = ev.target.value !== 'chosen';
+    });
+    function officeTags(d) {
+      const c = officeDocs[d.id];
+      if (!c) return '';
+      return `<span class="tag ${c.status === 'Published' ? 'live' : 'draft'}">${esc(c.status || 'Draft')}</span>` +
+        (c.visibility === 'Public' && !d.isPublic ? '<span class="tag vis">Public</span>' : '');
+    }
+    function officeFor(id) {
+      const c = officeDocs[id];
+      if (!c || c.visibility === 'Public') return '';
+      return c.who === 'staff' ? 'all staff' : c.who === 'head' ? 'Office Head only' : c.who === 'groups' ? c.groups.join(', ')
+        : c.emails.map(e => ((office.staff.find(p => p.email === e) || {}).name) || e).join(', ') || 'nobody chosen is still here';
+    }
+    // Publish / Unpublish and "Privacy", on a card and on a reply or enclosure under it.
+    function officeButtons(id, small) {
+      const c = officeDocs[id];
+      if (!c) return '';
+      const cls = 'btn secondary' + (small ? ' small' : '');
+      const live = c.status === 'Published';
+      const html = `<button type="button" class="${cls}" data-office="status" data-id="${esc(id)}">${live ? 'Unpublish' : c.visibility === 'Public' ? 'Publish on the website' : 'Publish'}</button>` +
+        `<button type="button" class="${cls}" data-office="who" data-id="${esc(id)}">Privacy</button>`;
+      return small ? ` <span class="meta">(${esc(c.status)}, ${esc(c.visibility)})</span><div class="lt-docact">${html}</div>` : html;
+    }
+    function officeSave(id, visibility, status, privacy, fail) {
+      staffRun().withSuccessHandler(res => {
+        document.getElementById('officeDialog').close();
+        const el = document.getElementById('docsMsg');
+        el.textContent = res.message; el.className = 'msg ok';
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        load(true);
+      }).withFailureHandler(fail).setOfficeDocument(id, visibility, status, privacy);
+    }
+    document.getElementById('docs').addEventListener('click', ev => {
+      const b = ev.target.closest('button[data-office]');
+      const c = b && officeDocs[b.dataset.id];
+      if (!c) return;
+      if (b.dataset.office === 'status') {
+        b.disabled = true;
+        officeSave(b.dataset.id, c.visibility, c.status === 'Published' ? 'Draft' : 'Published', null, err => {
+          b.disabled = false;
+          const el = document.getElementById('docsMsg');
+          el.textContent = err.message || String(err); el.className = 'msg bad';
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        });
+        return;
+      }
+      officeEditing = b.dataset.id;
+      const doc = allDocs.find(d => d.id === officeEditing);
+      document.getElementById('ofdTitle').textContent = doc ? doc.title : '';
+      document.getElementById('ofdWho').innerHTML = whoHtml('ofd', c);
+      document.getElementById('ofdNote').textContent = c.status === 'Published' ? '' : 'It is a draft: nobody else sees it until you press Publish.';
+      document.getElementById('ofdMsg').textContent = '';
+      document.getElementById('ofdSave').disabled = false;
+      document.getElementById('officeDialog').showModal();
+    });
+    document.getElementById('ofdCancel').addEventListener('click', () => document.getElementById('officeDialog').close());
+    document.getElementById('ofdForm').addEventListener('submit', ev => {
+      ev.preventDefault();
+      const msg = document.getElementById('ofdMsg');
+      const save = document.getElementById('ofdSave');
+      const c = officeDocs[officeEditing];
+      try {
+        const w = whoChosen(document.getElementById('ofdWho'));
+        save.disabled = true;
+        msg.textContent = '';
+        officeSave(officeEditing, w.visibility, c && c.status === 'Published' ? 'Published' : 'Draft', w.privacy, err => {
+          save.disabled = false; msg.textContent = err.message || String(err);
+        });
+      } catch (err) { msg.textContent = err.message; }
+    });
+    document.getElementById('ofForm').addEventListener('submit', ev => {
+      ev.preventDefault();
+      const val = id => document.getElementById(id).value.trim();
+      const msg = document.getElementById('ofMsg');
+      const buttons = document.querySelectorAll('#ofForm button');
+      const say = (text, ok) => { msg.textContent = text; msg.className = 'msg ' + (ok ? 'ok' : 'bad'); };
+      const file = document.getElementById('ofFile').files[0];
+      let w;
+      try { w = whoChosen(document.getElementById('ofWho')); } catch (err) { say(err.message, false); return; }
+      if (!file) { say('Choose the file.', false); return; }
+      if (file.size > 10 * 1024 * 1024) { say('The file is larger than 10 MB.', false); return; }
+      const status = ev.submitter && ev.submitter.value === 'Draft' ? 'Draft' : 'Published';
+      const lock = on => buttons.forEach(b => { b.disabled = on; });
+      lock(true); say('Uploading…', true);
+      const reader = new FileReader();
+      reader.onerror = () => { lock(false); say('The file could not be read.', false); };
+      reader.onload = () => staffRun().withSuccessHandler(res => {
+        lock(false);
+        document.getElementById('ofForm').reset();
+        document.getElementById('ofWho').innerHTML = whoHtml('ofw', { visibility: 'Private', who: 'staff', emails: [] });
+        say(res.message, true);
+        load(true);
+      }).withFailureHandler(err => { lock(false); say(err.message || String(err), false); }).saveOfficeDocument({
+        title: val('ofTitle'), category: val('ofCategory'), referenceNumber: val('ofRef'), issueDate: val('ofDate'),
+        sender: val('ofFrom'), addressedTo: val('ofTo'), description: val('ofDesc'),
+        fileName: file.name, mimeType: file.type, data: String(reader.result).split(',')[1],
+        visibility: w.visibility, privacy: w.privacy, status: status
+      });
+      reader.readAsDataURL(file);
+    });
+
     // ---- DEO directory ----
     let dirEntries = [];
     let editingEntry = '';
@@ -2622,6 +2820,7 @@ var ListTools = (function() {
       document.getElementById('docsPanel').hidden = id !== 'docsPanel';
       document.getElementById('dirPanel').hidden = id !== 'dirPanel';
       document.getElementById('lettersPanel').hidden = id !== 'lettersPanel';
+      document.getElementById('officePanel').hidden = id !== 'officePanel';
     }
 
     function dirMessage(text, ok) {
