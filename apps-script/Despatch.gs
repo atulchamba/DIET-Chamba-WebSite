@@ -328,7 +328,6 @@ function recordLetterIssue(payload) {
   });
   // The unsigned, unnumbered draft stays in Drive for the record, but nobody else can open it now.
   if (mainFileId && draftFileId) hideDraft_(draftFileId);
-  clearPublicCache_();
   return { message: 'Issue recorded: despatch No. ' + despatchNo + ', ' + mode.toLowerCase() + ', ' + formatDay_(issuedOn) + '.' +
     (softFileId ? ' The soft copy now carries the despatch number.' : ' The soft copy could not be numbered (it is not a PDF made or uploaded here).') +
     (signedFileId ? ' The final letter is uploaded; both are in View action history.' : ' Upload the final letter as sent with “Upload final letter” once you have it.') };
@@ -376,7 +375,6 @@ function uploadFinalLetter(payload) {
     audit_(me.email, 'LETTER_FINAL_UPLOADED', docId, String(entry.r[DC['Despatch No.']]) + ' | ' + fileId);
   });
   if (previous && previous !== softFileId) hideDraft_(previous);
-  clearPublicCache_();
   return { message: 'Final letter uploaded. It is now the letter on the website' + (softFileId ? ', and the soft copy with the despatch number is kept with it in View action history.' : '.') };
 }
 

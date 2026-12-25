@@ -702,7 +702,6 @@ function changePersonEmail(oldEmail, newEmail) {
   if (m.role === 'Administrator') extra += applySheetLocks_();
   refreshAccessListQuietly_();
   shareWithHeadsNow_();
-  clearPublicCache_();
   return {
     email: newEmail,
     message: (m.name || oldEmail) + ' now uses ' + newEmail + '. ' + oldEmail + ' can no longer sign in.' + extra +

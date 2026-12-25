@@ -13,6 +13,8 @@ const OWNER_TASKS = [
     note: 'Moves every file into the folder of its intervention ("General (no intervention)" when it has none) and refreshes its Drive details. Safe to run again.' },
   { fn: 'adoptUploadedFilesNow', label: 'Make the website own every uploaded file',
     note: 'Copies files that staff uploaded before the new sign-in (they own those) into your Drive. Also runs by itself every 15 minutes.' },
+  { fn: 'closePublicAccess', label: 'Close public access to documents',
+    note: 'Changes every Public document to All users, shares the All users folder with everyone who can sign in, and checks that no document can be opened by just anyone with the link. The timer also does the first two. Safe to run again.' },
   { fn: 'refreshAccessListNow', label: 'Refresh who can sign in',
     note: 'Rebuilds the sign-in access list from the Staff sheet (everyone who can sign in) and the DEO directory.' },
   { fn: 'previewInterventionStaff', label: 'Preview: coordinators into DIET',
@@ -24,7 +26,7 @@ const OWNER_TASKS = [
   { fn: 'linkInterventionsByMobile', label: 'Link interventions to coordinators by WhatsApp number',
     note: 'Each intervention finds its coordinator in the Staff sheet by WhatsApp number. Lists coordinators still found by email (not in the Staff sheet, or no WhatsApp number there). Also runs by itself every 15 minutes. Safe to run again.' },
   { fn: 'mergeRestrictedIntoPrivate', label: 'Turn Restricted documents into Private',
-    note: 'Run once: documents are only Public or Private now, and Private means all Staff. Renames Restricted to Private and gives every Private document the Staff sharing. Safe to run again.' },
+    note: 'Run once: documents are only All users or Private now. Renames Restricted to Private and gives every Private document the Staff sharing. Safe to run again.' },
   { fn: 'rebuildMembersIndex', label: 'Rebuild the Staff area list',
     note: 'Rewrites the list of Private documents that the Staff area shows.' },
   { fn: 'setupGroups', label: 'Set up user groups',
@@ -35,8 +37,6 @@ const OWNER_TASKS = [
     note: 'Counts the Drive files per owner. Changes nothing.' },
   { fn: 'lockSensitiveSheets', label: 'Protect the sensitive sheets',
     note: 'Makes the Staff, Categories and Interventions sheets editable only by you and Administrators.' },
-  { fn: 'installWarmup', label: 'Install the site warm-up',
-    note: 'Keeps the public site fast by refreshing its cache every 5 minutes. Safe to run again.' },
   { fn: 'installLetterReminders', label: 'Install letter reminders',
     note: 'Every morning: reminds coordinators of overdue letters (every 3 days while overdue). Safe to run again.' },
   { fn: 'installWebsiteBackup', label: 'Install the nightly backup',
@@ -101,6 +101,7 @@ function ownerToolsFor_() {
     { label: 'Database spreadsheet', url: 'https://docs.google.com/spreadsheets/d/' + encodeURIComponent(prop_('DATABASE_ID')) + '/edit' },
     { label: 'Documents folder in Drive', url: folder(props.getProperty('ROOT_FOLDER_ID')) },
     { label: 'Restricted (Staff) folder', url: folder(props.getProperty('RESTRICTED_FOLDER_ID')) },
+    { label: 'All users folder', url: folder(props.getProperty(ALL_USERS_FOLDER_PROP)) },
     { label: 'Drive inbox folder', url: folder(props.getProperty('INBOX_FOLDER_ID')) },
     { label: 'Backups folder', url: folder(props.getProperty('BACKUP_FOLDER_ID')) },
     { label: 'Apps Script project', url: scriptUrl + '/edit' },
@@ -209,7 +210,6 @@ function adoptUploadedFiles_(budgetMs) {
   }
   if (adopted) {
     if (restricted) trySyncMembersIndex_();
-    clearPublicCache_();
   }
   return adopted;
 }
@@ -276,10 +276,9 @@ function startAfresh() {
   } finally {
     lock.releaseLock();
   }
-  clearPublicCache_();
   const warning = trySyncMembersIndex_();
   if (warning) Logger.log(warning.trim());
-  Logger.log('Done. The public site is empty within a few minutes (reload it to clear your browser\'s copy).');
+  Logger.log('Done.');
 }
 
 /** Owner task: empties the Inbox Log and Audit Log (a copy of the database is saved first). */

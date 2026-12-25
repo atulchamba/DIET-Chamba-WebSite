@@ -18,7 +18,8 @@
  * Publisher, Administrator) are not Office Heads.
  *
  * Fixed rule (user, 25 Dec 2026): a document made Private by an Administrator, Publisher or
- * Uploader cannot be made public by an Office Head or office staff. Documents column AE "Private
+ * Uploader cannot be opened to all users by an Office Head or office staff. (Until 25 Dec 2026 the
+ * rule said "made public"; no document is public now.) Documents column AE "Private
  * Set By" says "Office" only when the office itself made it private; anything else, also empty
  * (older documents), counts as made private by a role holder.
  *
@@ -294,9 +295,9 @@ function officesForEdit_(documents) {
   return out;
 }
 
-/** True when only an Administrator or Publisher may make this row public (see "Fixed rule" above). */
+/** True when only an Administrator or Publisher may open this row to all users (see "Fixed rule" above). */
 function privateByRole_(r) {
-  return normaliseVisibility_(r[9], 'Private') !== 'Public' && officeOfRow_(r).privateBy !== OFFICE.BY_OFFICE;
+  return normaliseVisibility_(r[9], 'Private') !== APP.ALL_USERS && officeOfRow_(r).privateBy !== OFFICE.BY_OFFICE;
 }
 
 /** The rows (by id) a document belongs under: the letter it encloses or replies to, and so on up. */
@@ -335,18 +336,18 @@ function officeChange_(who, r, vis, privacy, data) {
     return out;
   }
   if (now.office !== who.head.office) throw new Error('This document belongs to another office. Only that office or DIET can change it.');
-  if (vis === 'Public') {
+  if (isAllUsers_(vis)) {
     if (privateByRole_(r)) {
-      throw new Error('DIET made this document private. Only an Administrator or Publisher can make it public.');
+      throw new Error('DIET made this document private. Only an Administrator or Publisher can open it to all users.');
     }
     const byId = {};
     data.slice(1).forEach(function(x) { byId[String(x[0])] = x; });
     if (parentRows_(r[0], byId).some(privateByRole_)) {
-      throw new Error('This belongs to a letter that DIET made private. Only an Administrator or Publisher can make it public.');
+      throw new Error('This belongs to a letter that DIET made private. Only an Administrator or Publisher can open it to all users.');
     }
     out.privateBy = '';
-  } else if (normaliseVisibility_(r[9], 'Private') === 'Public') {
-    out.privateBy = OFFICE.BY_OFFICE;   // the office itself makes a public document private
+  } else if (isAllUsers_(r[9])) {
+    out.privateBy = OFFICE.BY_OFFICE;   // the office itself makes an All users document private
   }
   if (vis === 'Private' && privacy) {
     const p = officePrivacy_(who.head, privacy);
@@ -357,7 +358,7 @@ function officeChange_(who, r, vis, privacy, data) {
   return out;
 }
 
-/** Office Heads: publish, unpublish, make public or private, and choose who may open a private one. */
+/** Office Heads: publish, unpublish, open to all users or make private, and choose who may open a private one. */
 function setOfficeDocument(id, visibility, status, privacy) {
   const head = requireOfficeHead_();
   return updateDocumentStatusAs_({ email: head.email, head: head }, id, visibility, status, privacy || null);
@@ -378,7 +379,7 @@ function saveOfficeDocument(payload) {
   const head = requireOfficeHead_();
   const p = payload && typeof payload === 'object' ? payload : {};
   const vis = normaliseVisibility_(p.visibility, null);
-  if (!vis) throw new Error('Choose Public or Private.');
+  if (!vis) throw new Error('Choose All users or Private.');
   // Only these are taken from the page: nothing is sent to the diary or to a coordinator from here.
   return saveDocumentAs_({ email: head.email, role: 'Office Head', head: head }, {
     title: p.title, category: p.category, newCategoryRequest: p.newCategoryRequest, referenceNumber: p.referenceNumber,
@@ -400,7 +401,7 @@ function officeForClient_(email) {
 
 /**
  * What the page needs to manage each document of the head's office:
- * { documentId: { status, visibility, who, emails, locked } }. locked: it cannot be made public here.
+ * { documentId: { status, visibility, who, emails, locked } }. locked: it cannot be opened to all users here.
  */
 function officeControls_(email, documents) {
   const out = {};
@@ -410,7 +411,7 @@ function officeControls_(email, documents) {
   documents.forEach(function(d) { docs[d.id] = d; });
   const parentsOf = {};
   replyOrder_().forEach(function(x) { parentsOf[x.id] = (parentsOf[x.id] || []).concat(x.root); });
-  const closed = function(d) { return d.visibility !== 'Public' && d.privateBy !== OFFICE.BY_OFFICE; };
+  const closed = function(d) { return !isAllUsers_(d.visibility) && d.privateBy !== OFFICE.BY_OFFICE; };
   const locked = function(d, seen) {
     if (closed(d)) return true;
     seen[d.id] = true;
@@ -485,9 +486,9 @@ function setOfficeHead(email, on) {
  * Who a document's file is shared with because of its office, for syncGroupShares_:
  * { want: [emails], managed: [emails] }. managed people who are not wanted lose direct access.
  * place: docPlace_ of its row (with ex: people who may lose access). groups: its audience while
- * it is Private and visible, else []. isPublic: the file is open to everyone anyway.
+ * it is Private and visible, else [].
  */
-function officeShares_(place, groups, isPublic) {
+function officeShares_(place, groups) {
   const office = place.office || OFFICE.DIET;
   const people = officeStaff_(office).filter(function(p) { return !p.role; });   // role holders reach every file through the folder
   const heads = people.filter(function(p) { return p.head; }).map(function(p) { return p.email; });
@@ -497,7 +498,7 @@ function officeShares_(place, groups, isPublic) {
   const allowed = own ? officeAllowed_(office, place.to || '').filter(function(e) { return plain[e]; }) : [];
   const managed = (place.ex || []).concat(heads);
   if (own || office !== OFFICE.DIET) people.forEach(function(p) { managed.push(p.email); });
-  return { want: isPublic ? [] : heads.concat(allowed), managed: isPublic ? [] : managed };
+  return { want: heads.concat(allowed), managed: managed };
 }
 
 let LETTER_HOLDERS_MEMO_ = null;

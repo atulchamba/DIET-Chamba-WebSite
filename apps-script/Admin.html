@@ -75,7 +75,7 @@
               <input id="scanGalleryInput" type="file" accept="image/*" multiple hidden>
             </div>
           </div>
-          <p class="note full">Supported: PDF, Word, Excel, PowerPoint, TXT, CSV, RTF, OpenDocument (ODT/ODS/ODP), JPG/JPEG, PNG, GIF, WebP, ZIP, MP3 and WAV. Video files are not accepted. Several photos can be joined into one PDF with the camera button above. Maximum upload size: 10 MB per file. Public + Published files become viewable by anyone with the link. Private + Published files are viewable only by Staff (and any other ticked group) and by Uploaders, Publishers and Administrators. Drafts are visible to Uploaders, Publishers and Administrators only.</p>
+          <p class="note full">Supported: PDF, Word, Excel, PowerPoint, TXT, CSV, RTF, OpenDocument (ODT/ODS/ODP), JPG/JPEG, PNG, GIF, WebP, ZIP, MP3 and WAV. Video files are not accepted. Several photos can be joined into one PDF with the camera button above. Maximum upload size: 10 MB per file. <strong>All users</strong>: once published, everyone who can sign in may open it, whatever their role or group. <strong>Private</strong>: only the ticked groups, and Uploaders, Publishers and Administrators. No document is open to the public. Drafts are visible to Uploaders, Publishers and Administrators only.</p>
           <div class="field full">
             <label style="display:flex;align-items:flex-start;gap:8px;font-weight:500">
               <input id="aiConsent" type="checkbox" style="margin-top:2px">
@@ -152,7 +152,7 @@
           </div>
           <div class="field" data-publish-only>
             <label for="visibility">Visibility</label>
-            <select id="visibility"><option>Public</option><option>Private</option></select>
+            <select id="visibility"><option>All users</option><option>Private</option></select>
           </div>
           <div class="field full" id="audienceField" hidden>
             <span class="label">Who may open it (Private documents) *</span>
@@ -171,7 +171,7 @@
             <label for="visUntil">Visible until (optional)</label>
             <input id="visUntil" type="datetime-local">
           </div>
-          <p class="note full" data-publish-only>Times are in Indian Standard Time. Leave both empty to show the document for as long as it is Published. Outside this period the document is hidden from the website and its Google Drive link is switched off (within about 15 minutes).</p>
+          <p class="note full" data-publish-only>Times are in Indian Standard Time. Leave both empty to show the document for as long as it is Published. Outside this period the document is hidden and its Google Drive link stops working, except for Uploaders, Publishers and Administrators (within about 15 minutes).</p>
         </div>
         <div class="formactions">
           <button class="btn" id="uploadBtn" type="submit">Upload document</button>
@@ -327,7 +327,7 @@
   <dialog id="shareDialog" class="msgbox">
     <h2>Share document</h2>
     <p id="shareTitle" class="note"></p>
-    <p id="shareWarn" class="warnnote" hidden>This document is not public. Only Uploaders, Publishers and Administrators, and signed-in staff who already have access, can open the link.</p>
+    <p id="shareWarn" class="warnnote"></p>
     <div class="sharegrid">
       <a class="btn wa" id="shWhatsApp" target="_blank" rel="noopener noreferrer">WhatsApp</a>
       <a class="btn" id="shEmail" target="_blank" rel="noopener noreferrer">Email</a>
@@ -392,7 +392,7 @@
       </div>
     </div>
     <div class="formactions"><button type="button" class="btn gray" id="pdHead" hidden></button></div>
-    <p class="note">The name is shown as "Uploaded by" on their documents, also on the public website. A new email gets the same access at once and the old email can no longer sign in; documents they already uploaded keep the old email.</p>
+    <p class="note">The name is shown as "Uploaded by" on their documents. A new email gets the same access at once and the old email can no longer sign in; documents they already uploaded keep the old email.</p>
     <div class="dialogactions">
       <button type="button" class="btn gray" id="pdCancel">Cancel</button>
       <button type="button" class="btn" id="pdSave">Save</button>
@@ -451,7 +451,7 @@
         <div class="field full">
           <label for="editAlt">Alternate download link (optional)</label>
           <input id="editAlt" type="url" maxlength="500" placeholder="https://…">
-          <span class="note">Shown on the public page as a backup if Google Drive pauses a heavily downloaded file. It must start with https://</span>
+          <span class="note">Another place where the same document can be opened, shown on All users documents. Anyone who has this address may be able to open it: Google Drive's rules do not cover it. It must start with https://</span>
         </div>
         <div class="field">
           <label for="editFrom">Visible from (optional)</label>
@@ -1312,7 +1312,7 @@ var ListTools = (function() {
     function toggleOfficeHead() {
       const p = pdEditing, on = !p.headOf, who = p.name || p.email;
       if (!confirm(on
-        ? 'Make ' + who + ' the Office Head?\n\nThey will see every document of their own office, drafts too, and can upload, publish and unpublish them, choose who of their staff sees them, and assign letters to their staff. What they make public appears on the website at once.'
+        ? 'Make ' + who + ' the Office Head?\n\nThey will see every document of their own office, drafts too, and can upload, publish and unpublish them, choose who of their staff sees them, and assign letters to their staff. What they open to All users can be seen at once by everyone who can sign in.'
         : 'End Office Head for ' + who + '?\n\nThey keep the access of their group.')) return;
       const button = document.getElementById('pdHead');
       button.disabled = true;
@@ -1430,10 +1430,11 @@ var ListTools = (function() {
           d.description, d.issueDate, d.uploadedBy, d.uploadedByName].join(' '));
     }
 
-    // Public/Private is one button that switches to the other, like Publish/Unpublish.
+    // All users/Private is one button that switches to the other, like Publish/Unpublish.
     function visToggle(d, size) {
-      const next = d.visibility === 'Public' ? 'Private' : 'Public';
-      return `<button type="button" class="btn secondary${size}" data-action="status" data-id="${esc(d.id)}" data-value="${next}" data-status="${esc(d.status)}" aria-label="Make ${esc(d.title)} ${next}">Make ${next}</button>`;
+      const next = d.visibility === 'All users' ? 'Private' : 'All users';
+      const label = next === 'Private' ? 'Make Private' : 'To all users';
+      return `<button type="button" class="btn secondary${size}" data-action="status" data-id="${esc(d.id)}" data-value="${next}" data-status="${esc(d.status)}" aria-label="${next === 'Private' ? 'Make' : 'Open'} ${esc(d.title)} ${next === 'Private' ? 'Private' : 'to all users'}">${label}</button>`;
     }
 
     function renderManage() {
@@ -1445,7 +1446,7 @@ var ListTools = (function() {
       const slice = docs.slice((managePage - 1) * PAGE_SIZE, managePage * PAGE_SIZE);
 
       document.getElementById('docRows').innerHTML = slice.map(d => {
-        // Order agreed with the user (20 Dec 2026): View, Edit, Public/Private, Publish/Unpublish,
+        // Order agreed with the user (20 Dec 2026): View, Edit, All users/Private, Publish/Unpublish,
         // Share, Delete, then Assign (or Reassign, once assigned) and Reply (25 Dec 2026).
         const actions = [
           `<a class="btn" href="${esc(d.viewUrl)}" target="_blank" rel="noopener noreferrer" aria-label="View ${esc(d.title)} (opens in a new tab)">View</a>`
@@ -2532,8 +2533,8 @@ var ListTools = (function() {
     // ---- Share (WhatsApp, Email, Print, Download, Like) ----
     const shareState = { id: '' };
 
-    function isPubliclyOpen(d) {
-      return d.visibility === 'Public' && d.status === 'Published' && (d.windowState === 'none' || d.windowState === 'live');
+    function isOpenToAll(d) {
+      return d.visibility === 'All users' && d.status === 'Published' && (d.windowState === 'none' || d.windowState === 'live');
     }
     function likeInfo(id) {
       const likes = state.likes || { counts: {}, mine: {} };
@@ -2557,7 +2558,9 @@ var ListTools = (function() {
       document.getElementById('shEmail').href = 'mailto:?subject=' + encodeURIComponent('DIET Chamba: ' + d.title) + '&body=' + encodeURIComponent(text);
       document.getElementById('shPrint').href = d.viewUrl;
       document.getElementById('shDownload').href = d.downloadUrl;
-      document.getElementById('shareWarn').hidden = isPubliclyOpen(d);
+      document.getElementById('shareWarn').textContent = isOpenToAll(d)
+        ? 'Only people who can sign in here can open this link, with the Google account they sign in with. Nobody else can.'
+        : 'Only Uploaders, Publishers and Administrators can open this link now, because the document is not published or is outside its visibility period.';
       renderLikeButton(id);
       document.getElementById('shareDialog').showModal();
     }
