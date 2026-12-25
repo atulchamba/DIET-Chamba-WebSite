@@ -21,13 +21,14 @@
   <link rel="preconnect" href="https://script.google.com">
   <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
   <script src="theme.js?v=34"></script>
+  <script src="signed-in.js?v=34"></script>
   <link rel="stylesheet" href="styles.css?v=34">
   <script src="pages.js?v=34" defer></script>
   <script src="app.js?v=34" defer></script>
 </head>
 <body>
   <a class="skip" href="#documents">Skip to documents</a>
-  <!-- The text menu at the top. A name opens its list; app.js fills the lists from pages.js and the documents. -->
+  <!-- The text menu at the top, for visitors: hidden while someone is signed in to the staff area (signed-in.js). A name opens its list; app.js fills the lists from pages.js and the documents. -->
   <nav class="menubar" id="menubar" aria-label="Website menu">
    <ul class="menunames">
     <li class="wideonly"><a class="menuname" href="#home" data-view="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 4l8 7.5M6 10v10h12V10"/></svg>Home</a></li>
@@ -59,7 +60,7 @@
         <h1>DIET Chamba</h1>
         <p class="subtitle">District Institute of Education and Training · Chamba, Himachal Pradesh</p>
       </div>
-      <a href="#" id="staffLink" class="stafflink" hidden>Staff login</a>
+      <a href="#" id="staffLink" class="stafflink" data-staff-text="Staff area" hidden>Staff login</a>
     </div>
     <div class="hero">
       <h2>Official documents and circulars</h2>
@@ -67,7 +68,8 @@
     </div>
   </header>
 
-  <!-- Phones and tablets: the bar at the bottom, Home in the centre -->
+  <!-- Phones and tablets: the bar at the bottom, Home in the centre. On computers it is the left
+       menu, only while someone is signed in to the staff area. -->
   <nav class="tabbar" id="tabs" aria-label="Main">
     <a href="#browse" data-view="browse"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><span>Browse</span></a>
     <a href="#saved" data-view="saved"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4.5L6 21z"/></svg><span>Saved</span></a>
@@ -83,7 +85,7 @@
       <h2 id="moreTitle">More</h2>
       <p class="moresub">District Institute of Education and Training, Chamba (H.P.)</p>
       <div class="morecard">
-        <a class="moreitem" id="moreStaff" href="#" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/></svg><span>Staff login<small>Sign in with Google to open the staff area</small></span></a>
+        <a class="moreitem" id="moreStaff" href="#" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/></svg><span><span data-staff-text="Staff area">Staff login</span><small data-staff-text="You are signed in on this device">Sign in with Google to open the staff area</small></span></a>
         <a class="moreitem" href="#about"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10 12 4l9 6M5 10v9M19 10v9M9.5 11v8M14.5 11v8M3 20h18"/></svg><span>About DIET<small>The institute, its branches, useful links and contact</small></span></a>
         <a class="moreitem" href="#browse"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5.5 5 12.5 0 18M12 3c-5 5.5-5 12.5 0 18"/></svg><span>Public documents<small>Search all published letters and circulars</small></span></a>
         <a class="moreitem" href="#saved"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4.5L6 21z"/></svg><span>Saved<small id="savedNote"></small></span></a>

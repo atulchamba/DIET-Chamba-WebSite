@@ -30,7 +30,7 @@
   --ring:0 0 0 3px rgba(58,91,168,.22);
   --ctl-h:40px;--ctl-h-sm:34px;--ctl-fs:14px;
   --ease:cubic-bezier(.2,.7,.3,1);--t:.16s;
-  --page:1120px;--bar-h:64px;--menu-h:42px;--gutter:max(20px,calc((100% - var(--page))/2));
+  --page:1120px;--bar-h:64px;--menu-h:42px;--side-w:232px;--gutter:max(20px,calc((100% - var(--page))/2));
   /* Older names */
   --navy:var(--primary-800);--blue:var(--primary-700);--ink:var(--n-900);--muted:var(--n-600);--line:var(--n-200);--bg:var(--n-50);--card:#fff;--focus:var(--primary-500);--radius:var(--r-lg)
 }
@@ -158,6 +158,22 @@ header p{margin:0;color:rgba(226,232,245,.82)}
   /* Home: a round button that stands a little above the bar */
   .homebtn i{display:flex;align-items:center;justify-content:center;width:48px;height:48px;margin-top:-24px;border:3px solid var(--n-0);border-radius:50%;background:var(--fill);color:#fff;box-shadow:0 0 0 1px var(--n-200),var(--sh-sm)}
   .homebtn[aria-current] i{box-shadow:0 0 0 2px #f59e0b,var(--sh-sm)}
+}
+
+/* Signed in to the staff area (signed-in.js): no text menu at the top. Computers have the menu on the
+   left instead, as the staff pages do. */
+[data-staff] .menubar{display:none}
+[data-staff] body>header{padding-top:max(var(--s-5),env(safe-area-inset-top,0px))}
+@media(min-width:1024px){
+  [data-staff] body:has(> .tabbar){padding-left:var(--side-w)}
+  [data-staff] .tabbar{position:fixed;z-index:20;left:0;top:0;bottom:0;width:var(--side-w);display:flex;flex-direction:column;gap:2px;padding:var(--s-5) var(--s-3);background:var(--n-0);border-right:1px solid var(--n-200);overflow-y:auto}
+  .tabbar a{display:flex;align-items:center;gap:var(--s-3);min-height:42px;padding:6px var(--s-3);border-radius:var(--r-md);color:var(--n-800);font-size:var(--fs-base);font-weight:550;text-decoration:none}
+  .tabbar a:hover{background:var(--n-100)}
+  .tabbar a[aria-current]{background:var(--primary-50);color:var(--primary-700);font-weight:650;box-shadow:inset 3px 0 0 #f59e0b}
+  .tabbar a:focus-visible{outline-offset:-3px}
+  .tabbar svg{width:20px;height:20px}
+  .tabbar .homebtn{order:-1}
+  .homebtn i{display:flex}
 }
 
 /* What each page shows */

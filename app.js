@@ -702,7 +702,7 @@ function buildFooterLinks() {
   // Staff login opens in the same window, so in the installed app the staff pages (on this
   // website: admin.html, staff-area.html) open full screen, Back returns to the website and
   // the sign-in stays on the device. Before, it opened a separate browser tab that Back closed.
-  if (staff) links.push('<a href="' + esc(staff) + '">Staff login</a>');
+  if (staff) links.push('<a href="' + esc(staff) + '" data-staff-text="Staff area">Staff login</a>');
   if (httpsLink(CONFIG.MEMBERS_URL)) links.push('<a href="' + esc(CONFIG.MEMBERS_URL) + '" target="_blank" rel="noopener noreferrer">Members area</a>');
   host.innerHTML = links.join('');
 

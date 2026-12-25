@@ -8,6 +8,7 @@ const SHELL = [
   './index.html',
   './styles.css?v=34',
   './theme.js?v=34',
+  './signed-in.js?v=34',
   './pages.js?v=34',
   './app.js?v=34',
   './staff.js?v=34',
