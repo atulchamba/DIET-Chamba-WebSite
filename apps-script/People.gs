@@ -4,6 +4,7 @@
  * The Staff sheet is the one list of everyone who can sign in, one row per person:
  *   A Email | B Role | C Added At | D Name | E Group | F Source | G Block
  *   H Designation | I Mobile | J School | K UDISE   (contact details, user 20 Dec 2026)
+ *   L Office Head Of   (written only by setOfficeHead, Offices.gs)
  *  - Role: Uploader, Publisher or Administrator (a "manager"), or blank.
  *  - Group: Staff, DEOs, BPOs, BEEOs, GSSS, GHS, GMS or GPS, or blank.
  *  - Source: "Interventions" (a coordinator, kept in step with the Interventions sheet),
@@ -14,9 +15,9 @@
  * "Members (old)". Until then everything reads the Members sheet as before.
  */
 
-const PEOPLE_HEADERS = ['Email', 'Role', 'Added At', 'Name', 'Group', 'Source', 'Block', 'Designation', 'Mobile', 'School', 'UDISE'];
+const PEOPLE_HEADERS = ['Email', 'Role', 'Added At', 'Name', 'Group', 'Source', 'Block', 'Designation', 'Mobile', 'School', 'UDISE', 'Office Head Of'];
 const PC = { email: 1, role: 2, added: 3, name: 4, group: 5, source: 6, block: 7,
-  designation: 8, mobile: 9, school: 10, udise: 11 };   // Staff sheet columns
+  designation: 8, mobile: 9, school: 10, udise: 11, head: 12 };   // Staff sheet columns
 const STAFF_MERGED_PROP = 'STAFF_MERGED';
 const OLD_MEMBERS_NAME = 'Members (old)';
 
@@ -120,7 +121,8 @@ function memberMap_() {
         group: APP.GROUPS.indexOf(g) !== -1 ? g : '',
         source: String(r[5] || '').trim(), block: String(r[6] || '').trim(), name: String(r[3] || '').trim(),
         designation: String(r[7] == null ? '' : r[7]).trim(), mobile: String(r[8] == null ? '' : r[8]).trim(),
-        school: String(r[9] == null ? '' : r[9]).trim(), udise: String(r[10] == null ? '' : r[10]).trim()
+        school: String(r[9] == null ? '' : r[9]).trim(), udise: String(r[10] == null ? '' : r[10]).trim(),
+        headOf: String(r[11] == null ? '' : r[11]).trim()
       };
     });
     return out;
@@ -140,6 +142,8 @@ function memberMap_() {
 /** Writes a person's group, source and block (merged Staff sheet). */
 function setMemberCells_(sh, row, group, source, block) {
   const range = sh.getRange(row, PC.group, 1, 3);
+  // Moved to another group by an administrator, or out of it: no longer an Office Head.
+  if (sh.getMaxColumns() >= PC.head && String(range.getValues()[0][0] || '').trim() !== String(group || '')) sh.getRange(row, PC.head).setValue('');
   range.setNumberFormat('@');
   range.setValues([[group || '', source || '', block || '']]);
 }
@@ -643,6 +647,8 @@ function changePersonEmail(oldEmail, newEmail) {
       const lsh = db_().getSheetByName(LETTERS.SHEET);
       replaceEmailInSheet_(lsh, [LC['Assignee Email'] + 1, LC['Assigned By'] + 1], oldEmail, newEmail);
     } catch (e) { warnings.push('letters assigned to them still show the old email'); }
+    try { replaceOfficeStaffEmail_(oldEmail, newEmail); }   // private documents shown to chosen staff
+    catch (e) { warnings.push('documents shown to them still name the old email'); }
 
     // 4. The old address loses its access.
     if (m.role) {
