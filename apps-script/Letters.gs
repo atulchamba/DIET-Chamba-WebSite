@@ -251,12 +251,13 @@ function documentsById_() {
 }
 
 /* ------------------------------------------------------------------ */
-/*  1. Assign a letter (Publishers and Administrators)                 */
+/*  1. Assign a letter (who may: assignerFor_ in Assign.gs)            */
 /* ------------------------------------------------------------------ */
 
 /**
- * Marks a document as needing action by a coordinator (by default the letter's coordinator).
- * payload: { documentId, coordinator (name from the list, optional), dueDate 'yyyy-mm-dd', note,
+ * Marks a document as needing action by a coordinator (by default the letter's coordinator), or,
+ * when a school head assigns it, by someone of their own school.
+ * payload: { documentId, coordinator (value from assigneesFor_, optional), dueDate 'yyyy-mm-dd', note,
  *            priority (one of LETTERS.PRIORITIES; default Ordinary),
  *            diaryNo (typed from the office diary, optional), receivedOn 'yyyy-mm-dd',
  *            receivedMode (DIARY.MODES), isDo (a D.O. letter) }
@@ -269,23 +270,20 @@ function documentsById_() {
 let ASSIGN_FROM_UPLOAD_ = null;
 
 function assignLetter(payload) {
-  const ctx = requireRole_(['Publisher', 'Administrator']);
+  const ctx = letterUser_();
+  const by = requireAssigner_(ctx);   // who may assign, and to whom (Assign.gs)
+  const school = by.mode === 'school';
   const fromUpload = ASSIGN_FROM_UPLOAD_ || {};
   ASSIGN_FROM_UPLOAD_ = null;
   payload = payload || {};
   const docs = documentsById_();
   const doc = docs[String(payload.documentId || '')];
   if (!doc) throw new Error('That document no longer exists.');
+  if (!canOpenLetter_(ctx, doc)) throw new Error('You can only assign letters that you can open yourself.');
   const due = parseDueDate_(payload.dueDate);
 
-  let person = null;
-  const chosen = String(payload.coordinator || '').trim() || doc.coordinator;
-  if (chosen) person = findCoordinator_(chosen);
-  if (!person) throw new Error('Choose the coordinator who must act on this letter.');
-  const email = normaliseEmail_(person.email);
-  if (!isValidEmail_(email)) {
-    throw new Error(person.name + ' has no email address in the Interventions list. Add it there first.');
-  }
+  const person = findAssignee_(by, ctx, String(payload.coordinator || '').trim() || (school ? '' : doc.coordinator));
+  const email = person.email;
 
   const sh = lettersSheet_();
   const lock = LockService.getScriptLock();
@@ -299,14 +297,15 @@ function assignLetter(payload) {
     });
     if (already) throw new Error('This letter is already with ' + person.name + ' for action.');
     const id = Utilities.getUuid();
-    r = newItemRow_(id, '', id, doc.id, email, person.name, 'Coordinator', '', '', ctx.email, due);
+    r = newItemRow_(id, '', id, doc.id, email, person.name, school ? ASSIGN.SCHOOL_STAFF : 'Coordinator', '', by.udise, ctx.email, due);
     r[LC['Priority']] = letterPriority_(payload.priority);
     addHistory_(r, ctx.email, 'Assigned' + (r[LC['Priority']] !== LETTERS.DEFAULT_PRIORITY ? ' (' + r[LC['Priority']] + ')' : ''), payload.note);
     if (String(payload.note || '').trim()) r[LC['Review Comment']] = clean_(payload.note, 1000);
     DIARY_BY_DOC_ = null;
-    checkDiaryNumberFree_(typedNumber_(payload.diaryNo), doc.id);   // before anything is saved
+    if (!school) checkDiaryNumberFree_(typedNumber_(payload.diaryNo), doc.id);   // before anything is saved
     appendTextRow_(sh, r);
-    diaryNo = diariseLetter_(doc, { diaryNo: payload.diaryNo, receivedOn: payload.receivedOn, mode: payload.receivedMode, isDo: !!payload.isDo,
+    // The diary register is the DIET office's own: a school's letters are not entered in it.
+    if (!school) diaryNo = diariseLetter_(doc, { diaryNo: payload.diaryNo, receivedOn: payload.receivedOn, mode: payload.receivedMode, isDo: !!payload.isDo,
       priority: r[LC['Priority']], itemId: id, markedTo: person.name, by: ctx.email });
     audit_(ctx.email, 'ASSIGN_LETTER', doc.id, person.name + ' | due ' + formatDay_(due) + ' | diary ' + diaryNo);
   } finally {
@@ -319,12 +318,12 @@ function assignLetter(payload) {
     (pr !== LETTERS.DEFAULT_PRIORITY ? pr.toUpperCase() + ' - ' : '') + 'Action needed by ' + formatDay_(due) + ': ' + doc.title,
     'A letter has been assigned to you for action.\n\n' + letterSummary_(doc, r) +
     (String(payload.note || '').trim() ? '\nNote from ' + ctx.email + ': ' + clean_(payload.note, 1000) + '\n' : '') +
-    '\nOpen "My letters" and press "Report ATR" to report the action taken and upload the letter(s) you wrote: ' +
-    'your reply to the sender and/or letters to block or school officials.' +
+    '\nOpen "My letters" and press "Report ATR" to report the action taken and upload the letter(s) you wrote' +
+    (school ? '.' : ': your reply to the sender and/or letters to block or school officials.') +
     (fromUpload.attach && fromUpload.attach.length ? '\n\nThe letter is attached.' : ''), fromUpload.attach);
   markNotified_(r[LC['ID']], sent);
   refreshAccessListFor_(email);
-  const clerks = diaryClerkEmails_().filter(function(e) { return e !== ctx.email; });
+  const clerks = school ? [] : diaryClerkEmails_().filter(function(e) { return e !== ctx.email; });
   if (!diaryNo && clerks.length && !fromUpload.clerkAsked) {
     sendLetterMail_(clerks.join(','), 'Diary number needed: ' + doc.title,
       'This letter was sent to ' + person.name + ' for action without its diary number.\n\n' + letterSummary_(doc, r) +
@@ -401,6 +400,7 @@ function getMyLetters_() {
     canUseAi: !!PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY'),
     maxFiles: LETTERS.MAX_FILES,
     items: items.map(function(r) { return itemForClient_(r, docs, me); }),
+    assign: assignForClient_(me),         // Assign / Reassign / Reply from the document lists (Assign.gs)
     coordinators: me.isManager ? getCoordinators_().filter(function(c) { return c.email; })
       .map(function(c) { return { name: c.name, designation: c.designation }; }) : [],
     trackable: me.isManager ? Object.keys(docs).map(function(k) { return docs[k]; })
@@ -472,10 +472,12 @@ function itemForClient_(r, docs, me) {
     reviewedAt: fmt(r[LC['Reviewed At']]),
     isNew: String(r[LC['Assignee Type']]) === LETTERS.NEW_LETTER_TYPE,
     enclosures: allEnclosures_(docs, me.email)[String(r[LC['Document ID']])] || [],
+    isSchool: isSchoolItem_(r),
     mine: assignee === me.email,
     canAct: (assignee === me.email || me.isAdmin) && isOpenStatus_(r[LC['Status']]),
     canReview: (sender === me.email || me.isAdmin) && String(r[LC['Status']]) === LETTERS.WAITING_REVIEW,
-    canRemark: (sender === me.email || me.isAdmin) && String(r[LC['Status']]) === DIARY.NOT_MINE,
+    canRemark: canReassign_(r, me) && String(r[LC['Status']]) === DIARY.NOT_MINE,
+    canReassign: canReassign_(r, me),
     history: trailSteps_(r, docs, me.email)
   };
 }
@@ -608,6 +610,7 @@ function deleteLetterItemsFor_(docId, gone) {
  * original letter's history), and the history of every letter that was assigned for action.
  */
 function letterTrailsForAdmin_(docs, viewerEmail) {
+  const me = letterUser_();
   const uploads = {};
   const trails = {};
   try {
@@ -617,6 +620,9 @@ function letterTrailsForAdmin_(docs, viewerEmail) {
       // A reply whose original letter is gone is listed on its own, so it can still be managed.
       if (docs[original]) splitIds_(r[LC['Reply Document ID']]).forEach(function(id) { uploads[id] = original; });
       (trails[original] = trails[original] || []).push({
+        id: String(r[LC['ID']]),
+        assigned: isAssignment_(r),
+        canReassign: canReassign_(r, me),
         coordinator: String(r[LC['Assignee Name']] || r[LC['Assignee Email']]),
         status: String(r[LC['Status']] || ''),
         due: formatDay_(toDate_(r[LC['Due Date']])),
@@ -695,7 +701,9 @@ function submitLetterAction(payload) {
   });
 
   const sh = lettersSheet_();
-  const found = readLetterItems_().find(function(x) { return String(x.r[LC['ID']]) === String(payload.itemId); });
+  // "Reply" in a document list: the reply gets its own item, made only now (Assign.gs).
+  const found = isReplyId_(payload.itemId) ? startReply_(me, payload.itemId)
+    : readLetterItems_().find(function(x) { return String(x.r[LC['ID']]) === String(payload.itemId); });
   if (!found) throw new Error('That letter is no longer in the list. Reload the page.');
   const r = found.r;
   const assignee = normaliseEmail_(r[LC['Assignee Email']]);
@@ -727,6 +735,9 @@ function submitLetterAction(payload) {
   lock.waitLock(30000);
   try {
     const fresh = sh.getRange(found.row, 1, 1, LETTERS.HEADERS.length).getValues()[0];
+    if (String(fresh[LC['ID']]) !== String(r[LC['ID']]) || normaliseEmail_(fresh[LC['Assignee Email']]) !== assignee) {
+      throw new Error('This letter was reassigned while you were writing. Reload the page.');
+    }
     if (!isOpenStatus_(fresh[LC['Status']])) throw new Error('Action on this letter has already been reported.');
     fresh[LC['Action Note']] = note;
     // A returned letter keeps the earlier letters and adds the new ones.
@@ -746,7 +757,8 @@ function submitLetterAction(payload) {
     try { assignSerials_(db_().getSheetByName(APP.SHEET)); } catch (e) { console.warn('Reply numbers not saved yet: ' + e.message); }
   }
 
-  sendLetterMail_(sender, 'Action taken: ' + (doc.title || 'letter'),
+  const own = sender === me.email;   // their own reply: nobody else to tell
+  if (!own) sendLetterMail_(sender, 'Action taken: ' + (doc.title || 'letter'),
     who + ' has reported action on a letter you assigned.\n\n' + letterSummary_(doc, r) +
     '\nAction taken: ' + note + '\n' +
     (orders ? 'Verbal orders: ' + orders + '\n' : '') +
@@ -757,7 +769,7 @@ function submitLetterAction(payload) {
   // "Email the Dispatch Clerk" ticked: the letters written go to the Dispatch Clerk, who gets them
   // ready for their despatch numbers (typed at "Record issue" once the letter is approved).
   let despatchNote = '';
-  if (payload.emailDespatchClerk === true && ids.length) {
+  if (payload.emailDespatchClerk === true && ids.length && !isSchoolItem_(r)) {
     const clerks = despatchClerkEmails_().filter(function(e) { return e !== me.email; });
     if (!clerks.length) {
       despatchNote = despatchClerkEmails_().length ? '' : ' No email went to the Dispatch Clerk: no intervention is named "Dispatch" with a coordinator who has an email.';
@@ -776,7 +788,8 @@ function submitLetterAction(payload) {
       audit_(me.email, sent ? 'EMAIL_DISPATCH_CLERK' : 'EMAIL_DISPATCH_CLERK_NOT_SENT', String(r[LC['ID']]), clerks.join(', '));
     }
   }
-  return { message: 'Action reported. ' + sender + ' has been told and will review it.' +
+  return { message: (own ? 'Saved. It is in "My letters" (To review): press Close there to approve it.'
+    : 'Action reported. ' + sender + ' has been told and will review it.') +
     (files.length ? ' Your letter(s) are saved as private drafts linked to this letter.' : '') + despatchNote + share };
 }
 
@@ -1046,11 +1059,18 @@ function include_(name) {
 
 /** The coordinator's open letter item, or an error. */
 function openItemFor_(me, itemId) {
+  const school = 'The letterheads here are the DIET office\'s. Write the letter on your school\'s letterhead and upload it.';
+  if (isReplyId_(itemId)) {   // "Reply" in a document list: nothing is saved until it is sent
+    const reply = replyItem_(me, itemId);
+    if (isSchoolItem_(reply.r)) throw new Error(school);
+    return reply;
+  }
   const found = readLetterItems_().find(function(x) { return String(x.r[LC['ID']]) === String(itemId); });
   if (!found) throw new Error('That letter is no longer in the list. Reload the page.');
   const assignee = normaliseEmail_(found.r[LC['Assignee Email']]);
   if (!(assignee === me.email || me.isAdmin)) throw new Error('Only the coordinator this letter was assigned to can write letters for it.');
   if (!isOpenStatus_(found.r[LC['Status']])) throw new Error('Action on this letter has already been reported.');
+  if (isSchoolItem_(found.r)) throw new Error(school);
   return found;
 }
 

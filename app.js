@@ -389,9 +389,10 @@ function renderDocs() {
 
   docs.sort(function(a, b) {
     if (sort === 'az') return String(a.title || '').localeCompare(String(b.title || ''));
-    return sort === 'old'
-      ? dateValue(a.issueDateIso) - dateValue(b.issueDateIso)
-      : dateValue(b.issueDateIso) - dateValue(a.issueDateIso);
+    // Newest first = last uploaded on top, whatever date is on the letter; same day: by number.
+    const diff = dateValue(b.uploadedAtIso || b.issueDateIso) - dateValue(a.uploadedAtIso || a.issueDateIso) ||
+      (Number(b.serial) || 0) - (Number(a.serial) || 0);
+    return sort === 'old' ? -diff : diff;
   });
 
   let heading = 'Latest documents';
