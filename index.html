@@ -20,9 +20,10 @@
   <meta name="apple-mobile-web-app-title" content="DIET Chamba">
   <link rel="preconnect" href="https://script.google.com">
   <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
-  <script src="theme.js?v=32"></script>
-  <link rel="stylesheet" href="styles.css?v=32">
-  <script src="app.js?v=32" defer></script>
+  <script src="theme.js?v=33"></script>
+  <link rel="stylesheet" href="styles.css?v=33">
+  <script src="pages.js?v=33" defer></script>
+  <script src="app.js?v=33" defer></script>
 </head>
 <body>
   <a class="skip" href="#documents">Skip to documents</a>
@@ -45,6 +46,7 @@
     <a href="#home" data-view="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 4l8 7.5M6 10v10h12V10"/></svg><span>Home</span></a>
     <a href="#browse" data-view="browse"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><span>Browse</span></a>
     <a href="#saved" data-view="saved"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4.5L6 21z"/></svg><span>Saved</span></a>
+    <a href="#about" data-view="about" class="sideonly"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10 12 4l9 6M5 10v9M19 10v9M9.5 11v8M14.5 11v8M3 20h18"/></svg><span>About DIET</span></a>
     <a href="#more" data-view="more"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></svg><span>More</span></a>
   </nav>
 
@@ -57,6 +59,7 @@
       <p class="moresub">District Institute of Education and Training, Chamba (H.P.)</p>
       <div class="morecard">
         <a class="moreitem" id="moreStaff" href="#" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/></svg><span>Staff login<small>Sign in with Google to open the staff area</small></span></a>
+        <a class="moreitem" href="#about"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10 12 4l9 6M5 10v9M19 10v9M9.5 11v8M14.5 11v8M3 20h18"/></svg><span>About DIET<small>The institute, its branches, useful links and contact</small></span></a>
         <a class="moreitem" href="#browse"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5.5 5 12.5 0 18M12 3c-5 5.5-5 12.5 0 18"/></svg><span>Public documents<small>Search all published letters and circulars</small></span></a>
         <a class="moreitem" href="#saved"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4.5L6 21z"/></svg><span>Saved<small id="savedNote"></small></span></a>
         <button type="button" class="moreitem" id="installMore" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12M7 11l5 5 5-5M4 20h16"/></svg><span>Install app<small>Open this website from its own icon</small></span></button>
@@ -70,6 +73,8 @@
         </div>
       </div>
     </section>
+
+    <section id="aboutPages" class="about" aria-labelledby="aboutTitle"></section>
 
     <section id="browse" aria-labelledby="browseTitle">
       <div class="sectionhead">
