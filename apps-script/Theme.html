@@ -184,11 +184,13 @@ header .hlogo{flex:0 0 auto;width:36px;height:36px;margin:0;border-radius:var(--
   :root{--bar-h:64px}
   body:has(#menu:not([hidden])){padding-bottom:calc(var(--bar-h) + env(safe-area-inset-bottom,0px))}
   body:has(#menu:not([hidden])) .tabbar{position:fixed;z-index:92;left:0;right:0;bottom:0;display:flex;padding-bottom:env(safe-area-inset-bottom,0px);background:var(--n-0);border-top:1px solid var(--n-200);box-shadow:0 -4px 16px -8px rgba(16,24,40,.18)}
-  .tabbar button{position:relative;flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:var(--bar-h);padding:0 2px;border:0;background:transparent;color:var(--n-600);font:inherit;font-size:var(--fs-xs);font-weight:600;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .tabbar button,.tabbar .homebtn{position:relative;flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:var(--bar-h);padding:0 2px;border:0;background:transparent;color:var(--n-600);font:inherit;font-size:var(--fs-xs);font-weight:600;text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
   .tabbar svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  @media(max-width:350px){.tabbar button,.tabbar .homebtn{font-size:11px}}
   .tabbar .active{color:var(--primary-700)}
   .tabbar .active::before{content:"";position:absolute;top:-1px;left:22%;right:22%;height:4px;border-radius:0 0 4px 4px;background:#f59e0b}
-  .tabbar button:focus-visible{outline-offset:-3px}
+  .tabbar button:focus-visible,.homebtn:focus-visible{outline-offset:-3px}
+  .homebtn i{display:flex;align-items:center;justify-content:center;width:48px;height:48px;margin-top:-24px;border:3px solid var(--n-0);border-radius:50%;background:var(--fill);color:#fff;box-shadow:0 0 0 1px var(--n-200),var(--sh-sm)}
   .tabbar .menucount{position:absolute;top:6px;left:calc(50% + 6px);min-width:18px;padding:0 5px;font-size:11px;line-height:18px}
   /* More: a full page above the bar */
   body:has(#tabs:not([hidden])){overflow:hidden}

@@ -261,8 +261,8 @@ function setView(next) {
   document.body.dataset.view = view;
   document.querySelectorAll('#tabs a').forEach(function(a) {
     if (a.dataset.view === view) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
-    a.classList.toggle('within', view === 'about' && a.dataset.view === 'more');   // on phones About DIET is under More
   });
+  markMenuBar();
   if (view === 'browse') {
     $('searchPanel').hidden = false;
     $('searchToggle').setAttribute('aria-expanded', 'true');
@@ -275,6 +275,141 @@ function setView(next) {
 function viewFromAddress() {
   const name = location.hash.slice(1).split('/')[0];   // #about/<page> belongs to About DIET
   return VIEWS.indexOf(name) !== -1 ? name : '';
+}
+
+/* ------------------------------------------------------------------ */
+/*  The text menu at the top                                           */
+/* ------------------------------------------------------------------ */
+// A name opens its list. With a mouse, once a list is open the others open on passing over them.
+// Keys: arrows move, Escape closes.
+function buildMenuBar() {
+  const bar = $('menubar');
+  const item = function(html) { return '<li>' + html + '</li>'; };
+  const pagesOf = function(group) {
+    return SITE_PAGES.filter(function(p) { return p.group === group; }).map(function(p) {
+      return item('<a href="#about/' + p.id + '">' + p.title + '</a>');
+    }).join('');
+  };
+  $('drawer-about').innerHTML = pagesOf('About us');
+  $('drawer-branches').innerHTML = pagesOf('Branches of DIET');
+  // The websites listed on the Useful Links page
+  const linksPage = SITE_PAGES.find(function(p) { return p.id === 'links'; });
+  $('drawer-links').innerHTML = Array.from(new DOMParser().parseFromString(linksPage.html, 'text/html').links)
+    .map(function(a) { return item(a.outerHTML); }).join('');
+  PICKERS.forEach(function(p) { fillPickList(p, [], {}); });
+
+  let byHover = null;   // opened by passing over it: the click that follows must not close it
+  const listOf = function(button) { return button.nextElementSibling; };
+  function toggle(button, open) {
+    // Only one list at a time: close the others at the same level, and the lists inside them.
+    const level = button.classList.contains('subname') ? '.subname' : '.menuname,.subname';
+    bar.querySelectorAll(level).forEach(function(b) {
+      if (b === button || !b.hasAttribute('aria-expanded')) return;
+      b.setAttribute('aria-expanded', 'false');
+      listOf(b).hidden = true;
+    });
+    button.setAttribute('aria-expanded', String(open));
+    listOf(button).hidden = !open;
+  }
+  const opened = function() { return bar.querySelector('.menuname[aria-expanded="true"]'); };
+  function closeAll() { if (opened()) toggle(opened(), false); }
+
+  bar.addEventListener('click', function(event) {
+    const button = event.target.closest('button[aria-expanded]');
+    if (button) {
+      const keep = byHover === button;
+      byHover = null;
+      toggle(button, keep || button.getAttribute('aria-expanded') !== 'true');
+      return;
+    }
+    const chosen = event.target.closest('a,button');
+    if (!chosen) return;
+    closeAll();
+    if (chosen.dataset.view === 'home' && loaded) clearFilters();
+    if (chosen.dataset.go || chosen.dataset.value) {
+      const list = chosen.closest('[data-pick]');   // looked up first: clearing the filters rewrites these lists
+      clearFilters();
+      if (list) choosePick(list.dataset.pick, chosen.dataset.value);
+      location.hash = 'browse';
+      if (view !== 'browse') setView('browse');
+      window.scrollTo(0, 0);
+      if (chosen.dataset.go === 'search') $('q').focus();
+    }
+  });
+  bar.addEventListener('pointerover', function(event) {
+    if (event.pointerType !== 'mouse' || !opened()) return;
+    const button = event.target.closest('button[aria-expanded]');
+    if (!button || button.getAttribute('aria-expanded') === 'true') return;
+    if (button.classList.contains('subname') && !window.matchMedia('(min-width:1024px)').matches) return;
+    byHover = button;
+    toggle(button, true);
+  });
+  document.addEventListener('click', function(event) { if (!bar.contains(event.target)) closeAll(); });
+  bar.addEventListener('focusout', function(event) {
+    if (event.relatedTarget && !bar.contains(event.relatedTarget)) closeAll();
+  });
+  window.addEventListener('hashchange', closeAll);
+
+  bar.addEventListener('keydown', function(event) {
+    const at = document.activeElement;
+    const key = event.key;
+    const names = Array.from(bar.querySelectorAll('.menuname')).filter(function(b) { return b.getClientRects().length; });
+    const inSub = at.closest('.subdrawer');
+    const move = function(list, step) { list[(list.indexOf(at) + step + list.length) % list.length].focus(); };
+    if (key === 'Escape') {
+      const back = inSub ? inSub.previousElementSibling : opened();
+      if (!back) return;
+      toggle(back, false);
+      back.focus();
+    } else if (key === 'ArrowDown' || key === 'ArrowUp') {
+      if (at.classList.contains('menuname')) {
+        if (!at.hasAttribute('aria-expanded')) return;
+        toggle(at, true);
+        const items = listOf(at).querySelectorAll(':scope>li>a,:scope>li>button');
+        if (items.length) items[key === 'ArrowDown' ? 0 : items.length - 1].focus();
+      } else {
+        const box = at.closest('.drawer');
+        if (!box) return;
+        move(Array.from(box.querySelectorAll('a,button')).filter(function(x) { return x.getClientRects().length; }), key === 'ArrowDown' ? 1 : -1);
+      }
+    } else if (key === 'ArrowRight' && at.classList.contains('subname')) {
+      toggle(at, true);
+      const first = listOf(at).querySelector('button');
+      if (first) first.focus();
+    } else if (key === 'ArrowLeft' && inSub) {
+      toggle(inSub.previousElementSibling, false);
+      inSub.previousElementSibling.focus();
+    } else if (key === 'ArrowRight' || key === 'ArrowLeft') {
+      const from = at.classList.contains('menuname') ? at : opened();
+      if (!from) return;
+      const wasOpen = !!opened();
+      const next = names[(names.indexOf(from) + (key === 'ArrowRight' ? 1 : -1) + names.length) % names.length];
+      closeAll();
+      if (wasOpen && next.hasAttribute('aria-expanded')) toggle(next, true);
+      next.focus();
+    } else return;
+    event.preventDefault();
+  });
+}
+
+// Documents > By category (intervention, coordinator): the names that have documents, with counts.
+function fillPickList(p, names, counts) {
+  document.querySelector('#menubar [data-pick="' + p.field + '"]').innerHTML = names.map(function(c) {
+    return '<li><button type="button" data-value="' + esc(c) + '">' + esc(c) + '<small>' + counts[c] + '</small></button></li>';
+  }).join('') || '<li class="none">' + (loaded ? 'No documents yet' : 'Loading…') + '</li>';
+}
+
+// Marks the open page in its list, and the name that list is under.
+function markMenuBar() {
+  const here = '#' + (view === 'about' ? location.hash.slice(1) : view);
+  document.querySelectorAll('#menubar a').forEach(function(a) {
+    if (a.getAttribute('href') === here) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  });
+  document.querySelectorAll('#menubar .menuname').forEach(function(name) {
+    const list = name.nextElementSibling;
+    name.classList.toggle('here', name.hasAttribute('aria-current') || !!(list && list.querySelector('[aria-current]')) ||
+      (view === 'browse' && !!list && list.id === 'drawer-documents'));
+  });
 }
 
 /* ------------------------------------------------------------------ */
@@ -390,6 +525,7 @@ function renderTiles() {
     }).join('');
     select.value = picked[p.field];
     select.classList.toggle('on', !!picked[p.field]);
+    fillPickList(p, names.filter(function(c) { return counts[c]; }), counts);
   });
 }
 
@@ -661,6 +797,7 @@ document.addEventListener('DOMContentLoaded', function() {
   });
   $('yearNow').textContent = String(new Date().getFullYear());
 
+  buildMenuBar();
   readUrlState();
   if ($('q').value || $('year').dataset.wanted) { $('searchPanel').hidden = false; $('searchToggle').setAttribute('aria-expanded', 'true'); }
   readSavedIds();
