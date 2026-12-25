@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>DIET Chamba · Official Documents and Circulars</title>
-  <meta name="description" content="Official letters, circulars, office orders, academic resources and important publications of DIET Chamba, Himachal Pradesh.">
+  <title>DIET Chamba · District Institute of Education and Training</title>
+  <meta name="description" content="The District Institute of Education and Training (DIET), Chamba, Himachal Pradesh: its functions, branches, programmes and contact details.">
   <meta name="theme-color" content="#173b5f">
-  <meta property="og:title" content="DIET Chamba · Official Documents and Circulars">
-  <meta property="og:description" content="Letters, circulars, office orders and academic resources of DIET Chamba, Himachal Pradesh.">
+  <meta property="og:title" content="DIET Chamba · District Institute of Education and Training">
+  <meta property="og:description" content="Functions, branches, programmes and contact details of DIET Chamba, Himachal Pradesh.">
   <meta property="og:type" content="website">
   <meta property="og:image" content="https://atulchamba.github.io/DIET-Chamba-WebSite/icons/icon-512.png">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
@@ -18,8 +18,6 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="DIET Chamba">
-  <link rel="preconnect" href="https://script.google.com">
-  <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
   <script src="theme.js?v=34"></script>
   <script src="signed-in.js?v=34"></script>
   <link rel="stylesheet" href="styles.css?v=34">
@@ -27,23 +25,15 @@
   <script src="app.js?v=34" defer></script>
 </head>
 <body>
-  <a class="skip" href="#documents">Skip to documents</a>
-  <!-- The text menu at the top, for visitors: hidden while someone is signed in to the staff area (signed-in.js). A name opens its list; app.js fills the lists from pages.js and the documents. -->
+  <a class="skip" href="#main">Skip to the page</a>
+  <!-- The text menu at the top, for visitors: hidden while someone is signed in to the staff area (signed-in.js). A name opens its list; app.js fills the lists from pages.js. -->
   <nav class="menubar" id="menubar" aria-label="Website menu">
    <ul class="menunames">
     <li class="wideonly"><a class="menuname" href="#home" data-view="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 4l8 7.5M6 10v10h12V10"/></svg>Home</a></li>
-    <li data-menu="about"><button type="button" class="menuname" aria-expanded="false" aria-controls="drawer-about" aria-label="About Us"><span class="long">About Us</span><span class="short" aria-hidden="true">About</span></button><ul class="drawer" id="drawer-about" hidden></ul></li>
+    <li data-menu="about"><button type="button" class="menuname" aria-expanded="false" aria-controls="drawer-about">About Us</button><ul class="drawer" id="drawer-about" hidden></ul></li>
     <li data-menu="branches"><button type="button" class="menuname" aria-expanded="false" aria-controls="drawer-branches" aria-label="Branches of DIET"><span class="long">Branches of DIET</span><span class="short" aria-hidden="true">Branches</span></button><ul class="drawer" id="drawer-branches" hidden></ul></li>
-    <li data-menu="documents"><button type="button" class="menuname" aria-expanded="false" aria-controls="drawer-documents">Documents</button><ul class="drawer" id="drawer-documents" hidden>
-      <li><button type="button" data-go="browse">All documents</button></li>
-      <li><button type="button" data-go="search">Search documents</button></li>
-      <li><a href="#saved">Saved documents</a></li>
-      <li class="hassub line"><button type="button" class="subname" aria-expanded="false">By category</button><ul class="subdrawer" data-pick="category" hidden></ul></li>
-      <li class="hassub"><button type="button" class="subname" aria-expanded="false">By intervention</button><ul class="subdrawer" data-pick="intervention" hidden></ul></li>
-      <li class="hassub"><button type="button" class="subname" aria-expanded="false">By coordinator</button><ul class="subdrawer" data-pick="coordinator" hidden></ul></li>
-    </ul></li>
-    <li data-menu="links"><button type="button" class="menuname" aria-expanded="false" aria-controls="drawer-links" aria-label="Useful Links"><span class="long">Useful Links</span><span class="short" aria-hidden="true">Links</span></button><ul class="drawer" id="drawer-links" hidden></ul></li>
-    <li><a class="menuname" href="#about/contact" aria-label="Contact Us"><span class="long">Contact Us</span><span class="short" aria-hidden="true">Contact</span></a></li>
+    <li data-menu="links"><button type="button" class="menuname" aria-expanded="false" aria-controls="drawer-links">Useful Links</button><ul class="drawer" id="drawer-links" hidden></ul></li>
+    <li><a class="menuname" href="#about/contact">Contact Us</a></li>
     <li class="wideonly" data-menu="view"><button type="button" class="menuname" aria-expanded="false" aria-controls="drawer-view">View</button><ul class="drawer" id="drawer-view" hidden>
       <li><button type="button" data-look="auto">Auto (as this device)</button></li>
       <li><button type="button" data-look="light">Light</button></li>
@@ -60,35 +50,33 @@
         <h1>DIET Chamba</h1>
         <p class="subtitle">District Institute of Education and Training · Chamba, Himachal Pradesh</p>
       </div>
-      <a href="#" id="staffLink" class="stafflink" data-staff-text="Staff area" hidden>Staff login</a>
+      <a href="staff.html" id="staffLink" class="stafflink" data-staff-text="Staff area">Staff login</a>
     </div>
     <div class="hero">
-      <h2>Official documents and circulars</h2>
-      <p>Letters, circulars, office orders and academic resources from DIET Chamba, in one place. Search, open, download or share any document.</p>
+      <h2>Welcome to DIET Chamba</h2>
+      <p>The institute, its branches and programmes, useful links and how to reach us.</p>
     </div>
   </header>
 
   <!-- Phones and tablets: the bar at the bottom, Home in the centre. On computers it is the left
        menu, only while someone is signed in to the staff area. -->
   <nav class="tabbar" id="tabs" aria-label="Main">
-    <a href="#browse" data-view="browse"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><span>Browse</span></a>
-    <a href="#saved" data-view="saved"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4.5L6 21z"/></svg><span>Saved</span></a>
-    <a href="#home" data-view="home" class="homebtn"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 4l8 7.5M6 10v10h12V10"/></svg></i><span>Home</span></a>
     <a href="#about" data-view="about"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10 12 4l9 6M5 10v9M19 10v9M9.5 11v8M14.5 11v8M3 20h18"/></svg><span>About</span></a>
+    <a href="#about/branches" data-view="branches"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/></svg><span>Branches</span></a>
+    <a href="#home" data-view="home" class="homebtn"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 4l8 7.5M6 10v10h12V10"/></svg></i><span>Home</span></a>
+    <a href="staff.html"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/></svg><span data-staff-text="Staff area">Staff login</span></a>
     <a href="#more" data-view="more"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></svg><span>More</span></a>
   </nav>
-  <main id="main">
-    <div id="status" class="status" role="status" aria-live="polite" hidden></div>
-
+  <main id="main" tabindex="-1">
+    <p id="status" class="status" hidden><span>Documents are now open to everyone who has a login. Please sign in to see them.</span> <a class="btn" href="staff.html" data-staff-text="Open the staff area">Staff login</a></p>
 
     <section id="more" class="more" aria-labelledby="moreTitle">
       <h2 id="moreTitle">More</h2>
       <p class="moresub">District Institute of Education and Training, Chamba (H.P.)</p>
       <div class="morecard">
-        <a class="moreitem" id="moreStaff" href="#" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/></svg><span><span data-staff-text="Staff area">Staff login</span><small data-staff-text="You are signed in on this device">Sign in with Google to open the staff area</small></span></a>
-        <a class="moreitem" href="#about"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10 12 4l9 6M5 10v9M19 10v9M9.5 11v8M14.5 11v8M3 20h18"/></svg><span>About DIET<small>The institute, its branches, useful links and contact</small></span></a>
-        <a class="moreitem" href="#browse"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5.5 5 12.5 0 18M12 3c-5 5.5-5 12.5 0 18"/></svg><span>Public documents<small>Search all published letters and circulars</small></span></a>
-        <a class="moreitem" href="#saved"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4.5L6 21z"/></svg><span>Saved<small id="savedNote"></small></span></a>
+        <a class="moreitem" href="staff.html"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/></svg><span><span data-staff-text="Staff area">Staff login</span><small data-staff-text="You are signed in on this device">Sign in with Google to see the documents</small></span></a>
+        <a class="moreitem" href="#about/contact"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg><span>Contact Us<small>Phone, email and how to reach the institute</small></span></a>
+        <a class="moreitem" href="#about/links"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 6 .5l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2M14 10a4 4 0 0 0-6-.5l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2"/></svg><span>Useful Links<small>NCTE and the education departments</small></span></a>
         <button type="button" class="moreitem" id="installMore" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12M7 11l5 5 5-5M4 20h16"/></svg><span>Install app<small>Open this website from its own icon</small></span></button>
       </div>
       <div class="morecard">
@@ -101,74 +89,26 @@
       </div>
     </section>
 
+    <section id="homePage" class="about" aria-label="Welcome"></section>
+
     <section id="aboutPages" class="about" aria-labelledby="aboutTitle"></section>
-
-    <section id="browse" aria-labelledby="browseTitle">
-      <div class="sectionhead">
-        <h2 id="browseTitle">Browse</h2>
-        <button type="button" id="searchToggle" class="searchtoggle" aria-expanded="false" aria-controls="searchPanel"><span aria-hidden="true">🔍</span> Search</button>
-      </div>
-      <div id="searchPanel" class="searchpanel" hidden>
-      <div class="tools" role="search">
-        <div class="searchbox">
-          <input id="q" type="search" placeholder="Search document no., title, reference or keyword" aria-label="Search documents" autocomplete="off" enterkeyhint="search">
-        </div>
-        <select id="year" aria-label="Filter by year"><option value="">All years</option></select>
-        <select id="sort" aria-label="Sort documents">
-          <option value="new">Newest first</option>
-          <option value="old">Oldest first</option>
-          <option value="az">Title A–Z</option>
-        </select>
-      </div>
-      <div id="dateBar"></div>
-      </div>
-      <div class="browsepick">
-        <select id="fCategory" data-field="category" aria-label="Category"><option value="">Category</option></select>
-        <select id="fIntervention" data-field="intervention" aria-label="Intervention"><option value="">Intervention</option></select>
-        <select id="fCoordinator" data-field="coordinator" aria-label="Coordinator"><option value="">Coordinator</option></select>
-      </div>
-    </section>
-
-    <section id="docsSection" aria-labelledby="documents">
-      <div class="sectionhead docshead">
-        <h2 id="documents" tabindex="-1">Latest documents</h2>
-        <div class="docsinfo">
-          <span id="count" class="meta" aria-live="polite"></span>
-          <button type="button" id="clearBtn" class="linkbtn" hidden>Clear filters</button>
-        </div>
-      </div>
-      <div id="docs" class="docs" aria-busy="true">
-        <div class="doc skeleton" aria-hidden="true"><i></i><i></i><i></i></div>
-        <div class="doc skeleton" aria-hidden="true"><i></i><i></i><i></i></div>
-        <div class="doc skeleton" aria-hidden="true"><i></i><i></i><i></i></div>
-      </div>
-    </section>
 
     <section id="help" class="help" aria-labelledby="helpTitle">
       <h2 id="helpTitle">Help</h2>
       <details>
-        <summary>A document will not open</summary>
-        <p>Google Drive sometimes pauses very popular files for a few hours. Please try again later, or use the Alternate link where one is shown.</p>
-      </details>
-      <details>
-        <summary>Save a document</summary>
-        <p>Press the bookmark on a document to keep it under Saved. The list is kept only on this phone or computer. Opening the document itself still needs internet.</p>
-      </details>
-      <details>
-        <summary>Share a document</summary>
-        <p>Press Share on any document to send it on WhatsApp or another app. The link opens this website with that document shown.</p>
+        <summary>Where are the letters and circulars?</summary>
+        <p>Documents are open only to people who can sign in. Press Staff login and choose your registered Google account. To be registered, contact the institute.</p>
       </details>
       <details class="installhelp">
         <summary>Install this website like an app</summary>
-        <p>On Android choose “Install app” or “Add to Home screen” from the browser menu. On iPhone tap Share, then “Add to Home Screen”. It opens faster and shows the last list you saw even without internet.</p>
+        <p>On Android choose “Install app” or “Add to Home screen” from the browser menu. On iPhone tap Share, then “Add to Home Screen”. It opens faster, even without internet.</p>
       </details>
     </section>
   </main>
 
   <footer>
     <button type="button" id="installBtn" class="btn secondary" hidden>Install app</button>
-    <div id="footerLinks" class="footerlinks"></div>
-    <p id="updated" class="meta"></p>
+    <div class="footerlinks"><a href="staff.html" data-staff-text="Staff area">Staff login</a></div>
     <p>© <span id="yearNow">2026</span> District Institute of Education and Training, Chamba (H.P.)</p>
   </footer>
 </body>

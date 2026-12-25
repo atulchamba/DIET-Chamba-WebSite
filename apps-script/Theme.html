@@ -376,6 +376,15 @@ p.note.full{margin:0}
 .docs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr));gap:var(--s-4);margin-top:var(--s-2)}
 .docs>*{min-width:0}
 .doc{position:relative;display:flex;flex-direction:column;min-width:0;padding:var(--s-5);background:var(--n-0);border:1.5px solid var(--n-400);border-radius:var(--r-xl);box-shadow:var(--sh-xs);overflow-wrap:anywhere;transition:box-shadow .2s var(--ease),border-color .2s var(--ease)}
+/* Saved (SavedUi.html): the bookmark on a card, and the button beside Search */
+.savebtn{position:absolute;top:var(--s-2);right:var(--s-2);display:flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;border:0;border-radius:var(--r-full);background:transparent;color:var(--n-500);cursor:pointer}
+.savebtn:hover{background:var(--n-100);color:var(--n-800)}
+.savebtn[aria-pressed="true"]{color:var(--primary-700)}
+.savebtn[aria-pressed="true"] svg{fill:currentColor}
+.savebtn svg,.savedtoggle svg{flex:none;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.savedtoggle{margin-left:auto}
+@media(max-width:350px){.khead .searchtoggle{padding:0 10px}}
+.savedtoggle svg{width:16px;height:16px;margin-left:-3px}
 .doc:hover{border-color:var(--n-500);box-shadow:var(--sh-md)}
 .doc h3{margin:var(--s-2) 0 var(--s-2);padding:0;border:0;font-size:var(--fs-md);font-weight:650;line-height:1.4;color:var(--n-900)}
 .doc .serial{display:flex;align-items:center;justify-content:center;align-self:center;min-width:40px;height:40px;margin:0 auto var(--s-3);padding:0 8px;border:1.5px solid var(--danger-600);border-radius:var(--r-full);background:var(--danger-50);color:var(--danger-600);font-size:var(--fs-md);font-weight:700;font-variant-numeric:tabular-nums;line-height:1}
