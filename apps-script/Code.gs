@@ -10,14 +10,15 @@ const APP = {
   LIKES: 'Likes',
   // User groups. "DIET" (all DIET employees) was called "Staff" until Dec 2026 (groupName_).
   GROUPS: ['DIET', 'DEOs', 'BPOs', 'BEEOs', 'GSSS', 'GHS', 'GMS', 'GPS'],
-  // Public = on the website. Private = signed-in Staff (and any other ticked group).
+  // All users = everyone who can sign in (called "Public" until 25 Dec 2026, AllUsers.gs). Private = the
+  // ticked groups. No document is open to the public.
   // "Restricted" was merged into Private on 20 Dec 2026; old rows saying Restricted read as Private.
-  VISIBILITIES: ['Public', 'Private'],
+  ALL_USERS: 'All users',
+  OLD_PUBLIC: 'Public',
+  VISIBILITIES: ['All users', 'Private'],
   MAX_FILE_BYTES: 10 * 1024 * 1024,
   AI_DOCX_MAX_BYTES: 3 * 1024 * 1024,   // DOCX is unzipped in memory; keep it small
-  ROLES: ['Uploader', 'Publisher', 'Administrator'],
-  PUBLIC_CACHE_KEY: 'PUBLIC_DATA_V7',
-  PUBLIC_CACHE_SECONDS: 300
+  ROLES: ['Uploader', 'Publisher', 'Administrator']
 };
 
 const DOC_HEADERS = [
@@ -64,7 +65,7 @@ const LOGIN_URL = 'https://script.google.com/macros/s/AKfycbwB2rDUAMR5ONnpwNdgiE
 // members are then sent there instead of the Members page inside this project.
 const MEMBERS_APP_URL = '';
 
-// Where the OK button on a message box takes the person (your public website).
+// Where the OK button on a message box takes the person (the website).
 const PUBLIC_SITE_URL = 'https://atulchamba.github.io/DIET-Chamba-WebSite/';
 
 /**
@@ -90,9 +91,11 @@ function doGet(e) {
 function doGetInner_(e) {
   const page = String((e && e.parameter && e.parameter.page) || 'public').trim().toLowerCase();
 
-  // Read-only JSON feed for the installable (PWA) public site hosted on GitHub Pages.
+  // The website's old document feed. It stays, always empty: an older copy of the website on
+  // someone's phone asks for it, and then forgets the list it had kept.
   if (String((e && e.parameter && e.parameter.action) || '').trim().toLowerCase() === 'public') {
-    return publicApiResponse_();
+    return ContentService.createTextOutput(JSON.stringify({ ok: true, categories: [], interventions: [], coordinators: [], documents: [] }))
+      .setMimeType(ContentService.MimeType.JSON);
   }
 
   // One sign-in link for everybody: staff go to administration, members to the Staff area.
@@ -109,12 +112,9 @@ function doGetInner_(e) {
     return signInPage_();
   }
 
-  const home = HtmlService.createTemplateFromFile('Index');
-  home.loginUrl = staffSignInLink_();   // straight to the staff sign-in page
-  return home.evaluate()
-    .setTitle(APP.NAME)
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1')
-    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+  return messagePage_('DIET Chamba documents',
+    'The documents are for people who can sign in. Sign in with the Google account that is registered with DIET Chamba.',
+    staffSignInLink_(), 'Sign in');
 }
 
 /** Plain-language versions of Google's technical messages. */
@@ -223,7 +223,7 @@ function setupPortal() {
 
     Logger.log('Website documents folder: ' + folder.getUrl());
     Logger.log('Database: ' + ss.getUrl());
-    Logger.log('Before deployment, verify the Staff sheet and configure separate Public and Admin deployments as documented in the function comments.');
+    Logger.log('Before deployment, verify the Staff sheet and put the web app live.');
     return { folderUrl: folder.getUrl(), databaseUrl: ss.getUrl() };
   } finally {
     lock.releaseLock();
@@ -241,6 +241,7 @@ function getAdminData_() {
   const ctx = requireStaff_();
   const role = ctx.role;
   noteDietGroupLive_();
+  noteAllUsersLive_();
   const allDocs = getAllDocuments_();
   const docsById = {};
   allDocs.forEach(function(d) { docsById[d.id] = d; });
@@ -324,7 +325,7 @@ function saveDocumentAs_(ctx, payload) {
   // Uploaders can only submit Private Drafts; enforced here even if the browser request is altered.
   const visibility = actorRole === 'Uploader'
     ? 'Private'
-    : normaliseVisibility_(payload.visibility, 'Public');
+    : normaliseVisibility_(payload.visibility, 'Private');
   const status = actorRole === 'Uploader'
     ? 'Draft'
     : (payload.status === 'Draft' ? 'Draft' : 'Published');
@@ -473,7 +474,6 @@ function saveDocumentAs_(ctx, payload) {
       });
     }
 
-    clearPublicCache_();
     const hiddenNote = (status === 'Published' && !access.live)
       ? ' It is outside the visibility period you set, so it is not visible right now.' : '';
     return { message: 'Document uploaded successfully.' + mailNote + diaryNote + requestNote + hiddenNote + shareWarning + syncWarning, id: id };
@@ -543,7 +543,6 @@ function updateDocumentStatusAs_(who, id, visibility, status, privacy) {
           (privacy ? ' | open to: ' + (change.audience === OFFICE.OWN ? change.to || 'all staff' : change.audience) : '') : ''));
         // The Staff area lists are rewritten after the lock is let go (below).
         if (isStaffOnly_(oldVis) || isStaffOnly_(vis)) syncGroups = parseAudience_(data[i][25]).concat(parseAudience_(change.audience));
-        clearPublicCache_();
         const oldStat = String(data[i][10]);
         const hiddenNote = (stat === 'Published' && !access.live)
           ? ' Note: it is outside its visibility period, so it is not visible right now.' : '';
@@ -564,7 +563,7 @@ function updateDocumentStatusAs_(who, id, visibility, status, privacy) {
 /**
  * Message after Publish, Unpublish or a visibility change, naming the document,
  * what changed and who can now see it. For example:
- * '"CSSS scholarship letter" is now Published (was Draft). Anyone can see it on the public website.'
+ * '"CSSS scholarship letter" is now Published (was Draft). Everyone who can sign in can open it.'
  */
 function statusChangeMessage_(title, oldVis, oldStat, vis, stat, audience, office, officeTo) {
   const name = title ? '"' + title + '"' : 'The document';
@@ -572,24 +571,25 @@ function statusChangeMessage_(title, oldVis, oldStat, vis, stat, audience, offic
   if (oldStat !== stat) changes.push({ now: stat, was: oldStat });
   if (oldVis !== vis) changes.push({ now: vis, was: oldVis });
   let first;
+  const say = w => w === APP.ALL_USERS || w === APP.OLD_PUBLIC ? 'open to All users' : w || 'not set';
   if (!changes.length) {
-    first = name + ' was already ' + stat + ' and ' + vis + '. Nothing changed.';
+    first = name + ' was already ' + stat + ' and ' + say(vis) + '. Nothing changed.';
   } else {
-    first = name + ' is now ' + changes.map(c => c.now).join(' and ') +
-      ' (was ' + changes.map(c => c.was || 'not set').join(' and ') + ').';
+    first = name + ' is now ' + changes.map(c => say(c.now)).join(' and ') +
+      ' (was ' + changes.map(c => say(c.was)).join(' and ') + ').';
   }
   let who;
   if (stat !== 'Published') {
     who = office && office !== OFFICE.DIET
-      ? 'It is a Draft: only the Office Head and DIET\'s Uploaders, Publishers and Administrators can see it until it is published as ' + vis + '.'
-      : 'It is a Draft, so only Uploaders, Publishers and Administrators can see it until it is published as ' + vis + '.';
-  } else if (vis === 'Public') {
-    who = 'Anyone can see it on the public website.';
+      ? 'It is a Draft: only the Office Head and DIET\'s Uploaders, Publishers and Administrators can see it until it is published.'
+      : 'It is a Draft, so only Uploaders, Publishers and Administrators can see it until it is published.';
+  } else if (isAllUsers_(vis)) {
+    who = 'Everyone who can sign in can open it, whatever their role or group. The public cannot.';
   } else if ((audience || []).indexOf(OFFICE.OWN) !== -1) {
     const more = audience.filter(g => g !== OFFICE.OWN);
     who = 'It is Private: only ' + officeWhoText_(office, officeTo).replace(/ only$/, '').replace(/^all staff/, 'the staff') + (more.length ? ', and ' + more.join(', ') + ',' : '') + ' can open it in the staff area.';
   } else {
-    who = 'It is Private: only these groups can open it in the staff area: ' + (audience || [DIET_GROUP]).join(', ') + '.';
+    who = 'It is Private: only these groups can open it in the users’ area: ' + (audience || [DIET_GROUP]).join(', ') + '.';
   }
   return first + ' ' + who;
 }
@@ -816,9 +816,8 @@ function updateDocumentMetadata(id, fields) {
         let warning = restricted && published ? trySyncMembersIndex_() : '';
         if (restricted && !published) {
           warning += ' NOTE: it is still a ' + (String(data[i][10]) || 'Draft') +
-            ', so the ticked groups cannot see it yet. Press Publish to show it in the staff area.';
+            ', so the ticked groups cannot see it yet. Press Publish to show it in the users’ area.';
         }
-        clearPublicCache_();
         return { message: summary + renameWarning + windowWarning + warning };
       }
     }
@@ -873,7 +872,6 @@ function deleteDocument(id) {
     }
     const others = Object.keys(gone).length - 1;
     const warning = restricted ? trySyncMembersIndex_() : '';
-    clearPublicCache_();
     return { message: 'Document deleted' + (others ? ', with ' + others + ' repl' + (others === 1 ? 'y or enclosure' : 'ies and enclosures') : '') +
       (removedItems ? ' and its action record' + (removedItems === 1 ? '' : 's') : '') + '.' + warning, title: titles, files: files };
   } finally {
@@ -975,7 +973,6 @@ function setStaffName(email, name, details, block) {
   } finally {
     lock.releaseLock();
   }
-  clearPublicCache_();
   if (d) shareWithHeadsNow_();   // the designation, block or school may have changed
   if (d) return { message: 'Details saved for ' + (name || email) + '.' + alsoNote };
   return { message: name ? email + ' will be shown as "' + name + '".' : 'Name removed for ' + email + '.' };
@@ -1072,7 +1069,6 @@ function addCategory(name) {
     }
     appendTextRow_(sh, [name]);
     audit_(actor, 'ADD_CATEGORY', '', name);
-    clearPublicCache_();
     return { message: 'Category added.' };
   } finally {
     lock.releaseLock();
@@ -1107,7 +1103,6 @@ function renameCategory(oldName, newName) {
     linked = updateLinkedDocuments_(r => String(r[2] || '').trim().toLowerCase() === oldName.toLowerCase(), { 3: newName });
 
     audit_(actor, 'RENAME_CATEGORY', '', oldName + ' -> ' + newName);
-    clearPublicCache_();
   } finally {
     lock.releaseLock();
   }
@@ -1210,7 +1205,7 @@ function trySyncMembersIndex_(onlyGroups) {
   try { syncMembersIndex_(onlyGroups); return ''; }
   catch (e) {
     console.error('Members index sync failed: ' + e.message);
-    return ' WARNING: the Staff area list could not be refreshed (' + e.message + '). An administrator can run rebuildMembersIndex().';
+    return ' WARNING: the Users’ area list could not be refreshed (' + e.message + '). An administrator can run rebuildMembersIndex().';
   }
 }
 
@@ -1224,6 +1219,7 @@ function rebuildMembersIndex() {
 function normaliseVisibility_(value, fallback) {
   let v = String(value || '').trim();
   if (v === 'Restricted') v = 'Private';   // the old name of Private
+  if (v === APP.OLD_PUBLIC) v = APP.ALL_USERS;
   return APP.VISIBILITIES.includes(v) ? v : fallback;
 }
 
@@ -1334,7 +1330,7 @@ function organiseDriveFolders() {
 }
 
 /**
- * Public+Published     -> main folder, anyone-with-link view
+ * All users+Published  -> All users folder, shared with everyone who can sign in (AllUsers.gs)
  * Restricted+Published -> Restricted folder when the DIET group is ticked (Staff see it through
  *                         folder access), otherwise the main folder; and the file is shared
  *                         directly with the users of every other ticked group
@@ -1368,7 +1364,7 @@ function applyDocumentAccessTo_(file, visibility, status, audience, place) {
   const published = status === 'Published';
   const groups = parseAudience_(audience);
   const toMembers = published && isStaffOnly_(visibility) && groups.indexOf(DIET_GROUP) !== -1;
-  const toPublic = published && visibility === 'Public';
+  const toAll = published && isAllUsers_(visibility);
   const restrictedId = PropertiesService.getScriptProperties().getProperty('RESTRICTED_FOLDER_ID');
   if (toMembers && !restrictedId) {
     throw new Error('The Private documents area is not set up yet. An administrator must run setupMembers() once.');
@@ -1377,26 +1373,29 @@ function applyDocumentAccessTo_(file, visibility, status, audience, place) {
   // 1. Switch off link sharing first so nothing is exposed during the change.
   file.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE);
 
-  // 2. Make sure the file sits in the right folder: the intervention's subfolder of the main or
-  //    Restricted folder (subfolders inherit the parent's sharing, so Staff access still works).
-  const parent = DriveApp.getFolderById(toMembers ? restrictedId : prop_('ROOT_FOLDER_ID'));
+  // 2. Make sure the file sits in the right folder: the intervention's subfolder of the main,
+  //    Restricted or All users folder (subfolders inherit the parent's sharing).
+  const root = DriveApp.getFolderById(prop_('ROOT_FOLDER_ID'));
+  const parent = toAll ? allUsersFolder_() : toMembers ? DriveApp.getFolderById(restrictedId) : root;
   const target = interventionFolder_(parent, place.intervention);
   let alreadyThere = false;
   const parents = file.getParents();
   while (parents.hasNext()) {
     if (parents.next().getId() === target.getId()) alreadyThere = true;
   }
+  if (!alreadyThere && toAll) {
+    // Through the main folder, which gives viewers nothing, to end the single shares it had.
+    file.moveTo(root);
+    dropDirectShares_(DriveApp.getFileById(file.getId()), place.docId);
+  }
   if (!alreadyThere) file.moveTo(target);
 
-  // 3. Public link only for Public + Published.
-  if (toPublic) file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-
-  // 4. Restricted files: people who can only view them get no Download, Print or Copy in Drive.
+  // 3. Restricted files: people who can only view them get no Download, Print or Copy in Drive.
   setViewerDownloads_(file.getId(), !isStaffOnly_(visibility));
 
-  // 5. Share with (or stop sharing with) the users of the other ticked groups.
+  // 4. Share with (or stop sharing with) the users of the other ticked groups.
   try {
-    return syncGroupShares_(file, published && isStaffOnly_(visibility) ? groups : [], place.coordinatorEmail, place, toPublic);
+    return syncGroupShares_(file, published && isStaffOnly_(visibility) ? groups : [], place.coordinatorEmail, place, toAll);
   } catch (e) {
     return ' WARNING: sharing with the ticked groups could not be updated (' + e.message + ').';
   }
@@ -1462,7 +1461,6 @@ function mergeRestrictedIntoPrivate() {
     }
   }
   const warning = trySyncMembersIndex_();
-  clearPublicCache_();
   Logger.log(renamed + ' Restricted document(s) are now Private; sharing refreshed for ' + shared +
     ' Private document(s).' + (failed ? ' ' + failed + ' could not be changed (see above).' : '') +
     (stopped ? ' Stopped early to stay within the time limit: run it again.' : '') + (warning || ''));
@@ -1583,9 +1581,10 @@ function groupIndexFile_(group) {
  * coordinatorEmail: the document's coordinator, shared with when "Concerned Coordinator" is
  * ticked and unshared when it is not (unless one of their groups is ticked).
  * place (docPlace_): shares with the Office Head and the office staff allowed on it (Offices.gs);
- * without it only the groups count. isPublic: the file is open to everyone with the link.
+ * without it only the groups count. forAll: the file is in the All users folder, which alone decides.
  */
-function syncGroupShares_(file, groups, coordinatorEmail, place, isPublic) {
+function syncGroupShares_(file, groups, coordinatorEmail, place, forAll) {
+  if (forAll) return '';
   const others = (groups || []).filter(g => g !== DIET_GROUP && APP.GROUPS.indexOf(g) !== -1);
   const desired = {};
   const managed = {};
@@ -1605,7 +1604,7 @@ function syncGroupShares_(file, groups, coordinatorEmail, place, isPublic) {
     }
   }
   if (place) {
-    const o = officeShares_(place, groups || [], !!isPublic);
+    const o = officeShares_(place, groups || []);
     o.managed.forEach(function(e) { managed[e] = true; });
     o.want.forEach(function(e) { desired[e] = true; });
     // Whoever still has to act on the letter keeps the file.
@@ -1828,7 +1827,7 @@ function addMemberImpl_(email, group, block, name, udise) {
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
-    if (!PropertiesService.getScriptProperties().getProperty('RESTRICTED_FOLDER_ID')) throw new Error('The Staff area is not set up yet. Run setupMembers() once.');
+    if (!PropertiesService.getScriptProperties().getProperty('RESTRICTED_FOLDER_ID')) throw new Error('The Users’ area is not set up yet. Run setupMembers() once.');
     const sh = peopleSheet_();
     if (getStaffRole_(email)) throw new Error('This person has a role (Uploader, Publisher or Administrator) and can already view Private documents.');
     if (getMembersList_().some(m => normaliseEmail_(m.email) === email)) {
@@ -2564,7 +2563,7 @@ function toggleLike(id) {
  */
 /**
  * Staff area cards: the serial number, and "Uploaded by Name (email) · date". Only signed-in
- * staff see this page, so the uploader's email is shown here (never on the public site).
+ * staff see this page, so the uploader's email is shown here.
  */
 function addCardDetails_(documents) {
   const all = {};
@@ -2589,6 +2588,7 @@ function getMembersPageData() {
 }
 
 function getMembersPageData_() {
+  noteAllUsersLive_();
   const stamp = changeStamp_();   // read first (Fresh.gs)
   const email = currentUser_();
   if (!email) {
@@ -2596,7 +2596,7 @@ function getMembersPageData_() {
   }
 
   const props = PropertiesService.getScriptProperties();
-  if (!props.getProperty('MEMBERS_INDEX_ID')) throw new Error('The Staff area has not been set up yet.');
+  if (!props.getProperty('MEMBERS_INDEX_ID')) throw new Error('The Users’ area has not been set up yet.');
 
   // Each group has its own list, shared only with that group. Read every list this person can open.
   const myGroups = [];
@@ -2645,7 +2645,7 @@ function getMembersPageData_() {
     delete seen[d.id];
     return false;
   });
-  allDocuments.filter(d => d.fileId && !seen[d.id] && !(d.visibility === 'Public' && d.status === 'Published') && officeCanSee_(email, d) &&
+  allDocuments.filter(d => d.fileId && !seen[d.id] && !(isAllUsers_(d.visibility) && d.status === 'Published') && officeCanSee_(email, d) &&
     (isHeadOf_(email, d.office) || ((!d.fromMs || nowMsCc >= d.fromMs) && (!d.untilMs || nowMsCc <= d.untilMs))))
     .forEach(function(d) {
       seen[d.id] = true;
@@ -2653,7 +2653,7 @@ function getMembersPageData_() {
     });
 
   if (!myGroups.length && !access.role && !access.letters && !coordinatorDocs.length) {
-    throw new Error('Your Google account (' + email + ') is not registered for the Staff area. Please contact the website administrator.');
+    throw new Error('Your Google account (' + email + ') is not registered for the Users’ area. Please contact the website administrator.');
   }
 
   const tz = Session.getScriptTimeZone();
@@ -2691,12 +2691,12 @@ function getMembersPageData_() {
     };
   });
 
-  // Public + Published documents are for everyone, so every signed-in person sees them here too,
-  // whichever groups they belong to (a document made Public leaves the group lists).
+  // All users + Published documents: every signed-in person sees them here, whichever groups they
+  // belong to (such a document leaves the group lists).
   try {
     const nowMs = Date.now();
     allDocuments
-      .filter(d => d.visibility === 'Public' && d.status === 'Published' && d.fileId && !seen[String(d.id)] &&
+      .filter(d => isAllUsers_(d.visibility) && d.status === 'Published' && d.fileId && !seen[String(d.id)] &&
         (!d.fromMs || nowMs >= d.fromMs) && (!d.untilMs || nowMs <= d.untilMs))
       .forEach(function(d) {
         seen[String(d.id)] = true;
@@ -2715,10 +2715,11 @@ function getMembersPageData_() {
           addressedTo: d.addressedTo || '',
           intervention: d.intervention || '',
           coordinator: d.coordinator || '',
-          isPublic: true
+          altUrl: d.alternateUrl,
+          isPublic: true   // for all users
         });
       });
-  } catch (e) { console.warn('Public documents not added to the Staff area: ' + e.message); }
+  } catch (e) { console.warn('All users documents not added to the Staff area: ' + e.message); }
 
   addCardDetails_(documents);
   // Letters written in action on a listed letter show inside its "View action history".
@@ -2729,9 +2730,9 @@ function getMembersPageData_() {
   documents = attachReaderTrails_(documents, byId, function(d) { return !!visible[d.id]; }, email);
   documents = attachEnclosures_(documents, byId, function(d) { return !!visible[d.id]; }, email);
   if (!myGroups.length && !access.role) {
-    // Only here for letters to act on: the public documents, and "My letters".
-    const publicCats = Array.from(new Set(documents.map(d => d.category).filter(Boolean))).sort();
-    return { stamp: stamp, email: email, me: signedInDetails_(email), groups: [], categories: publicCats, documents: documents, canEditDirectory: false, lettersOnly: true };
+    // Only here for letters to act on: the All users documents, and "My letters".
+    const cats = Array.from(new Set(documents.map(d => d.category).filter(Boolean))).sort();
+    return { stamp: stamp, email: email, me: signedInDetails_(email), groups: [], categories: cats, documents: documents, canEditDirectory: false, lettersOnly: true };
   }
 
   // Assign, Reassign and Reply on each document, for the DIET Principal, school heads and managers.
@@ -2746,82 +2747,8 @@ function getMembersPageData_() {
 }
 
 /* ------------------------------------------------------------------ */
-/*  PUBLIC DATA                                                        */
+/*  LARGE VALUES IN THE CACHE                                          */
 /* ------------------------------------------------------------------ */
-
-/**
- * Public endpoint: returns only Public + Published documents and only the
- * fields the public page needs (no uploader emails, Drive IDs or timestamps).
- * Cached for a few minutes; the cache is cleared on every change.
- */
-/** Read-only: each sheet is read once (Snapshot.gs). */
-function getPublicData() {
-  return withSnapshot_(getPublicData_);
-}
-
-function getPublicData_() {
-  let base = cacheGetLarge_(APP.PUBLIC_CACHE_KEY);
-  if (!base || !Array.isArray(base.interventions) || !Array.isArray(base.coordinators)) {
-    const allDocs = getAllDocuments_();
-    const byId = {};
-    allDocs.forEach(d => { byId[d.id] = d; });
-    const isPublic = d => d.visibility === 'Public' && d.status === 'Published';
-    const builtAt = Date.now();
-    base = {
-      categories: getCategories_(),
-      interventions: getInterventions_().map(x => x.name),
-      // Coordinator NAMES only (for "Browse by Coordinator"); their phone and email stay private.
-      coordinators: coordinatorNames_(),
-      documents: allDocs
-        .filter(isPublic)
-        .map(d => ({
-          id: d.id,
-          title: d.title,
-          category: d.category,
-          intervention: d.intervention,
-          coordinator: d.coordinator,
-          office: d.office === OFFICE.DIET ? '' : officeName_(d.office),   // whose document it is, when not DIET's
-          referenceNumber: d.referenceNumber,
-          issueDate: d.issueDate,
-          issueDateIso: d.issueDateIso,
-          description: d.description,
-          viewUrl: d.viewUrl,
-          downloadUrl: d.downloadUrl,
-          altUrl: d.alternateUrl,
-          uploadedBy: d.uploadedBy === 'Drive inbox' ? 'Drive inbox' : d.uploadedByName,
-          uploaderEmail: d.uploadedBy === 'Drive inbox' ? '' : d.uploadedBy,   // shown publicly (user's choice, 18 Dec 2026)
-          uploadedAt: d.uploadedAt,
-          uploadedAtIso: d.uploadedAtIso,
-          serial: d.serial,
-          availableUntil: d.visibleUntil,
-          fromMs: d.fromMs,
-          untilMs: d.untilMs
-        }))
-    };
-    // Letters written in action on a public letter: shown (numbered 4.1, 4.2 ...) inside its
-    // "View action history" when they are Public and Published themselves.
-    base.documents = attachReaderTrails_(base.documents, byId, d => isPublic(d) &&
-      (!d.fromMs || builtAt >= d.fromMs) && (!d.untilMs || builtAt <= d.untilMs), '')
-      .map(d => { if (d.trail) d.trail.forEach(st => st.letters.forEach(l => { delete l.id; })); return d; });
-    // Enclosures that came with a public letter (12-A, 12-B ...) show under it when they are public too.
-    base.documents = attachEnclosures_(base.documents, byId, d => isPublic(d) &&
-      (!d.fromMs || builtAt >= d.fromMs) && (!d.untilMs || builtAt <= d.untilMs), '')
-      .map(d => { if (d.enclosures) d.enclosures.forEach(x => { delete x.id; }); return d; });
-    cachePutLarge_(APP.PUBLIC_CACHE_KEY, base, APP.PUBLIC_CACHE_SECONDS);
-  }
-
-  // The visibility period is checked on EVERY request, so documents appear and disappear
-  // on time even while the list is cached.
-  const now = Date.now();
-  return {
-    categories: base.categories,
-    interventions: base.interventions,
-    coordinators: base.coordinators,
-    documents: base.documents
-      .filter(d => (!d.fromMs || now >= d.fromMs) && (!d.untilMs || now <= d.untilMs))
-      .map(({ fromMs, untilMs, ...visible }) => visible)
-  };
-}
 
 /**
  * CacheService allows about 100 KB per value, measured in bytes. Hindi text takes up to
@@ -2862,34 +2789,6 @@ function cacheGetLarge_(key) {
     }
     return JSON.parse(json);
   } catch (e) { return null; }
-}
-
-function clearPublicCache_() {
-  try {
-    const cache = CacheService.getScriptCache();
-    const count = Number(cache.get(APP.PUBLIC_CACHE_KEY)) || 0;
-    const keys = [APP.PUBLIC_CACHE_KEY];
-    for (let i = 0; i < count; i++) keys.push(APP.PUBLIC_CACHE_KEY + '_' + i);
-    cache.removeAll(keys);
-  } catch (e) {}
-}
-
-/**
- * JSON feed for the PWA: exactly the data the public page already shows (Public +
- * Published documents only). Works only on the deployment that executes as the owner.
- * Browsers can read it from another site because it is a plain GET request.
- */
-function publicApiResponse_() {
-  let body;
-  try {
-    const d = getPublicData();
-    body = { ok: true, categories: d.categories, interventions: d.interventions, coordinators: d.coordinators, documents: d.documents };
-  } catch (err) {
-    console.error('Public API error: ' + err.message);
-    body = { ok: false, error: 'Temporarily unavailable' };
-  }
-  return ContentService.createTextOutput(JSON.stringify(body))
-    .setMimeType(ContentService.MimeType.JSON);
 }
 
 /** Accepts only a plain https:// address (no spaces, no credentials). Returns '' if invalid. */
@@ -2975,7 +2874,7 @@ function windowAccess_(status, fromD, untilD, nowMs) {
 
 /**
  * Trigger handler (private). Every 15 minutes it opens or closes Drive access for documents
- * whose visibility period has started or ended. The public pages already hide an expired
+ * whose visibility period has started or ended. The staff pages already hide an expired
  * document immediately; this makes sure its Drive link stops working too.
  */
 function visibilityTick_() {
@@ -3002,6 +2901,8 @@ function visibilityTick_() {
   try { headsSharingTick_(60 * 1000); } catch (e) { failures.push('Sharing with heads: ' + e.message); }
   // Only script properties: needs no lock.
   try { refreshAccessList_(); } catch (e) { failures.push('Access list: ' + e.message); }
+  // Old Public documents become All users; the All users folder follows the access list (AllUsers.gs).
+  try { allUsersTick_().forEach(function(x) { failures.push(x); }); } catch (e) { failures.push('All users documents: ' + e.message); }
 
   let changed = false;
   let membersChanged = false;
@@ -3030,7 +2931,7 @@ function visibilityTick_() {
     }
   }
   if (membersChanged) trySyncMembersIndex_();
-  if (changed) { clearPublicCache_(); noteChange_(); }
+  if (changed) noteChange_();
   // Give the website its own copy of files that staff uploaded (they own the originals).
   try { adoptUploadedFiles_(90 * 1000); } catch (e) { failures.push('Taking ownership of uploads: ' + e.message); }
 
@@ -3866,7 +3767,6 @@ function repairMissingFiles() {
   }
   if (restored) {
     trySyncMembersIndex_();
-    clearPublicCache_();
   }
   Logger.log('Restored ' + restored + ' of ' + missing.length + ' missing file(s).');
 }
@@ -4027,16 +3927,6 @@ function interventionRows_() {
   return sh.getRange(2, 1, sh.getLastRow() - 1, Math.min(6, sh.getMaxColumns())).getValues();
 }
 
-/** The coordinators' names from the Interventions sheet, each once, A to Z (for Browse by Coordinator). */
-function coordinatorNames_() {
-  const seen = {};
-  getInterventions_().forEach(x => {
-    const n = String(x.coordinator || '').replace(/\s+/g, ' ').trim();
-    if (n && !/diary|despatch|dispatch/i.test(x.name) && !seen[n.toLowerCase()]) seen[n.toLowerCase()] = n;
-  });
-  return Object.keys(seen).map(k => seen[k]).sort((a, b) => a.localeCompare(b));
-}
-
 /** Finds an intervention by name (ignoring capital letters). Returns the entry or null. */
 function findIntervention_(name) {
   const target = String(name || '').trim().toLowerCase();
@@ -4149,7 +4039,6 @@ function renameIntervention(oldName, newName) {
       }
     });
     audit_(actor, 'RENAME_INTERVENTION', '', oldName + ' -> ' + newName);
-    clearPublicCache_();
   } finally {
     lock.releaseLock();
   }
@@ -4428,12 +4317,16 @@ function refreshAccessList_() {
 
   const props = PropertiesService.getScriptProperties();
   const next = {};
+  let changed = false;
   Object.keys(map).forEach(function(e) { next[ACL_PREFIX + e] = JSON.stringify(map[e]); });
-  Object.keys(props.getProperties()).forEach(function(k) {
-    if (k.indexOf(ACL_PREFIX) === 0 && !(k in next)) props.deleteProperty(k);
+  const old = props.getProperties();
+  Object.keys(old).forEach(function(k) {
+    if (k.indexOf(ACL_PREFIX) === 0 && !(k in next)) { props.deleteProperty(k); changed = true; }
   });
+  changed = changed || Object.keys(next).some(function(k) { return next[k] !== old[k]; });
   next[ACL_UPDATED] = new Date().toISOString();
   props.setProperties(next);   // keeps every other property
+  if (changed) allUsersFollowAccess_();   // whoever can sign in, or no longer can (AllUsers.gs)
 }
 
 /**

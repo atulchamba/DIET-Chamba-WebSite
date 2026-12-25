@@ -188,6 +188,11 @@ header .hlogo{flex:0 0 auto;width:36px;height:36px;margin:0;border-radius:var(--
   .menulist .menuitem{min-height:42px;padding:6px var(--s-3);border-radius:var(--r-md);font-size:var(--fs-base);font-weight:550}
   .acct .menulist .menuitem.active{background:var(--primary-50);color:var(--primary-700);font-weight:650;box-shadow:inset 3px 0 0 #f59e0b}
   .menulist .active svg{stroke:var(--primary-600)}
+  .menuname{padding:0 var(--s-3) 4px;color:var(--n-600);font-size:var(--fs-xs);font-weight:650}
+  /* The link to the public website: the website has "Users’ area" in the same place (styles.css) */
+  .acct .menusite .menuitem{border:1px solid var(--n-300);color:var(--primary-700);font-weight:650}
+  .menusite svg{stroke:var(--primary-600)}
+  .menulist .menusite+.menugroup{margin-top:var(--s-2);border-top:0}
   .lookitem{padding:6px var(--s-3);color:var(--n-800);font-weight:550}
   .look{display:flex;margin:2px 0 0}
   .look button{flex:1 1 0;min-height:34px;padding:0;font-size:var(--fs-sm)}
@@ -198,18 +203,24 @@ header .hlogo{flex:0 0 auto;width:36px;height:36px;margin:0;border-radius:var(--
   :root{--bar-h:64px}
   body:has(#menu:not([hidden])){padding-bottom:calc(var(--bar-h) + env(safe-area-inset-bottom,0px))}
   body:has(#menu:not([hidden])) .tabbar{position:fixed;z-index:92;left:0;right:0;bottom:0;display:flex;padding-bottom:env(safe-area-inset-bottom,0px);background:var(--n-0);border-top:1px solid var(--n-200);box-shadow:0 -4px 16px -8px rgba(16,24,40,.18)}
-  .tabbar button{position:relative;flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:var(--bar-h);padding:0 2px;border:0;background:transparent;color:var(--n-600);font:inherit;font-size:var(--fs-xs);font-weight:600;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .tabbar button,.tabbar a{position:relative;flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:var(--bar-h);padding:0 2px;border:0;background:transparent;color:var(--n-600);font:inherit;font-size:var(--fs-xs);font-weight:600;text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
   .tabbar svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  @media(max-width:350px){.tabbar button,.tabbar a{font-size:11px}}
   .tabbar .active{color:var(--primary-700)}
-  .tabbar .active::before{content:"";position:absolute;top:-1px;left:22%;right:22%;height:4px;border-radius:0 0 4px 4px;background:#f59e0b}
-  .tabbar button:focus-visible{outline-offset:-3px}
+  .tabbar .homebtn.active i{box-shadow:0 0 0 2px #f59e0b,var(--sh-sm)}
+  .tabbar .active:not(.homebtn)::before{content:"";position:absolute;top:-1px;left:22%;right:22%;height:4px;border-radius:0 0 4px 4px;background:#f59e0b}
+  .tabbar button:focus-visible,.tabbar a:focus-visible{outline-offset:-3px}
+  .homebtn i{display:flex;align-items:center;justify-content:center;width:48px;height:48px;margin-top:-24px;border:3px solid var(--n-0);border-radius:50%;background:var(--fill);color:#fff;box-shadow:0 0 0 1px var(--n-200),var(--sh-sm)}
   .tabbar .menucount{position:absolute;top:6px;left:calc(50% + 6px);min-width:18px;padding:0 5px;font-size:11px;line-height:18px}
   /* More: a full page above the bar */
   body:has(#tabs:not([hidden])){overflow:hidden}
   .menulist{position:fixed;z-index:91;top:0;left:0;right:0;bottom:calc(var(--bar-h) + env(safe-area-inset-bottom,0px));width:auto;max-width:none;overflow-y:auto;overscroll-behavior:contain;padding:var(--s-5) var(--s-4);border:0;border-radius:0;box-shadow:none;background:var(--n-50)}
+  .menusite{display:none!important}
+  .menuname{padding:var(--s-3) var(--s-4) 0;color:var(--n-600);font-size:var(--fs-sm);font-weight:650}
   .menuhead{margin-bottom:var(--s-4);color:var(--n-900);font-size:28px;line-height:1.2}
   .menugroup{display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--n-200);border-radius:var(--r-xl);background:var(--n-0)}
   .menugroup+.menugroup{margin-top:var(--s-4);padding-top:0;border-top:1px solid var(--n-200)}
+  .menusite+.menugroup{margin-top:0}
   .menugroup:not(:has(button:not([hidden]):not([data-bar]),a)){display:none}
   .menulist .menuitem[data-bar]{display:none}
   .menulist .menuitem{min-height:68px;gap:var(--s-4);padding:var(--s-3) var(--s-4);border-radius:0;font-size:16px;font-weight:650}
@@ -388,6 +399,15 @@ p.note.full{margin:0}
 .docs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr));gap:var(--s-4);margin-top:var(--s-2)}
 .docs>*{min-width:0}
 .doc{position:relative;display:flex;flex-direction:column;min-width:0;padding:var(--s-5);background:var(--n-0);border:1.5px solid var(--n-400);border-radius:var(--r-xl);box-shadow:var(--sh-xs);overflow-wrap:anywhere;transition:box-shadow .2s var(--ease),border-color .2s var(--ease)}
+/* Saved (SavedUi.html): the bookmark on a card, and the button beside Search */
+.savebtn{position:absolute;top:var(--s-2);right:var(--s-2);display:flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;border:0;border-radius:var(--r-full);background:transparent;color:var(--n-500);cursor:pointer}
+.savebtn:hover{background:var(--n-100);color:var(--n-800)}
+.savebtn[aria-pressed="true"]{color:var(--primary-700)}
+.savebtn[aria-pressed="true"] svg{fill:currentColor}
+.savebtn svg,.savedtoggle svg{flex:none;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.savedtoggle{margin-left:auto}
+@media(max-width:350px){.khead .searchtoggle{padding:0 10px}}
+.savedtoggle svg{width:16px;height:16px;margin-left:-3px}
 .doc:hover{border-color:var(--n-500);box-shadow:var(--sh-md)}
 .doc h3{margin:var(--s-2) 0 var(--s-2);padding:0;border:0;font-size:var(--fs-md);font-weight:650;line-height:1.4;color:var(--n-900)}
 .doc .serial{display:flex;align-items:center;justify-content:center;align-self:center;min-width:40px;height:40px;margin:0 auto var(--s-3);padding:0 8px;border:1.5px solid var(--danger-600);border-radius:var(--r-full);background:var(--danger-50);color:var(--danger-600);font-size:var(--fs-md);font-weight:700;font-variant-numeric:tabular-nums;line-height:1}
@@ -551,7 +571,10 @@ dialog.msgbox p,#errorDialog p{margin:0 0 var(--s-4)}
 .lt-wrap{display:block}
 .lt-wrap>.sectionhead{margin-bottom:var(--s-1)}
 .lt-wrap>p.lt-meta{margin:0 0 var(--s-5)}
-.lt-bar{display:flex;flex-wrap:wrap;gap:var(--s-2);margin:0 0 var(--s-4)}
+.lt-bar{display:flex;flex-direction:column;gap:var(--s-3);margin:0 0 var(--s-4)}
+.lt-group{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2)}
+.lt-groupname{flex:0 0 96px;color:var(--n-600);font-size:var(--fs-sm);font-weight:650}
+@media(max-width:600px){.lt-groupname{flex-basis:100%}}
 .lt-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:var(--s-4)}
 .lt-card.lt-late{border-left:3px solid var(--danger-600)}
 .lt-meta{color:var(--n-500);font-size:var(--fs-sm);margin:3px 0;line-height:1.5}
@@ -761,7 +784,7 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
       <img class="logo" src="./icons/logo-192.png" alt="DIET Chamba logo" width="64" height="64">
       <div>
         <h1>DIET CHAMBA</h1>
-        <p>Staff area</p>
+        <p>Users’ area</p>
       </div>
     </div>
     <div id="who">Verifying your account…</div>
@@ -797,27 +820,33 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
       <div class="menu" id="menu" hidden>
         <nav class="menulist" id="tabs" aria-label="Menu" hidden>
           <div class="menuhead"><strong>More</strong></div>
-          <div class="menugroup">
-            <button type="button" class="menuitem active" data-tab="docsPanel" data-icon="docs" data-bar="Documents">Documents</button>
-            <button type="button" class="menuitem" data-tab="officePanel" id="officeTab" hidden data-icon="upload" data-hint="Add a document of your office">Upload for my office</button>
+          <div class="menugroup" aria-label="Documents and letters">
+            <button type="button" class="menuitem active" data-tab="docsPanel" data-icon="home" data-bar="Home" data-home>Documents</button>
+            <button type="button" class="menuitem" data-tab="officePanel" id="officeTab" hidden data-icon="upload" data-hint="Add a document of your office">Upload document</button>
             <button type="button" class="menuitem" data-tab="lettersPanel" data-icon="mail" data-bar="My letters">My letters</button>
             <button type="button" class="menuitem" data-tab="lettersPanel" data-newletter data-icon="write" data-bar="New letter">New letter</button>
+          </div>
+          <div class="menugroup" aria-label="Lists">
             <button type="button" class="menuitem" data-tab="dirPanel" id="dirTab" hidden data-icon="list" data-hint="Schools and offices of each block">DEO directory</button>
           </div>
         </nav>
       </div>
-      <a href="staff.html?switch=1" target="_top" title="Choose another Google account for the staff area. You stay signed in to your other Google apps.">Switch account</a>
-      <a class="signout" href="./" target="_top" title="Leave the staff area and go back to the public website">Exit to website</a>
+      <a class="switchsite" href="./" target="_top" title="Go to the public website. You stay signed in.">Public website</a>
+      <a href="staff.html?switch=1" target="_top" title="Choose another Google account for the users’ area. You stay signed in to your other Google apps.">Switch account</a>
+      <a class="signout" href="./" target="_top" title="Sign out on this device and go to the public website">Sign out</a>
     </div>
   </header>
-  <!-- The menu of the staff pages: shared by Admin.html and Members.html (included by
-     include_('MenuUi') right after the header). On a computer it is always there, on the left. On a
-     phone a bar at the bottom of the screen has the most used items (data-bar="short name") and
-     More, a full page with the other items, "Switch account" and "Exit to website".
-     Styles: Theme.html, section 3. Each page handles the item presses. -->
+  <!-- The menu of the users' area: shared by Admin.html and Members.html (included by
+     include_('MenuUi') right after the header). On a computer it is always there, on the left, in named
+     groups (aria-label of each .menugroup). On a phone a bar at the bottom of the screen has the most
+     used items (data-bar="short name"), Home (data-home: the documents) in the centre, the link to the
+     public website fourth, as "User login" is there, and More, a full page with the other items.
+     The website's own menu is index.html. Styles: Theme.html, section 3. Each page handles the item presses. -->
 <script>
   (function() {
     const ICONS = {
+      home: '<path d="M4 11.5 12 4l8 7.5M6 10v10h12V10"/>',
+      site: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5.5 5 12.5 0 18M12 3c-5 5.5-5 12.5 0 18"/>',
       docs: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
       upload: '<path d="M12 16V4M7 9l5-5 5 5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>',
       mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
@@ -834,18 +863,39 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
     const menu = document.getElementById('menu');
     const list = document.getElementById('tabs');
 
-    // The phone page's own copies of the header's account links.
+    // The link to the public website: first on the left of a computer (phones have it on the bar).
+    const site = document.querySelector('.acct > a.switchsite');
+    const toSite = document.createElement('div');
+    toSite.className = 'menugroup menusite';
+    const siteItem = site.cloneNode(true);
+    siteItem.classList.add('menuitem');
+    siteItem.dataset.icon = 'site';
+    toSite.appendChild(siteItem);
+    list.insertBefore(toSite, list.querySelector('.menugroup'));
+
+    // The menu's own copies of the header's account links.
     const account = document.createElement('div');
     account.className = 'menugroup menuaccount';
-    document.querySelectorAll('.acct > a').forEach(link => {
+    account.setAttribute('aria-label', 'Account');
+    document.querySelectorAll('.acct > a:not(.switchsite)').forEach(link => {
       const copy = link.cloneNode(true);
       copy.classList.add('menuitem');
-      const exit = link.classList.contains('signout');
-      copy.dataset.icon = exit ? 'exit' : 'account';
-      copy.dataset.hint = exit ? 'Back to the public documents' : 'Sign in with another Google account';
+      const out = link.classList.contains('signout');
+      copy.dataset.icon = out ? 'exit' : 'account';
+      copy.dataset.hint = out ? 'Ends your sign-in on this device' : 'Sign in with another Google account';
       account.appendChild(copy);
     });
     list.appendChild(account);
+
+    // The name of each group stands above it.
+    list.querySelectorAll('.menugroup[aria-label]').forEach(group => {
+      group.setAttribute('role', 'group');
+      const name = document.createElement('div');
+      name.className = 'menuname';
+      name.setAttribute('aria-hidden', 'true');
+      name.textContent = group.getAttribute('aria-label');
+      group.prepend(name);
+    });
 
     list.querySelectorAll('[data-icon]').forEach(item => {
       const label = item.textContent.trim();
@@ -881,10 +931,34 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
       button.addEventListener('click', () => { item.click(); window.scrollTo(0, 0); });
       return { item: item, button: button };
     });
+    // My letters first, on both pages.
+    const letters = barItems.find(x => x.item.dataset.icon === 'mail');
+    if (letters) bar.prepend(letters.button);
+    // Home goes to the centre, as a round button; the public website after it.
+    const home = barItems.find(x => 'home' in x.item.dataset).button;
+    home.classList.add('homebtn');
+    const round = document.createElement('i');
+    home.prepend(round);
+    round.appendChild(home.querySelector('svg'));
+    bar.appendChild(home);
+    const siteButton = site.cloneNode(false);
+    siteButton.className = '';
+    siteButton.setAttribute('aria-label', 'Public website');
+    siteButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS.site + '</svg><span>Website</span>';
+    bar.appendChild(siteButton);
     const more = barButton('more', 'More');
     more.setAttribute('aria-expanded', 'false');
     more.addEventListener('click', () => window.setMenuOpen(list.hidden, true));
     document.body.appendChild(bar);
+
+    // Leaving with a form part filled: ask first. A chosen file counts even where its own box is hidden
+    // behind a drop area.
+    [siteItem, siteButton].forEach(link => link.addEventListener('click', event => {
+      const seen = x => (x.type === 'file' ? x.form : x).getClientRects().length > 0;
+      const typed = Array.from(document.querySelectorAll('form input,form textarea')).some(x =>
+        !/^(checkbox|radio|hidden|search|date|button|submit)$/.test(x.type) && seen(x) && x.value.trim() && x.value !== x.defaultValue);
+      if (typed && !confirm('Go to the public website? What you have filled in on this page is lost.')) event.preventDefault();
+    }));
 
     // The open page is marked on the bar: More while it is open, or for a section that is under it.
     let current = null;
@@ -971,6 +1045,79 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
   })();
 </script>
 
+  <!-- Saved documents on the staff pages (Admin.html and Members.html): a bookmark on each card and a
+     Saved button beside Search that shows only those. The list is kept on this device alone, under
+     the name the public website used before documents moved here, so older bookmarks are still there. -->
+<script>
+  const Saved = (function() {
+    const KEY = 'diet-chamba-saved-v1';
+    const ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4.5L6 21z"/></svg>';
+    const safe = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+    let ids = [];
+    let only = false;
+    let toggle = null;
+    let changed = () => {};
+
+    function read() {
+      try {
+        const list = JSON.parse(localStorage.getItem(KEY) || '[]');
+        ids = Array.isArray(list) ? list.map(String) : [];
+      } catch (e) { /* storage blocked: kept until the page closes */ }
+    }
+    const has = d => ids.includes(String(d.id));
+
+    function mark(button) {
+      const on = ids.includes(button.dataset.save);
+      button.setAttribute('aria-pressed', String(on));
+      button.title = on ? 'Remove from Saved' : 'Save on this device';
+    }
+
+    /** Puts the Saved button beside Search, after ListTools.mount(host). */
+    function mount(host, onChange) {
+      changed = onChange;
+      const search = host.querySelector('[data-k="stoggle"]');
+      toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'searchtoggle savedtoggle';
+      toggle.innerHTML = ICON + 'Saved';
+      toggle.setAttribute('aria-pressed', 'false');
+      toggle.addEventListener('click', () => {
+        only = !only;
+        toggle.classList.toggle('on', only);
+        toggle.setAttribute('aria-pressed', String(only));
+        changed();
+      });
+      search.before(toggle);
+    }
+
+    document.addEventListener('click', event => {
+      const button = event.target.closest && event.target.closest('[data-save]');
+      if (!button) return;
+      read();   // another tab may have changed the list
+      const i = ids.indexOf(button.dataset.save);
+      if (i === -1) ids.push(button.dataset.save); else ids.splice(i, 1);
+      try { localStorage.setItem(KEY, JSON.stringify(ids)); } catch (e) { /* kept until the page closes */ }
+      if (only) changed(); else mark(button);
+    });
+    window.addEventListener('storage', event => {
+      if (event.key !== KEY) return;
+      read();
+      if (only) changed(); else document.querySelectorAll('[data-save]').forEach(mark);
+    });
+    read();
+
+    return {
+      mount: mount,
+      /** The list to show: all of it, or only the saved ones while Saved is on. */
+      filter: list => only ? list.filter(has) : list,
+      /** The bookmark for a card. */
+      button: d => `<button type="button" class="savebtn" data-save="${safe(d.id)}" aria-pressed="${has(d)}" aria-label="Save ${safe(d.title)}" title="${has(d) ? 'Remove from Saved' : 'Save on this device'}">${ICON}</button>`,
+      /** What to say when the list is empty because nothing in it is saved, else ''. */
+      emptyText: list => only && !list.some(has) ? 'Nothing saved here yet. Press Saved again to see every document, then press the bookmark on the ones to keep. They are saved on this device only.' : ''
+    };
+  })();
+</script>
+
 
   <main>
     <section id="dirPanel" hidden>
@@ -1028,7 +1175,7 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
     </section>
     <section id="officePanel" hidden>
       <div class="panel">
-        <h2>Upload for my office</h2>
+        <h2>Upload a document of my office</h2>
         <p class="meta" id="ofName"></p>
         <form id="ofForm" autocomplete="off">
           <div class="form">
@@ -1126,7 +1273,7 @@ function renderLetterTrail(steps, opts) {
       ((opts.publish || opts.edit) && l.id ? '<div class="lt-docact">' +
         (opts.edit ? '<button type="button" class="btn secondary small" data-action="edit" data-id="' + esc(l.id) + '" aria-label="Edit ' + esc(l.title) + '">Edit</button>' : '') +
         (opts.publish ? '<select class="visSelect" data-id="' + esc(l.id) + '" data-status="' + esc(l.status) + '" aria-label="Visibility of ' + esc(l.title) + '">' +
-          ['Public', 'Private'].map(v => '<option' + (v === l.visibility ? ' selected' : '') + '>' + v + '</option>').join('') + '</select>' +
+          ['All users', 'Private'].map(v => '<option' + (v === l.visibility ? ' selected' : '') + '>' + v + '</option>').join('') + '</select>' +
           '<button type="button" class="btn secondary small" data-action="status" data-id="' + esc(l.id) +
           '" data-value="' + esc(l.visibility) + '" data-status="' + (l.status === 'Published' ? 'Draft' : 'Published') + '">' +
           (l.status === 'Published' ? 'Unpublish' : 'Publish') + '</button>' : '') + '</div>' : '') + '</li>').join('');
@@ -1251,17 +1398,22 @@ document.addEventListener('DOMContentLoaded', function() {
   function render() {
     const L = lists();
     const jobs = clerkJobs();
-    const tabs = [['todo', 'To do'], ['review', 'To review'], ['assigned', 'Assigned by me'], ['done', 'Done']];
-    if (L.issue.length) tabs.push(['issue', 'To issue']);
-    if (data.isManager) tabs.push(['all', 'All letters'], ['overdue', 'Overdue'], ['people', 'Pending by coordinator']);
+    // Three groups: the person's own work, the whole office and the registers. Most people have the
+    // first one only, and then its name is not shown.
+    const own = [['todo', 'To do'], ['review', 'To review'], ['assigned', 'Assigned by me'], ['done', 'Done']];
+    if (L.issue.length) own.splice(2, 0, ['issue', 'To issue']);
+    const groups = [['My work', own]];
+    if (data.isManager) groups.push(['Whole office', [['all', 'All letters'], ['overdue', 'Overdue'], ['people', 'By coordinator']]]);
     // The diary and despatch coordinator (and Publishers / Administrators) keep the two registers.
     if (data.isManager || data.isClerk) {
       const noDy = (data.diary || []).filter(d => !d.no).length;
       const toIssue = (data.register || []).filter(d => !d.issued).length;
-      tabs.push(['diary', 'Diary register' + (noDy ? ' (' + noDy + ' without no.)' : '')], ['register', 'Despatch register' + (toIssue ? ' (' + toIssue + ' to issue)' : '')]);
+      groups.push(['Registers', [['diary', 'Diary' + (noDy ? ' (' + noDy + ' without no.)' : '')], ['register', 'Despatch' + (toIssue ? ' (' + toIssue + ' to issue)' : '')]]]);
     }
-    $('ltBar').innerHTML = tabs.map(([k, label]) =>
-      `<button type="button" class="lt-chip${view === k ? ' on' : ''}" data-ltview="${k}">${label}${k === 'people' || k === 'register' || k === 'diary' ? '' : ' (' + (L[k].length + (k === 'todo' ? jobs.length : 0)) + ')'}</button>`).join('');
+    const chip = ([k, label]) =>
+      `<button type="button" class="lt-chip${view === k ? ' on' : ''}" data-ltview="${k}" aria-pressed="${view === k}">${label}${k === 'people' || k === 'register' || k === 'diary' ? '' : ' (' + (L[k].length + (k === 'todo' ? jobs.length : 0)) + ')'}</button>`;
+    $('ltBar').innerHTML = groups.map(([name, chips]) =>
+      `<div class="lt-group" role="group" aria-label="${name}">${groups.length > 1 ? `<span class="lt-groupname" aria-hidden="true">${name}</span>` : ''}${chips.map(chip).join('')}</div>`).join('');
     $('ltCount').textContent = L.todo.length + jobs.length ? (L.todo.length + jobs.length) + ' waiting for your action' : '';
     const pending = L.todo.length + L.review.length + L.issue.filter(i => i.mine).length + jobs.length;
     document.querySelectorAll('[data-tab="letters"]:not([data-newletter]), [data-tab="lettersPanel"]:not([data-newletter])').forEach(b => {
@@ -1921,7 +2073,7 @@ document.addEventListener('DOMContentLoaded', function() {
           ${(data.despatchClerks || []).length && !i.isSchool ? `<label class="lt-full" id="ltEmailDespatchBox" style="flex-direction:row;font-weight:400;align-items:center;gap:6px"><input type="checkbox" id="ltEmailDespatch" checked> Email the letter(s) I wrote to ${e(data.despatchClerks.map(p => p.name).join(', '))} (Dispatch) for dispatch numbers</label>` : ''}
           <p class="lt-full lt-meta" style="margin:0"><span id="ltSavedNote">Each letter is saved on the website as a private draft linked to this letter. </span>${i.isReply
             ? (i.isSchool && !i.ownOffice ? 'Your reply goes to DIET Chamba, who will accept it or return it with a comment.' : 'Your reply then waits in “My letters” (To review): press Close there to approve it for issue.')
-            : 'A Publisher can publish it if it should be on the website.'}</p>
+            : 'A Publisher can publish it if others should see it.'}</p>
         </div>
         <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltActBtn" hidden>${i.isReply ? 'Send reply' : 'Send for review'}</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div>
       </form><p id="ltDlgMsg" class="lt-msg"></p>`);
@@ -2942,7 +3094,7 @@ var ListTools = (function() {
     let canAssign = false;   // the DIET Principal, school heads and managers (Assign.gs)
     let scope = 'all';   // 'restricted' or 'all'
 
-    // "Private" shows the staff-only documents; "All Documents" adds the public ones; "My office"
+    // "Private" shows the documents ticked for some; "All Documents" adds those for all users; "My office"
     // is an Office Head's own office's, drafts too.
     function scopedDocs() { return scope === 'office' ? allDocs.filter(d => officeDocs[d.id]) : scope === 'all' ? allDocs : allDocs.filter(d => !d.isPublic); }
     function setScope(next) {
@@ -3018,15 +3170,15 @@ var ListTools = (function() {
     }
 
     function renderDocs() {
-      const docs = ListTools.apply(scopedDocs(), d =>
+      const docs = ListTools.apply(Saved.filter(scopedDocs()), d =>
         [d.title, d.category, d.intervention, d.coordinator, d.referenceNumber, d.description, d.sender, d.addressedTo, d.uploadedBy, d.uploaderEmail, d.issueDate].join(' '));
 
       document.getElementById('count').textContent = docs.length + ' document(s)';
       const fact = (label, value) => value ? `<div><dt>${label}</dt><dd>${esc(value)}</dd></div>` : '';
       document.getElementById('docs').innerHTML = docs.length ? docs.map(d => `
         <article class="doc">
-          ${CardKit.serialHtml(d)}
-          <div class="tags">${officeTags(d)}${d.isPublic || (officeDocs[d.id] || {}).visibility === 'Public' ? '' : '<span class="tag vis">Private</span>'}${d.category ? `<span class="tag">${esc(d.category)}</span>` : ''}${d.intervention ? `<span class="tag soft">${esc(d.intervention)}</span>` : ''}</div>
+          ${Saved.button(d)}${CardKit.serialHtml(d)}
+          <div class="tags">${officeTags(d)}<span class="tag vis">${d.isPublic || (officeDocs[d.id] || {}).visibility === 'All users' ? 'All users' : 'Private'}</span>${d.category ? `<span class="tag">${esc(d.category)}</span>` : ''}${d.intervention ? `<span class="tag soft">${esc(d.intervention)}</span>` : ''}</div>
           <h3>${esc(d.title)}</h3>
           <dl class="facts">${fact('Office', d.office)}${fact('Dated:', d.issueDate)}${fact('Ref. no.', d.referenceNumber)}${fact('From', d.sender)}${fact('To', d.addressedTo)}${fact('For', officeFor(d.id))}</dl>
           ${d.description ? `<p class="desc">${esc(d.description)}</p>` : ''}
@@ -3034,13 +3186,14 @@ var ListTools = (function() {
           ${CardKit.trailHtml(d)}
           <div class="actions">
             <a class="btn" href="${esc(d.viewUrl)}" target="_blank" rel="noopener noreferrer" aria-label="View ${esc(d.title)} (opens in a new tab)">View</a>
+            ${d.altUrl ? `<a class="btn secondary" href="${esc(d.altUrl)}" target="_blank" rel="noopener noreferrer">Alternate link</a>` : ''}
             ${canAssign ? LetterActions.buttons(d, d.assigned).join('') : ''}
             ${officeButtons(d.id)}
           </div>
           ${CardKit.uploaderHtml(d.uploadedBy, d.uploaderEmail, d.uploadedAt)}
         </article>`).join('') :
-        (scope === 'office' && !scopedDocs().length ? '<div class="empty">Your office has no documents yet. Press Upload for my office in the menu (on a phone, under More).</div>'
-          : scope === 'restricted' && !scopedDocs().length ? '<div class="empty">There are no Private documents for you yet. Press All Documents to see the public ones.</div>' : '<div class="empty">No documents to show. Try another keyword, category or date, or check back later.</div>');
+        (Saved.emptyText(scopedDocs()) ? `<div class="empty">${Saved.emptyText(scopedDocs())}</div>` : scope === 'office' && !scopedDocs().length ? '<div class="empty">Your office has no documents yet. Press Upload document in the menu (on a phone, under More).</div>'
+          : scope === 'restricted' && !scopedDocs().length ? '<div class="empty">There are no Private documents for you yet. Press All Documents to see the ones for all users.</div>' : '<div class="empty">No documents to show. Try another keyword, category or date, or check back later.</div>');
     }
 
     function esc(value) {
@@ -3050,6 +3203,7 @@ var ListTools = (function() {
     }
 
     ListTools.mount(document.getElementById('listTools'), renderDocs);
+    Saved.mount(document.getElementById('listTools'), renderDocs);
     document.querySelector('.scope').addEventListener('click', event => {
       const b = event.target.closest('button[data-scope]');
       if (b && b.dataset.scope !== scope) setScope(b.dataset.scope);
@@ -3090,11 +3244,11 @@ var ListTools = (function() {
     }
     // The choices of "Who can see it". c: what is chosen now (one of officeDocs).
     function whoHtml(name, c) {
-      const now = c.visibility === 'Public' ? 'public' : c.who;
+      const now = c.visibility === 'All users' ? 'all' : c.who;
       const row = (value, label, note, off) => `<label class="checkline"><input type="radio" name="${name}" value="${value}"${now === value ? ' checked' : ''}${off ? ' disabled' : ''}> <span>${label}${note ? `<br><span class="meta">${note}</span>` : ''}</span></label>`;
       return '<div class="whobox">' +
-        row('public', 'Everyone, on the public website', c.locked ? 'DIET made this private. Only an Administrator or Publisher can make it public.' : 'It appears there as soon as it is published.', c.locked) +
-        (c.who === 'groups' && c.visibility !== 'Public' ? row('groups', 'As it is now: ' + esc(c.groups.join(', ')), '') : '') +
+        row('all', 'All users: everyone who can sign in', c.locked ? 'DIET made this private. Only an Administrator or Publisher can open it to all users.' : 'Every office, block and school with a sign-in. The public cannot see it.', c.locked) +
+        (c.who === 'groups' && c.visibility !== 'All users' ? row('groups', 'As it is now: ' + esc(c.groups.join(', ')), '') : '') +
         row('staff', 'All staff of ' + esc(office.name), '') +
         row('chosen', 'Only the staff I choose', office.staff.length ? '' : 'Nobody else of your office is in the Staff list yet.', !office.staff.length) +
         `<div class="whopeople"${now === 'chosen' ? '' : ' hidden'}>` + office.staff.map(p =>
@@ -3106,8 +3260,8 @@ var ListTools = (function() {
       if (!r) throw new Error('Choose who can see it.');
       const emails = Array.from(box.querySelectorAll('.whopeople input:checked')).map(x => x.value);
       if (r.value === 'chosen' && !emails.length) throw new Error('Tick at least one person of your staff.');
-      return { visibility: r.value === 'public' ? 'Public' : 'Private',
-        privacy: r.value === 'public' || r.value === 'groups' ? null : { who: r.value, emails: r.value === 'chosen' ? emails : [] } };
+      return { visibility: r.value === 'all' ? 'All users' : 'Private',
+        privacy: r.value === 'all' || r.value === 'groups' ? null : { who: r.value, emails: r.value === 'chosen' ? emails : [] } };
     }
     document.addEventListener('change', ev => {
       const box = ev.target.type === 'radio' && ev.target.closest('.whobox');
@@ -3116,12 +3270,11 @@ var ListTools = (function() {
     function officeTags(d) {
       const c = officeDocs[d.id];
       if (!c) return '';
-      return `<span class="tag ${c.status === 'Published' ? 'live' : 'draft'}">${esc(c.status || 'Draft')}</span>` +
-        (c.visibility === 'Public' && !d.isPublic ? '<span class="tag vis">Public</span>' : '');
+      return `<span class="tag ${c.status === 'Published' ? 'live' : 'draft'}">${esc(c.status || 'Draft')}</span>`;
     }
     function officeFor(id) {
       const c = officeDocs[id];
-      if (!c || c.visibility === 'Public') return '';
+      if (!c || c.visibility === 'All users') return '';
       return c.who === 'staff' ? 'all staff' : c.who === 'head' ? 'Office Head only' : c.who === 'groups' ? c.groups.join(', ')
         : c.emails.map(e => ((office.staff.find(p => p.email === e) || {}).name) || e).join(', ') || 'nobody chosen is still here';
     }
@@ -3473,7 +3626,7 @@ var ListTools = (function() {
       if (STAFF_SESSION && google.script.history) google.script.history.replace(null, { page: 'members', s: STAFF_SESSION });
     } catch (e) { /* the page still works; Reload just asks to resubmit */ }
 
-    // Documents shared, published or made public by staff show up without Reload: the list is
+    // Documents shared, published or opened to all users by staff show up without Reload: the list is
     // read again when the server says something was saved (StaffFresh, asked every 30 seconds,
     // LettersUi.html), at least every 10 minutes while the page is in view, and when the person
     // comes back to it.

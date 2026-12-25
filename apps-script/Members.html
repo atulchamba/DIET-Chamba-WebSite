@@ -24,7 +24,7 @@
       <img class="logo" src="https://atulchamba.github.io/DIET-Chamba-WebSite/icons/logo-192.png" alt="DIET Chamba logo" width="64" height="64">
       <div>
         <h1>DIET CHAMBA</h1>
-        <p>Staff area</p>
+        <p>Users’ area</p>
       </div>
     </div>
     <div id="who">Verifying your account…</div>
@@ -33,20 +33,24 @@
       <div class="menu" id="menu" hidden>
         <nav class="menulist" id="tabs" aria-label="Menu" hidden>
           <div class="menuhead"><strong>More</strong></div>
-          <div class="menugroup">
-            <button type="button" class="menuitem active" data-tab="docsPanel" data-icon="docs" data-bar="Documents">Documents</button>
-            <button type="button" class="menuitem" data-tab="officePanel" id="officeTab" hidden data-icon="upload" data-hint="Add a document of your office">Upload for my office</button>
+          <div class="menugroup" aria-label="Documents and letters">
+            <button type="button" class="menuitem active" data-tab="docsPanel" data-icon="home" data-bar="Home" data-home>Documents</button>
+            <button type="button" class="menuitem" data-tab="officePanel" id="officeTab" hidden data-icon="upload" data-hint="Add a document of your office">Upload document</button>
             <button type="button" class="menuitem" data-tab="lettersPanel" data-icon="mail" data-bar="My letters">My letters</button>
             <button type="button" class="menuitem" data-tab="lettersPanel" data-newletter data-icon="write" data-bar="New letter">New letter</button>
+          </div>
+          <div class="menugroup" aria-label="Lists">
             <button type="button" class="menuitem" data-tab="dirPanel" id="dirTab" hidden data-icon="list" data-hint="Schools and offices of each block">DEO directory</button>
           </div>
         </nav>
       </div>
-      <a href="<?= switchUrl ?>" target="_top" title="Choose another Google account for the staff area. You stay signed in to your other Google apps.">Switch account</a>
-      <a class="signout" href="https://atulchamba.github.io/DIET-Chamba-WebSite/" target="_top" title="Leave the staff area and go back to the public website">Exit to website</a>
+      <a class="switchsite" href="https://atulchamba.github.io/DIET-Chamba-WebSite/" target="_top" title="Go to the public website. You stay signed in.">Public website</a>
+      <a href="<?= switchUrl ?>" target="_top" title="Choose another Google account for the users’ area. You stay signed in to your other Google apps.">Switch account</a>
+      <a class="signout" href="https://atulchamba.github.io/DIET-Chamba-WebSite/" target="_top" title="Sign out on this device and go to the public website">Sign out</a>
     </div>
   </header>
   <?!= include_('MenuUi') ?>
+  <?!= include_('SavedUi') ?>
 
   <main>
     <section id="dirPanel" hidden>
@@ -104,7 +108,7 @@
     </section>
     <section id="officePanel" hidden>
       <div class="panel">
-        <h2>Upload for my office</h2>
+        <h2>Upload a document of my office</h2>
         <p class="meta" id="ofName"></p>
         <form id="ofForm" autocomplete="off">
           <div class="form">
@@ -460,7 +464,7 @@ var ListTools = (function() {
     let canAssign = false;   // the DIET Principal, school heads and managers (Assign.gs)
     let scope = 'all';   // 'restricted' or 'all'
 
-    // "Private" shows the staff-only documents; "All Documents" adds the public ones; "My office"
+    // "Private" shows the documents ticked for some; "All Documents" adds those for all users; "My office"
     // is an Office Head's own office's, drafts too.
     function scopedDocs() { return scope === 'office' ? allDocs.filter(d => officeDocs[d.id]) : scope === 'all' ? allDocs : allDocs.filter(d => !d.isPublic); }
     function setScope(next) {
@@ -536,15 +540,15 @@ var ListTools = (function() {
     }
 
     function renderDocs() {
-      const docs = ListTools.apply(scopedDocs(), d =>
+      const docs = ListTools.apply(Saved.filter(scopedDocs()), d =>
         [d.title, d.category, d.intervention, d.coordinator, d.referenceNumber, d.description, d.sender, d.addressedTo, d.uploadedBy, d.uploaderEmail, d.issueDate].join(' '));
 
       document.getElementById('count').textContent = docs.length + ' document(s)';
       const fact = (label, value) => value ? `<div><dt>${label}</dt><dd>${esc(value)}</dd></div>` : '';
       document.getElementById('docs').innerHTML = docs.length ? docs.map(d => `
         <article class="doc">
-          ${CardKit.serialHtml(d)}
-          <div class="tags">${officeTags(d)}${d.isPublic || (officeDocs[d.id] || {}).visibility === 'Public' ? '' : '<span class="tag vis">Private</span>'}${d.category ? `<span class="tag">${esc(d.category)}</span>` : ''}${d.intervention ? `<span class="tag soft">${esc(d.intervention)}</span>` : ''}</div>
+          ${Saved.button(d)}${CardKit.serialHtml(d)}
+          <div class="tags">${officeTags(d)}<span class="tag vis">${d.isPublic || (officeDocs[d.id] || {}).visibility === 'All users' ? 'All users' : 'Private'}</span>${d.category ? `<span class="tag">${esc(d.category)}</span>` : ''}${d.intervention ? `<span class="tag soft">${esc(d.intervention)}</span>` : ''}</div>
           <h3>${esc(d.title)}</h3>
           <dl class="facts">${fact('Office', d.office)}${fact('Dated:', d.issueDate)}${fact('Ref. no.', d.referenceNumber)}${fact('From', d.sender)}${fact('To', d.addressedTo)}${fact('For', officeFor(d.id))}</dl>
           ${d.description ? `<p class="desc">${esc(d.description)}</p>` : ''}
@@ -552,13 +556,14 @@ var ListTools = (function() {
           ${CardKit.trailHtml(d)}
           <div class="actions">
             <a class="btn" href="${esc(d.viewUrl)}" target="_blank" rel="noopener noreferrer" aria-label="View ${esc(d.title)} (opens in a new tab)">View</a>
+            ${d.altUrl ? `<a class="btn secondary" href="${esc(d.altUrl)}" target="_blank" rel="noopener noreferrer">Alternate link</a>` : ''}
             ${canAssign ? LetterActions.buttons(d, d.assigned).join('') : ''}
             ${officeButtons(d.id)}
           </div>
           ${CardKit.uploaderHtml(d.uploadedBy, d.uploaderEmail, d.uploadedAt)}
         </article>`).join('') :
-        (scope === 'office' && !scopedDocs().length ? '<div class="empty">Your office has no documents yet. Press Upload for my office in the menu (on a phone, under More).</div>'
-          : scope === 'restricted' && !scopedDocs().length ? '<div class="empty">There are no Private documents for you yet. Press All Documents to see the public ones.</div>' : '<div class="empty">No documents to show. Try another keyword, category or date, or check back later.</div>');
+        (Saved.emptyText(scopedDocs()) ? `<div class="empty">${Saved.emptyText(scopedDocs())}</div>` : scope === 'office' && !scopedDocs().length ? '<div class="empty">Your office has no documents yet. Press Upload document in the menu (on a phone, under More).</div>'
+          : scope === 'restricted' && !scopedDocs().length ? '<div class="empty">There are no Private documents for you yet. Press All Documents to see the ones for all users.</div>' : '<div class="empty">No documents to show. Try another keyword, category or date, or check back later.</div>');
     }
 
     function esc(value) {
@@ -568,6 +573,7 @@ var ListTools = (function() {
     }
 
     ListTools.mount(document.getElementById('listTools'), renderDocs);
+    Saved.mount(document.getElementById('listTools'), renderDocs);
     document.querySelector('.scope').addEventListener('click', event => {
       const b = event.target.closest('button[data-scope]');
       if (b && b.dataset.scope !== scope) setScope(b.dataset.scope);
@@ -608,11 +614,11 @@ var ListTools = (function() {
     }
     // The choices of "Who can see it". c: what is chosen now (one of officeDocs).
     function whoHtml(name, c) {
-      const now = c.visibility === 'Public' ? 'public' : c.who;
+      const now = c.visibility === 'All users' ? 'all' : c.who;
       const row = (value, label, note, off) => `<label class="checkline"><input type="radio" name="${name}" value="${value}"${now === value ? ' checked' : ''}${off ? ' disabled' : ''}> <span>${label}${note ? `<br><span class="meta">${note}</span>` : ''}</span></label>`;
       return '<div class="whobox">' +
-        row('public', 'Everyone, on the public website', c.locked ? 'DIET made this private. Only an Administrator or Publisher can make it public.' : 'It appears there as soon as it is published.', c.locked) +
-        (c.who === 'groups' && c.visibility !== 'Public' ? row('groups', 'As it is now: ' + esc(c.groups.join(', ')), '') : '') +
+        row('all', 'All users: everyone who can sign in', c.locked ? 'DIET made this private. Only an Administrator or Publisher can open it to all users.' : 'Every office, block and school with a sign-in. The public cannot see it.', c.locked) +
+        (c.who === 'groups' && c.visibility !== 'All users' ? row('groups', 'As it is now: ' + esc(c.groups.join(', ')), '') : '') +
         row('staff', 'All staff of ' + esc(office.name), '') +
         row('chosen', 'Only the staff I choose', office.staff.length ? '' : 'Nobody else of your office is in the Staff list yet.', !office.staff.length) +
         `<div class="whopeople"${now === 'chosen' ? '' : ' hidden'}>` + office.staff.map(p =>
@@ -624,8 +630,8 @@ var ListTools = (function() {
       if (!r) throw new Error('Choose who can see it.');
       const emails = Array.from(box.querySelectorAll('.whopeople input:checked')).map(x => x.value);
       if (r.value === 'chosen' && !emails.length) throw new Error('Tick at least one person of your staff.');
-      return { visibility: r.value === 'public' ? 'Public' : 'Private',
-        privacy: r.value === 'public' || r.value === 'groups' ? null : { who: r.value, emails: r.value === 'chosen' ? emails : [] } };
+      return { visibility: r.value === 'all' ? 'All users' : 'Private',
+        privacy: r.value === 'all' || r.value === 'groups' ? null : { who: r.value, emails: r.value === 'chosen' ? emails : [] } };
     }
     document.addEventListener('change', ev => {
       const box = ev.target.type === 'radio' && ev.target.closest('.whobox');
@@ -634,12 +640,11 @@ var ListTools = (function() {
     function officeTags(d) {
       const c = officeDocs[d.id];
       if (!c) return '';
-      return `<span class="tag ${c.status === 'Published' ? 'live' : 'draft'}">${esc(c.status || 'Draft')}</span>` +
-        (c.visibility === 'Public' && !d.isPublic ? '<span class="tag vis">Public</span>' : '');
+      return `<span class="tag ${c.status === 'Published' ? 'live' : 'draft'}">${esc(c.status || 'Draft')}</span>`;
     }
     function officeFor(id) {
       const c = officeDocs[id];
-      if (!c || c.visibility === 'Public') return '';
+      if (!c || c.visibility === 'All users') return '';
       return c.who === 'staff' ? 'all staff' : c.who === 'head' ? 'Office Head only' : c.who === 'groups' ? c.groups.join(', ')
         : c.emails.map(e => ((office.staff.find(p => p.email === e) || {}).name) || e).join(', ') || 'nobody chosen is still here';
     }
@@ -991,7 +996,7 @@ var ListTools = (function() {
       if (STAFF_SESSION && google.script.history) google.script.history.replace(null, { page: 'members', s: STAFF_SESSION });
     } catch (e) { /* the page still works; Reload just asks to resubmit */ }
 
-    // Documents shared, published or made public by staff show up without Reload: the list is
+    // Documents shared, published or opened to all users by staff show up without Reload: the list is
     // read again when the server says something was saved (StaffFresh, asked every 30 seconds,
     // LettersUi.html), at least every 10 minutes while the page is in view, and when the person
     // comes back to it.

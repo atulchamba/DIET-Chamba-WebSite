@@ -324,9 +324,9 @@ function askDiaryNumber_(actor, d, blob) {
     if (d.referenceNumber) lines.push('Letter No.: ' + d.referenceNumber);
     if (dated) lines.push('Dated: ' + dated);
     if (d.sender) lines.push('From: ' + d.sender);
-    lines.push('', attach ? 'The letter is attached.' : 'The file is too large to attach; open it in the staff area.',
+    lines.push('', attach ? 'The letter is attached.' : 'The file is too large to attach; open it in the users’ area.',
       '', 'Enter it in the office diary, then open "My letters" > Diary register, press "Add diary no." next to it and type the number.',
-      '', 'Staff area: ' + lettersLink_(), '', 'This is an automatic message from the DIET Chamba website.');
+      '', 'Users’ area: ' + lettersLink_(), '', 'This is an automatic message from the DIET Chamba website.');
     const options = { name: 'DIET Chamba WebSite' };
     if (attach) options.attachments = [blob];
     sendWebsiteMail_(to.join(','), '[DIET Chamba] Diary number needed: ' + String(d.title).slice(0, 150), lines.join('\n'), options);

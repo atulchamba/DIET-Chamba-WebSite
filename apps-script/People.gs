@@ -338,8 +338,8 @@ function checkAccess(email) {
   if (role) lines.push('Role ' + role + ': signs in to the administration area and sees every document.');
   if (m && m.group) {
     lines.push('In the ' + m.group + ' group' + (m.block ? ' (' + m.block + ' block)' : '') + ': ' +
-      (m.group === DIET_GROUP ? 'signs in to the Staff area and sees the Private documents ticked for DIET.'
-        : 'signs in to the Staff area and sees the Private documents ticked for ' + m.group + '.'));
+      (m.group === DIET_GROUP ? 'signs in to the Users’ area and sees the Private documents ticked for DIET.'
+        : 'signs in to the Users’ area and sees the Private documents ticked for ' + m.group + '.'));
     lines.push(m.source === INTERVENTIONS_SOURCE ? 'Added automatically: their email is in the Interventions sheet.'
       : m.source === DIRECTORY_SOURCE ? 'Added automatically from the DEO directory.' : 'Added by an administrator.');
   }
@@ -702,7 +702,6 @@ function changePersonEmail(oldEmail, newEmail) {
   if (m.role === 'Administrator') extra += applySheetLocks_();
   refreshAccessListQuietly_();
   shareWithHeadsNow_();
-  clearPublicCache_();
   return {
     email: newEmail,
     message: (m.name || oldEmail) + ' now uses ' + newEmail + '. ' + oldEmail + ' can no longer sign in.' + extra +
