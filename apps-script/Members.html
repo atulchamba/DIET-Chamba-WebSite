@@ -27,7 +27,8 @@
         <p>Staff area</p>
       </div>
     </div>
-    <div class="badge" id="who">Verifying your account…</div>
+    <div id="who">Verifying your account…</div>
+    <?!= include_('SignedInUi') ?>
     <div class="acct">
       <div class="menu" id="menu" hidden>
         <button type="button" class="menubtn" id="menuBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="tabs" title="Documents, letters and other staff work">☰ Menu</button>
@@ -476,6 +477,7 @@ var ListTools = (function() {
         .withSuccessHandler(data => {
           lastStamp = String(data.stamp || '');
           canAssign = !!data.canAssign;
+          showSignedIn(data);   // on a quiet re-read too, so a changed name or group shows
           if (quiet) {
             // A quiet re-read (see keepFresh): only the list changes, nothing the person is doing.
             allDocs = data.documents || [];
@@ -487,8 +489,6 @@ var ListTools = (function() {
           firstLoadDone = true;
           allDocs = data.documents || [];
           setOffice(data);
-          document.getElementById('who').textContent = 'Signed in as ' + data.email +
-            ((data.groups || []).length ? ' · ' + data.groups.join(', ') : '') + (data.office ? ' · Office Head' : '');
           allCats = data.categories || [];
           // Start on every document this person may open, newest first (user, 25 Dec 2026).
           setScope('all');

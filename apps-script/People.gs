@@ -213,6 +213,26 @@ function getPeople_() {
 }
 
 /**
+ * The signed-in person for the header of the staff pages, read from the Staff sheet:
+ * { name, designation, office, role, head }. office: "DIET Chamba", the school, or the BPO/BEEO office.
+ */
+function signedInDetails_(email) {
+  const e = normaliseEmail_(email);
+  const p = getPeople_().find(function(x) { return x.email === e; });
+  if (!p) return { name: peopleNames_()[e] || '', designation: '', office: '', role: '', head: false };
+  const key = officeKeyOf_(p);
+  return {
+    name: p.name,
+    designation: p.designation,
+    office: key.indexOf('SCHOOL:') === 0 && p.school ? p.school
+      : key ? officeName_(key)
+      : p.school || (p.block ? 'Block ' + p.block : ''),
+    role: p.role,
+    head: !!officeHead_(e)
+  };
+}
+
+/**
  * A person's contact details, checked: { designation, mobile, school, udise }.
  * required: designation and mobile must be filled in (the Add a person form).
  */

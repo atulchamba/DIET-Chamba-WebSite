@@ -1,0 +1,27 @@
+<!-- The signed-in person's details in the header: shared by Admin.html and Members.html
+     (included by include_('SignedInUi') right after #who). The server sends them as data.me
+     (signedInDetails_ in People.gs), read from the Staff sheet. -->
+<script>
+  /** Name in bold, then role, designation and office, then the email. Without a name the email comes first. */
+  function showSignedIn(data) {
+    const me = data.me || {};
+    const box = document.getElementById('who');
+    const part = (tag, cls, text) => {
+      const el = document.createElement(tag);
+      el.className = cls;
+      el.textContent = text;
+      return el;
+    };
+    const tags = [me.role || data.role, me.head ? 'Office Head' : ''].filter(Boolean);
+    if (!tags.length && (data.groups || []).length) tags.push('Group: ' + data.groups.join(', '));
+    const top = part('div', 'me-top', '');
+    top.appendChild(part('span', 'sr-only', 'Signed in as '));
+    top.appendChild(part('strong', 'me-name', me.name || data.email));
+    tags.forEach(t => top.appendChild(part('span', 'me-tag', t)));
+    const work = [me.designation, me.office].filter(Boolean).join(' · ');
+    box.className = 'me';
+    box.replaceChildren(top);
+    if (work) box.appendChild(part('div', 'me-work', work));
+    if (me.name) box.appendChild(part('div', 'me-email', data.email));
+  }
+</script>

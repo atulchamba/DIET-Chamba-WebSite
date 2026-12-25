@@ -93,6 +93,15 @@ header .hlogo{flex:0 0 auto;width:36px;height:36px;margin:0;border-radius:var(--
 #who,.badge{display:inline-flex;align-items:center;gap:var(--s-2);margin-top:var(--s-3);font-size:var(--fs-sm);color:rgba(226,232,245,.9)}
 .badge{padding:4px 12px;border-radius:var(--r-full);background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.14)}
 #who::before{content:"";width:8px;height:8px;border-radius:50%;background:#5fd3a3;box-shadow:0 0 0 3px rgba(95,211,163,.2)}
+/* The signed-in person (SignedInUi.html): name, designation and office, email */
+#who.me{display:block;position:relative;max-width:100%;min-width:0;padding-left:20px;line-height:1.45;overflow-wrap:anywhere}
+#who.me::before{position:absolute;left:3px;top:9px}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.me-top{display:flex;flex-wrap:wrap;align-items:center;gap:2px var(--s-2)}
+.me-name{color:#fff;font-size:var(--fs-lg);font-weight:700;letter-spacing:-.01em}
+.me-tag{padding:1px 9px;border-radius:var(--r-full);background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.2);color:#fff;font-size:var(--fs-xs);font-weight:600}
+.me-work{color:rgba(240,244,252,.95);font-size:var(--fs-base)}
+.me-email{color:rgba(226,232,245,.78);font-size:var(--fs-xs)}
 .acct{display:flex;flex-wrap:wrap;gap:var(--s-2);margin-top:var(--s-3)}
 .acct a{display:inline-flex;align-items:center;gap:6px;height:var(--ctl-h-sm);padding:0 var(--s-3);border-radius:var(--r-md);background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);color:#fff;text-decoration:none;font-weight:550;font-size:var(--fs-sm);transition:background var(--t) var(--ease),border-color var(--t) var(--ease)}
 .acct a:hover{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.3)}
@@ -642,7 +651,35 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
         <p>Staff area</p>
       </div>
     </div>
-    <div class="badge" id="who">Verifying your account…</div>
+    <div id="who">Verifying your account…</div>
+    <!-- The signed-in person's details in the header: shared by Admin.html and Members.html
+     (included by include_('SignedInUi') right after #who). The server sends them as data.me
+     (signedInDetails_ in People.gs), read from the Staff sheet. -->
+<script>
+  /** Name in bold, then role, designation and office, then the email. Without a name the email comes first. */
+  function showSignedIn(data) {
+    const me = data.me || {};
+    const box = document.getElementById('who');
+    const part = (tag, cls, text) => {
+      const el = document.createElement(tag);
+      el.className = cls;
+      el.textContent = text;
+      return el;
+    };
+    const tags = [me.role || data.role, me.head ? 'Office Head' : ''].filter(Boolean);
+    if (!tags.length && (data.groups || []).length) tags.push('Group: ' + data.groups.join(', '));
+    const top = part('div', 'me-top', '');
+    top.appendChild(part('span', 'sr-only', 'Signed in as '));
+    top.appendChild(part('strong', 'me-name', me.name || data.email));
+    tags.forEach(t => top.appendChild(part('span', 'me-tag', t)));
+    const work = [me.designation, me.office].filter(Boolean).join(' · ');
+    box.className = 'me';
+    box.replaceChildren(top);
+    if (work) box.appendChild(part('div', 'me-work', work));
+    if (me.name) box.appendChild(part('div', 'me-email', data.email));
+  }
+</script>
+
     <div class="acct">
       <div class="menu" id="menu" hidden>
         <button type="button" class="menubtn" id="menuBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="tabs" title="Documents, letters and other staff work">☰ Menu</button>
@@ -2557,6 +2594,7 @@ var ListTools = (function() {
         .withSuccessHandler(data => {
           lastStamp = String(data.stamp || '');
           canAssign = !!data.canAssign;
+          showSignedIn(data);   // on a quiet re-read too, so a changed name or group shows
           if (quiet) {
             // A quiet re-read (see keepFresh): only the list changes, nothing the person is doing.
             allDocs = data.documents || [];
@@ -2568,8 +2606,6 @@ var ListTools = (function() {
           firstLoadDone = true;
           allDocs = data.documents || [];
           setOffice(data);
-          document.getElementById('who').textContent = 'Signed in as ' + data.email +
-            ((data.groups || []).length ? ' · ' + data.groups.join(', ') : '') + (data.office ? ' · Office Head' : '');
           allCats = data.categories || [];
           // Start on every document this person may open, newest first (user, 25 Dec 2026).
           setScope('all');

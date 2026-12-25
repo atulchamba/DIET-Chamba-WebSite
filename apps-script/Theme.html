@@ -79,6 +79,15 @@ header .hlogo{flex:0 0 auto;width:36px;height:36px;margin:0;border-radius:var(--
 #who,.badge{display:inline-flex;align-items:center;gap:var(--s-2);margin-top:var(--s-3);font-size:var(--fs-sm);color:rgba(226,232,245,.9)}
 .badge{padding:4px 12px;border-radius:var(--r-full);background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.14)}
 #who::before{content:"";width:8px;height:8px;border-radius:50%;background:#5fd3a3;box-shadow:0 0 0 3px rgba(95,211,163,.2)}
+/* The signed-in person (SignedInUi.html): name, designation and office, email */
+#who.me{display:block;position:relative;max-width:100%;min-width:0;padding-left:20px;line-height:1.45;overflow-wrap:anywhere}
+#who.me::before{position:absolute;left:3px;top:9px}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.me-top{display:flex;flex-wrap:wrap;align-items:center;gap:2px var(--s-2)}
+.me-name{color:#fff;font-size:var(--fs-lg);font-weight:700;letter-spacing:-.01em}
+.me-tag{padding:1px 9px;border-radius:var(--r-full);background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.2);color:#fff;font-size:var(--fs-xs);font-weight:600}
+.me-work{color:rgba(240,244,252,.95);font-size:var(--fs-base)}
+.me-email{color:rgba(226,232,245,.78);font-size:var(--fs-xs)}
 .acct{display:flex;flex-wrap:wrap;gap:var(--s-2);margin-top:var(--s-3)}
 .acct a{display:inline-flex;align-items:center;gap:6px;height:var(--ctl-h-sm);padding:0 var(--s-3);border-radius:var(--r-md);background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);color:#fff;text-decoration:none;font-weight:550;font-size:var(--fs-sm);transition:background var(--t) var(--ease),border-color var(--t) var(--ease)}
 .acct a:hover{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.3)}

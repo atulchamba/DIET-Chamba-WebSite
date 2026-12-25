@@ -21,6 +21,7 @@
   <header>
     <h1><img class="hlogo" src="https://atulchamba.github.io/DIET-Chamba-WebSite/icons/logo-192.png" alt="" width="36" height="36">DIET Chamba · Administration</h1>
     <div id="who">Verifying authorised account…</div>
+    <?!= include_('SignedInUi') ?>
     <div class="acct">
       <div class="menu" id="menu">
         <button type="button" class="menubtn" id="menuBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="tabs" title="Upload, documents, letters and other staff work">☰ Menu</button>
@@ -790,8 +791,7 @@ var ListTools = (function() {
           const dialog = document.getElementById('errorDialog');
           if (!state && dialog.open && document.getElementById('errorTitle').textContent === 'Access problem') dialog.close();
           state = data;
-          document.getElementById('who').textContent =
-            'Signed in as ' + data.email + ' · Role: ' + data.role;
+          showSignedIn(data);
           configureInterface();
           refresh();
         })
