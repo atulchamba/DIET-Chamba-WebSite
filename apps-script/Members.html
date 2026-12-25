@@ -794,7 +794,7 @@ var ListTools = (function() {
       document.getElementById('dCount').textContent = list.length + ' of ' + dirEntries.length + ' entr' + (dirEntries.length === 1 ? 'y' : 'ies');
       document.getElementById('dRows').innerHTML = list.map(e => `<tr>
           <td data-label="Group">${esc(e.group)}</td><td data-label="Name" class="cellname">${esc(e.name)}</td><td data-label="School / Office">${esc(e.office)}</td><td data-label="Block">${esc(e.block)}</td>
-          <td data-label="UDISE">${esc(e.udise)}</td><td data-label="WhatsApp number">${esc(e.mobile)}${waChip(e.mobile)}</td><td data-label="Email">${esc(e.email)}</td>
+          <td data-label="UDISE">${esc(e.udise)}</td><td data-label="WhatsApp number">${phoneLinks(e.mobile, esc(e.mobile))}</td><td data-label="Email">${esc(e.email)}</td>
           <td data-label="Access"><span class="st ${statusClass(e.status)}">${esc(e.status || '')}</span><div class="st">by ${esc(e.enteredBy)}${e.updatedAt ? ', ' + esc(e.updatedAt) : ''}</div></td>
           <td data-label="" class="cellactions"><button type="button" class="btn secondary" data-edit="${esc(e.id)}">Edit</button>
               <button type="button" class="btn red" data-del="${esc(e.id)}">Remove</button></td>

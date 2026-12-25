@@ -21,14 +21,19 @@
   .wa-btn.sent { background: #667085; }
   .wa-link { color: #128c4a; font-weight: 600; text-decoration: none; white-space: nowrap; }
   .wa-link:hover { text-decoration: underline; }
+  .call-link { color: var(--primary-600, #233c7a); }
+  .phonelinks { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; }
+  .phoneacts { display: inline-flex; gap: 16px; }
+  .phoneacts a { padding: 6px 0; }
+  .stack td[data-label="WhatsApp number"]::before { white-space: normal; }
 </style>
 <script>
-  // A WhatsApp chat link for a 10-digit Indian number (+91, 91 or 0 in front is dropped), or ''.
+  // 91 and a 10-digit Indian mobile number (+91, 91 or 0 in front is dropped), or '' (a landline too).
   function waNumber(v) {
     let d = String(v == null ? '' : v).replace(/\D/g, '');
     if (d.length === 11 && d.charAt(0) === '0') d = d.slice(1);
     if (d.length === 12 && d.slice(0, 2) === '91') d = d.slice(2);
-    return /^\d{10}$/.test(d) ? '91' + d : '';
+    return /^[6-9]\d{9}$/.test(d) ? '91' + d : '';
   }
   function waLink(number, text) {
     const n = waNumber(number);
@@ -38,6 +43,17 @@
   function waChip(number) {
     const href = waLink(number);
     return href ? ` <a class="wa-link" href="${href}" target="_blank" rel="noopener noreferrer" title="Open a WhatsApp chat">WhatsApp</a>` : '';
+  }
+  // A "Call" link for a number: mobiles as +91, a landline as typed. '' when it is not one number.
+  function callChip(number) {
+    const n = waNumber(number);
+    const digits = String(number == null ? '' : number).replace(/\D/g, '');
+    const tel = n ? '+' + n : (digits.length >= 6 && digits.length <= 13 ? digits : '');
+    return tel ? ` <a class="wa-link call-link" href="tel:${tel}" title="Call ${tel}">Call</a>` : '';
+  }
+  // A number in a list with its Call and WhatsApp links. safe = the number already escaped for HTML.
+  function phoneLinks(number, safe) {
+    return number ? `<div class="phonelinks"><span>${safe}</span><span class="phoneacts">${callChip(number)}${waChip(number)}</span></div>` : '';
   }
   function showWhatsApp(result) {
     const list = result && Array.isArray(result.whatsapp) ? result.whatsapp : [];

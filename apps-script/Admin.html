@@ -300,15 +300,30 @@
 
     <section id="interventions" class="panel" hidden>
       <h2>Interventions and coordinators</h2>
-      <div class="field">
-        <label for="ivName">New intervention name</label>
-        <input id="ivName" maxlength="150" placeholder="Enter intervention">
+      <div class="grid">
+        <div class="field">
+          <label for="ivName">New intervention name</label>
+          <input id="ivName" maxlength="150" placeholder="Enter intervention">
+        </div>
+        <div class="field">
+          <label for="ivNewPick">Coordinator (optional)</label>
+          <select id="ivNewPick"><option value="">— Choose later —</option></select>
+          <span id="ivNewDetails" class="note"></span>
+        </div>
       </div>
       <p><button class="btn" id="saveIvBtn" type="button">Add intervention</button></p>
-      <p class="note">Add the name now and choose its coordinator later with <strong>Edit</strong> on its row. The coordinator list comes from the Staff tab.</p>
+      <p class="note">Choose the coordinator now, or later with <strong>Edit</strong> below the intervention. The coordinator list comes from the Staff tab.</p>
+      <div class="khead">
+        <h3>All interventions (<span id="ivCount">0</span>)</h3>
+        <button type="button" class="searchtoggle" id="ivSearchBtn" aria-expanded="false" aria-controls="ivSearchPanel"><span aria-hidden="true">🔍</span> Search</button>
+      </div>
+      <div id="ivSearchPanel" class="field" role="search" hidden>
+        <input id="ivFind" type="search" placeholder="Search intervention, coordinator, number or email" aria-label="Search interventions" autocomplete="off" enterkeyhint="search">
+      </div>
+      <p id="ivFound" class="note" role="status" hidden></p>
       <div class="tablewrap">
         <table class="stack">
-          <thead><tr><th>Intervention</th><th>Coordinator</th><th>Designation</th><th>WhatsApp number</th><th>Email</th><th>Action</th></tr></thead>
+          <thead><tr><th>Intervention</th><th>Coordinator</th><th>Designation</th><th>WhatsApp number</th><th>Email</th></tr></thead>
           <tbody id="ivRows" class="ivtable"></tbody>
         </table>
       </div>
@@ -924,7 +939,7 @@ var ListTools = (function() {
       document.getElementById('memberRows').innerHTML = people.map(m =>
         `<tr><td data-label="Name" class="cellname">${esc(m.name || '—')}</td>
           <td data-label="Designation">${esc(m.designation || '')}</td>
-          <td data-label="WhatsApp number">${m.mobile ? `<a href="tel:${esc(m.mobile)}">${esc(m.mobile)}</a>${waChip(m.mobile)}` : ''}</td>
+          <td data-label="WhatsApp number">${phoneLinks(m.mobile, esc(m.mobile))}</td>
           <td data-label="Email"><div>${esc(m.email)}${sourceTag(m)}</div></td>
           <td data-label="Access">${!m.role && !m.group ? '<span class="note">No sign-in</span>' : ''}${m.role ? `<strong>${esc(m.role)}</strong>${m.group ? '<br>' : ''}` : ''}${m.group
             ? `<select class="grpSelect" data-email="${esc(m.email)}" aria-label="Group">
@@ -1100,23 +1115,41 @@ var ListTools = (function() {
 
 
       if ((state.permissions || {}).manageInterventions) {
-        // One row per intervention; on phones each row shows as a card (Theme.html, table.stack).
-        const ivCells = (name, c) => `<td data-label="Coordinator">${c.coordinator ? esc(c.coordinator) : '<span class="note">Not chosen yet</span>'}</td><td data-label="Designation">${esc(c.designation)}</td><td data-label="WhatsApp number">${esc(c.phone)}${waChip(c.phone)}</td><td data-label="Email">${c.email ? `<div>${esc(c.email)}</div>` : ''}</td>`;
-        document.getElementById('ivRows').innerHTML = list.map(i =>
-          `<tr><td data-label="" class="cellname">${esc(i.name)}</td>${ivCells(i.name, i)}
-          <td data-label="" class="cellactions"><div class="rowactions">
-            <button type="button" class="btn gray" data-action="edit-iv" data-name="${esc(i.name)}" data-coord="${esc(i.coordinator)}" data-desig="${esc(i.designation)}" data-phone="${esc(i.phone)}" data-email="${esc(i.email)}">Edit</button>
-            <button type="button" class="btn gray" data-action="rename-iv" data-name="${esc(i.name)}">Rename</button>
-            <button type="button" class="btn red" data-action="remove-iv" data-name="${esc(i.name)}">Remove</button>
-          </div></td></tr>`
-        ).concat((state.staffOnlyCoordinators || []).map(c =>
-          `<tr><td data-label="" class="cellname"><span class="note">No intervention (staff member)</span></td>${ivCells('', c)}
-          <td data-label="" class="cellactions"><div class="rowactions">
-            <button type="button" class="btn red" data-action="remove-staff-coord" data-coord="${esc(c.coordinator)}" data-email="${esc(c.email)}">Remove</button>
-          </div></td></tr>`
-        )).join('') || '<tr><td colspan="6">No interventions yet. Run importInterventions() in the Apps Script editor, or add them above.</td></tr>';
+        fillIvNewPick();
+        renderIvRows();
         document.getElementById('ivStaffNote').hidden = !state.interventionStaffSync;
       }
+    }
+
+    // The list in the Interventions tab, narrowed by its search box. One row per intervention with
+    // its buttons just below its name; on phones each row shows as a card (Theme.html, table.stack).
+    function renderIvRows() {
+      const list = state.interventions || [];
+      const words = val('ivFind').trim().toLowerCase().split(/\s+/).filter(Boolean);
+      const match = (name, c) => {
+        const hay = [name, c.coordinator, c.designation, c.phone, c.email].join(' ').toLowerCase();
+        return words.every(w => hay.includes(w));
+      };
+      const row = (head, c, buttons) => `<tr><td data-label="" class="cellname"><div>${head}</div><div class="rowactions">${buttons}</div></td>
+          <td data-label="Coordinator"><div>${c.coordinator ? esc(c.coordinator) : '<span class="note">Not chosen yet</span>'}</div></td>
+          <td data-label="Designation">${esc(c.designation)}</td>
+          <td data-label="WhatsApp number">${phoneLinks(c.phone, esc(c.phone))}</td>
+          <td data-label="Email">${c.email ? `<div>${esc(c.email)}</div>` : ''}</td></tr>`;
+      const shown = list.filter(i => match(i.name, i));
+      const others = (state.staffOnlyCoordinators || []).filter(c => match('', c));
+      const html = shown.map(i => row(esc(i.name), i,
+        `<button type="button" class="btn gray" data-action="edit-iv" data-name="${esc(i.name)}" data-coord="${esc(i.coordinator)}" data-desig="${esc(i.designation)}" data-phone="${esc(i.phone)}" data-email="${esc(i.email)}">Edit</button>
+            <button type="button" class="btn gray" data-action="rename-iv" data-name="${esc(i.name)}">Rename</button>
+            <button type="button" class="btn red" data-action="remove-iv" data-name="${esc(i.name)}">Remove</button>`))
+        .concat(others.map(c => row('<span class="note">No intervention (staff member)</span>', c,
+          `<button type="button" class="btn red" data-action="remove-staff-coord" data-coord="${esc(c.coordinator)}" data-email="${esc(c.email)}">Remove</button>`))).join('');
+      document.getElementById('ivRows').innerHTML = html || `<tr><td colspan="5">${words.length ? 'Nothing matches your search.'
+        : 'No interventions yet. Run importInterventions() in the Apps Script editor, or add them above.'}</td></tr>`;
+      document.getElementById('ivCount').textContent = list.length;
+      const found = document.getElementById('ivFound');
+      found.hidden = !words.length;
+      found.textContent = shown.length + others.length + ' found';
+      document.getElementById('ivSearchBtn').classList.toggle('on', !!words.length);
     }
 
     // forAudience: "Who may open it" lists the groups and then "Concerned Coordinator" (the
@@ -1189,7 +1222,7 @@ var ListTools = (function() {
       return `<div class="note">Coordinator: ${esc(contact)}</div>`;
     }
 
-    // Add an intervention by its name only; its coordinator is chosen later with Edit.
+    // Add an intervention, with its coordinator if one is chosen (else later with Edit).
     function saveInterventionUi() {
       const name = val('ivName').trim();
       if (!name) {
@@ -1198,20 +1231,45 @@ var ListTools = (function() {
       }
       const same = (state.interventions || []).find(i => i.name.toLowerCase() === name.toLowerCase());
       if (same) {
-        showError({message:'"' + same.name + '" is already in the list. Use Edit on its row to choose the coordinator.'});
+        showError({message:'"' + same.name + '" is already in the list. Use Edit below it to change the coordinator.'});
         return;
       }
+      const pick = document.getElementById('ivNewPick');
+      const c = ivNewChoices.find(x => x.name === pick.value) || { name: '', designation: '', phone: '', email: '' };
       const button = document.getElementById('saveIvBtn');
       button.disabled = true;
       staffRun().withSuccessHandler(result => {
         showOk(result.message);
         document.getElementById('ivName').value = '';
+        pick.value = '';
+        showIvNewDetails();
+        document.getElementById('ivFind').value = '';   // so the new intervention is in view
         button.disabled = false;
         init();
       }).withFailureHandler(error => {
         showError(error);
         button.disabled = false;
-      }).saveIntervention(name, '', '', '', '', 'add');
+      }).saveIntervention(name, c.name, c.designation, c.phone, c.email, 'add');
+    }
+
+    // The coordinator list of the "New intervention" form. A choice already made is kept when
+    // the page re-reads its lists.
+    let ivNewChoices = [];
+    function fillIvNewPick() {
+      const pick = document.getElementById('ivNewPick');
+      const keep = pick.value;
+      const next = coordinatorChoices();
+      if (JSON.stringify(next) === JSON.stringify(ivNewChoices)) return;   // leave an open list alone
+      ivNewChoices = next;
+      pick.innerHTML = '<option value="">— Choose later —</option>' + ivNewChoices.map(c =>
+        `<option value="${esc(c.name)}">${esc(c.name + (c.designation ? ' — ' + c.designation : ''))}</option>`).join('');
+      pick.value = ivNewChoices.some(c => c.name === keep) ? keep : '';
+      showIvNewDetails();
+    }
+    function showIvNewDetails() {
+      const c = ivNewChoices.find(x => x.name === val('ivNewPick'));
+      document.getElementById('ivNewDetails').textContent = !c ? ''
+        : [c.designation, c.phone, c.email].filter(Boolean).join(' · ') || 'No designation, WhatsApp number or email recorded.';
     }
 
     // A mobile number as its 10 digits (+91 or 0 in front dropped), or '' (same as mobileKey_ in People.gs).
@@ -2119,6 +2177,14 @@ var ListTools = (function() {
     });
 
     document.getElementById('saveIvBtn').addEventListener('click', saveInterventionUi);
+    document.getElementById('ivNewPick').addEventListener('change', showIvNewDetails);
+    document.getElementById('ivFind').addEventListener('input', renderIvRows);
+    document.getElementById('ivSearchBtn').addEventListener('click', () => {
+      const panel = document.getElementById('ivSearchPanel');
+      panel.hidden = !panel.hidden;
+      document.getElementById('ivSearchBtn').setAttribute('aria-expanded', String(!panel.hidden));
+      if (!panel.hidden) document.getElementById('ivFind').focus();
+    });
     document.getElementById('ivRows').addEventListener('click', handleTableAction);
 
     // ---- Drag and drop for the upload form ----
@@ -2601,6 +2667,7 @@ var ListTools = (function() {
 
     makeSearchable('intervention', 'Type to search interventions…');
     makeSearchable('editIntervention', 'Type to search interventions…');
+    makeSearchable('ivNewPick', 'Type to search staff…');
     makeSearchable('coordinator', 'Type to search coordinators…');
     makeSearchable('editCoordinator', 'Type to search coordinators…');
 
