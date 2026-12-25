@@ -330,7 +330,8 @@ function assignLetter(payload) {
     });
     if (already) throw new Error('This letter is already with ' + person.name + ' for action.');
     const id = Utilities.getUuid();
-    r = newItemRow_(id, '', id, doc.id, email, person.name, school ? ASSIGN.SCHOOL_STAFF : 'Coordinator', '', by.udise, ctx.email, due);
+    r = newItemRow_(id, '', id, doc.id, email, person.name, !school ? 'Coordinator' : by.udise ? ASSIGN.SCHOOL_STAFF : ASSIGN.OFFICE_STAFF,
+      itemOfficeCells_(by).block, by.udise, ctx.email, due);
     r[LC['Priority']] = letterPriority_(payload.priority);
     addHistory_(r, ctx.email, 'Assigned' + (r[LC['Priority']] !== LETTERS.DEFAULT_PRIORITY ? ' (' + r[LC['Priority']] + ')' : ''), payload.note);
     if (String(payload.note || '').trim()) r[LC['Review Comment']] = clean_(payload.note, 1000);
@@ -1100,7 +1101,7 @@ function include_(name) {
 
 /** The coordinator's open letter item, or an error. */
 function openItemFor_(me, itemId) {
-  const school = 'The letterheads here are the DIET office\'s. Write the letter on your school\'s letterhead and upload it.';
+  const school = 'The letterheads here are the DIET office\'s. Write the letter on your own office\'s letterhead and upload it.';
   if (isReplyId_(itemId)) {   // "Reply" in a document list: nothing is saved until it is sent
     const reply = replyItem_(me, itemId);
     if (isSchoolItem_(reply.r)) throw new Error(school);
