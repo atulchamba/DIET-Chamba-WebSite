@@ -14,7 +14,7 @@
   <base target="_top">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
-  <!-- DIET Chamba design system for the staff pages (Admin, Members, Index, "My letters").
+  <!-- DIET Chamba design system for the staff pages (Admin, Members and the letters).
      Included in each page's <head> with include_('Theme'). The public website's styles.css uses the
      same design tokens (the :root block below): change a colour or size in both files together.
      Presentation only: no class or id here is used by the scripts to decide anything. -->
@@ -180,7 +180,7 @@ header .hlogo{flex:0 0 auto;width:36px;height:36px;margin:0;border-radius:var(--
   .acct::before{content:"";position:fixed;z-index:39;left:0;top:0;bottom:0;width:var(--side-w);background:var(--n-0);border-right:1px solid var(--n-200)}
   #tabs[hidden]{display:block!important}
   .menulist{position:fixed;z-index:40;left:0;top:0;bottom:0;width:calc(var(--side-w) - 1px);padding:var(--s-5) var(--s-3);overflow-y:auto}
-  .menuhead,.menuhint,.tabbar{display:none}
+  .menuhead,.menuhint,.tabbar,.menulist .menuitem[data-saved]{display:none}
   .menugroup{display:flex;flex-direction:column;gap:2px}
   /* A line between groups; a group with nothing to show takes no space */
   .menugroup:not(:has(button:not([hidden]),a)){display:none}
@@ -211,6 +211,7 @@ header .hlogo{flex:0 0 auto;width:36px;height:36px;margin:0;border-radius:var(--
   .tabbar .active:not(.homebtn)::before{content:"";position:absolute;top:-1px;left:22%;right:22%;height:4px;border-radius:0 0 4px 4px;background:#f59e0b}
   .tabbar button:focus-visible,.tabbar a:focus-visible{outline-offset:-3px}
   .homebtn i{display:flex;align-items:center;justify-content:center;width:48px;height:48px;margin-top:-24px;border:3px solid var(--n-0);border-radius:50%;background:var(--fill);color:#fff;box-shadow:0 0 0 1px var(--n-200),var(--sh-sm)}
+  .tabbar .homebtn .menucount{top:-16px;left:calc(50% + 12px)}
   .tabbar .menucount{position:absolute;top:6px;left:calc(50% + 6px);min-width:18px;padding:0 5px;font-size:11px;line-height:18px}
   /* More: a full page above the bar */
   body:has(#tabs:not([hidden])){overflow:hidden}
@@ -567,13 +568,17 @@ dialog.msgbox p,#errorDialog p{margin:0 0 var(--s-4)}
 .comboList li.none{color:var(--n-500);cursor:default;background:transparent}
 
 /* ================================================================== */
-/*  13. "My letters" (LettersUi)                                       */
+/*  13. Letters (LettersTop, LettersUi)                                 */
 /* ================================================================== */
 .lt-wrap{display:block}
-.lt-wrap>.sectionhead{margin-bottom:var(--s-1)}
-.lt-wrap>p.lt-meta{margin:0 0 var(--s-5)}
+.lt-wrap>h2{margin-bottom:var(--s-3)}
+/* What is waiting, above All documents: each part is a button that shows those letters */
+.lt-waiting{display:flex;flex-wrap:wrap;gap:0 var(--s-5);margin:0 0 var(--s-3);padding:var(--s-1) var(--s-4);border:1px solid var(--warning-200);border-left:4px solid #f59e0b;border-radius:var(--r-md);background:var(--warning-50)}
+.lt-waiting button{min-height:36px;padding:0;border:0;background:transparent;color:var(--warning-700);font:inherit;font-weight:650;text-align:left;cursor:pointer}
+.lt-waiting button::after{content:"";display:inline-block;width:7px;height:7px;margin-left:8px;border:solid currentColor;border-width:2px 2px 0 0;transform:translateY(-1px) rotate(45deg)}
+.lt-waiting button:hover{text-decoration:underline;text-underline-offset:3px}
 .lt-bar{display:flex;flex-direction:column;gap:var(--s-3);margin:0 0 var(--s-4)}
-.lt-group{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2)}
+.lt-group{display:flex;flex-flow:row wrap;align-items:center;gap:var(--s-2)}
 .lt-groupname{flex:0 0 96px;color:var(--n-600);font-size:var(--fs-sm);font-weight:650}
 @media(max-width:600px){.lt-groupname{flex-basis:100%}}
 .lt-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:var(--s-4)}
@@ -613,7 +618,7 @@ fieldset.lt-box{min-width:0}
 details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-moresum{display:block}
 .lt-finish{padding-top:var(--s-2)}
 .lt-form h3{margin:0;padding:0;border:0;font-size:var(--fs-sm)}
-#lettersPanel [hidden],#ltDialog [hidden],.lt-box [hidden],.lt-form [hidden]{display:none!important}
+#ltDialog [hidden],.lt-box [hidden],.lt-form [hidden]{display:none!important}
 /* Pop-up list of recipients ("Send to", "Copy to"): only the list in the middle scrolls. */
 .lt-pick{max-width:660px;width:calc(100% - 24px);max-height:92vh;padding:var(--s-5);overflow:hidden}
 .lt-pick[open]{display:flex;flex-direction:column;gap:var(--s-3)}
@@ -814,11 +819,13 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
       <div class="menu" id="menu" hidden>
         <nav class="menulist" id="tabs" aria-label="Menu" hidden>
           <div class="menuhead"><strong>More</strong></div>
-          <div class="menugroup" aria-label="Documents and letters">
-            <button type="button" class="menuitem active" data-tab="docsPanel" data-icon="home" data-bar="Home" data-home>Documents</button>
-            <button type="button" class="menuitem" data-tab="officePanel" id="officeTab" hidden data-icon="upload" data-hint="Add a document of your office">Upload document</button>
-            <button type="button" class="menuitem" data-tab="lettersPanel" data-icon="mail" data-bar="My letters">My letters</button>
-            <button type="button" class="menuitem" data-tab="lettersPanel" data-newletter data-icon="write" data-bar="New letter">New letter</button>
+          <div class="menugroup" aria-label="Daily work">
+            <button type="button" class="menuitem active" data-tab="docsPanel" data-icon="home" data-bar="Home" data-home>Documents and letters</button>
+            <button type="button" class="menuitem" data-tab="officePanel" id="officeTab" hidden data-icon="upload" data-bar="Upload">Upload document</button>
+            <!-- On a phone's bar for those without Upload; a computer has the Saved button above the list. -->
+            <button type="button" class="menuitem" data-tab="docsPanel" id="savedTab" data-saved data-icon="saved" data-bar="Saved">Saved documents</button>
+            <button type="button" class="menuitem" data-tab="docsPanel" data-newletter data-icon="write" data-bar="New letter">New letter</button>
+            <button type="button" class="menuitem" data-tab="registersPanel" data-registers hidden data-icon="registers" data-hint="Diary and Despatch registers">Registers and reports</button>
           </div>
           <div class="menugroup" aria-label="Lists">
             <button type="button" class="menuitem" data-tab="dirPanel" id="dirTab" hidden data-icon="list" data-hint="Schools and offices of each block">DEO directory</button>
@@ -843,7 +850,8 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
       site: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5.5 5 12.5 0 18M12 3c-5 5.5-5 12.5 0 18"/>',
       docs: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
       upload: '<path d="M12 16V4M7 9l5-5 5 5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>',
-      mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
+      saved: '<path d="M6 4h12v17l-6-4.5L6 21z"/>',
+      registers: '<path d="M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2zM5 18a2 2 0 0 1 2-2h12M9 8h6M9 12h6"/>',
       write: '<path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/>',
       folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
       staff: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/>',
@@ -925,9 +933,8 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
       button.addEventListener('click', () => { item.click(); window.scrollTo(0, 0); });
       return { item: item, button: button };
     });
-    // My letters first, on both pages.
-    const letters = barItems.find(x => x.item.dataset.icon === 'mail');
-    if (letters) bar.prepend(letters.button);
+    // New letter first, on both pages.
+    bar.prepend(barItems.find(x => 'newletter' in x.item.dataset).button);
     // Home goes to the centre, as a round button; the public website after it.
     const home = barItems.find(x => 'home' in x.item.dataset).button;
     home.classList.add('homebtn');
@@ -983,10 +990,10 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
       else if (focusButton) more.focus({ preventScroll: true });
     };
 
-    /** Marks the open section. "New letter" is an action, not a section, so it is never marked. */
+    /** Marks the open section. "New letter" and "Saved" are actions, not sections, so they are never marked. */
     window.markMenu = function(tab) {
       list.querySelectorAll('button.menuitem').forEach(b => {
-        const on = b.dataset.tab === tab && !('newletter' in b.dataset);
+        const on = b.dataset.tab === tab && !('newletter' in b.dataset) && !('saved' in b.dataset);
         mark(b, on);
         if (on) current = b;
       });
@@ -1066,6 +1073,15 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
       button.title = on ? 'Remove from Saved' : 'Save on this device';
     }
 
+    /** Only the saved documents, or all of them. */
+    function show(on) {
+      if (on === only) return;
+      only = on;
+      toggle.classList.toggle('on', only);
+      toggle.setAttribute('aria-pressed', String(only));
+      changed();
+    }
+
     /** Puts the Saved button beside Search, after ListTools.mount(host). */
     function mount(host, onChange) {
       changed = onChange;
@@ -1075,12 +1091,7 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
       toggle.className = 'searchtoggle savedtoggle';
       toggle.innerHTML = ICON + 'Saved';
       toggle.setAttribute('aria-pressed', 'false');
-      toggle.addEventListener('click', () => {
-        only = !only;
-        toggle.classList.toggle('on', only);
-        toggle.setAttribute('aria-pressed', String(only));
-        changed();
-      });
+      toggle.addEventListener('click', () => show(!only));
       search.before(toggle);
     }
 
@@ -1102,6 +1113,7 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
 
     return {
       mount: mount,
+      show: show,
       /** The list to show: all of it, or only the saved ones while Saved is on. */
       filter: list => only ? list.filter(has) : list,
       /** The bookmark for a card. */
@@ -1251,7 +1263,7 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
       <div class="field" id="actionDueField" hidden>
         <label for="actionDue">Action due by</label>
         <input type="date" id="actionDue">
-        <span class="note">The letter is also sent to the coordinator for action, so it shows in My letters (their To do, your Assigned by me).</span>
+        <span class="note">The letter is also sent to the coordinator for action, so it shows in their To do and your Assigned by me.</span>
       </div>
       <div class="field" id="actionPrioField" hidden>
         <label for="actionPrio">Priority</label>
@@ -2106,43 +2118,25 @@ const UploadForm = (function() {
         <p id="ofMsg" class="msg" role="status" aria-live="polite"></p>
       </div>
     </section>
-    <section id="lettersPanel" hidden>
-      <!-- "My letters": shared by Admin.html and Members.html (included by include_('LettersUi')).
-     Needs the page's staffRun() and esc(). Server side: Letters.gs. -->
-<!-- Styles for this part are in Theme.html ("My letters"). -->
+    <section id="registersPanel" hidden>
+      <!-- Letters: shared by Admin.html and Members.html (included by include_('LettersUi') in the section
+     "Registers and reports"). The markup here is that section; the letters a person works on are on the
+     first page, "Documents and letters" (LettersTop.html). The script below is for both.
+     Needs the page's staffRun(), esc() and LetterPage. Server side: Letters.gs. -->
+<!-- Styles for this part are in Theme.html ("Letters"). -->
 
 <div class="lt-wrap">
-  <div class="sectionhead"><h2>My letters</h2><span id="ltCount" class="lt-meta"></span></div>
-  <p class="lt-meta">Letters assigned to you for action, and letters you assigned that wait for your review. Report what was done and upload the letter(s) you wrote: your reply to the sender and/or letters to block or school officials.</p>
-  <div id="ltTrack" hidden>
-    <details class="lt-box" id="ltTrackBox">
-      <summary><strong>Track a letter: send it to a coordinator for action</strong></summary>
-      <form id="ltAssignForm" class="lt-form" style="margin-top:10px">
-        <label class="lt-full">Letter *<input id="ltDocSearch" list="ltDocList" placeholder="Type to find the letter by subject or reference" required></label>
-        <datalist id="ltDocList"></datalist>
-        <label>Coordinator *<select id="ltCoord" required></select></label>
-        <label>Diary No. <span class="lt-meta">(from the office diary)</span><input id="ltDiaryNo" maxlength="60" placeholder="e.g. 1234"></label>
-        <label>Received on<input id="ltRecvOn" type="date"></label>
-        <label>Received by<select id="ltRecvMode"></select></label>
-        <label style="flex-direction:row;font-weight:400;align-items:center;gap:6px;align-self:end"><input type="checkbox" id="ltIsDo"> D.O. letter (separate diary)</label>
-        <label>Priority<select id="ltPriority"></select></label>
-        <label>Due date *<input id="ltDue" type="date" required></label>
-        <p class="lt-full lt-meta" style="margin:0" id="ltPrioHint"></p>
-        <label class="lt-full">Orders / note for the coordinator<textarea id="ltNote" maxlength="1000" placeholder="Optional. Verbal orders can be written here in one line, e.g. “Principal: send the data to SPD by 24 Dec.”"></textarea></label>
-        <div class="lt-full"><button class="btn" type="submit" id="ltAssignBtn">Send for action</button></div>
-      </form>
-    </details>
-  </div>
-  <div class="lt-bar" id="ltBar"></div>
-  <p id="ltMsg" class="lt-msg" role="status" aria-live="polite"></p>
-  <div id="ltList" class="lt-list"><div class="lt-empty">Loading letters…</div></div>
+  <h2>Registers and reports</h2>
+  <div class="lt-bar" id="ltRegBar"></div>
+  <p id="ltRegMsg" class="lt-msg" role="status" aria-live="polite"></p>
+  <div id="ltRegList" class="lt-list"><div class="lt-empty">Loading…</div></div>
 </div>
 
 <dialog id="ltDialog"><div id="ltDialogBody"></div></dialog>
 
 <script>
 // Keeps the staff pages up to date without Reload (user, 21 Dec 2026: a letter sent for action did
-// not show in the coordinator's "My letters" until they refreshed). Every 30 seconds while the page
+// not show in the coordinator's list until they refreshed). Every 30 seconds while the page
 // is in view it asks the server one quick question, "when was anything last saved?" (changeStamp,
 // Fresh.gs), and each list that is older than that reads itself again. Shared by Admin and Members.
 window.StaffFresh = window.StaffFresh || (function() {
@@ -2198,9 +2192,16 @@ function renderLetterTrail(steps, opts) {
   }).join('') + '</ol>';
 }
 
-// Assign or Reassign, and Reply, on the documents of a list (Manage documents, Staff area).
-// LetterActions.open is set below, once the page has loaded.
+// What the document lists show and offer for a letter (Manage documents, Staff area): who it is with,
+// Assign or Reassign, and Reply. open, own, ownButtons, start and bar are set below, once the page has loaded.
 window.LetterActions = {
+  own: () => [], ownButtons: () => [], bar: () => {},
+  start: v => { LetterActions.first = v; },   // asked for before the script below has run
+  // The lines of one document: the person's own work on it first, then who else has it.
+  html: (d, list) => {
+    const own = LetterActions.own(d);
+    return LetterActions.withHtml(own.concat((list || []).filter(x => !own.some(o => o.id === x.id))));
+  },
   // "With <name> · due ..." lines, and the buttons of one document. Once a letter is with someone
   // there is no Assign, only Reassign (until action is reported). Reply is always there; an office
   // reply takes the letter off the coordinator (user, 25 Dec 2026; unassignForReply_, Assign.gs).
@@ -2214,7 +2215,8 @@ window.LetterActions = {
 // Runs once the page's own script (staffRun, esc) has loaded.
 document.addEventListener('DOMContentLoaded', function() {
   let data = null;
-  let view = 'todo';
+  let view = LetterActions.first || 'docs';   // the button pressed on the first page: docs, todo, review, issue, assigned or done
+  let reg = '';         // the one pressed in Registers and reports: all, overdue, people, diary or register
   let docsByLabel = {};
   const $ = id => document.getElementById(id);
   const e = v => esc(v);
@@ -2234,10 +2236,19 @@ document.addEventListener('DOMContentLoaded', function() {
   const addDays = n => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
   const prioOptions = sel => (data.priorities || PRIORITIES).map(x => `<option${x === (sel || 'Ordinary') ? ' selected' : ''}>${e(x)}</option>`).join('');
 
+  const inRegisters = () => !$('ltRegList').closest('section').hidden;
   function msg(text, ok) {
-    const el = $('ltMsg');
+    const el = $(inRegisters() ? 'ltRegMsg' : 'ltMsg');
     el.textContent = text || '';
     el.className = 'lt-msg' + (text ? (ok ? ' ok' : ' bad') : '');
+  }
+  // After a dialog saved something: say so at the top, and read the letters and the documents again.
+  function saved(res) {
+    closeDialog();
+    msg(res.message, true);
+    $(inRegisters() ? 'ltRegMsg' : 'ltMsg').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    load();
+    LetterPage.changed();
   }
   function errText(err) { return err && err.message ? err.message : String(err); }
 
@@ -2250,15 +2261,21 @@ document.addEventListener('DOMContentLoaded', function() {
       loading = false;
       if (quiet && busy()) return;   // the person started something meanwhile: the next check reads again
       const open = quiet ? openBoxes() : null;
+      if (!data) msg('');   // an earlier try may have failed
       data = d;
       render();
+      showOnDocuments();
       if (open) reopenBoxes(open);
       if (after) after();
     })
       .withFailureHandler(err => {
         loading = false;
         if (quiet) return;
-        $('ltList').innerHTML = '<div class="lt-empty">' + e(errText(err)) + '</div>';
+        if (data) return;   // the letters read before stay
+        const text = 'Your letters could not be read: ' + errText(err);
+        $('ltMsg').textContent = text;   // on the first page, whichever button is pressed
+        $('ltMsg').className = 'lt-msg bad';
+        $('ltList').innerHTML = $('ltRegList').innerHTML = '<div class="lt-empty">' + e(text) + '</div>';
       })
       .getMyLetters();
   }
@@ -2275,15 +2292,15 @@ document.addEventListener('DOMContentLoaded', function() {
     return (h ? h.textContent : '') + '|' + (sum ? sum.textContent.split('(')[0].trim() : '');
   };
   function openBoxes() {
-    return new Set(Array.from($('ltList').querySelectorAll('details[open]')).map(boxKey));
+    return new Set(Array.from(document.querySelectorAll('#ltList details[open],#ltRegList details[open]')).map(boxKey));
   }
   function reopenBoxes(keys) {
-    $('ltList').querySelectorAll('details').forEach(d => { if (keys.has(boxKey(d))) d.open = true; });
+    document.querySelectorAll('#ltList details,#ltRegList details').forEach(d => { if (keys.has(boxKey(d))) d.open = true; });
   }
 
   // Letters sent to me, and changes others make, appear by themselves (StaffFresh above).
   StaffFresh.watch(stamp => {
-    if (!data || loading || stamp === String(data.stamp || '') || busy()) return;
+    if (loading || busy() || (data && stamp === String(data.stamp || ''))) return;
     load(null, true);
   });
 
@@ -2303,40 +2320,99 @@ document.addEventListener('DOMContentLoaded', function() {
     };
   }
 
+  const chip = (attr, key, label, on) =>
+    `<button type="button" class="lt-chip${on ? ' on' : ''}" data-${attr}="${key}" aria-pressed="${on}">${label}</button>`;
+  const many = (n, one, more) => n + ' ' + (n === 1 ? one : more);
+  const sorted = list => list.slice().sort((a, b) => (b.overdue - a.overdue) || (rank(a) - rank(b)) || String(a.dueIso).localeCompare(String(b.dueIso)));
+
   function render() {
+    // All documents is the page's own list; every other button shows letters in its place.
+    $('ltView').hidden = view === 'docs';
+    $('docsView').hidden = view !== 'docs';
+    if (!data) { if (view !== 'docs' && !$('ltList').innerHTML) $('ltList').innerHTML = '<div class="lt-empty">Loading letters…</div>'; return; }
     const L = lists();
     const jobs = clerkJobs();
-    // Three groups: the person's own work, the whole office and the registers. Most people have the
-    // first one only, and then its name is not shown.
-    const own = [['todo', 'To do'], ['review', 'To review'], ['assigned', 'Assigned by me'], ['done', 'Done']];
-    if (L.issue.length) own.splice(2, 0, ['issue', 'To issue']);
-    const groups = [['My work', own]];
-    if (data.isManager) groups.push(['Whole office', [['all', 'All letters'], ['overdue', 'Overdue'], ['people', 'By coordinator']]]);
-    // The diary and despatch coordinator (and Publishers / Administrators) keep the two registers.
-    if (data.isManager || data.isClerk) {
-      const noDy = (data.diary || []).filter(d => !d.no).length;
-      const toIssue = (data.register || []).filter(d => !d.issued).length;
-      groups.push(['Registers', [['diary', 'Diary' + (noDy ? ' (' + noDy + ' without no.)' : '')], ['register', 'Despatch' + (toIssue ? ' (' + toIssue + ' to issue)' : '')]]]);
-    }
-    const chip = ([k, label]) =>
-      `<button type="button" class="lt-chip${view === k ? ' on' : ''}" data-ltview="${k}" aria-pressed="${view === k}">${label}${k === 'people' || k === 'register' || k === 'diary' ? '' : ' (' + (L[k].length + (k === 'todo' ? jobs.length : 0)) + ')'}</button>`;
-    $('ltBar').innerHTML = groups.map(([name, chips]) =>
-      `<div class="lt-group" role="group" aria-label="${name}">${groups.length > 1 ? `<span class="lt-groupname" aria-hidden="true">${name}</span>` : ''}${chips.map(chip).join('')}</div>`).join('');
-    $('ltCount').textContent = L.todo.length + jobs.length ? (L.todo.length + jobs.length) + ' waiting for your action' : '';
-    const pending = L.todo.length + L.review.length + L.issue.filter(i => i.mine).length + jobs.length;
-    document.querySelectorAll('[data-tab="letters"]:not([data-newletter]), [data-tab="lettersPanel"]:not([data-newletter])').forEach(b => {
-      setMenuCount(b, pending, pending ? (L.todo.length + jobs.length) + ' to act on, ' + L.review.length + ' to review, ' + L.issue.filter(i => i.mine).length + ' to issue' : '');
-    });
-    $('ltTrack').hidden = !data.isManager;
+    const todo = L.todo.length + jobs.length;
+    const toIssue = L.issue.filter(i => i.mine).length;
+    const pending = todo + L.review.length + toIssue;
+    renderBar(L, todo);
+
+    // The line on top of All documents: what is waiting, each part a button that shows it.
+    const late = L.todo.filter(i => i.overdue).length + jobs.filter(d => d.job === 'despatch' && d.late).length;
+    const parts = [];
+    if (todo) parts.push(['todo', many(todo, 'letter needs', 'letters need') + ' your action' + (late ? ' (' + late + ' overdue)' : '')]);
+    if (L.review.length) parts.push(['review', many(L.review.length, 'letter waits', 'letters wait') + ' for your review']);
+    if (toIssue) parts.push(['issue', many(toIssue, 'letter', 'letters') + ' to issue']);
+    $('ltWaiting').hidden = view !== 'docs' || !parts.length;
+    $('ltWaiting').innerHTML = parts.map(([k, text]) => `<button type="button" data-ltview="${k}">${text}</button>`).join('');
+
+    // The count stands at Documents and letters in the menu, and at Home on a phone.
+    setMenuCount(document.querySelector('#tabs [data-home]'), pending, pending ? todo + ' to act on, ' + L.review.length + ' to review, ' + toIssue + ' to issue' : '');
+
     if (data.isManager) fillAssignForm();
-    if (view === 'people') { renderPeople(); return; }
-    if (view === 'register') { renderRegister(); return; }
-    if (view === 'diary') { renderDiary(); return; }
-    const list = (L[view] || []).slice().sort((a, b) => (b.overdue - a.overdue) || (rank(a) - rank(b)) || String(a.dueIso).localeCompare(String(b.dueIso)));
-    const extra = view === 'todo' ? jobs.map(clerkCard).join('') : '';
-    $('ltList').innerHTML = list.length || extra ? extra + list.map(card).join('')
-      : '<div class="lt-empty">' + ({ todo: 'Nothing waiting for your action.', review: 'Nothing waiting for your review.',
-        assigned: 'You have not assigned any letters.', done: 'Nothing here yet.', issue: 'Nothing waiting to be issued.' }[view] || 'Nothing here.') + '</div>';
+    $('ltTrack').hidden = !data.isManager || view !== 'assigned';
+    if (view !== 'docs') {
+      const list = sorted(L[view] || []);
+      const extra = view === 'todo' ? jobs.map(clerkCard).join('') : '';
+      $('ltList').innerHTML = list.length || extra ? extra + list.map(card).join('')
+        : '<div class="lt-empty">' + ({ todo: 'Nothing waiting for your action.', review: 'Nothing waiting for your review.',
+          assigned: 'You have not assigned any letters.', done: 'Nothing here yet.', issue: 'Nothing waiting to be issued.' }[view] || 'Nothing here.') + '</div>';
+    }
+    renderRegisters(L);
+  }
+
+  // Only the buttons a person can use. Someone who has never had a letter, and cannot assign one, has none.
+  function renderBar(L, todo) {
+    const assigns = data.isManager || !!data.assign;
+    const chips = [['docs', 'All documents', LetterPage.count(), true], ['todo', 'To do', todo, true],
+      ['review', 'To review', L.review.length, assigns], ['issue', 'To issue', L.issue.length, false],
+      ['assigned', 'Assigned by me', L.assigned.length, assigns], ['done', 'Done', L.done.length, L.todo.length > 0]]
+      .filter(([k, , n, always]) => always || n || k === view);
+    $('ltBar').hidden = chips.length < 3 && !todo && view === 'docs';
+    $('ltBar').innerHTML = chips.map(([k, label, n]) => chip('ltview', k, label + ' (' + n + ')', view === k)).join('');
+  }
+
+  // "Registers and reports", a menu item of its own: the whole office's letters for Publishers and
+  // Administrators, and the two registers for them and the diary and despatch coordinator.
+  function renderRegisters(L) {
+    const allowed = data.isManager || data.isClerk;
+    document.querySelector('#tabs [data-registers]').hidden = !allowed;
+    if (!allowed) return;
+    const noDy = (data.diary || []).filter(d => !d.no).length;
+    const toIssue = (data.register || []).filter(d => !d.issued).length;
+    const groups = data.isManager ? [['Whole office', [['all', 'All letters (' + L.all.length + ')'], ['overdue', 'Overdue (' + L.overdue.length + ')'], ['people', 'By coordinator']]]] : [];
+    groups.push(['Registers', [['diary', 'Diary' + (noDy ? ' (' + noDy + ' without no.)' : '')], ['register', 'Despatch' + (toIssue ? ' (' + toIssue + ' to issue)' : '')]]]);
+    if (!groups.some(g => g[1].some(c => c[0] === reg))) reg = groups[0][1][0][0];
+    $('ltRegBar').innerHTML = groups.map(([name, chips]) =>
+      `<div class="lt-group" role="group" aria-label="${name}">${groups.length > 1 ? `<span class="lt-groupname" aria-hidden="true">${name}</span>` : ''}${chips.map(([k, label]) => chip('ltreg', k, label, reg === k)).join('')}</div>`).join('');
+    if (reg === 'people') renderPeople();
+    else if (reg === 'register') renderRegister();
+    else if (reg === 'diary') renderDiary();
+    else $('ltRegList').innerHTML = sorted(L[reg]).map(card).join('') || '<div class="lt-empty">Nothing here.</div>';
+  }
+
+  function setView(v) {
+    if (v !== view) msg('');
+    view = v;
+    render();
+  }
+
+  // The person's own unfinished work on a document of the list: letters with them, and letters whose
+  // action they review. The page draws its list again only when this has changed.
+  const ownItems = d => ((data && data.items) || []).filter(i => i.docId === d.id && !i.isNew &&
+    ((i.mine && !/^(Closed|Unassigned|Not my subject)$/.test(i.status)) || i.canReview));
+  LetterActions.own = d => ownItems(d).map(i => ({ id: i.id, coordinator: i.mine ? 'you' : i.assigneeName || i.assigneeEmail, status: i.status, due: i.due, overdue: i.overdue }));
+  LetterActions.ownButtons = d => ownItems(d).filter(i => i.mine && i.canAct).map(i =>
+      `<button type="button" class="btn" data-lt="act" data-id="${e(i.id)}" aria-label="Report ATR: ${e(d.title)}">Report ATR</button>`)
+    .concat(ownItems(d).some(i => i.canReview) ? [`<button type="button" class="btn" data-lt="review" data-doc="${e(d.id)}" aria-label="Review: ${e(d.title)}">Review</button>`] : []);
+  LetterActions.start = setView;
+  LetterActions.bar = () => { if (data) { const L = lists(); renderBar(L, L.todo.length + clerkJobs().length); } };
+  let shown = '[]';
+  function showOnDocuments() {
+    const now = JSON.stringify(data.items.filter(i => i.mine || i.canReview).map(i => [i.id, i.docId, i.status, i.due, i.overdue, i.canAct, i.canReview]));
+    if (now === shown) return;
+    shown = now;
+    LetterPage.redraw();
   }
 
   // The Diary / Dispatch Clerk's work, shown in To do: letters waiting for a diary number and
@@ -2362,6 +2438,8 @@ document.addEventListener('DOMContentLoaded', function() {
     </article>`;
   }
 
+  const isDone = i => /^(Closed|Unassigned)$/.test(i.status);
+
   function statusPill(i) {
     const cls = String(i.status).split(' ')[0];
     return (i.priority && i.priority !== 'Ordinary' ? `<span class="lt-pill prio">${e(i.priority)}</span>` : '') +
@@ -2375,6 +2453,8 @@ document.addEventListener('DOMContentLoaded', function() {
     if (i.canAct && i.mine) acts.push(`<button type="button" class="btn" data-lt="act" data-id="${e(i.id)}">${i.isNew ? 'Send the corrected letter' : 'Report ATR'}</button>`);
     if (i.canAct && i.mine && !i.isNew) acts.push(`<button type="button" class="btn secondary" data-lt="problem" data-id="${e(i.id)}">⚠ Problem on receipt</button>`);
     if ((data.isManager || data.isClerk) && i.diary && !i.diary.no) acts.push(`<button type="button" class="btn secondary" data-lt="diaryno" data-id="${e(i.id)}">Add diary no.</button>`);
+    const inList = !i.mine && !i.isNew && !isDone(i) && LetterPage.find(i.docId);
+    if (inList) acts.push(`<button type="button" class="btn secondary" data-lt="reply" data-id="${e(i.id)}">Reply</button>`);
     if (i.canReassign) acts.push(`<button type="button" class="btn${i.canRemark ? '' : ' secondary'}" data-lt="remark" data-id="${e(i.id)}">Reassign</button>`);
     if (i.canReview) {
       acts.push(`<button type="button" class="btn" data-lt="close" data-id="${e(i.id)}">Close</button>`);
@@ -2430,7 +2510,7 @@ document.addEventListener('DOMContentLoaded', function() {
   // Publishers and Administrators: the despatch register (newest first).
   function renderRegister() {
     const reg = data.register || [];
-    $('ltList').innerHTML = reg.length ? `<div style="grid-column:1/-1"><table class="lt-table stack"><thead><tr><th>Despatch No.</th><th>Letter</th><th>To</th><th>Priority</th><th>Approved</th><th>Issue</th></tr></thead><tbody>` +
+    $('ltRegList').innerHTML = reg.length ? `<div style="grid-column:1/-1"><table class="lt-table stack"><thead><tr><th>Despatch No.</th><th>Letter</th><th>To</th><th>Priority</th><th>Approved</th><th>Issue</th></tr></thead><tbody>` +
       reg.map(d => `<tr><td data-label="Despatch No."><div>${d.no ? `<strong class="lt-no">${e(d.no)}</strong>` : '<span class="lt-meta">not issued</span>'}<div class="lt-meta">${e(d.office)}</div></div></td>
         <td data-label="Letter"><div>${d.url ? `<a href="${e(d.url)}" target="_blank" rel="noopener">${e(d.title)}</a>` : e(d.title)}${d.reference ? `<div class="lt-meta">No. ${e(d.reference)}</div>` : ''}</div></td>
         <td data-label="To"><div>${e(d.to)}</div></td><td data-label="Priority"><div>${e(d.priority)}</div></td><td data-label="Approved"><div>${e(d.allotted)}<div class="lt-meta">${e(d.approvedBy || 'not yet approved')}</div></div></td>
@@ -2443,7 +2523,7 @@ document.addEventListener('DOMContentLoaded', function() {
   // Diary register for Publishers and Administrators (newest first).
   function renderDiary() {
     const list = data.diary || [];
-    $('ltList').innerHTML = list.length ? `<div style="grid-column:1/-1"><table class="lt-table stack"><thead><tr><th>Diary No.</th><th>Received</th><th>Letter</th><th>From</th><th>Marked to</th></tr></thead><tbody>` +
+    $('ltRegList').innerHTML = list.length ? `<div style="grid-column:1/-1"><table class="lt-table stack"><thead><tr><th>Diary No.</th><th>Received</th><th>Letter</th><th>From</th><th>Marked to</th></tr></thead><tbody>` +
       list.map(d => `<tr><td data-label="Diary No."><div>${d.no ? `<strong class="lt-no">${e(d.no)}</strong>` : `<button type="button" class="btn small" data-lt="diaryno-reg" data-doc="${e(d.docId)}">Add diary no.</button>`}<div class="lt-meta">${e(d.register)}</div></div></td>
         <td data-label="Received"><div>${e(d.receivedOn)}<div class="lt-meta">${e(d.mode)}</div></div></td>
         <td data-label="Letter"><div>${d.serial ? '<strong class="lt-no">#' + e(d.serial) + '</strong> ' : ''}${e(d.subject)}${d.letterNo ? `<div class="lt-meta">No. ${e(d.letterNo)}${d.dated ? ' dated ' + e(d.dated) : ''}</div>` : ''}</div></td>
@@ -2465,7 +2545,7 @@ document.addEventListener('DOMContentLoaded', function() {
       ev.preventDefault();
       const prob = (document.querySelector('input[name=ltProb]:checked') || {}).value;
       $('ltProbBtn').disabled = true;
-      staffRun().withSuccessHandler(res => { closeDialog(); msg(res.message, true); load(); })
+      staffRun().withSuccessHandler(res => { saved(res); })
         .withFailureHandler(err => { $('ltProbBtn').disabled = false; dlgMsg(errText(err), false); })
         .reportReceiptProblem(i.id, prob, $('ltProbNote').value);
     });
@@ -2508,10 +2588,11 @@ document.addEventListener('DOMContentLoaded', function() {
       (officeWord() === 'school' ? 'your school’s UDISE code.' : 'the same group and block as you.')
     : 'No coordinator with an email was found in the Interventions list.'}</p>`;
 
-  // After a dialog saved something: the document list that opened it shows the message, else My letters.
+  // The same from a dialog that a document list opened: that list shows the message and reads itself again.
   function finished(res, done) {
+    if (!done) { saved(res); return; }
     closeDialog();
-    if (done) done(res.message); else msg(res.message, true);
+    done(res.message);
     load();
   }
 
@@ -2633,7 +2714,7 @@ document.addEventListener('DOMContentLoaded', function() {
         } catch (err) { console.warn('Soft copy not stamped', err); }
       }
       dlgMsg('Saving…', true);
-      staffRun().withSuccessHandler(res => { closeDialog(); msg(res.message, true); load(); })
+      staffRun().withSuccessHandler(res => { saved(res); })
         .withFailureHandler(err => { $('ltIssueBtn').disabled = false; dlgMsg(errText(err), false); })
         .recordLetterIssue({ documentId: docId, despatchNo: $('ltIssueNo').value, issuedOn: $('ltIssueDay').value, mode: $('ltIssueMode').value,
           referenceNumber: $('ltIssueRef').value, file: file, stampedCopy: stampedCopy });
@@ -2690,7 +2771,7 @@ document.addEventListener('DOMContentLoaded', function() {
       let file = null;
       try { file = await readFile($('ltFinalFile').files[0]); } catch (err) { dlgMsg(errText(err), false); return; }
       $('ltFinalBtn').disabled = true; dlgMsg('Uploading…', true);
-      staffRun().withSuccessHandler(res => { closeDialog(); msg(res.message, true); load(); })
+      staffRun().withSuccessHandler(res => { saved(res); })
         .withFailureHandler(err => { $('ltFinalBtn').disabled = false; dlgMsg(errText(err), false); })
         .uploadFinalLetter({ documentId: docId, file: file });
     });
@@ -2705,7 +2786,7 @@ document.addEventListener('DOMContentLoaded', function() {
       if (i.overdue) p.late++;
     });
     const rows = Object.entries(people).sort((a, b) => b[1].late - a[1].late || b[1].open - a[1].open);
-    $('ltList').innerHTML = rows.length ? `<div><table class="lt-table stack"><thead><tr><th>Coordinator</th><th>To act</th><th>Overdue</th><th>Waiting for review</th></tr></thead><tbody>` +
+    $('ltRegList').innerHTML = rows.length ? `<div><table class="lt-table stack"><thead><tr><th>Coordinator</th><th>To act</th><th>Overdue</th><th>Waiting for review</th></tr></thead><tbody>` +
       rows.map(([email, p]) => `<tr><td data-label="" class="cellname">${e(p.name || email)}<div class="lt-meta">${e(email)}</div></td><td data-label="To act">${p.open}</td><td data-label="Overdue"${p.late ? ' style="color:var(--danger-600);font-weight:700"' : ''}>${p.late}</td><td data-label="Waiting for review">${p.review}</td></tr>`).join('') +
       '</tbody></table></div>' : '<div class="lt-empty">Nothing pending.</div>';
   }
@@ -2741,7 +2822,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }).join('');
   }
 
-  // The document lists open this dialog too, while the "My letters" section is hidden.
+  // The document lists open this dialog too, while the section this is written in is hidden.
   document.body.appendChild($('ltDialog'));
 
   $('ltAssignForm').addEventListener('submit', ev => {
@@ -2754,7 +2835,7 @@ document.addEventListener('DOMContentLoaded', function() {
       $('ltAssignBtn').disabled = false;
       $('ltDocSearch').value = ''; $('ltNote').value = ''; $('ltPriority').value = 'Ordinary'; $('ltPriority').dispatchEvent(new Event('change'));
       $('ltIsDo').checked = false; $('ltRecvOn').value = today(); $('ltDiaryNo').value = '';
-      msg(res.message, true); view = 'all'; load();
+      view = 'assigned'; saved(res);
     }).withFailureHandler(err => { $('ltAssignBtn').disabled = false; msg(errText(err), false); })
       .assignLetter({ documentId: d.id, coordinator: $('ltCoord').value, dueDate: $('ltDue').value, note: $('ltNote').value,
         priority: $('ltPriority').value, receivedOn: $('ltRecvOn').value, receivedMode: $('ltRecvMode').value, isDo: $('ltIsDo').checked,
@@ -2888,7 +2969,7 @@ document.addEventListener('DOMContentLoaded', function() {
             </div></details>
           ${(data.despatchClerks || []).length && !i.isSchool ? `<label class="lt-full" id="ltEmailDespatchBox" style="flex-direction:row;font-weight:400;align-items:center;gap:6px"><input type="checkbox" id="ltEmailDespatch" checked> Email the letter(s) I wrote to ${e(data.despatchClerks.map(p => p.name).join(', '))} (Dispatch) for dispatch numbers</label>` : ''}
           <p class="lt-full lt-meta" style="margin:0"><span id="ltSavedNote">Each letter is saved on the website as a private draft linked to this letter. </span>${i.isReply
-            ? (i.isSchool && !i.ownOffice ? 'Your reply goes to DIET Chamba, who will accept it or return it with a comment.' : 'Your reply then waits in “My letters” (To review): press Close there to approve it for issue.')
+            ? (i.isSchool && !i.ownOffice ? 'Your reply goes to DIET Chamba, who will accept it or return it with a comment.' : 'Your reply then waits in To review: press Close there to approve it for issue.')
             : 'A Publisher can publish it if others should see it.'}</p>
         </div>
         <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltActBtn" hidden>${i.isReply ? 'Send reply' : 'Send for review'}</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div>
@@ -3445,7 +3526,7 @@ The Principal, GSSS Tissa"></textarea></label>
     $('ltRevForm').addEventListener('submit', ev => {
       ev.preventDefault();
       $('ltRevBtn').disabled = true;
-      staffRun().withSuccessHandler(res => { closeDialog(); msg(res.message, true); load(); })
+      staffRun().withSuccessHandler(res => { saved(res); })
         .withFailureHandler(err => { $('ltRevBtn').disabled = false; dlgMsg(errText(err), false); })
         .reviewLetterAction(i.id, decision, $('ltRevNote').value, $('ltRevOrders').value);
     });
@@ -3511,7 +3592,7 @@ The Principal, GSSS Tissa"></textarea></label>
         const notes = [res.message];
         const next = () => {
           const f = files.shift();
-          if (!f) { closeDialog(); msg(notes.join(' '), true); view = 'done'; load(); return; }
+          if (!f) { view = 'done'; saved({ message: notes.join(' ') }); return; }
           dlgMsg('Adding enclosure ' + f.name + '…', true);
           readFile(f).then(r => staffRun().withSuccessHandler(x => { notes.push(x.message); next(); })
             .withFailureHandler(err => { notes.push(f.name + ': ' + errText(err)); next(); })
@@ -3547,6 +3628,12 @@ The Principal, GSSS Tissa"></textarea></label>
       } catch (err) { busy = false; $('nlSend').disabled = false; dlgMsg(errText(err), false); }
     });
   }
+  function showCard(docId) {
+    const i = lists().review.find(x => x.docId === docId);
+    const b = i && $('ltList').querySelector('[data-id="' + CSS.escape(i.id) + '"]');
+    if (b) b.closest('article').scrollIntoView({ block: 'start' });
+  }
+
   // The "✍ New letter" item in the page's top menu.
   window.openNewLetter = function() {
     if (data) newLetterDialog(); else load(newLetterDialog);
@@ -3556,16 +3643,20 @@ The Principal, GSSS Tissa"></textarea></label>
     const nl = ev.target.closest('[data-newletter]');
     if (nl) { setTimeout(window.openNewLetter, 0); return; }
     const chip = ev.target.closest('[data-ltview]');
-    if (chip) { view = chip.dataset.ltview; render(); return; }
+    if (chip) { setView(chip.dataset.ltview); return; }
+    const regChip = ev.target.closest('[data-ltreg]');
+    if (regChip) { msg(''); reg = regChip.dataset.ltreg; render(); return; }
     const b = ev.target.closest('[data-lt]');
     if (!b) return;
     if (b.dataset.lt === 'cancel') { closeDialog(); return; }
     if (b.dataset.lt === 'issue-reg') { msg(''); issueDialog(null, b.dataset.doc); return; }
     if (b.dataset.lt === 'final') { msg(''); finalDialog(b.dataset.doc); return; }
     if (b.dataset.lt === 'diaryno-reg') { const d = (data.diary || []).find(x => x.docId === b.dataset.doc); if (d) { msg(''); diaryNoDialog(d); } return; }
+    if (b.dataset.lt === 'review') { setView('review'); showCard(b.dataset.doc); return; }
     const i = byId(b.dataset.id);
     if (!i) return;
     msg('');
+    if (b.dataset.lt === 'reply') { const f = LetterPage.find(i.docId); if (f) LetterActions.open('reply', f.d, f.list); return; }
     if (b.dataset.lt === 'act') actDialog(i);
     else if (b.dataset.lt === 'close' || b.dataset.lt === 'return') reviewDialog(i, b.dataset.lt);
     else if (b.dataset.lt === 'issue') issueDialog(i, b.dataset.doc);
@@ -3580,18 +3671,53 @@ The Principal, GSSS Tissa"></textarea></label>
 
     </section>
     <section id="docsPanel">
+    <!-- The top of "Documents and letters", the first page after signing in: shared by Admin.html and
+     Members.html (included by include_('LettersTop') above the document list). What is waiting for the
+     person, the buttons All documents / To do / To review / To issue / Assigned by me / Done, and the
+     letters of the chosen button. The script is in LettersUi.html; the page's own list is #docsView. -->
+<div class="lt-wrap">
+  <h2>Documents and letters</h2>
+  <div id="ltWaiting" class="lt-waiting" role="status" hidden></div>
+  <div class="lt-bar lt-group" id="ltBar" role="group" aria-label="What to show" hidden></div>
+  <p id="ltMsg" class="lt-msg" role="status" aria-live="polite"></p>
+  <div id="ltView" hidden>
+    <div id="ltTrack" hidden>
+      <details class="lt-box" id="ltTrackBox">
+        <summary><strong>Track a letter: send it to a coordinator for action</strong></summary>
+        <form id="ltAssignForm" class="lt-form" style="margin-top:10px">
+          <label class="lt-full">Letter *<input id="ltDocSearch" list="ltDocList" placeholder="Type to find the letter by subject or reference" required></label>
+          <datalist id="ltDocList"></datalist>
+          <label>Coordinator *<select id="ltCoord" required></select></label>
+          <label>Diary No. <span class="lt-meta">(from the office diary)</span><input id="ltDiaryNo" maxlength="60" placeholder="e.g. 1234"></label>
+          <label>Received on<input id="ltRecvOn" type="date"></label>
+          <label>Received by<select id="ltRecvMode"></select></label>
+          <label style="flex-direction:row;font-weight:400;align-items:center;gap:6px;align-self:end"><input type="checkbox" id="ltIsDo"> D.O. letter (separate diary)</label>
+          <label>Priority<select id="ltPriority"></select></label>
+          <label>Due date *<input id="ltDue" type="date" required></label>
+          <p class="lt-full lt-meta" style="margin:0" id="ltPrioHint"></p>
+          <label class="lt-full">Orders / note for the coordinator<textarea id="ltNote" maxlength="1000" placeholder="Optional. Verbal orders can be written here in one line, e.g. “Principal: send the data to SPD by 24 Dec.”"></textarea></label>
+          <div class="lt-full"><button class="btn" type="submit" id="ltAssignBtn">Send for action</button></div>
+        </form>
+      </details>
+    </div>
+    <div id="ltList" class="lt-list"></div>
+  </div>
+</div>
+
+    <div id="docsView">
     <div id="listTools"></div>
     <h2>Latest documents</h2>
     <div class="sectionhead">
       <div class="scope" role="group" aria-label="Which documents to show">
         <button type="button" data-scope="restricted" aria-pressed="false">Private</button>
-        <button type="button" data-scope="all" aria-pressed="true">All Documents</button>
+        <button type="button" data-scope="all" aria-pressed="true">All</button>
         <button type="button" data-scope="office" aria-pressed="false" id="officeScope" hidden>My office</button>
       </div>
       <span id="count" class="meta"></span>
     </div>
     <p id="docsMsg" class="msg ok" role="status" aria-live="polite"></p>
     <div id="docs" class="docs"><div class="empty">Loading documents…</div></div>
+    </div>
     </section>
   </main>
   <dialog id="officeDialog">
@@ -3909,7 +4035,7 @@ var ListTools = (function() {
     let canAssign = false;   // the DIET Principal, school heads and managers (Assign.gs)
     let scope = 'all';   // 'restricted' or 'all'
 
-    // "Private" shows the documents ticked for some; "All Documents" adds those for all users; "My office"
+    // "Private" shows the documents ticked for some; "All" adds those for all users; "My office"
     // is an Office Head's own office's, drafts too.
     function scopedDocs() { return scope === 'office' ? allDocs.filter(d => officeDocs[d.id]) : scope === 'all' ? allDocs : allDocs.filter(d => !d.isPublic); }
     function setScope(next) {
@@ -3949,8 +4075,8 @@ var ListTools = (function() {
             document.getElementById('dirTab').hidden = false;
             loadDirectory();
           }
-          // People who only have letters to act on start on "My letters".
-          if (data.lettersOnly) showTab('lettersPanel');
+          // People who only have letters to act on start on To do.
+          if (data.lettersOnly) LetterActions.start('todo');
         })
         .withFailureHandler(error => {
           if (quiet) return;   // the next try comes soon
@@ -3985,6 +4111,7 @@ var ListTools = (function() {
     }
 
     function renderDocs() {
+      LetterActions.bar();   // the number at All documents
       const docs = ListTools.apply(Saved.filter(scopedDocs()), d =>
         [d.title, d.category, d.intervention, d.coordinator, d.referenceNumber, d.description, d.sender, d.addressedTo, d.uploadedBy, d.uploaderEmail, d.issueDate].join(' '));
 
@@ -3997,18 +4124,18 @@ var ListTools = (function() {
           <h3>${esc(d.title)}</h3>
           <dl class="facts">${fact('Office', d.office)}${fact('Dated:', d.issueDate)}${fact('Ref. no.', d.referenceNumber)}${fact('From', d.sender)}${fact('To', d.addressedTo)}${fact('For', officeFor(d.id))}${fact('Shown', (officeDocs[d.id] || {}).period)}</dl>
           ${d.description ? `<p class="desc">${esc(d.description)}</p>` : ''}
-          ${canAssign ? LetterActions.withHtml(d.assigned) : ''}
+          ${LetterActions.html(d, canAssign ? d.assigned : [])}
           ${CardKit.trailHtml(d)}
           <div class="actions">
             <a class="btn" href="${esc(d.viewUrl)}" target="_blank" rel="noopener noreferrer" aria-label="View ${esc(d.title)} (opens in a new tab)">View</a>
             ${d.altUrl ? `<a class="btn secondary" href="${esc(d.altUrl)}" target="_blank" rel="noopener noreferrer">Alternate link</a>` : ''}
-            ${canAssign ? LetterActions.buttons(d, d.assigned).join('') : ''}
+            ${LetterActions.ownButtons(d).join('')}${canAssign ? LetterActions.buttons(d, d.assigned).join('') : ''}
             ${officeButtons(d.id)}
           </div>
           ${CardKit.uploaderHtml(d.uploadedBy, d.uploaderEmail, d.uploadedAt)}
         </article>`).join('') :
-        (Saved.emptyText(scopedDocs()) ? `<div class="empty">${Saved.emptyText(scopedDocs())}</div>` : scope === 'office' && !scopedDocs().length ? '<div class="empty">Your office has no documents yet. Press Upload document in the menu (on a phone, under More).</div>'
-          : scope === 'restricted' && !scopedDocs().length ? '<div class="empty">There are no Private documents for you yet. Press All Documents to see the ones for all users.</div>' : '<div class="empty">No documents to show. Try another keyword, category or date, or check back later.</div>');
+        (Saved.emptyText(scopedDocs()) ? `<div class="empty">${Saved.emptyText(scopedDocs())}</div>` : scope === 'office' && !scopedDocs().length ? '<div class="empty">Your office has no documents yet. Press Upload document in the menu (on a phone, Upload below).</div>'
+          : scope === 'restricted' && !scopedDocs().length ? '<div class="empty">There are no Private documents for you yet. Press All to see the ones for all users.</div>' : '<div class="empty">No documents to show. Try another keyword, category or date, or check back later.</div>');
     }
 
     function esc(value) {
@@ -4023,6 +4150,14 @@ var ListTools = (function() {
       const b = event.target.closest('button[data-scope]');
       if (b && b.dataset.scope !== scope) setScope(b.dataset.scope);
     });
+
+    // What the letters (LettersUi.html) need of this page.
+    const LetterPage = {
+      count: () => allDocs.length,
+      redraw: () => { if (firstLoadDone) renderDocs(); },
+      changed: () => load(true),
+      find: id => { const d = canAssign && allDocs.find(x => x.id === id); return d ? { d: d, list: d.assigned } : null; }
+    };
 
     // Assign, Reassign and Reply on a document (LettersUi.html).
     document.getElementById('docs').addEventListener('click', event => {
@@ -4048,6 +4183,7 @@ var ListTools = (function() {
       officeDocs = office ? data.officeDocs || {} : {};
       allDocs.forEach(d => { d.ownOffice = !!officeDocs[d.id]; });
       document.getElementById('officeTab').hidden = !office;
+      document.getElementById('savedTab').hidden = !!office;
       document.getElementById('officeScope').hidden = !office;
       if (!office && scope === 'office') scope = 'all';
       if (!office) return;
@@ -4189,7 +4325,7 @@ var ListTools = (function() {
       markMenu(id);
       document.getElementById('docsPanel').hidden = id !== 'docsPanel';
       document.getElementById('dirPanel').hidden = id !== 'dirPanel';
-      document.getElementById('lettersPanel').hidden = id !== 'lettersPanel';
+      document.getElementById('registersPanel').hidden = id !== 'registersPanel';
       document.getElementById('officePanel').hidden = id !== 'officePanel';
     }
 
@@ -4418,7 +4554,11 @@ var ListTools = (function() {
 
     document.getElementById('tabs').addEventListener('click', ev => {
       const b = ev.target.closest('button[data-tab]');
-      if (b && !b.hidden) { showTab(b.dataset.tab); setMenuOpen(false, true); }
+      if (!b || b.hidden) return;
+      // Documents and letters (Home) opens on All documents; Saved on the saved ones.
+      if ('home' in b.dataset || 'saved' in b.dataset) { LetterActions.start('docs'); Saved.show('saved' in b.dataset); }
+      showTab(b.dataset.tab);
+      setMenuOpen(false, true);
     });
 
     document.getElementById('dirForm').addEventListener('submit', saveEntry);
