@@ -1244,6 +1244,11 @@ function makeLetterPdf(payload) {
   const kind = String(payload.kind || '');
   if (LETTERS.LETTER_KINDS.indexOf(kind) === -1) throw new Error('Choose what kind of letter this is.');
   if (payload.itemId) openItemFor_(me, payload.itemId);   // no item: a new letter (anyone signed in)
+  // One addressee on one line: printed on several lines. Changed here, before the letter's words are
+  // kept, so that the copy issued later has the same lines as the approved one.
+  const toLines = clean_(payload.to, 4000).split(/\r?\n/).map(function(x) { return x.trim(); }).filter(Boolean);
+  if (toLines.length === 1) payload = Object.assign({}, payload, { to: addressLines_(toLines[0]).join(',\n') });
+  const oneAddressee = toLines.length === 1 || String(payload.toOne || '') === '1';
   const L = letterLayout_(payload);
   const pdf = fitLetterPdf_(L.o, 'Draft - ' + L.name);
   const bytes = pdf.blob.getBytes();
@@ -1256,11 +1261,30 @@ function makeLetterPdf(payload) {
     fileName: L.name + '.pdf',
     mimeType: 'application/pdf',
     kind: kind,
-    addressedTo: L.to.split(/\r?\n/).map(function(x) { return x.trim().replace(/^\d+\.\s+/, ''); }).filter(Boolean).join('; ').slice(0, 300),
+    addressedTo: L.to.split(/\r?\n/).map(function(x) { return x.trim().replace(/^\d+\.\s+/, '').replace(/[\s,;]+$/, ''); })
+      .filter(Boolean).join(oneAddressee ? ', ' : '; ').slice(0, 300),
     referenceNumber: L.o.number,
     source: source,
     sourceSig: letterSourceSig_(source)
   };
+}
+
+/**
+ * An address written on one line, as its parts: "The Principal", "GSSS Tissa", "District Chamba".
+ * Himachal Pradesh stays with its place. The same rules as addressLines in LettersUi.html.
+ */
+function addressLines_(line) {
+  const parts = String(line || '').split(/,(?!\d)(?![^()]*\))/).map(function(x) { return x.trim(); }).filter(Boolean);
+  const state = /^(himachal pradesh|h\.?\s?p\.?|हिमाचल प्रदेश)([\s–-]*\d{6})?\.?$/i;
+  const out = [];
+  for (let n = 0; n < parts.length; n++) {
+    if (n && state.test(parts[n])) {
+      if (n + 1 < parts.length) { out.push(parts[n] + ', ' + parts[n + 1]); n++; continue; }
+      if (out.length > 1) { out[out.length - 1] += ', ' + parts[n]; continue; }
+    }
+    out.push(parts[n]);
+  }
+  return out;
 }
 
 /**
