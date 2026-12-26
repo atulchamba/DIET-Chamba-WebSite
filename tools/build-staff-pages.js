@@ -30,7 +30,7 @@ const CSP = [
   "font-src 'self'",
   "img-src 'self' data: blob: https:",
   "connect-src https://script.google.com https://script.googleusercontent.com",
-  "frame-src https://drive.google.com https://docs.google.com blob:",
+  "frame-src 'self' https://drive.google.com https://docs.google.com blob:",   // 'self': the preview in Edit website
   "form-action 'self' https://script.google.com",
   "base-uri 'none'",
   "object-src 'none'"
