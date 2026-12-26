@@ -544,6 +544,9 @@ dialog.msgbox p,#errorDialog p{margin:0 0 var(--s-4)}
 .dropzone .note{margin:var(--s-2) 0 0}
 .dzactions{justify-content:center;margin-top:var(--s-4)}
 .dzactions .btn,.scanactions .btn{max-width:100%;height:auto;min-height:var(--ctl-h);padding-top:6px;padding-bottom:6px;line-height:1.3;white-space:normal;text-align:center}
+@media(max-width:400px){.dzactions .btn{padding-left:6px;padding-right:6px}}
+@media(max-width:340px){.dzactions .btn{font-size:var(--fs-xs)}}
+.dropzone .note.filebad{color:var(--danger-700);font-weight:600;overflow-wrap:anywhere}
 .scanpanel{margin-top:var(--s-3);padding:var(--s-4);border:1px solid var(--n-200);border-radius:var(--r-lg);background:var(--n-0)}
 .scanactions{margin-top:var(--s-3)}
 .thumbs{display:flex;flex-wrap:wrap;gap:var(--s-3);margin-top:var(--s-2)}
@@ -1190,8 +1193,8 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
         <div id="dropzone" class="dropzone">
           <p class="dzhint"><strong>Drag and drop a file here</strong>, or choose one:</p>
           <input id="file" type="file" required multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.rtf,.odt,.ods,.odp,.jpg,.jpeg,.png,.gif,.webp,.zip,.mp3,.wav">
-          <p id="fileInfo" class="note"></p>
-          <div class="dzactions"><button type="button" class="btn gray" id="scanBtn">📷 Take photos / join pages into one PDF</button></div>
+          <p id="fileInfo" class="note" role="status" aria-live="polite"></p>
+          <div class="dzactions"><button type="button" class="btn gray" id="scanBtn">📷 Scan multi-page document</button></div>
         </div>
         <div id="scanPanel" class="scanpanel" hidden>
           <strong>Join pages into one PDF</strong>
@@ -1207,13 +1210,12 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
           <input id="scanGalleryInput" type="file" accept="image/*" multiple hidden>
         </div>
       </div>
-      <p class="note full">Supported: PDF, Word, Excel, PowerPoint, TXT, CSV, RTF, OpenDocument (ODT/ODS/ODP), JPG/JPEG, PNG, GIF, WebP, ZIP, MP3 and WAV. Video files are not accepted. Several photos can be joined into one PDF with the camera button above. Maximum upload size: 10 MB per file. <strong>All users</strong>: once published, everyone who can sign in may open it, whatever their role or group. <span data-for="roles"><strong>Private</strong>: only the ticked groups, and Uploaders, Publishers and Administrators. No document is open to the public. Drafts are visible to Uploaders, Publishers and Administrators only.</span><span data-for="office">Every other choice: only the people of your office you choose, and DIET’s Uploaders, Publishers and Administrators. No document is open to the public. Drafts are visible to you and to DIET’s Uploaders, Publishers and Administrators only.</span></p>
       <div class="field full">
         <label style="display:flex;align-items:flex-start;gap:8px;font-weight:500">
           <input id="aiConsent" type="checkbox" style="margin-top:2px">
           <span>I confirm that this document is non-confidential.</span>
         </label>
-        <div id="aiStatus" class="ai-status" role="status" aria-live="polite">AI/OCR auto-fill is available for PDF, DOCX (up to 3 MB), JPG/JPEG and PNG. Other supported formats can be uploaded with manually entered metadata.</div>
+        <div id="aiStatus" class="ai-status" role="status" aria-live="polite" hidden></div>
       </div>
       <div class="field full">
         <label for="title">Subject *</label>
@@ -1221,8 +1223,7 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
       </div>
       <div class="field full">
         <label for="fname">File Name</label>
-        <input id="fname" maxlength="80" placeholder="A short name; the uploaded file is renamed to this">
-        <span class="note">The AI suggests a short name. The file keeps its type (for example .pdf). Leave empty to keep the original name.</span>
+        <input id="fname" maxlength="80">
       </div>
       <div class="field">
         <label for="category">Category *</label>
@@ -1257,7 +1258,6 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
         <label for="coordinator">Coordinator</label>
         <select id="coordinator"><option value="">— Not set —</option></select>
         <span id="coordDetails" class="note"></span>
-        <span class="note">Filled in from the intervention. You can choose any other coordinator from the list.</span>
         <label class="checkline" id="emailCoordLine" hidden><input type="checkbox" id="emailCoord" checked> <span id="emailCoordText">Email this document to the coordinator</span></label>
       </div>
       <div class="field" id="actionDueField" hidden>
@@ -1271,7 +1271,6 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
       </div>
       <div class="field full" id="emailDiaryLine" hidden>
         <label class="checkline"><input type="checkbox" id="emailDiary" checked> <span id="emailDiaryText">Email the Diary Clerk for a diary number</span></label>
-        <span class="note">For a letter received in the office. It is entered in the Diary register; the Diary Clerk types its number there from the office diary.</span>
       </div>
       <div class="field full">
         <label for="description">Description</label>
@@ -1280,7 +1279,6 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
       <div class="field full">
         <label for="enclFiles">Enclosures that came with this letter (optional)</label>
         <input id="enclFiles" type="file" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.rtf,.odt,.ods,.odp,.jpg,.jpeg,.png,.gif,.webp,.zip">
-        <p class="note">Annexures, lists or sheets sent with the letter. Each is saved under the letter with its own number (12-A, 12-B …) and the letter's visibility; each can be made Private on its own later.</p>
       </div>
       <div class="field" data-publish-only data-for="roles">
         <label for="visibility">Visibility</label>
@@ -1307,7 +1305,6 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
         <label for="visUntil">Visible until (optional)</label>
         <input id="visUntil" type="datetime-local">
       </div>
-      <p class="note full" data-publish-only>Times are in Indian Standard Time. Leave both empty to show the document for as long as it is Published. Outside this period the document is hidden and its Google Drive link stops working, except for <span data-for="office">you and </span>Uploaders, Publishers and Administrators (within about 15 minutes).</p>
     </div>
     <div class="formactions">
       <button class="btn" id="uploadBtn" type="submit">Upload document</button>
@@ -1465,22 +1462,19 @@ const UploadForm = (function() {
   function setAiStatus(message, kind) {
     const el = document.getElementById('aiStatus');
     el.textContent = message;
+    el.hidden = !message;   // shown only while there is something to say about the chosen file
     el.className = 'ai-status' + (kind ? ' ' + kind : '');
   }
 
   function analyseSelectedFile(file) {
     const requestNumber = ++aiRequestNumber;
     if (!file) {
-      setAiStatus('Select a PDF, DOCX, JPG or PNG file to extract metadata automatically. Other supported formats can be uploaded with manual metadata.');
-      return;
-    }
-    if (!document.getElementById('aiConsent').checked) {
-      setAiStatus('To protect document privacy, first tick the consent box above. AI/OCR will then analyse the selected file.');
+      setAiStatus('');
       return;
     }
     const mime = file.type || mimeFromName(file.name);
     if (!['application/pdf', AI_DOCX, 'image/jpeg', 'image/png', 'image/webp'].includes(mime)) {
-      setAiStatus('AI/OCR auto-fill supports PDF, DOCX, JPG/JPEG and PNG. You can still upload this file and enter its metadata manually.');
+      setAiStatus('The AI cannot read this type of file. Please fill in the details by hand; the file can still be uploaded.');
       return;
     }
     if (file.size > 10 * 1024 * 1024) {
@@ -1488,7 +1482,12 @@ const UploadForm = (function() {
       return;
     }
     if (mime === AI_DOCX && file.size > 3 * 1024 * 1024) {
-      setAiStatus('DOCX files over 3 MB cannot be auto-filled. Save the document as PDF or enter the metadata manually.', 'error');
+      setAiStatus('The AI cannot read a Word file larger than 3 MB. Please fill in the details by hand, or save it as PDF and choose that.');
+      return;
+    }
+
+    if (!document.getElementById('aiConsent').checked) {
+      setAiStatus('Tick the box above if this document is non-confidential, and the AI will read it and fill in the details. Otherwise fill them in by hand.');
       return;
     }
 
@@ -1623,9 +1622,10 @@ const UploadForm = (function() {
     updateEmailCoord();
     updateEmailDiary();
     document.getElementById('fileInfo').textContent = '';
+    document.getElementById('fileInfo').classList.remove('filebad');
     manuallyEditedFields.clear();
     aiRequestNumber++;   // an AI reply still on its way is ignored
-    setAiStatus('Select a PDF, DOCX, JPG or PNG file and tick the consent box to request AI/OCR metadata suggestions. Other supported formats can be uploaded with manual metadata.');
+    setAiStatus('');
   }
 
   function mimeFromName(name) {
@@ -1666,15 +1666,31 @@ const UploadForm = (function() {
     next();
   }
 
+  // Why this file cannot be uploaded, or ''. The server checks again (validateFileType_).
+  let fileRefused = '';
+  function fileProblem(f) {
+    const ext = f.name.includes('.') ? '.' + f.name.split('.').pop().toLowerCase() : '';
+    if (!document.getElementById('file').accept.split(',').includes(ext)) {
+      return '"' + f.name + '" cannot be uploaded: this type of file is not accepted. Use PDF, Word, Excel, PowerPoint, a photo (JPG, PNG), text, ZIP or audio (MP3, WAV).';
+    }
+    if (f.size > 10 * 1024 * 1024) {
+      return '"' + f.name + '" is too large (' + (f.size / 1048576).toFixed(1) + ' MB). The most is 10 MB.' +
+        (isImageFile(f) ? ' Use "Scan multi-page document" below: it makes photos smaller.' : '');
+    }
+    return '';
+  }
+
   document.getElementById('uploadForm').addEventListener('submit', uploadFile);
   document.getElementById('file').addEventListener('change', event => {
     const files = Array.from(event.target.files || []);
     if (files.length > 1) { handleMultipleFiles(files); return; }   // offers to join them into one PDF
-    analyseSelectedFile(files[0]);
+    fileRefused = files[0] ? fileProblem(files[0]) : '';
+    if (fileRefused) event.target.value = '';
+    analyseSelectedFile(fileRefused ? null : files[0]);
   });
   document.getElementById('aiConsent').addEventListener('change', () => {
     if (document.getElementById('aiConsent').checked) analyseSelectedFile(document.getElementById('file').files[0]);
-    else { aiRequestNumber++; setAiStatus('AI/OCR consent is off. You can still upload the file and enter metadata manually.'); }
+    else { aiRequestNumber++; analyseSelectedFile(document.getElementById('file').files[0]); }
   });
   [['title','input'],['category','change'],['ref','input'],['date','change'],['description','input'],
    ['addressedTo','input'],['sender','input'],['intervention','change'],['fname','input'],['coordinator','change']].forEach(([id,eventName]) => {
@@ -1701,6 +1717,8 @@ const UploadForm = (function() {
 
     function describe() {
       const f = input.files && input.files[0];
+      info.classList.toggle('filebad', !!fileRefused);
+      if (fileRefused) { info.textContent = fileRefused; return; }
       if (!f) { info.textContent = ''; return; }
       const size = f.size >= 1048576 ? (f.size / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(f.size / 1024)) + ' KB';
       info.textContent = 'Selected: ' + f.name + ' (' + size + ')';
@@ -1871,7 +1889,7 @@ const UploadForm = (function() {
       return;
     }
     input.dispatchEvent(new Event('change', { bubbles: true }));   // also starts AI/OCR if consent is ticked
-    if (note) info.textContent += ' ' + note;
+    if (note && !fileRefused) info.textContent += ' ' + note;
   }
 
   // Several files were chosen or dropped: ask whether to join them into one PDF.

@@ -530,6 +530,9 @@ dialog.msgbox p,#errorDialog p{margin:0 0 var(--s-4)}
 .dropzone .note{margin:var(--s-2) 0 0}
 .dzactions{justify-content:center;margin-top:var(--s-4)}
 .dzactions .btn,.scanactions .btn{max-width:100%;height:auto;min-height:var(--ctl-h);padding-top:6px;padding-bottom:6px;line-height:1.3;white-space:normal;text-align:center}
+@media(max-width:400px){.dzactions .btn{padding-left:6px;padding-right:6px}}
+@media(max-width:340px){.dzactions .btn{font-size:var(--fs-xs)}}
+.dropzone .note.filebad{color:var(--danger-700);font-weight:600;overflow-wrap:anywhere}
 .scanpanel{margin-top:var(--s-3);padding:var(--s-4);border:1px solid var(--n-200);border-radius:var(--r-lg);background:var(--n-0)}
 .scanactions{margin-top:var(--s-3)}
 .thumbs{display:flex;flex-wrap:wrap;gap:var(--s-3);margin-top:var(--s-2)}
