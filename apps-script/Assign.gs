@@ -132,10 +132,15 @@ function isAssignment_(r) {
     [LETTERS.NEW_LETTER_TYPE, ASSIGN.OWN_REPLY, ASSIGN.SCHOOL_REPLY, ASSIGN.OFFICE_REPLY].indexOf(String(r[LC['Assignee Type']])) === -1;
 }
 
+/** True while an assigned letter has had no action reported on it. */
+function canStillReassign_(r) {
+  const status = String(r[LC['Status']]);
+  return isAssignment_(r) && (isOpenStatus_(status) || status === DIARY.NOT_MINE);
+}
+
 /** Before action is reported: whoever assigned it, an Administrator or the DIET Principal. */
 function canReassign_(r, me) {
-  const status = String(r[LC['Status']]);
-  if (!isAssignment_(r) || !(isOpenStatus_(status) || status === DIARY.NOT_MINE)) return false;
+  if (!canStillReassign_(r)) return false;
   const by = assignerFor_(me.email);
   if (!by || by.office !== itemOffice_(r)) return false;
   return by.any || normaliseEmail_(r[LC['Assigned By']]) === me.email;

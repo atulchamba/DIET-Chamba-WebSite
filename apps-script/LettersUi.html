@@ -44,16 +44,17 @@ window.StaffFresh = window.StaffFresh || (function() {
 // The history of one assigned letter, step by step. Also used by Manage documents (Admin.html),
 // which passes publish: true (visibility list + Publish) and edit: true (Edit) for the letters written.
 function renderLetterTrail(steps, opts) {
-  opts = opts || {};
+  // edit, publish: (id) => whether that letter gets the button; buttons: (letter) => the page's own instead.
+  opts = Object.assign({ edit: () => false, publish: () => false, buttons: () => '' }, opts);
   return '<ol class="lt-steps">' + (steps || []).map((st, n) => {
     const cls = /^Returned/.test(st.what) ? 'ret' : /^Closed/.test(st.what) ? 'done' : '';
     const letters = (st.letters || []).map(l => '<li>' + (l.no ? '<strong class="lt-no">' + esc(l.no) + '</strong> ' : l.serial ? '<strong class="lt-no">No. ' + esc(l.serial) + '</strong> ' : '') +
       (l.url ? '<a href="' + esc(l.url) + '" target="_blank" rel="noopener">' + esc(l.title) + '</a>' : esc(l.title)) +
       (l.to ? ' · to ' + esc(l.to) : '') + ' <span class="lt-meta">(' + esc(l.visibility) + ', ' + esc(l.status) +
       (l.by ? ', uploaded by ' + esc(l.by) : '') + ')</span>' +
-      ((opts.publish || opts.edit) && l.id ? '<div class="lt-docact">' +
-        (opts.edit ? '<button type="button" class="btn secondary small" data-action="edit" data-id="' + esc(l.id) + '" aria-label="Edit ' + esc(l.title) + '">Edit</button>' : '') +
-        (opts.publish ? '<select class="visSelect" data-id="' + esc(l.id) + '" data-status="' + esc(l.status) + '" aria-label="Visibility of ' + esc(l.title) + '">' +
+      opts.buttons(l) + (l.id && (opts.publish(l.id) || opts.edit(l.id)) ? '<div class="lt-docact">' +
+        (opts.edit(l.id) ? '<button type="button" class="btn secondary small" data-action="edit" data-id="' + esc(l.id) + '" aria-label="Edit ' + esc(l.title) + '">Edit</button>' : '') +
+        (opts.publish(l.id) ? '<select class="visSelect" data-id="' + esc(l.id) + '" data-status="' + esc(l.status) + '" aria-label="Visibility of ' + esc(l.title) + '">' +
           ['All users', 'Private'].map(v => '<option' + (v === l.visibility ? ' selected' : '') + '>' + v + '</option>').join('') + '</select>' +
           '<button type="button" class="btn secondary small" data-action="status" data-id="' + esc(l.id) +
           '" data-value="' + esc(l.visibility) + '" data-status="' + (l.status === 'Published' ? 'Draft' : 'Published') + '">' +

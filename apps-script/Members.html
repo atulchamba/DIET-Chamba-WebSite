@@ -147,6 +147,7 @@
       <div class="dialogactions"><button type="button" class="btn secondary" id="ofdCancel">Cancel</button><button type="submit" class="btn" id="ofdSave">Save</button></div>
     </form>
   </dialog>
+  <?!= include_('DocWindowsUi') ?>
   <dialog id="errorDialog">
     <h2 id="errorTitle">Access problem</h2>
     <p id="errorText"></p>
@@ -267,12 +268,13 @@ var CardKit = (function() {
   // Files that came with the letter (numbered 12-A, 12-B ...).
   function enclosuresHtml(d) {
     var list = (d && d.enclosures) || [];
-    if (!list.length) return '';
+    if (!list.length) return addEnclosureButton(d);
     return '<details class="lt-trail"><summary>Enclosures (' + list.length + ')</summary><ul class="lt-encl">' +
-      list.map(function(x) { return '<li>' + docLink(x) + officeButtons(x.id, true) + '</li>'; }).join('') + '</ul></details>';
+      list.map(function(x) { return '<li>' + docLink(x) + manageButtons(x.id, true) + '</li>'; }).join('') + '</ul></details>' + addEnclosureButton(d);
   }
   function trailHtml(d) {
     var steps = (d && d.trail) || [];
+    if (officeTrail(d.id)) return enclosuresHtml(d) + officeTrail(d.id);   // an Office Head sees every step
     if (!steps.length) return enclosuresHtml(d);
     var count = steps.reduce(function(n, st) { return n + (st.letters || []).length; }, 0);
     return enclosuresHtml(d) + '<details class="lt-trail"><summary>View action history (' + count + (count === 1 ? ' letter' : ' letters') + ')</summary>' +
@@ -282,7 +284,7 @@ var CardKit = (function() {
             var url = /^https:\/\/drive\.google\.com\//i.test(String(l.url || '')) ? l.url : '';
             return '<li>' + (l.no ? '<strong class="lt-no">' + h(l.no) + '</strong> ' : '') +
               (url ? '<a href="' + h(url) + '" target="_blank" rel="noopener noreferrer">' + h(l.title) + '</a>' : h(l.title)) +
-              (l.to ? ' <span class="lt-meta">· to ' + h(l.to) + '</span>' : '') + officeButtons(l.id, true) + '</li>';
+              (l.to ? ' <span class="lt-meta">· to ' + h(l.to) + '</span>' : '') + manageButtons(l.id, true) + '</li>';
           }).join('') +
           ((st.linked || []).length ? '<li><span class="lt-meta">Documents attached:</span> ' +
             st.linked.map(docLink).join(', ') + '</li>' : '') + '</ul></li>';
@@ -544,15 +546,16 @@ var ListTools = (function() {
           ${Saved.button(d)}${CardKit.serialHtml(d)}
           <div class="tags">${officeTags(d)}<span class="tag vis">${d.isPublic || (officeDocs[d.id] || {}).visibility === 'All users' ? 'All users' : 'Private'}</span>${d.category ? `<span class="tag">${esc(d.category)}</span>` : ''}${d.intervention ? `<span class="tag soft">${esc(d.intervention)}</span>` : ''}</div>
           <h3>${esc(d.title)}</h3>
-          <dl class="facts">${fact('Office', d.office)}${fact('Dated:', d.issueDate)}${fact('Ref. no.', d.referenceNumber)}${fact('From', d.sender)}${fact('To', d.addressedTo)}${fact('For', officeFor(d.id))}${fact('Shown', (officeDocs[d.id] || {}).period)}</dl>
+          <dl class="facts">${fact('Office', d.office)}${fact('Dated:', d.issueDate)}${fact('Ref. no.', d.referenceNumber)}${fact('From', d.sender)}${fact('To', d.addressedTo)}${fact('For', officeFor(d.id))}${fact('Shown', (officeDocs[d.id] || {}).period)}${fact('File', managed(d.id) && managed(d.id).more.fileName)}</dl>
           ${d.description ? `<p class="desc">${esc(d.description)}</p>` : ''}
+          ${coordinatorNote(d)}
           ${LetterActions.html(d, canAssign ? d.assigned : [])}
           ${CardKit.trailHtml(d)}
           <div class="actions">
             <a class="btn" href="${esc(d.viewUrl)}" target="_blank" rel="noopener noreferrer" aria-label="View ${esc(d.title)} (opens in a new tab)">View</a>
             ${d.altUrl ? `<a class="btn secondary" href="${esc(d.altUrl)}" target="_blank" rel="noopener noreferrer">Alternate link</a>` : ''}
+            ${manageButtons(d.id)}
             ${LetterActions.ownButtons(d).join('')}${canAssign ? LetterActions.buttons(d, d.assigned).join('') : ''}
-            ${officeButtons(d.id)}
           </div>
           ${CardKit.uploaderHtml(d.uploadedBy, d.uploaderEmail, d.uploadedAt)}
         </article>`).join('') :
@@ -603,12 +606,17 @@ var ListTools = (function() {
     function setOffice(data) {
       office = data.office || null;
       officeDocs = office ? data.officeDocs || {} : {};
+      manage = data.manage || {};
       allDocs.forEach(d => { d.ownOffice = !!officeDocs[d.id]; });
       document.getElementById('officeTab').hidden = !office;
       document.getElementById('savedTab').hidden = !!office;
       document.getElementById('officeScope').hidden = !office;
       if (!office && scope === 'office') scope = 'all';
-      if (!office) return;
+      if (!office) {
+        // Someone who uploaded documents without being an Office Head: the lists of the Edit window.
+        if (manage.lists) UploadForm.refresh(manage.lists);
+        return;
+      }
       // Not while the person is filling the form in: the lists they are choosing from stay as they are.
       if (!firstOfficeForm && !document.getElementById('officePanel').hidden) return;
       const who = document.getElementById('uploadWho');
@@ -653,42 +661,87 @@ var ListTools = (function() {
       return c.who === 'staff' ? 'all staff' : c.who === 'head' ? 'Office Head only' : c.who === 'groups' ? c.groups.join(', ')
         : c.emails.map(e => ((office.staff.find(p => p.email === e) || {}).name) || e).join(', ') || 'nobody chosen is still here';
     }
-    // Publish / Unpublish and "Privacy", on a card and on a reply or enclosure under it.
-    function officeButtons(id, small) {
-      const c = officeDocs[id];
-      if (!c) return '';
-      const cls = 'btn secondary' + (small ? ' small' : '');
-      const live = c.status === 'Published';
-      const html = `<button type="button" class="${cls}" data-office="status" data-id="${esc(id)}">${live ? 'Unpublish' : 'Publish'}</button>` +
-        `<button type="button" class="${cls}" data-office="who" data-id="${esc(id)}">Privacy</button>`;
-      return small ? ` <span class="meta">(${esc(c.status)}, ${esc(c.visibility)})</span><div class="lt-docact">${html}</div>` : html;
+    // ---- The documents this person may change: their office's, or the ones they uploaded (Manage.gs) ----
+    let manage = {};   // { can: { id: { edit, publish, remove, stop, withWhom, more } }, trails, likes, lists }
+    function managed(id) { return (manage.can || {})[id]; }
+    // One document with everything the Edit and Share windows need.
+    function managedDoc(id) {
+      return Object.assign({}, allDocs.find(d => d.id === id), managed(id).more);
     }
+    // Edit, Privacy, Publish / Unpublish, Share and Delete, in the order of Administration's cards;
+    // on a card, and smaller on a reply or enclosure under it.
+    function manageButtons(id, small, plain) {   // plain: the status is already said
+      const can = managed(id);
+      if (!can) return '';
+      const d = managedDoc(id);
+      const cls = 'btn secondary' + (small ? ' small' : '');
+      const button = (what, label, look) => `<button type="button" class="${look || cls}" data-office="${what}" data-id="${esc(id)}" aria-label="${label}: ${esc(d.title)}">${label}</button>`;
+      const html = button('edit', 'Edit') +
+        (can.publish && officeDocs[id] ? button('who', 'Privacy') + button('status', d.status === 'Published' ? 'Unpublish' : 'Publish') : '') +
+        (!small && d.visibility !== 'Private' ? button('share', 'Share') : '') +
+        (can.remove ? button('delete', 'Delete', 'btn red' + (small ? ' small' : '')) : '');
+      return small ? `${plain ? '' : ` <span class="meta">(${esc(d.status)}, ${esc(d.visibility)})</span>`}<div class="lt-docact">${html}</div>` : html;
+    }
+    function addEnclosureButton(d) {
+      const can = managed(d.id);
+      return can && !can.more.enclosureOf ? `<div><button type="button" class="btn secondary small" data-office="enclosure" data-id="${esc(d.id)}" aria-label="Add an enclosure to ${esc(d.title)}">📎 Add enclosure</button></div>` : '';
+    }
+    // The coordinator with their contact details, for DIET's heads (the server sends them to nobody else).
+    function coordinatorNote(d) {
+      const m = (managed(d.id) || {}).more || {};
+      const contact = [m.coordinatorDesignation, m.coordinatorPhone, m.coordinatorEmail].filter(Boolean);
+      return d.coordinator && contact.length ? `<div class="note">Coordinator: ${esc([d.coordinator].concat(contact).join(' · '))}</div>` : '';
+    }
+    // The whole action history of an own letter, for its Office Head; '' for everyone else.
+    function officeTrail(id) {
+      const items = (manage.trails || {})[id];
+      if (!items) return '';
+      const steps = items.reduce((n, it) => n + it.steps.length, 0);
+      return '<details class="lt-trail"><summary>View action history (' + steps + ' step' + (steps === 1 ? '' : 's') + ')</summary>' +
+        items.map(it => '<div class="lt-meta" style="margin-top:6px"><strong>' + esc(it.coordinator) + '</strong> · ' + esc(it.status) +
+          (it.overdue ? ' · <span style="color:var(--danger-600)">overdue</span>' : '') + ' · due ' + esc(it.due) + '</div>' +
+          renderLetterTrail(it.steps, { buttons: l => manageButtons(l.id, true, true) })).join('') + '</details>';
+    }
+    function docsSay(text, ok) {
+      const el = document.getElementById('docsMsg');
+      el.textContent = text; el.className = 'msg ' + (ok ? 'ok' : 'bad');
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    DocWindows.mount({
+      who: null,   // with "Privacy" on the card
+      categories: () => ((office || manage.lists || {}).categories) || [],
+      likes: () => manage.likes || (manage.likes = { counts: {}, mine: {} }),
+      coordinator: () => !!office && office.isDiet,
+      done(message) { docsSay(message, true); load(true); },
+      showError: error => docsSay(error && error.message ? error.message : String(error), false)
+    });
     function officeSave(id, visibility, status, privacy, fail) {
       staffRun().withSuccessHandler(res => {
         document.getElementById('officeDialog').close();
-        const el = document.getElementById('docsMsg');
-        el.textContent = res.message; el.className = 'msg ok';
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        docsSay(res.message, true);
         load(true);
       }).withFailureHandler(fail).setOfficeDocument(id, visibility, status, privacy);
     }
     document.getElementById('docs').addEventListener('click', ev => {
       const b = ev.target.closest('button[data-office]');
-      const c = b && officeDocs[b.dataset.id];
+      const can = b && managed(b.dataset.id);
+      if (!can) return;
+      if (b.dataset.office === 'edit') { DocWindows.edit(managedDoc(b.dataset.id), can); return; }
+      if (b.dataset.office === 'share') { DocWindows.share(managedDoc(b.dataset.id)); return; }
+      if (b.dataset.office === 'delete') { DocWindows.remove(managedDoc(b.dataset.id), can, b); return; }
+      if (b.dataset.office === 'enclosure') { DocWindows.addEnclosure(b.dataset.id, b); return; }
+      const c = officeDocs[b.dataset.id];
       if (!c) return;
       if (b.dataset.office === 'status') {
         b.disabled = true;
         officeSave(b.dataset.id, c.visibility, c.status === 'Published' ? 'Draft' : 'Published', null, err => {
           b.disabled = false;
-          const el = document.getElementById('docsMsg');
-          el.textContent = err.message || String(err); el.className = 'msg bad';
-          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          docsSay(err.message || String(err), false);
         });
         return;
       }
       officeEditing = b.dataset.id;
-      const doc = allDocs.find(d => d.id === officeEditing);
-      document.getElementById('ofdTitle').textContent = doc ? doc.title : '';
+      document.getElementById('ofdTitle').textContent = managedDoc(officeEditing).title;
       document.getElementById('ofdWho').innerHTML = whoHtml('ofd', c);
       document.getElementById('ofdNote').textContent = c.status === 'Published' ? '' : 'It is a draft: nobody else sees it until you press Publish.';
       document.getElementById('ofdMsg').textContent = '';
