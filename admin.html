@@ -158,7 +158,9 @@ header .hlogo{flex:0 0 auto;width:36px;height:36px;margin:0;border-radius:var(--
 .acct>a.signout:hover{background:#eef2fa}
 .acct>a:focus-visible{outline-color:#fff}
 /* Menu of the staff pages (MenuUi.html): on the left on computers, a bar at the bottom and a More
-   page on phones and tablets. While #menu is hidden (not signed in yet) the account links show. */
+   page on phones and tablets. It is there from the first moment, also while the page is loading (user,
+   26 Dec 2026). Where #menu is hidden (no access) there is no bar, and the account links show. */
+.tabbar{display:none}
 .acct:has(#menu:not([hidden])){margin:0}
 .acct:has(#menu:not([hidden]))>a{display:none}
 .acct .menulist .menuitem{color:var(--n-800)}
@@ -199,7 +201,7 @@ header .hlogo{flex:0 0 auto;width:36px;height:36px;margin:0;border-radius:var(--
 }
 @media(max-width:1023.98px){
   /* Phones and tablets: a bar at the bottom of the screen with the most used items; More opens a page with the
-     rest. The bar is there once the Menu is (the Staff area shows it after signing in). */
+     rest. */
   :root{--bar-h:64px}
   body:has(#menu:not([hidden])){padding-bottom:calc(var(--bar-h) + env(safe-area-inset-bottom,0px))}
   body:has(#menu:not([hidden])) .tabbar{position:fixed;z-index:92;left:0;right:0;bottom:0;display:flex;padding-bottom:env(safe-area-inset-bottom,0px);background:var(--n-0);border-top:1px solid var(--n-200);box-shadow:0 -4px 16px -8px rgba(16,24,40,.18)}
@@ -1232,6 +1234,7 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
 
   <div class="wrap">
     <div id="message" class="msg" role="status" aria-live="polite"></div>
+    <div id="firstLoading" class="empty">Loading documents…</div>
 
     <section id="upload" class="panel" hidden>
       <!-- "Upload a new document": the one upload form, shared by Admin.html and Members.html
@@ -5920,6 +5923,7 @@ var ListTools = (function() {
     }
 
     function activateTab(id) {
+      document.getElementById('firstLoading').hidden = true;
       const tabButton = document.querySelector(`[data-tab="${id}"]`);
       if (tabButton && tabButton.hidden) return;
       activeTab = id;
@@ -6255,7 +6259,10 @@ var ListTools = (function() {
       const dialog = document.getElementById('errorDialog');
       if (!dialog.open) dialog.showModal();
     }
-    function showFatal(error) { showError(error, true); }
+    function showFatal(error) {
+      document.getElementById('firstLoading').hidden = true;
+      showError(error, true);
+    }
 
     function esc(value) {
       return String(value == null ? '' : value).replace(/[&<>"']/g, c => ({

@@ -29,7 +29,7 @@
     <div id="who">Verifying your account…</div>
     <?!= include_('SignedInUi') ?>
     <div class="acct">
-      <div class="menu" id="menu" hidden>
+      <div class="menu" id="menu">
         <nav class="menulist" id="tabs" aria-label="Menu" hidden>
           <div class="menuhead"><strong>More</strong></div>
           <div class="menugroup" aria-label="Daily work">
@@ -492,7 +492,6 @@ var ListTools = (function() {
           allCats = data.categories || [];
           // Start on every document this person may open, newest first (user, 25 Dec 2026).
           setScope('all');
-          document.getElementById('menu').hidden = false;
           if (data.canEditDirectory) {
             document.getElementById('dirTab').hidden = false;
             loadDirectory();
@@ -503,6 +502,7 @@ var ListTools = (function() {
         .withFailureHandler(error => {
           if (quiet) return;   // the next try comes soon
           document.getElementById('who').textContent = 'Access not available';
+          document.getElementById('menu').hidden = true;   // only the account buttons, in the header
           document.getElementById('count').textContent = '';
           document.getElementById('docs').innerHTML = '<div class="empty">No documents to show.</div>';
           showProblem(error && error.message ? error.message : String(error));

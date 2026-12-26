@@ -54,6 +54,7 @@
 
   <div class="wrap">
     <div id="message" class="msg" role="status" aria-live="polite"></div>
+    <div id="firstLoading" class="empty">Loading documents…</div>
 
     <section id="upload" class="panel" hidden>
       <?!= include_('UploadUi') ?>
@@ -1327,6 +1328,7 @@ var ListTools = (function() {
     }
 
     function activateTab(id) {
+      document.getElementById('firstLoading').hidden = true;
       const tabButton = document.querySelector(`[data-tab="${id}"]`);
       if (tabButton && tabButton.hidden) return;
       activeTab = id;
@@ -1662,7 +1664,10 @@ var ListTools = (function() {
       const dialog = document.getElementById('errorDialog');
       if (!dialog.open) dialog.showModal();
     }
-    function showFatal(error) { showError(error, true); }
+    function showFatal(error) {
+      document.getElementById('firstLoading').hidden = true;
+      showError(error, true);
+    }
 
     function esc(value) {
       return String(value == null ? '' : value).replace(/[&<>"']/g, c => ({
