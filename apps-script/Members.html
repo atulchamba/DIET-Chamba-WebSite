@@ -549,10 +549,13 @@ var ListTools = (function() {
         })
         .withFailureHandler(error => {
           if (quiet) return;   // the next try comes soon
+          document.getElementById('count').textContent = '';
+          const list = document.getElementById('docs');
+          list.innerHTML = '<div class="empty"></div>';
+          if (NoInternet.show(String((error && error.message) || error), list.firstChild, load)) return;
           document.getElementById('who').textContent = 'Access not available';
           document.getElementById('menu').hidden = true;   // only the account buttons, in the header
-          document.getElementById('count').textContent = '';
-          document.getElementById('docs').innerHTML = '<div class="empty">No documents to show.</div>';
+          list.firstChild.textContent = 'No documents to show.';
           showProblem(error && error.message ? error.message : String(error));
         })
         .getMembersPageData();

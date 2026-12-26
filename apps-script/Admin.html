@@ -666,6 +666,7 @@ var ListTools = (function() {
           if (slow) clearTimeout(slow);
           const dialog = document.getElementById('errorDialog');
           if (!state && dialog.open && document.getElementById('errorTitle').textContent === 'Access problem') dialog.close();
+          if (document.getElementById('noNet').open) document.getElementById('noNet').close();   // a slow answer came after all
           state = data;
           showSignedIn(data);
           configureInterface();
@@ -1557,6 +1558,8 @@ var ListTools = (function() {
       if (!dialog.open) dialog.showModal();
     }
     function showFatal(error) {
+      const raw = String((error && error.message) || error);
+      if (!state && NoInternet.show(raw, document.getElementById('firstLoading'), init)) return;
       document.getElementById('firstLoading').hidden = true;
       showError(error, true);
     }

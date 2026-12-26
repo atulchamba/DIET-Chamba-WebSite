@@ -144,6 +144,7 @@ header .hlogo{flex:0 0 auto;width:36px;height:36px;margin:0;border-radius:var(--
 #who::before{content:"";width:8px;height:8px;border-radius:50%;background:#5fd3a3;box-shadow:0 0 0 3px rgba(95,211,163,.2)}
 /* The signed-in person (SignedInUi.html): name, designation and office, email */
 #who.me{display:block;position:relative;max-width:100%;min-width:0;padding-left:20px;line-height:1.45;overflow-wrap:anywhere}
+#who.off::before{background:var(--n-400);box-shadow:none}
 #who.me::before{position:absolute;left:3px;top:9px}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .me-top{display:flex;flex-wrap:wrap;align-items:center;gap:2px var(--s-2)}
@@ -761,6 +762,8 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
   dialog{padding:var(--s-5)}
   .dialogactions{flex-wrap:nowrap}
   .dialogactions .btn{flex:1 1 0}
+  #ltAsk .dialogactions{flex-direction:column-reverse;align-items:stretch}
+  #ltAsk .btn{flex:none}
   .formactions .btn{flex:1 1 auto}
   #uploadForm>.btn{width:100%}
   .managebar{justify-content:space-between}
@@ -2258,6 +2261,16 @@ const UploadForm = (function() {
 </div>
 
 <dialog id="ltDialog"><div id="ltDialogBody"></div></dialog>
+<dialog id="ltAsk" class="msgbox" aria-labelledby="ltAskTitle">
+  <h2 id="ltAskTitle">Your letter is not finished. Close it?</h2>
+  <p>What you have written will be lost.</p>
+  <div class="dialogactions"><button type="button" class="btn gray" id="ltAskClose">Close without saving</button><button type="button" class="btn" id="ltAskKeep">Keep writing</button></div>
+</dialog>
+<dialog id="noNet" class="msgbox" aria-labelledby="noNetTitle">
+  <h2 id="noNetTitle"></h2>
+  <p id="noNetText"></p>
+  <div class="dialogactions"><button type="button" class="btn" id="noNetAgain">Try again</button></div>
+</dialog>
 
 <script>
 // Keeps the staff pages up to date without Reload (user, 21 Dec 2026: a letter sent for action did
@@ -2318,10 +2331,40 @@ function renderLetterTrail(steps, opts) {
   }).join('') + '</ol>';
 }
 
+// The first page did not come. No internet, or a server that does not answer, is not a refusal: this
+// says so, with Try again (user, 27 Dec 2026). box: the place of the list, which gets the same words
+// and button. False when the server itself refused: the page shows that.
+window.NoInternet = {
+  show: function(raw, box, retry) {
+    const offline = /^Could not reach the server/i.test(raw);
+    if (!offline && !/could not reach the server|server is being updated/i.test(raw)) return false;
+    const el = id => document.getElementById(id);
+    const title = offline ? 'No internet' : 'The website is not answering';
+    const text = offline ? 'Please check your connection.' : 'Please try again in a few minutes.';
+    const again = () => {
+      if (el('noNet').open) el('noNet').close();
+      el('who').textContent = box.textContent = 'Loading…';
+      el('who').classList.remove('off');
+      retry();
+      LetterActions.retry();
+    };
+    el('who').textContent = title;
+    el('who').classList.add('off');   // a grey dot, not the green one
+    el('noNetTitle').textContent = title;
+    el('noNetText').textContent = text;
+    el('noNetAgain').onclick = again;
+    box.innerHTML = '<p>' + esc(title + '. ' + text) + '</p><button type="button" class="btn">Try again</button>';
+    box.querySelector('button').onclick = again;
+    document.body.appendChild(el('noNet'));   // its place in the page is a hidden section
+    if (!el('noNet').open) el('noNet').showModal();
+    return true;
+  }
+};
+
 // What the document lists show and offer for a letter (Manage documents, Staff area): who it is with,
 // Assign or Reassign, and Reply. open, own, ownButtons, start, bar and withLetters are set below, once the page has loaded.
 window.LetterActions = {
-  own: () => [], ownButtons: () => [], bar: () => {}, withLetters: docs => docs,
+  own: () => [], ownButtons: () => [], bar: () => {}, retry: () => {}, withLetters: docs => docs,
   /**
    * Draws a list again and leaves every box ("View action history", "Enclosures") and every long
    * text the person opened as it was. Used by the document lists of both pages too.
@@ -2423,6 +2466,8 @@ document.addEventListener('DOMContentLoaded', function() {
       })
       .getMyLetters();
   }
+
+  LetterActions.retry = () => { if (!data && !loading) load(); };   // after "No internet"
 
   function busy() {
     const a = document.activeElement;
@@ -3002,6 +3047,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
   // The document lists open this dialog too, while the section this is written in is hidden.
   document.body.appendChild($('ltDialog'));
+  document.body.appendChild($('ltAsk'));
 
   $('ltAssignForm').addEventListener('submit', ev => {
     ev.preventDefault();
@@ -3023,9 +3069,37 @@ document.addEventListener('DOMContentLoaded', function() {
   /* ---------- dialogs ---------- */
   function openDialog(html) {
     $('ltDialogBody').innerHTML = html;
+    delete $('ltDialogBody').dataset.done;
     if (!$('ltDialog').open) $('ltDialog').showModal();
   }
-  function closeDialog() { $('ltDialog').close(); }
+  // Closed by the website itself: the letter is saved, or the person said to close it.
+  function closeDialog() {
+    if ($('ltAsk').open) $('ltAsk').close();
+    $('ltDialogBody').dataset.done = '1';
+    $('ltDialog').close();
+  }
+
+  // Cancel, Escape and the phone's Back button ask first when a letter is half written
+  // (user, 27 Dec 2026). Only what was typed, a chosen file or a letter made here counts.
+  function halfWritten() {
+    const body = $('ltDialogBody');
+    if (!$('ltWay') || body.dataset.done) return false;   // not a letter: the small forms close at once
+    return !!body.querySelector('.lt-airow,#aiDraft:not([hidden])') ||
+      Array.from(body.querySelectorAll('textarea,input:not([type]),input[type=text]')).some(x => !x.closest('.lt-pick') && x.value.trim() && x.value !== x.defaultValue) ||
+      Array.from(body.querySelectorAll('input[type=file]')).some(x => x.files.length > 0);
+  }
+  function askToClose() { if (!$('ltAsk').open) $('ltAsk').showModal(); }
+  $('ltDialog').addEventListener('cancel', ev => {
+    if (ev.target === $('ltDialog') && halfWritten()) { ev.preventDefault(); askToClose(); }
+  });
+  // A browser may close the window without asking the page (Escape or Back pressed again): it comes back.
+  $('ltDialog').addEventListener('close', () => {
+    if ($('ltDialog').open || !halfWritten()) return;
+    $('ltDialog').showModal();
+    askToClose();
+  });
+  $('ltAskKeep').addEventListener('click', () => $('ltAsk').close());
+  $('ltAskClose').addEventListener('click', closeDialog);
   function dlgMsg(text, ok) { const el = $('ltDlgMsg'); if (el) { el.textContent = text; el.className = 'lt-msg ' + (ok ? 'ok' : 'bad'); } }
 
   function readFile(f) {
@@ -3846,7 +3920,7 @@ The Principal, GSSS Tissa"></textarea></label>
     if (regChip) { msg(''); reg = regChip.dataset.ltreg; render(); return; }
     const b = ev.target.closest('[data-lt]');
     if (!b) return;
-    if (b.dataset.lt === 'cancel') { closeDialog(); return; }
+    if (b.dataset.lt === 'cancel') { if (halfWritten()) askToClose(); else closeDialog(); return; }
     if (b.dataset.lt === 'issue-reg') { msg(''); issueDialog(null, b.dataset.doc); return; }
     if (b.dataset.lt === 'final') { msg(''); finalDialog(b.dataset.doc); return; }
     if (b.dataset.lt === 'diaryno-reg') { const d = (data.diary || []).find(x => x.docId === b.dataset.doc); if (d) { msg(''); diaryNoDialog(d); } return; }
@@ -5083,10 +5157,13 @@ var ListTools = (function() {
         })
         .withFailureHandler(error => {
           if (quiet) return;   // the next try comes soon
+          document.getElementById('count').textContent = '';
+          const list = document.getElementById('docs');
+          list.innerHTML = '<div class="empty"></div>';
+          if (NoInternet.show(String((error && error.message) || error), list.firstChild, load)) return;
           document.getElementById('who').textContent = 'Access not available';
           document.getElementById('menu').hidden = true;   // only the account buttons, in the header
-          document.getElementById('count').textContent = '';
-          document.getElementById('docs').innerHTML = '<div class="empty">No documents to show.</div>';
+          list.firstChild.textContent = 'No documents to show.';
           showProblem(error && error.message ? error.message : String(error));
         })
         .getMembersPageData();
