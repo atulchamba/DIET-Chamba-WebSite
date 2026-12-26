@@ -148,6 +148,7 @@
     </form>
   </dialog>
   <?!= include_('DocWindowsUi') ?>
+  <?!= include_('ViewerUi') ?>
   <dialog id="errorDialog">
     <h2 id="errorTitle">Access problem</h2>
     <p id="errorText"></p>
@@ -597,8 +598,8 @@ var ListTools = (function() {
           ${LetterActions.html(d, canAssign ? d.assigned : [])}
           ${CardKit.trailHtml(d)}
           <div class="actions">
-            <a class="btn" href="${esc(d.viewUrl)}" target="_blank" rel="noopener noreferrer" aria-label="View ${esc(d.title)} (opens in a new tab)">View</a>
-            ${d.altUrl ? `<a class="btn secondary" href="${esc(d.altUrl)}" target="_blank" rel="noopener noreferrer">Alternate link</a>` : ''}
+            <a class="btn" href="${esc(d.viewUrl)}" target="_blank" rel="noopener noreferrer" aria-label="View ${esc(d.title)}" data-title="${esc(d.title)}">View</a>
+            ${d.altUrl ? `<a class="btn secondary" href="${esc(d.altUrl)}" data-outside target="_blank" rel="noopener noreferrer">Alternate link</a>` : ''}
             ${manageButtons(d.id)}
             ${LetterActions.ownButtons(d).join('')}${canAssign ? LetterActions.buttons(d, d.assigned).join('') : ''}
           </div>

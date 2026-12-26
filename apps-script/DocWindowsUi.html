@@ -9,7 +9,6 @@
     <a class="btn gray" id="shDownload" target="_blank" rel="noopener noreferrer">Download</a>
     <button type="button" class="btn gray" id="shLike">♡ Like (0)</button>
   </div>
-  <p class="note">Print opens the document in a new tab: use the printer icon there (or Ctrl+P).</p>
   <div class="field">
     <label for="shLink">Link</label>
     <div class="linkrow"><input id="shLink" readonly><button type="button" class="btn gray" id="shCopy">Copy</button></div>
@@ -131,7 +130,7 @@ const DocWindows = (function() {
     serial.textContent = d.serial || '';
     if (d.viewUrl) serial.href = d.viewUrl; else serial.removeAttribute('href');
     serial.title = 'Document number ' + (d.serial || '') + (d.viewUrl ? ': open the document' : '');
-    serial.setAttribute('aria-label', serial.title + (d.viewUrl ? ' (opens in a new tab)' : ''));
+    serial.setAttribute('aria-label', serial.title);
     el('editTitle').value = d.title || '';
     const categories = page.categories();
     el('editCategory').innerHTML = (categories.includes(d.category) ? '' : '<option value="">Choose…</option>') +

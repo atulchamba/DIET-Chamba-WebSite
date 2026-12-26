@@ -3113,7 +3113,7 @@ document.addEventListener('DOMContentLoaded', function() {
       <p class="lt-meta">${e(i.title)}${i.due ? ' · due ' + e(i.due) : ''}</p>
       ${i.unassigns ? `<p class="lt-box">This letter is with <strong>${e(i.unassigns)}</strong>. When you send your reply it is unassigned from them, and they are told by email.</p>` : ''}
       ${i.staysWith ? `<p class="lt-box">This letter stays with <strong>${e(i.staysWith)}</strong>${isSchoolHead() ? '' : ': the action is already reported and waits for review, or someone else assigned it'}.</p>` : ''}
-      ${i.docUrl ? `<p><a class="btn secondary" href="${e(i.docUrl)}" target="_blank" rel="noopener">📄 Open the letter</a> <span class="lt-meta">opens in a new tab, this form stays here</span></p>` : ''}
+      ${i.docUrl ? `<p><a class="btn secondary" href="${e(i.docUrl)}" target="_blank" rel="noopener">📄 Open the letter</a> <span class="lt-meta">this form stays here</span></p>` : ''}
       ${i.status === 'Returned' && i.reviewComment ? `<p class="lt-box"><strong>Returned:</strong> ${e(i.reviewComment)}</p>` : ''}
       <form id="ltActForm" class="lt-form">
         ${wayHtml(ways)}
@@ -3922,7 +3922,6 @@ The Principal, GSSS Tissa"></textarea></label>
     <a class="btn gray" id="shDownload" target="_blank" rel="noopener noreferrer">Download</a>
     <button type="button" class="btn gray" id="shLike">♡ Like (0)</button>
   </div>
-  <p class="note">Print opens the document in a new tab: use the printer icon there (or Ctrl+P).</p>
   <div class="field">
     <label for="shLink">Link</label>
     <div class="linkrow"><input id="shLink" readonly><button type="button" class="btn gray" id="shCopy">Copy</button></div>
@@ -4044,7 +4043,7 @@ const DocWindows = (function() {
     serial.textContent = d.serial || '';
     if (d.viewUrl) serial.href = d.viewUrl; else serial.removeAttribute('href');
     serial.title = 'Document number ' + (d.serial || '') + (d.viewUrl ? ': open the document' : '');
-    serial.setAttribute('aria-label', serial.title + (d.viewUrl ? ' (opens in a new tab)' : ''));
+    serial.setAttribute('aria-label', serial.title);
     el('editTitle').value = d.title || '';
     const categories = page.categories();
     el('editCategory').innerHTML = (categories.includes(d.category) ? '' : '<option value="">Choose…</option>') +
@@ -4196,6 +4195,453 @@ const DocWindows = (function() {
   });
 
   return { mount, edit, share, remove, addEnclosure };
+})();
+</script>
+
+  <!-- Documents open here, inside the website, instead of in Google Drive: on phones the Drive app caught
+     every Drive link and asked "Select an account" (user, 26 Dec 2026). Included by Admin.html and
+     Members.html. It answers every link to a Drive file on the page, so the lists only have to make
+     ordinary links. The server decides who may open what (Viewer.gs). On script.google.com, where the
+     website's rules do not apply, the links open in Google Drive as before. -->
+<dialog id="docViewer" aria-labelledby="dvTitle">
+  <div class="dv-head">
+    <h2 id="dvTitle"></h2>
+    <button type="button" class="btn gray" id="dvClose">Close</button>
+  </div>
+  <div class="dv-body" id="dvBody" tabindex="0" role="region" aria-label="Document">
+    <div class="dv-state" id="dvState" role="status"></div>
+    <div class="dv-pages" id="dvPages"></div>
+  </div>
+  <div class="dv-foot" id="dvFoot" hidden>
+    <span class="dv-count" id="dvCount" aria-live="polite"></span>
+    <button type="button" class="btn gray" id="dvLess" aria-label="Smaller">−</button>
+    <button type="button" class="btn gray" id="dvMore" aria-label="Larger">+</button>
+    <button type="button" class="btn gray" id="dvPrint" hidden>Print</button>
+    <button type="button" class="btn gray" id="dvSave" hidden>Download</button>
+  </div>
+</dialog>
+<div id="dvPaper" aria-hidden="true"></div>
+<style>
+#docViewer{width:min(960px,96vw);height:94dvh;max-height:94dvh;padding:0;overflow:hidden}
+#docViewer[open]{display:flex;flex-direction:column}
+.dv-head,.dv-foot{flex:none;display:flex;align-items:center;gap:var(--s-2);padding:var(--s-3) var(--s-4);background:var(--n-0)}
+.dv-head{justify-content:space-between;border-bottom:1px solid var(--n-200)}
+.dv-foot{border-top:1px solid var(--n-200)}
+.dv-foot[hidden],#docViewer [hidden]{display:none}
+#docViewer h2{margin:0;font-size:var(--fs-md);line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.dv-head .btn,.dv-foot .btn{flex:none;width:auto}
+#dvLess,#dvMore{min-width:var(--ctl-h);padding:0;font-size:20px}
+.dv-count{margin-right:auto;white-space:nowrap;font-size:var(--fs-sm);color:var(--n-600)}
+.dv-body{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;background:var(--n-100);outline-offset:-3px}
+.dv-pages{display:flex;flex-direction:column;align-items:center;gap:var(--s-3);width:max-content;min-width:100%;padding:var(--s-3);box-sizing:border-box}
+.dv-pages:empty{display:none}
+.dv-page{background:#fff;box-shadow:var(--sh-sm);overflow:hidden}
+.dv-page canvas,.dv-page img{display:block;width:100%;height:100%}
+.dv-text{margin:0;padding:var(--s-4);width:100%;box-sizing:border-box;background:var(--n-0);color:var(--n-900);font-family:inherit;font-size:var(--fs-base);line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+.dv-state:empty{display:none}
+.dv-state{padding:var(--s-6) var(--s-4);text-align:center;color:var(--n-700);line-height:1.6}
+.dv-state p{margin:0 0 var(--s-4)}
+.dv-state.busy::before{content:"";display:block;width:28px;height:28px;margin:var(--s-6) auto var(--s-4);border:3px solid var(--n-300);border-top-color:var(--fill);border-radius:50%;animation:dv-turn .9s linear infinite}
+.dv-state .btn{display:inline-flex;width:auto}
+@keyframes dv-turn{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){.dv-state.busy::before{animation-duration:4s}}
+@media(max-width:700px){#docViewer{width:100vw;max-width:none;height:100dvh;max-height:none;margin:0;border:0;border-radius:0}
+  .dv-head,.dv-foot{padding:var(--s-2) var(--s-3)}.dv-foot{padding-bottom:calc(var(--s-2) + env(safe-area-inset-bottom,0px))}.dv-pages{padding:var(--s-2)}}
+#dvPaper{display:none}
+@media print{
+  html.dv-printing body>*:not(#dvPaper){display:none!important}
+  html.dv-printing,html.dv-printing body{margin:0!important;padding:0!important;background:#fff!important}
+  html.dv-printing #dvPaper{display:block}
+  html.dv-printing #dvPaper img{display:block;width:100%;max-height:100vh;object-fit:contain;break-after:page;break-inside:avoid}
+  html.dv-printing #dvPaper img:last-child{break-after:auto}
+}
+</style>
+<script>
+(function() {
+  if (!window.STAFF_WEB) return;
+  const PDFJS = '4.10.38';           // the files in pdfjs/
+  const KEEP_BYTES = 30e6;           // documents opened lately stay in memory, so they open at once again
+  const MAX_ZOOM = 4;
+  const $ = id => document.getElementById(id);
+  const viewer = $('docViewer'), body = $('dvBody'), pagesBox = $('dvPages'), state = $('dvState');
+  const kept = new Map();            // file id -> the server's answer
+  let turn = 0;                      // each opening or closing: answers to an earlier one are ignored
+  let now = null;                    // { id, doc, bytes, pdf, pages, zoom }
+  let library = null;
+
+  function pdfLibrary() {
+    if (!library) {
+      library = import('./pdfjs/pdf.js?v=' + PDFJS).then(lib => {
+        lib.GlobalWorkerOptions.workerSrc = './pdfjs/pdf.worker.js?v=' + PDFJS;
+        return lib;
+      });
+      library.catch(() => { library = null; });   // tried again at the next document
+    }
+    return library;
+  }
+
+  /** The server's answer for a file. original: as uploaded, for Download of a Word or Excel file. */
+  function fetchDocument(id, original) {
+    if (!original && kept.has(id)) return Promise.resolve(kept.get(id));
+    return new Promise((done, failed) => {
+      const run = staffRun().withSuccessHandler(done).withFailureHandler(failed);
+      if (original) run.openDocument(id, true); else run.openDocument(id);
+    }).then(doc => {
+      if (original || !doc.data) return doc;
+      kept.set(id, doc);
+      let size = 0;
+      kept.forEach(x => { size += x.data.length; });
+      for (const [key, x] of kept) { if (size <= KEEP_BYTES || key === id) break; size -= x.data.length; kept.delete(key); }
+      return doc;
+    });
+  }
+  function bytesOf(data) {
+    const bin = atob(data), bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes;
+  }
+
+  function say(text, busy) {
+    state.classList.toggle('busy', !!busy);
+    state.textContent = '';
+    if (!text) return;
+    const p = document.createElement('p');
+    p.textContent = text;
+    state.append(p);
+  }
+  function sayWith(text, label, act) {
+    say(text);
+    const b = document.createElement(typeof act === 'string' ? 'a' : 'button');
+    b.className = 'btn';
+    b.textContent = label;
+    if (typeof act === 'string') { b.href = act; b.target = '_blank'; b.rel = 'noopener noreferrer'; b.dataset.outside = ''; }
+    else { b.type = 'button'; b.addEventListener('click', act); }
+    state.append(b);
+  }
+  const driveLink = id => 'https:\/\/drive.google.com/file/d/' + id + '/view';
+
+  /* ---------------- opening ---------------- */
+
+  /** then: '' to read it, 'print' or 'save' (the buttons of the Share window). */
+  function open(id, title, then) {
+    const mine = ++turn;
+    clear();
+    now = { id: id, zoom: 1, pages: [] };
+    $('dvTitle').textContent = title || 'Document';
+    say(then === 'save' ? 'Getting the document…' : 'Opening the document…', true);
+    if (!viewer.open) viewer.showModal();
+    const slow = setTimeout(() => {
+      if (mine === turn) say('Still opening. A big file takes longer on a weak internet connection.', true);
+    }, 8000);
+    if (then !== 'save') pdfLibrary().catch(() => { /* said below, if it is needed */ });
+    fetchDocument(id, false).then(doc => {
+      if (mine !== turn) return null;
+      now.doc = doc;
+      if (!title) $('dvTitle').textContent = String(doc.name || 'Document').replace(/\.\w{2,5}$/, '');
+      if (doc.reason) { cannotShow(doc, then); return null; }
+      if (then === 'save') return save().then(() => { if (mine === turn) viewer.close(); });
+      now.bytes = bytesOf(doc.data);
+      return show(mine).then(() => {
+        if (mine !== turn) return;
+        say('');
+        $('dvFoot').hidden = false;
+        $('dvPrint').hidden = $('dvSave').hidden = !doc.canSave;
+        body.focus({ preventScroll: true });
+        if (then === 'print' && doc.canSave) print();
+      });
+    }).catch(err => {
+      if (mine !== turn) return;
+      clearPages();
+      if (err && err.broken && now.doc.canSave) {   // trying again would not help
+        sayWith(err.message + ' You can download it and open it on your device.', 'Download', () => save().catch(showSaveError));
+        return;
+      }
+      sayWith((err && err.message) || 'The document could not be opened.', 'Try again', () => open(id, title, then));
+    }).finally(() => clearTimeout(slow));
+  }
+
+  function cannotShow(doc, then) {
+    const big = doc.reason === 'big';
+    if (!big && doc.canSave) {
+      if (then === 'save') { save().then(() => viewer.close(), showSaveError); return; }
+      sayWith('This kind of file cannot be shown on the website. You can download it and open it on your device.', 'Download', () => save().catch(showSaveError));
+      return;
+    }
+    sayWith(big ? 'This file is too big to show on the website. It opens in Google Drive.'
+      : 'This kind of file cannot be shown on the website. It opens in Google Drive.', 'Open in Google Drive', driveLink(now.id));
+  }
+
+  function broken(text) { return Object.assign(new Error(text), { broken: true }); }
+
+  function show(mine) {
+    const type = now.doc.mimeType;
+    if (/^image\//.test(type)) return showPicture(mine);
+    if (/^text\//.test(type)) {
+      const pre = document.createElement('pre');
+      pre.className = 'dv-text';
+      pre.textContent = new TextDecoder().decode(now.bytes);
+      pagesBox.append(pre);
+      buttons();
+      return Promise.resolve();
+    }
+    return pdfLibrary().catch(() => {
+      throw new Error('The document viewer could not be loaded. Check the internet connection and try again.');
+    }).then(lib => {
+      if (mine !== turn) return null;
+      now.lib = lib;
+      // PDF.js takes over the bytes it is given: a copy, so that the document can be opened again.
+      return lib.getDocument({ data: now.bytes.slice(), isEvalSupported: false, enableXfa: false }).promise;
+    }).then(pdf => {
+      if (!pdf) return null;
+      if (mine !== turn) { pdf.destroy(); return null; }
+      now.pdf = pdf;
+      return showPdf(mine);
+    }, err => {
+      if (err && err.name === 'PasswordException') throw broken('This PDF is locked with a password, so it cannot be shown here.');
+      if (err && /InvalidPDF|UnknownError|FormatError/.test(err.name)) throw broken('This PDF is damaged and cannot be shown.');
+      throw err;
+    });
+  }
+
+  /* ---------------- pictures and pages ---------------- */
+
+  function addPage(width, height) {
+    const box = document.createElement('div');
+    box.className = 'dv-page';
+    const page = { n: now.pages.length + 1, w: width, h: height, box: box };
+    box.dataset.n = page.n;
+    now.pages.push(page);
+    pagesBox.append(box);
+    return page;
+  }
+  /** The width a page gets: as wide as the window (a small picture at most twice its size), times the zoom. */
+  function size(page) {
+    const room = body.clientWidth - 2 * parseFloat(getComputedStyle(pagesBox).paddingLeft);
+    const width = Math.min(room, page.most || 900) * now.zoom;
+    page.box.style.width = Math.floor(width) + 'px';
+    page.box.style.height = Math.round(width * page.h / page.w) + 'px';
+  }
+
+  function showPicture(mine) {
+    const img = new Image();
+    now.picture = URL.createObjectURL(new Blob([now.bytes], { type: now.doc.mimeType }));
+    img.alt = $('dvTitle').textContent;
+    img.src = now.picture;
+    return img.decode().then(() => {
+      if (mine !== turn) return;
+      const page = addPage(img.naturalWidth, img.naturalHeight);
+      page.most = Math.min(900, img.naturalWidth * 2);
+      page.box.append(img);
+      size(page);
+      buttons();
+    }, () => { throw broken('This picture is damaged and cannot be shown.'); });
+  }
+
+  let watch = null;
+  async function showPdf(mine) {
+    const first = await now.pdf.getPage(1);
+    if (mine !== turn) return;
+    const v = first.getViewport({ scale: 1 });
+    // Every page starts with the first one's shape; its own is set when it is drawn.
+    for (let i = 0; i < now.pdf.numPages; i++) size(addPage(v.width, v.height));
+    watch = new IntersectionObserver(seen => seen.forEach(s => {
+      const page = now && now.pages[s.target.dataset.n - 1];
+      if (!page || page.box !== s.target) return;
+      page.near = s.isIntersecting;
+      if (page.near) drawLater(page); else drop(page);
+    }), { root: body, rootMargin: '100% 0px' });
+    buttons();
+    await draw(now.pages[0]);
+    if (mine === turn) now.pages.forEach(p => watch.observe(p.box));
+  }
+
+  /** Draws a page as sharp as the screen shows it. Pages far from view are dropped again: phones have little memory. */
+  async function draw(page) {
+    const mine = turn, zoom = now.zoom;
+    if (page.zoom === zoom) return;
+    page.zoom = zoom;
+    const src = await now.pdf.getPage(page.n);
+    if (mine !== turn || page.zoom !== zoom) return;
+    const v = src.getViewport({ scale: 1 });
+    if (v.width !== page.w || v.height !== page.h) { page.w = v.width; page.h = v.height; size(page); }
+    const canvas = await paint(src, parseFloat(page.box.style.width) * Math.min(window.devicePixelRatio || 1, 3), page);
+    if (canvas && mine === turn && page.zoom === zoom) page.box.replaceChildren(canvas);
+  }
+  /** Closing the document stops the drawing half way; a page that failed is tried again when it is next in view. */
+  function drawLater(page) { draw(page).catch(() => { page.zoom = 0; }); }
+  function drop(page) {
+    if (page.task) { page.task.cancel(); page.task = null; }
+    page.zoom = 0;
+    page.box.replaceChildren();
+  }
+  async function paint(src, width, page) {
+    const v1 = src.getViewport({ scale: 1 });
+    // Browsers refuse very large drawings (iPhone: about 16 million points).
+    const scale = Math.min(width / v1.width, Math.sqrt(12e6 / (v1.width * v1.height)));
+    const v = src.getViewport({ scale: scale });
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.floor(v.width);
+    canvas.height = Math.floor(v.height);
+    if (page && page.task) page.task.cancel();
+    const task = src.render({ canvasContext: canvas.getContext('2d', { alpha: false }), viewport: v });
+    if (page) page.task = task;
+    try { await task.promise; } catch (err) {
+      if (err && err.name === 'RenderingCancelledException') return null;
+      throw err;
+    }
+    if (page && page.task === task) page.task = null;
+    return canvas;
+  }
+
+  function buttons() {
+    const n = now.pages.length;
+    $('dvLess').hidden = $('dvMore').hidden = !n;
+    $('dvLess').disabled = now.zoom <= 1;
+    $('dvMore').disabled = now.zoom >= MAX_ZOOM;
+    count();
+  }
+  function count() {
+    if (!now) return;
+    const n = now.pages.length;
+    const line = body.scrollTop + body.clientHeight / 2;
+    let at = 1;
+    if (n > 1) now.pages.forEach(p => { if (p.box.offsetTop - body.offsetTop <= line) at = p.n; });
+    const text = now.pdf ? (n === 1 ? '1 page' : at + ' of ' + n) : '';
+    if ($('dvCount').textContent !== text) $('dvCount').textContent = text;
+  }
+  function zoomTo(zoom) {
+    if (!now || !now.pages.length) return;
+    zoom = Math.min(MAX_ZOOM, Math.max(1, zoom));
+    if (zoom === now.zoom) return;
+    // The same spot stays in the middle.
+    const x = (body.scrollLeft + body.clientWidth / 2) / body.scrollWidth, y = (body.scrollTop + body.clientHeight / 2) / body.scrollHeight;
+    now.zoom = zoom;
+    refit();
+    body.scrollLeft = x * body.scrollWidth - body.clientWidth / 2;
+    body.scrollTop = y * body.scrollHeight - body.clientHeight / 2;
+    buttons();
+  }
+  function refit() {
+    now.pages.forEach(size);
+    if (now.pdf) now.pages.forEach(p => { p.zoom = 0; if (p.near) drawLater(p); });
+  }
+
+  /* ---------------- print and download ---------------- */
+
+  async function print() {
+    const mine = turn, button = $('dvPrint');
+    button.disabled = true;
+    button.textContent = 'Preparing…';
+    try {
+      const paper = $('dvPaper');
+      const add = url => { const img = new Image(); img.src = url; paper.append(img); return img.decode(); };
+      paper.replaceChildren();
+      if (now.pdf) {
+        for (const page of now.pages) {
+          const canvas = await paint(await now.pdf.getPage(page.n), 1650);   // about 200 dots an inch on A4
+          if (mine !== turn) return;
+          await add(canvas.toDataURL('image/jpeg', .9));
+        }
+      } else if (now.picture) {
+        await add(now.picture);
+      } else {
+        const pre = document.createElement('pre');
+        pre.className = 'dv-text';
+        pre.textContent = pagesBox.textContent;
+        paper.append(pre);
+      }
+      if (mine !== turn) return;
+      document.documentElement.classList.add('dv-printing');
+      window.print();
+    } catch (err) {
+      if (mine === turn) $('dvCount').textContent = 'Not printed';
+    } finally {
+      button.disabled = false;
+      button.textContent = 'Print';
+    }
+  }
+  window.addEventListener('afterprint', () => {
+    document.documentElement.classList.remove('dv-printing');
+    $('dvPaper').replaceChildren();
+  });
+
+  /** Saves the file as it was uploaded: a Word file as Word, not as the PDF shown. */
+  function save() {
+    const at = now;
+    const ready = at.doc.data && !at.doc.converted ? Promise.resolve(at.doc) : fetchDocument(at.id, true);
+    return ready.then(doc => {
+      if (!doc.data) throw new Error('This file is too big to download here.');
+      const url = URL.createObjectURL(new Blob([bytesOf(doc.data)], { type: doc.mimeType }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = doc.name;
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    });
+  }
+  function showSaveError(err) { if (now) say((err && err.message) || 'The document could not be downloaded.'); }
+
+  /* ---------------- closing ---------------- */
+
+  function clearPages() {
+    if (watch) { watch.disconnect(); watch = null; }
+    if (now && now.pdf) now.pdf.destroy();
+    if (now && now.picture) URL.revokeObjectURL(now.picture);
+    if (now) { now.pdf = null; now.picture = ''; now.pages = []; }
+    pagesBox.replaceChildren();
+    $('dvFoot').hidden = true;
+  }
+  function clear() {
+    clearPages();
+    now = null;
+    say('');
+    $('dvCount').textContent = '';
+    body.scrollTop = body.scrollLeft = 0;
+  }
+  viewer.addEventListener('close', () => {
+    if (viewer.open) return;   // the event comes late: another document may be opening already
+    turn++;
+    clear();
+  });
+  $('dvClose').addEventListener('click', () => viewer.close());
+  $('dvLess').addEventListener('click', () => zoomTo(now.zoom / 1.5 < 1.1 ? 1 : now.zoom / 1.5));
+  $('dvMore').addEventListener('click', () => zoomTo(now.zoom * 1.5));
+  $('dvPrint').addEventListener('click', print);
+  $('dvSave').addEventListener('click', () => {
+    const button = $('dvSave');
+    button.disabled = true;
+    save().catch(() => { $('dvCount').textContent = 'Not downloaded'; })
+      .finally(() => { button.disabled = false; });
+  });
+  body.addEventListener('scroll', () => requestAnimationFrame(count), { passive: true });
+  let width = 0;
+  new ResizeObserver(() => {   // the phone was turned, or the window made wider
+    if (!now || !now.pages.length || body.clientWidth === width) return;
+    width = body.clientWidth;
+    refit();
+  }).observe(body);
+
+  /* ---------------- the links ---------------- */
+
+  /** What a link opens: { id, then }, or null for any other link. */
+  function fileOf(a) {
+    if (!a || a.dataset.outside !== undefined) return null;
+    const view = /^https:\/\/drive\.google\.com\/file\/d\/([\w-]+)\/view/.exec(a.href);
+    if (view) return { id: view[1], then: a.id === 'shPrint' ? 'print' : '' };
+    const load = /^https:\/\/drive\.google\.com\/uc\?export=download&id=([\w-]+)/.exec(a.href);
+    return load ? { id: load[1], then: 'save' } : null;
+  }
+  document.addEventListener('click', event => {
+    // Ctrl, Shift or the middle button: the person asks the browser for a new tab.
+    if (event.defaultPrevented || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    const a = event.target.closest && event.target.closest('a[href]');
+    const file = fileOf(a);
+    if (!file) return;
+    event.preventDefault();
+    open(file.id, a.dataset.title || '', file.then);
+  });
 })();
 </script>
 
@@ -4648,8 +5094,8 @@ var ListTools = (function() {
           ${LetterActions.html(d, canAssign ? d.assigned : [])}
           ${CardKit.trailHtml(d)}
           <div class="actions">
-            <a class="btn" href="${esc(d.viewUrl)}" target="_blank" rel="noopener noreferrer" aria-label="View ${esc(d.title)} (opens in a new tab)">View</a>
-            ${d.altUrl ? `<a class="btn secondary" href="${esc(d.altUrl)}" target="_blank" rel="noopener noreferrer">Alternate link</a>` : ''}
+            <a class="btn" href="${esc(d.viewUrl)}" target="_blank" rel="noopener noreferrer" aria-label="View ${esc(d.title)}" data-title="${esc(d.title)}">View</a>
+            ${d.altUrl ? `<a class="btn secondary" href="${esc(d.altUrl)}" data-outside target="_blank" rel="noopener noreferrer">Alternate link</a>` : ''}
             ${manageButtons(d.id)}
             ${LetterActions.ownButtons(d).join('')}${canAssign ? LetterActions.buttons(d, d.assigned).join('') : ''}
           </div>

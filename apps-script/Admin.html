@@ -226,6 +226,7 @@
 
 
   <?!= include_('DocWindowsUi') ?>
+  <?!= include_('ViewerUi') ?>
   <dialog id="ivDialog" class="msgbox">
     <h2>Choose the coordinator</h2>
     <p class="note">Intervention: <strong id="ivDlgName"></strong></p>
@@ -1243,7 +1244,7 @@ var ListTools = (function() {
         // Share, Delete, then Assign (or Reassign, once assigned) and Reply (25 Dec 2026).
         const can = canOf(d.id);
         const actions = [
-          `<a class="btn" href="${esc(d.viewUrl)}" target="_blank" rel="noopener noreferrer" aria-label="View ${esc(d.title)} (opens in a new tab)">View</a>`
+          `<a class="btn" href="${esc(d.viewUrl)}" target="_blank" rel="noopener noreferrer" aria-label="View ${esc(d.title)}" data-title="${esc(d.title)}">View</a>`
         ];
         if (can.edit) {
           actions.push(`<button type="button" class="btn secondary" data-action="edit" data-id="${esc(d.id)}" aria-label="Edit ${esc(d.title)}">Edit</button>`);
