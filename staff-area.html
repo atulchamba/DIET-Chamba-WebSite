@@ -505,9 +505,15 @@ td.cellname{font-weight:550;color:var(--n-900)}
    emails anywhere (never letter by letter in a narrow column: below 900 px they become cards) */
 table.stack td,table.stack th{white-space:normal}
 table.stack td[data-label="Email"] div{overflow-wrap:anywhere}
+/* Long words in subjects and names break, so that the registers fit beside the menu. */
+table.stack td:is([data-label="Letter"],[data-label="From"],[data-label="Marked to"]){overflow-wrap:anywhere}
 table.stack td .tag{display:flex;width:max-content}
 td.cellactions{white-space:nowrap}
 td.cellactions .rowactions{flex-wrap:wrap}
+/* DEO directory: the email under the name, block and UDISE under the school, so that it fits beside the menu */
+#dRows td{white-space:normal}
+#dRows .diremail{min-width:150px;font-weight:400;color:var(--n-600);overflow-wrap:anywhere}
+#dRows [data-label="Access"]{overflow-wrap:anywhere;min-width:130px}
 table.stack td select{min-width:0;max-width:100%}
 table.stack td .wrapnote{white-space:normal;margin:2px 0 0}
 td .tag{margin:4px 4px 0 0}
@@ -1301,8 +1307,8 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
         </div>
         <div class="tablewrap">
           <table class="stack">
-            <thead><tr><th>Group</th><th>Name</th><th>School / Office</th><th>Block</th><th>UDISE</th><th>WhatsApp number</th><th>Email</th><th>Access</th><th></th></tr></thead>
-            <tbody id="dRows"><tr><td colspan="9">Loading…</td></tr></tbody>
+            <thead><tr><th>Group</th><th>Name and email</th><th>School / Office</th><th>WhatsApp number</th><th>Access</th><th></th></tr></thead>
+            <tbody id="dRows"><tr><td colspan="6">Loading…</td></tr></tbody>
           </table>
         </div>
       </div>
@@ -5505,12 +5511,13 @@ var ListTools = (function() {
         [e.name, e.office, e.block, e.udise, e.mobile, e.email].join(' ').toLowerCase().includes(q));
       document.getElementById('dCount').textContent = list.length + ' of ' + dirEntries.length + ' entr' + (dirEntries.length === 1 ? 'y' : 'ies');
       document.getElementById('dRows').innerHTML = list.map(e => `<tr>
-          <td data-label="Group">${esc(e.group)}</td><td data-label="Name" class="cellname">${esc(e.name)}</td><td data-label="School / Office">${esc(e.office)}</td><td data-label="Block">${esc(e.block)}</td>
-          <td data-label="UDISE">${esc(e.udise)}</td><td data-label="WhatsApp number">${phoneLinks(e.mobile, esc(e.mobile))}</td><td data-label="Email">${esc(e.email)}</td>
-          <td data-label="Access"><span class="st ${statusClass(e.status)}">${esc(e.status || '')}</span><div class="st">by ${esc(e.enteredBy)}${e.updatedAt ? ', ' + esc(e.updatedAt) : ''}</div></td>
+          <td data-label="Group">${esc(e.group)}</td><td data-label="Name" class="cellname">${esc(e.name)}<div class="diremail">${esc(e.email)}</div></td>
+          <td data-label="School / Office"><div>${esc(e.office)}<div class="st">${[e.block && 'Block ' + esc(e.block), e.udise && 'UDISE ' + esc(e.udise)].filter(Boolean).join('<br>')}</div></div></td>
+          <td data-label="WhatsApp number">${phoneLinks(e.mobile, esc(e.mobile))}</td>
+          <td data-label="Access"><div><span class="st ${statusClass(e.status)}">${esc(e.status || '')}</span><div class="st">by ${esc(e.enteredBy)}${e.updatedAt ? ', ' + esc(e.updatedAt) : ''}</div></div></td>
           <td data-label="" class="cellactions"><button type="button" class="btn secondary" data-edit="${esc(e.id)}">Edit</button>
               <button type="button" class="btn red" data-del="${esc(e.id)}">Remove</button></td>
-        </tr>`).join('') || '<tr><td colspan="9">No entries yet.</td></tr>';
+        </tr>`).join('') || '<tr><td colspan="6">No entries yet.</td></tr>';
     }
 
     function resetDirForm() {
