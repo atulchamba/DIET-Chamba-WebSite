@@ -1239,7 +1239,8 @@ var ListTools = (function() {
       if (managePage > pages) managePage = pages;
       const slice = docs.slice((managePage - 1) * PAGE_SIZE, managePage * PAGE_SIZE);
 
-      document.getElementById('docRows').innerHTML = slice.map(d => {
+      const list = document.getElementById('docRows');
+      LetterActions.keepOpen(list, () => { list.innerHTML = slice.map(d => {
         // Order agreed with the user (20 Dec 2026): View, Edit, All users/Private, Publish/Unpublish,
         // Share, Delete, then Assign (or Reassign, once assigned) and Reply (25 Dec 2026).
         const can = canOf(d.id);
@@ -1264,7 +1265,7 @@ var ListTools = (function() {
         if (p.publish) {
           actions.push(...LetterActions.buttons(d, assignedOf(d)));
         }
-        return `<article class="doc">
+        return `<article class="doc" data-doc="${esc(d.id)}">
           ${Saved.button(d)}${CardKit.serialHtml(d)}
           <div class="tags">${docTags(d)}</div>
           <h3>${esc(d.title)}</h3>
@@ -1277,7 +1278,7 @@ var ListTools = (function() {
           <div class="actions rowactions">${actions.join('')}</div>
           ${uploaderNote(d)}
         </article>`;
-      }).join('') || `<div class="empty">${Saved.emptyText(listableDocs()) || 'No documents found.'}</div>`;
+      }).join('') || `<div class="empty">${Saved.emptyText(listableDocs()) || 'No documents found.'}</div>`; });
 
       ListTools.result(document.getElementById('manageCount'), docs.length);
       document.getElementById('pager').hidden = pages < 2;   // one page: nothing to turn (user, 26 Dec 2026)

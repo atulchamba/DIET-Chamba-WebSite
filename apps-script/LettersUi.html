@@ -76,6 +76,23 @@ function renderLetterTrail(steps, opts) {
 // Assign or Reassign, and Reply. open, own, ownButtons, start, bar and withLetters are set below, once the page has loaded.
 window.LetterActions = {
   own: () => [], ownButtons: () => [], bar: () => {}, withLetters: docs => docs,
+  /**
+   * Draws a list again and leaves every box ("View action history", "Enclosures") and every long
+   * text the person opened as it was. Used by the document lists of both pages too.
+   */
+  keepOpen: function(list, draw) {
+    const boxKey = d => {
+      const card = d.closest('article');
+      const h = card && (card.dataset.doc ? { textContent: card.dataset.doc } : card.querySelector('h3'));
+      const sum = d.querySelector('summary');
+      return (h ? h.textContent : '') + '|' + (sum ? sum.textContent.split('(')[0].trim() : d.className.replace('shown', '').trim() + d.textContent);
+    };
+    const boxes = new Map(Array.from(list.querySelectorAll('details')).map(d => [boxKey(d), d.open]));
+    const texts = new Set(Array.from(list.querySelectorAll('.shown')).map(boxKey));
+    draw();
+    list.querySelectorAll('details').forEach(d => { const open = boxes.get(boxKey(d)); if (open !== undefined) d.open = open; });
+    if (texts.size) list.querySelectorAll('h3,.desc,.facts dd').forEach(t => { if (texts.has(boxKey(t))) t.classList.add('shown'); });
+  },
   start: v => { LetterActions.first = v; },   // asked for before the script below has run
   // The lines of one document: the person's own work on it first, then who else has it.
   html: (d, list) => {
@@ -135,19 +152,17 @@ document.addEventListener('DOMContentLoaded', function() {
 
   let loading = false;
   // quiet: a re-read because something changed elsewhere (StaffFresh). It keeps the open
-  // "View action history" boxes open and never interrupts a dialog or a form being filled in.
+  // boxes the person opened open and never interrupts a dialog or a form being filled in.
   // failed: told what went wrong, by a button that is waiting for the letters (whenLoaded).
   function load(after, quiet, failed) {
     loading = true;
     staffRun().withSuccessHandler(d => {
       loading = false;
       if (quiet && busy()) return;   // the person started something meanwhile: the next check reads again
-      const open = quiet ? openBoxes() : null;
       if (!data) msg('');   // an earlier try may have failed
       data = d;
-      render();
+      if (quiet) { LetterActions.keepOpen($('ltList'), () => LetterActions.keepOpen($('ltRegList'), render)); } else render();
       showOnDocuments();
-      if (open) reopenBoxes(open);
       if (after) after();
     })
       .withFailureHandler(err => {
@@ -168,19 +183,6 @@ document.addEventListener('DOMContentLoaded', function() {
     return $('ltDialog').open ||
       !!(a && a.closest && a.closest('.lt-wrap') && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
   }
-  const boxKey = d => {
-    const card = d.closest('article');
-    const h = card && card.querySelector('h3');
-    const sum = d.querySelector('summary');
-    return (h ? h.textContent : '') + '|' + (sum ? sum.textContent.split('(')[0].trim() : '');
-  };
-  function openBoxes() {
-    return new Set(Array.from(document.querySelectorAll('#ltList details[open],#ltRegList details[open]')).map(boxKey));
-  }
-  function reopenBoxes(keys) {
-    document.querySelectorAll('#ltList details,#ltRegList details').forEach(d => { if (keys.has(boxKey(d))) d.open = true; });
-  }
-
   // Letters sent to me, and changes others make, appear by themselves (StaffFresh above).
   StaffFresh.watch(stamp => {
     if (loading || busy() || (data && stamp === String(data.stamp || ''))) return;
