@@ -454,11 +454,16 @@ var ListTools = (function() {
 
     // "Private" shows the documents ticked for some; "All" adds those for all users; "My office"
     // is an Office Head's own office's, drafts too.
-    function scopedDocs() { return scope === 'office' ? allDocs.filter(d => officeDocs[d.id]) : scope === 'all' ? allDocs : allDocs.filter(d => !d.isPublic); }
+    function scopedDocs() {
+      if (scope === 'office') return allDocs.filter(d => officeDocs[d.id]);
+      const every = LetterActions.withLetters(allDocs);   // with the letters of To do and the other buttons
+      return scope === 'all' ? every : every.filter(d => !d.isPublic);
+    }
     function setScope(next) {
       scope = next === 'all' || (next === 'office' && office) ? next : 'restricted';
       document.querySelectorAll('.scope button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.scope === scope)));
-      ListTools.setData(scopedDocs(), allCats, []);
+      const list = scopedDocs();
+      ListTools.setData(list, allCats.concat(list.map(d => d.category)), []);
       renderDocs();
     }
 
@@ -534,7 +539,7 @@ var ListTools = (function() {
 
       document.getElementById('count').textContent = docs.length + ' document(s)';
       const fact = (label, value) => value ? `<div><dt>${label}</dt><dd>${esc(value)}</dd></div>` : '';
-      document.getElementById('docs').innerHTML = docs.length ? docs.map(d => `
+      document.getElementById('docs').innerHTML = docs.length ? docs.map(d => d.cardHtml ? d.cardHtml() : `
         <article class="doc">
           ${Saved.button(d)}${CardKit.serialHtml(d)}
           <div class="tags">${officeTags(d)}<span class="tag vis">${d.isPublic || (officeDocs[d.id] || {}).visibility === 'All users' ? 'All users' : 'Private'}</span>${d.category ? `<span class="tag">${esc(d.category)}</span>` : ''}${d.intervention ? `<span class="tag soft">${esc(d.intervention)}</span>` : ''}</div>
@@ -570,8 +575,8 @@ var ListTools = (function() {
 
     // What the letters (LettersUi.html) need of this page.
     const LetterPage = {
-      count: () => allDocs.length,
-      redraw: () => { if (firstLoadDone) renderDocs(); },
+      count: () => LetterActions.withLetters(allDocs).length,
+      redraw: () => { if (firstLoadDone) setScope(scope); },
       changed: () => load(true),
       find: id => { const d = canAssign && allDocs.find(x => x.id === id); return d ? { d: d, list: d.assigned } : null; }
     };

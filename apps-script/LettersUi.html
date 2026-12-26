@@ -72,9 +72,9 @@ function renderLetterTrail(steps, opts) {
 }
 
 // What the document lists show and offer for a letter (Manage documents, Staff area): who it is with,
-// Assign or Reassign, and Reply. open, own, ownButtons, start and bar are set below, once the page has loaded.
+// Assign or Reassign, and Reply. open, own, ownButtons, start, bar and withLetters are set below, once the page has loaded.
 window.LetterActions = {
-  own: () => [], ownButtons: () => [], bar: () => {},
+  own: () => [], ownButtons: () => [], bar: () => {}, withLetters: docs => docs,
   start: v => { LetterActions.first = v; },   // asked for before the script below has run
   // The lines of one document: the person's own work on it first, then who else has it.
   html: (d, list) => {
@@ -284,11 +284,43 @@ document.addEventListener('DOMContentLoaded', function() {
   LetterActions.ownButtons = d => ownItems(d).filter(i => i.mine && i.canAct).map(i =>
       `<button type="button" class="btn" data-lt="act" data-id="${e(i.id)}" aria-label="Report ATR: ${e(d.title)}">Report ATR</button>`)
     .concat(ownItems(d).some(i => i.canReview) ? [`<button type="button" class="btn" data-lt="review" data-doc="${e(d.id)}" aria-label="Review: ${e(d.title)}">Review</button>`] : []);
+  // All documents in the users' area: the documents of the list, and the letters of the other buttons
+  // that are not in it, such as a Draft letter sent to the person for action (user, 26 Dec 2026).
+  // Each letter is there once, and a letter written on one of them stays in its action history.
+  // Nothing is asked from the server for this: these are the letters the person has already.
+  LetterActions.withLetters = docs => {
+    if (!data) return docs;
+    const L = lists();
+    const listed = new Set(docs.map(d => d.id));
+    const byDoc = new Map();   // document id -> the person's items on it, the most pressing first
+    new Set([].concat(sorted(L.todo), L.review, L.issue, L.assigned, L.done)).forEach(i => {
+      if (!i.docUrl || listed.has(i.docId)) return;
+      if (!byDoc.has(i.docId)) byDoc.set(i.docId, []);
+      byDoc.get(i.docId).push(i);
+    });
+    const written = new Set();
+    byDoc.forEach(items => items.forEach(i => (i.history || []).forEach(st => (st.letters || []).forEach(l => written.add(l.id)))));
+    const iso = text => { const t = new Date(text || ''); return isNaN(t) ? '' : t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); };
+    const letters = Array.from(byDoc).filter(([id]) => !written.has(id)).map(([id, items]) => {
+      const i = items[0];
+      const d = { id: id, title: i.title, category: i.category, referenceNumber: i.reference, sender: i.sender, addressedTo: i.addressedTo,
+        intervention: i.intervention, coordinator: i.coordinator, description: i.description, issueDateIso: i.issueDateIso, issueDate: i.dated,
+        uploadedAtIso: i.uploadedAtIso, uploadedBy: i.uploadedBy, uploaderEmail: i.uploaderEmail, serial: i.serial, isPublic: !!i.allUsers,
+        trail: [].concat(...items.map(x => x.history || [])), enclosures: i.enclosures };
+      d.cardHtml = () => card(i, d, items.slice(1));
+      return d;
+    });
+    const jobs = clerkJobs().filter(j => !listed.has(j.docId) && !byDoc.has(j.docId)).map(j => ({
+      id: j.docId, title: j.subject || j.title, referenceNumber: j.letterNo || j.reference, sender: j.from, addressedTo: j.to, serial: j.serial,
+      uploadedAtIso: iso(j.receivedOn || j.allotted), isPublic: false, cardHtml: () => clerkCard(j) }));
+    return docs.filter(d => d.ownOffice || !written.has(d.id)).concat(letters, jobs);
+  };
   LetterActions.start = setView;
   LetterActions.bar = () => { if (data) { const L = lists(); renderBar(L, L.todo.length + clerkJobs().length); } };
-  let shown = '[]';
+  let shown = '[[],[]]';
   function showOnDocuments() {
-    const now = JSON.stringify(data.items.filter(i => i.mine || i.canReview).map(i => [i.id, i.docId, i.status, i.due, i.overdue, i.canAct, i.canReview]));
+    const now = JSON.stringify([data.items.filter(i => i.mine || i.canReview || i.assignedBy === data.email).map(i => [i.id, i.docId, i.status, i.due, i.overdue, i.canAct, i.canReview,
+      i.receiptIssue, (i.history || []).length, (i.despatch || []).filter(d => d.issued).length]), clerkJobs().map(j => [j.job, j.docId])]);
     if (now === shown) return;
     shown = now;
     LetterPage.redraw();
@@ -326,7 +358,9 @@ document.addEventListener('DOMContentLoaded', function() {
       (i.receiptIssue ? String(i.receiptIssue).split(/;\s*/).filter(Boolean).map(x => `<span class="lt-pill chk">⚠ ${e(x)}</span>`).join('') : '');
   }
 
-  function card(i) {
+  // doc and others: only in All documents (LetterActions.withLetters): the document, for its Saved
+  // button and tags, and the person's other items on the same letter.
+  function card(i, doc, others) {
     const acts = [];
     if (i.docUrl) acts.push(`<a class="btn secondary" href="${e(i.docUrl)}" target="_blank" rel="noopener">View letter</a>`);
     if (i.canAct && i.mine) acts.push(`<button type="button" class="btn" data-lt="act" data-id="${e(i.id)}">${i.isNew ? 'Send the corrected letter' : 'Report ATR'}</button>`);
@@ -344,8 +378,8 @@ document.addEventListener('DOMContentLoaded', function() {
     const latest = steps.length ? steps[steps.length - 1] : null;
     const fact = (label, value) => value ? `<div><dt>${label}</dt><dd>${e(value)}</dd></div>` : '';
     return `<article class="doc lt-card${i.overdue ? ' lt-late' : ''}">
-      ${typeof CardKit !== 'undefined' ? CardKit.serialHtml(i) : ''}
-      <div class="tags">${statusPill(i)}${i.isNew ? '<span class="tag">New letter</span>' : ''}${i.category ? `<span class="tag">${e(i.category)}</span>` : ''}</div>
+      ${doc ? Saved.button(doc) : ''}${typeof CardKit !== 'undefined' ? CardKit.serialHtml(i) : ''}
+      <div class="tags">${statusPill(i)}${doc ? `<span class="tag vis">${doc.isPublic ? 'All users' : 'Private'}</span>` : ''}${i.isNew ? '<span class="tag">New letter</span>' : ''}${i.category ? `<span class="tag">${e(i.category)}</span>` : ''}${doc && i.intervention ? `<span class="tag soft">${e(i.intervention)}</span>` : ''}</div>
       <h3>${e(i.title)}</h3>
       <dl class="facts">${i.isNew
         ? fact('Ref. no.', i.reference) + fact('Written by', i.assigneeName || i.assigneeEmail) + fact('Review by', i.assignedBy) + fact('On', i.assignedAt)
@@ -354,9 +388,10 @@ document.addEventListener('DOMContentLoaded', function() {
       ${(i.enclosures || []).length ? `<details class="lt-trail"><summary>Enclosures (${i.enclosures.length})</summary><ul class="lt-encl">${i.enclosures.map(x =>
         `<li><strong class="lt-no">${e(x.no)}</strong> <a href="${e(x.url)}" target="_blank" rel="noopener">${e(x.title)}</a> <span class="lt-meta">(${e(x.visibility)})</span></li>`).join('')}</ul></details>` : ''}
       ${i.status === 'Returned' && i.reviewComment ? `<div class="lt-box"><strong>Returned:</strong> ${e(i.reviewComment)}</div>` : ''}
+      ${(others || []).length ? LetterActions.withHtml(others.map(o => ({ coordinator: o.mine ? 'you' : o.assigneeName || o.assigneeEmail, status: o.status, due: o.due, overdue: o.overdue }))) : ''}
       ${despatchHtml(i)}
       ${latest && i.status !== 'Returned' && steps.length > 1 ? `<div class="lt-meta">Latest: ${e(latest.what)}, ${e(latest.when)}</div>` : ''}
-      ${steps.length ? `<details class="lt-trail"${i.canReview ? " open" : ""}><summary>View action history (${steps.length} step${steps.length === 1 ? '' : 's'}${lettersCount ? ', ' + lettersCount + ' letter' + (lettersCount === 1 ? '' : 's') : ''})</summary>${renderLetterTrail(steps)}</details>` : ''}
+      ${steps.length ? `<details class="lt-trail"${i.canReview && !doc ? " open" : ""}><summary>View action history (${steps.length} step${steps.length === 1 ? '' : 's'}${lettersCount ? ', ' + lettersCount + ' letter' + (lettersCount === 1 ? '' : 's') : ''})</summary>${renderLetterTrail(steps)}</details>` : ''}
       <div class="actions lt-acts">${acts.join('')}</div>
       ${typeof CardKit !== 'undefined' ? CardKit.uploaderHtml(i.uploadedBy, i.uploaderEmail, i.uploadedAt) : ''}
     </article>`;
