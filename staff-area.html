@@ -2382,7 +2382,8 @@ document.addEventListener('DOMContentLoaded', function() {
   let loading = false;
   // quiet: a re-read because something changed elsewhere (StaffFresh). It keeps the open
   // "View action history" boxes open and never interrupts a dialog or a form being filled in.
-  function load(after, quiet) {
+  // failed: told what went wrong, by a button that is waiting for the letters (whenLoaded).
+  function load(after, quiet, failed) {
     loading = true;
     staffRun().withSuccessHandler(d => {
       loading = false;
@@ -2398,6 +2399,7 @@ document.addEventListener('DOMContentLoaded', function() {
       .withFailureHandler(err => {
         loading = false;
         if (quiet) return;
+        if (failed) failed(errText(err));
         if (data) return;   // the letters read before stay
         const text = 'Your letters could not be read: ' + errText(err);
         $('ltMsg').textContent = text;   // on the first page, whichever button is pressed
@@ -2821,8 +2823,20 @@ document.addEventListener('DOMContentLoaded', function() {
     });
   }
 
+  // The letters may still be on their way, or did not come (weak internet): the window says so.
+  function whenLoaded(fn) {
+    if (data) { fn(); return; }
+    const buttons = again => `<div class="lt-acts">${again ? '<button class="btn" type="button" id="ltAgain">Try again</button>' : ''}<button class="btn secondary" type="button" data-lt="cancel">Close</button></div>`;
+    openDialog(`<h2>One moment</h2><p id="ltWait">Getting your letters…</p>${buttons(false)}`);
+    const wait = $('ltWait');
+    const waiting = () => wait.isConnected && $('ltDialog').open;   // not closed by the person meanwhile
+    load(() => { if (waiting()) { closeDialog(); fn(); } }, false, text => {
+      if (!waiting()) return;
+      openDialog(`<h2>Your letters could not be loaded</h2><p>${e(text)}</p>${buttons(true)}`);
+      $('ltAgain').addEventListener('click', () => whenLoaded(fn));
+    });
+  }
   // For the document lists (Manage documents, Staff area). done(message) runs after saving.
-  const whenLoaded = fn => { if (data) fn(); else load(fn); };
   LetterActions.open = (what, d, list, done) => whenLoaded(() => {
       if (what === 'assign') assignDialog(d, done);
       else if (what === 'reassign') reassignDialog(d.title, (list || []).filter(x => x.canReassign), done);
@@ -3818,7 +3832,7 @@ The Principal, GSSS Tissa"></textarea></label>
 
   // The "✍ New letter" item in the page's top menu.
   window.openNewLetter = function() {
-    if (data) newLetterDialog(); else load(newLetterDialog);
+    whenLoaded(newLetterDialog);
   };
 
   document.addEventListener('click', ev => {
