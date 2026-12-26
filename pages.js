@@ -1,13 +1,15 @@
 'use strict';
 
-// Information pages brought over from the old Google Site (sites.google.com/view/dietchamba).
-// The wording is the old site's own, with spelling slips corrected (25 Dec 2026). Each page has the address #about/<id>.
-//   id     address, never change it once shared
-//   group  heading it stands under on the About DIET page
-//   html   the text; only this file writes it, so it is used as it is
-const SITE_GROUPS = ['About us', 'Branches of DIET', 'Contact and links'];
-const SITE_PAGES = [
-  { id: 'welcome', group: 'About us', title: 'Welcome to DIET Chamba', html: `
+// The website's own copy of its pages and menu, brought over from the old Google Site
+// (sites.google.com/view/dietchamba) on 25 Dec 2026. Since "Edit website" in the users' area, this is
+// what shows only until the first Save there, or when a new visitor cannot reach the saved pages.
+// So change the pages in Edit website, not here. app.js reads this file; the shape is explained in
+// apps-script/SiteEditor.gs.
+const SITE_BUILT_IN = {
+  hero: { title: 'Welcome to DIET Chamba', text: 'The institute, its branches and programmes, useful links and how to reach us.' },
+  menus: [
+    { id: 'about', name: 'About Us', short: '', links: false, pages: [
+      { id: 'welcome', title: 'Welcome to DIET Chamba', html: `
     <img src="images/diet-saru.jpg" width="1024" height="637" alt="The DIET building at Saru, Chamba">
     <p>District Institute of Education and Training (DIET), Chamba was established in 1994 in compliance to achieve the goal in the National Policy of Education, 1986 to play a meaningful role in the education system. Earlier in Chamba District there was a BTS (Basic Training School) in Chowari and in the year 1994 it was shifted and upgraded to DIET Chamba at Saru. It is situated in rural hilly area and is 11 K.M. from Chamba District head quarter on the Chamba Pathankot highway. (Map attached).</p>
     <p>It is situated in the serene environment overlooking Bhadharkali lake. The total area of campus is 2.24 hectares and total carpet area of the building is 1296 sq. m. which includes administrative block (Principal's office, Class rooms and seminar hall and labs) hostels (Boys &amp; Girls). Play ground is under development (Approx. 1800 sq feet) South-eastern aspect of the institute is endowed with rich floral species mainly consists of Pinus roxburghii and saplings of Cedrus deodara. North-western aspect mainly consists of Liusneia and Pinus roxburghii.</p>
@@ -16,7 +18,7 @@ const SITE_PAGES = [
     <p>The major functions of DIETs are pre-service education at primary level, in-service education to primary teachers and non-formal and adult education functionaries, resource support to primary schools and adult education centres and action research in the area of Primary Education and Adult Education.</p>
     <p><a href="https://goo.gl/maps/tsR24EGT7ityyXQTA" target="_blank" rel="noopener noreferrer">Location on Google Map</a></p>
   ` },
-  { id: 'functions', group: 'About us', title: 'Functions of DIET', html: `
+      { id: 'functions', title: 'Functions of DIET', html: `
     <p>Every DIET has to perform three types of functions as envisaged in the Programme of Action (NPE, 1986). These are as follows:</p>
     <h3>I TRAINING AND ORIENTATION OF THE FOLLOWING TARGET GROUPS:</h3>
     <ul>
@@ -36,7 +38,7 @@ const SITE_PAGES = [
     <h3>III ACTION RESEARCH AND EXPERIMENTATION:</h3>
     <p>To deal with specific problems of the district in achieving the objectives in the areas of elementary and adult education. DIETs are a part of the larger strategy to achieve national goals in the areas of elementary and adult education. DIETs cannot, therefore, function in isolation and must play the role of supplementing and complementing the roles of other organizations.</p>
   ` },
-  { id: 'programmes', group: 'About us', title: 'Programmes &amp; Schemes', html: `
+      { id: 'programmes', title: 'Programmes & Schemes', html: `
     <p>Presently DIET is running two year D.El.Ed. course with an annual intake of 200 students.</p>
     <h3>1. Pre-service teacher training programme</h3>
     <p>DIET Chamba provides training (2-year diploma course) for pre-service elementary school teachers. The curriculum for the said course was recently developed and provided by the State Council of Educational Research and Training, Solan.</p>
@@ -45,16 +47,18 @@ const SITE_PAGES = [
     <h3>3. Research and Action Research</h3>
     <p>DIET Chamba undertakes research work in elementary education of the district and work with the teachers to undertake ‘Action research’ to solve the problems in school activities</p>
   ` },
-  { id: 'organizational-chart', group: 'About us', title: 'Organizational Chart', html: `
+      { id: 'organizational-chart', title: 'Organizational Chart', html: `
     <img class="plain" src="images/organizational-chart.jpg" width="497" height="433" alt="Chart: the Principal at the top; under the Principal, Lecturer and Sr. Assistant; Grade IV under Lecturer; Jr. Assistant, Assistant Librarian, Steno and Lab Assistant under Sr. Assistant">
   ` },
-  { id: 'library-samagra-shiksha', group: 'About us', title: 'Library and Samagra Shiksha', html: `
+      { id: 'library-samagra-shiksha', title: 'Library and Samagra Shiksha', html: `
     <h3>LIBRARY</h3>
     <p>The library which is also used as reading room is in top floor of the administrative block. It has sitting capacity of 60 students. The books are maintained in categories systematically. Latest books are contained in this library along with old books from Basic Training School. The books are related to educational &amp; general topics. Educational Journal of NCERT is recently subscribed. There are 3385 books at present. The timing of library is 10 a.m. to 5 p.m. Two newspapers are also subscribed for the library.</p>
     <h3>Samagra Shiksha (SSA/RMSA)</h3>
     <p>District Project Office has been established in the DIET. The Deputy Director of Education (Elementary) is the ex-officio Deputy Project Coordinator (DPC) at District level in SSA. Also District Project Office has been established in the DIET. The Deputy Director of Education (Secondary) is the ex-officio Deputy Project Coordinator (DPC) at District level in RMSA District Project Officer/Principal DIET will assist DPC. He /She shall have the power and responsibilities to carry out the various initiatives for SSA in consultation with the Deputy Commissioner who is the Chairman of SSA/RMSA. In DIET from 2002-03 onwards SSA, in 2013-14 RMSA and 2017-18 Samagra Shiksha programme has been implemented in the district. Principal DIET is acting as District Project Officer Samagra Shiksha and Lecturers are ex-officio coordinators for Samagra Shiksha.</p>
-  ` },
-  { id: 'branches', group: 'Branches of DIET', title: 'Academic branches', html: `
+  ` }
+    ] },
+    { id: 'branches', name: 'Branches of DIET', short: 'Branches', links: false, pages: [
+      { id: 'branches', title: 'Academic branches', html: `
     <p>As per DIET norms there are 8 (eight) branches in our DIET. The posts in some branches are lying vacant due to non-availability of lecturers in that particular field.</p>
     <table>
       <thead><tr><th>S.No.</th><th>Branch</th><th>Name of the Post</th></tr></thead>
@@ -70,7 +74,7 @@ const SITE_PAGES = [
       </tbody>
     </table>
   ` },
-  { id: 'pste', group: 'Branches of DIET', title: 'Pre-Service Teacher Education (PSTE)', html: `
+      { id: 'pste', title: 'Pre-Service Teacher Education (PSTE)', html: `
     <ol>
       <li>To serve as the nodal branch for the following.</li>
       <li>Organizing Pre-Service course for elementary school Teachers.</li>
@@ -99,7 +103,7 @@ const SITE_PAGES = [
       <li>Promotion of and support to co-curricular activities in areas related to the substantive work of the branch e.g. debates and elocution, literature, science fairs, visual and performing Arts, sports &amp; physical education competitions, Yoga, Hobbies etc.</li>
     </ol>
   ` },
-  { id: 'ific', group: 'Branches of DIET', title: 'In-Service Programmes, Field Interaction and Innovation Coordination (IFIC)', html: `
+      { id: 'ific', title: 'In-Service Programmes, Field Interaction and Innovation Coordination (IFIC)', html: `
     <ol>
       <li>To assist educational authorities in planning and co-ordination of in-service education programmes for elementary teachers throughout the district and to plan and co-ordinate such programmes held in the DIET, pursuant to this, the branch would:-
         <ul>
@@ -127,7 +131,7 @@ const SITE_PAGES = [
       </li>
     </ol>
   ` },
-  { id: 'dru', group: 'Branches of DIET', title: 'District Resource Unit (DRU)', html: `
+      { id: 'dru', title: 'District Resource Unit (DRU)', html: `
     <ol>
       <li>To assist educational authorities in planning and coordination of training programmes for Sakshar Bharat Abhiyan /AE personnel throughout the district and to provide necessary support to such programmes organized outside the DIET.</li>
       <li>To serve as the nodal branch for organizing AE activities:</li>
@@ -140,7 +144,7 @@ const SITE_PAGES = [
       <li>To provide NRST/AE/STC related inputs all programmes of the institute not listed above, especially pre-service and in-service education programmes for teachers.</li>
     </ol>
   ` },
-  { id: 'planning-management', group: 'Branches of DIET', title: 'Planning and Management (P&amp;M)', html: `
+      { id: 'planning-management', title: 'Planning and Management (P&M)', html: `
     <ol>
       <li>To organize the workshops/seminars for heads of faculties in DIET.</li>
       <li>To assist in evaluation of DIET programmes</li>
@@ -151,7 +155,7 @@ const SITE_PAGES = [
       <li>To assist the district education Boards in respect of planning for education of edu. Problems and to suggest the solution of SC &amp; ST and minorities dissimilarities.</li>
     </ol>
   ` },
-  { id: 'et', group: 'Branches of DIET', title: 'Educational Technology (ET)', html: `
+      { id: 'et', title: 'Educational Technology (ET)', html: `
     <ol>
       <li>To develop effective and low cost teaching aids for various subjects for elementary education &amp; elementary teacher education with the help of concerned staff of DIET &amp; other R.Ps.</li>
       <li>To help DRU in developing low cost teaching aids.</li>
@@ -168,7 +172,7 @@ const SITE_PAGES = [
       </li>
     </ol>
   ` },
-  { id: 'cmde', group: 'Branches of DIET', title: 'Curriculum and Material Development and Evaluation (CMDE)', html: `
+      { id: 'cmde', title: 'Curriculum and Material Development and Evaluation (CMDE)', html: `
     <ol>
       <li>To adapt existing items &amp; develop new items of the following kinds so that they suit local circumstances &amp; can be used in elementary education and elementary teacher education programmes.</li>
       <li>Curricular units: - New locally relevant unit could be developed for the district in various subject to supplement the generally prescribed curricula. Such units may pertain to topics like local geography, folk lore, legend customs, forests, flora and fauna, fairs and festival, demography, geology, minerals, agriculture, industry, service occupation folk art, handicrafts, communities and tribes, institution etc.</li>
@@ -182,7 +186,7 @@ const SITE_PAGES = [
       <li>A variety of techniques of appraisal, such as achievement, attitude, personality and character tests including also are rating scales, questionnaires, judgment scales of products, interviews, controlled observation techniques, sociometric techniques and anecdotal records.</li>
     </ol>
   ` },
-  { id: 'work-experience', group: 'Branches of DIET', title: 'Work Experience (WE)', html: `
+      { id: 'work-experience', title: 'Work Experience (WE)', html: `
     <ol>
       <li>To identify locally relevant WE areas, and in cooperation with concerned nodal branches, to develop simple curricular units, teaching learning material, low cost teaching aids and evaluation tools/techniques.</li>
       <li>To help educational authorities and elementary schools/STC/AE centers is planned.</li>
@@ -193,8 +197,19 @@ const SITE_PAGES = [
       <li>To maintain workshop/farm/garden for WE activities.</li>
       <li>To promote work related hobbies among trainees of the institute.</li>
     </ol>
-  ` },
-  { id: 'contact', group: 'Contact and links', title: 'Contact Us', html: `
+  ` }
+    ] },
+    { id: 'links', name: 'Useful Links', short: '', links: true, pages: [
+      { id: 'links', title: 'Useful Links', html: `
+    <ul>
+      <li><a href="https://ncte.gov.in/Website/Index.aspx" target="_blank" rel="noopener noreferrer">National Council for Teacher Education Website</a></li>
+      <li><a href="https://himachal.nic.in/index.php?lang=1&amp;dpt_id=16" target="_blank" rel="noopener noreferrer">Department of Elementary Education (Himachal Pradesh)</a></li>
+      <li><a href="http://education.hp.gov.in" target="_blank" rel="noopener noreferrer">Department of Higher Education (Himachal Pradesh)</a></li>
+    </ul>
+  ` }
+    ] },
+    { id: 'contact', name: 'Contact Us', short: '', links: false, pages: [
+      { id: 'contact', title: 'Contact Us', html: `
     <p><strong>Principal,</strong><br>District Institute of Education &amp; Training,<br>Chamba at Saru, District Chamba,<br>Himachal Pradesh 176314</p>
     <h3>Contact Numbers:</h3>
     <p>Office Phone Number: <a href="tel:+911899232025">01899 232025</a><br>Fax No : 01899 232214<br>E-mail Address : <a href="mailto:ssachambahp@gmail.com">ssachambahp@gmail.com</a></p>
@@ -203,42 +218,7 @@ const SITE_PAGES = [
     <p><strong>Nearest Airport :</strong><br>Pathankot Airport (Distance 110 km from the Institution),<br>Jammu Airport (Distance 220 km from the institution)<br>Amritsar Airport (Distance 220 km from the institution)<br>Gaggal Airport (Distance 133 km from the institution)</p>
     <p><strong>Nearest Town:</strong><br>Chamba Town (Distance 11 km from the Institution)</p>
     <p><a href="https://goo.gl/maps/tsR24EGT7ityyXQTA" target="_blank" rel="noopener noreferrer">Location on Google Map</a></p>
-  ` },
-  { id: 'links', group: 'Contact and links', title: 'Useful Links', html: `
-    <ul>
-      <li><a href="https://ncte.gov.in/Website/Index.aspx" target="_blank" rel="noopener noreferrer">National Council for Teacher Education Website</a></li>
-      <li><a href="https://himachal.nic.in/index.php?lang=1&amp;dpt_id=16" target="_blank" rel="noopener noreferrer">Department of Elementary Education (Himachal Pradesh)</a></li>
-      <li><a href="http://education.hp.gov.in" target="_blank" rel="noopener noreferrer">Department of Higher Education (Himachal Pradesh)</a></li>
-    </ul>
   ` }
-];
-
-function sitePageFromAddress() {
-  const id = (location.hash.match(/^#about\/([\w-]+)$/) || [])[1];
-  return SITE_PAGES.find(function(p) { return p.id === id; }) || null;
-}
-
-function renderSitePage() {
-  const host = document.getElementById('aboutPages');
-  const page = sitePageFromAddress();
-  if (page) {
-    const near = SITE_PAGES.filter(function(p) { return p.group === page.group && p !== page; });
-    host.innerHTML = '<a class="backlink" href="#about">About DIET</a>' +
-      '<article class="sitepage"><h2 id="aboutTitle" tabindex="-1">' + page.title + '</h2>' + page.html + '</article>' +
-      (near.length ? '<h3 class="sitegroup">' + page.group + '</h3>' + sitePageList(near) : '');
-  } else {
-    host.innerHTML = '<h2 id="aboutTitle" tabindex="-1">About DIET</h2>' +
-      '<p class="moresub">District Institute of Education and Training, Chamba (H.P.)</p>' +
-      SITE_GROUPS.map(function(g) {
-        const list = SITE_PAGES.filter(function(p) { return p.group === g; });
-        return list.length ? '<h3 class="sitegroup">' + g + '</h3>' + sitePageList(list) : '';
-      }).join('');
-  }
-  document.title = page ? document.getElementById('aboutTitle').textContent + ' · DIET Chamba' : 'About DIET · DIET Chamba';
-}
-
-function sitePageList(list) {
-  return '<div class="sitelist">' + list.map(function(p) {
-    return '<a class="moreitem" href="#about/' + p.id + '"><span>' + p.title + '</span></a>';
-  }).join('') + '</div>';
-}
+    ] }
+  ]
+};

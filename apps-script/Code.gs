@@ -98,6 +98,9 @@ function doGetInner_(e) {
       .setMimeType(ContentService.MimeType.JSON);
   }
 
+  // The public website's pages and photos, as saved in Edit website (SiteEditor.gs).
+  if (/^(site|sitephoto)$/i.test(String((e && e.parameter && e.parameter.action) || ''))) return siteResponse_(e);
+
   // One sign-in link for everybody: staff go to administration, members to the Staff area.
   // Opening these pages needs a sign-in first (StaffSignIn.gs).
   // A reloaded staff page comes back here with its sign-in session (?s=..., put in the address
@@ -259,6 +262,7 @@ function getAdminData_() {
       manageCategories: role === 'Administrator',
       manageMembers: role === 'Administrator',
       manageInterventions: role === 'Administrator',
+      manageWebsite: role === 'Administrator',
       deleteDocuments: role === 'Administrator'
     },
     categories: getCategories_(),

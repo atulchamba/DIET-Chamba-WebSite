@@ -3,7 +3,7 @@
 <head>
   <!-- Made by tools/build-staff-pages.js from apps-script/Members.html. Do not edit: edit that file and run the tool. -->
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https:; connect-src https://script.google.com https://script.googleusercontent.com; frame-src https://drive.google.com https://docs.google.com blob:; form-action 'self' https://script.google.com; base-uri 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https:; connect-src https://script.google.com https://script.googleusercontent.com; frame-src 'self' https://drive.google.com https://docs.google.com blob:; form-action 'self' https://script.google.com; base-uri 'none'; object-src 'none'">
   <meta name="robots" content="noindex">
   <meta name="theme-color" content="#173b5f">
   <link rel="manifest" href="manifest.webmanifest">
@@ -464,7 +464,7 @@ th,td{text-align:left;padding:10px var(--s-4);border-bottom:1px solid var(--n-10
 td.cellname{font-weight:550;color:var(--n-900)}
 /* People, interventions and directory lists fit the width: long values wrap between words,
    emails anywhere (never letter by letter in a narrow column: below 900 px they become cards) */
-table.stack td{white-space:normal}
+table.stack td,table.stack th{white-space:normal}
 table.stack td[data-label="Email"] div{overflow-wrap:anywhere}
 table.stack td .tag{display:flex;width:max-content}
 td.cellactions{white-space:nowrap}
@@ -4463,13 +4463,21 @@ document.addEventListener('click', function(ev) {
     border-radius: 8px; padding: 8px 14px; font-weight: 600; text-decoration: none; white-space: nowrap; }
   .wa-btn:hover, .wa-btn:focus-visible { background: #0b6e39; }
   .wa-btn.sent { background: #667085; }
-  .wa-link { color: #128c4a; font-weight: 600; text-decoration: none; white-space: nowrap; }
-  .wa-link:hover { text-decoration: underline; }
-  .call-link { color: var(--primary-600, #233c7a); }
-  .phonelinks { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; }
-  .phoneacts { display: inline-flex; gap: 16px; }
-  .phoneacts a { padding: 6px 0; }
-  .stack td[data-label="WhatsApp number"]::before { white-space: normal; }
+  /* Call and WhatsApp buttons beside a number (user, 25 Dec 2026). In the phone cards the number
+     cell takes the full width, so both buttons fit side by side. */
+  .phonelinks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+  .phoneacts { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+  .phoneacts .btn { flex: 1 0 auto; gap: 5px; padding: 0 9px; }
+  .phoneacts svg { flex: none; width: 15px; height: 15px; }
+  @media (max-width: 900px), (min-width: 1024px) and (max-width: 1131.98px) {
+    table.stack td[data-label="WhatsApp number"] { display: block; }
+    table.stack td[data-label="WhatsApp number"]:empty { display: none; }
+    table.stack td[data-label="WhatsApp number"]::before { display: block; margin-bottom: 4px; }
+    .phonelinks > span:first-child { flex: 1 0 100%; font-size: var(--fs-base); }
+    .phoneacts { flex: 1 1 100%; gap: 8px; }
+    .phoneacts .btn { flex: 1 1 0; max-width: 220px; min-height: 44px; }
+    .phoneacts svg { width: 18px; height: 18px; }
+  }
 </style>
 <script>
   // 91 and a 10-digit Indian mobile number (+91, 91 or 0 in front is dropped), or '' (a landline too).
@@ -4483,19 +4491,21 @@ document.addEventListener('click', function(ev) {
     const n = waNumber(number);
     return n ? 'https://wa.me/' + n + (text ? '?text=' + encodeURIComponent(text) : '') : '';
   }
-  // A small "WhatsApp" link after a number in a list ('' when the number is not a mobile).
+  const CALL_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg>';
+  const WA_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21l1.65-4.8A9 9 0 1 1 8 19.5L3 21z"/><path d="M9 9.5c0 3 2.5 5.5 5.5 5.5l1-1.6-2-1-1 .8a4 4 0 0 1-1.7-1.7l.8-1-1-2L9 9.5z" fill="currentColor" stroke="none"/></svg>';
+  // A small "WhatsApp" button after a number in a list ('' when the number is not a mobile).
   function waChip(number) {
     const href = waLink(number);
-    return href ? ` <a class="wa-link" href="${href}" target="_blank" rel="noopener noreferrer" title="Open a WhatsApp chat">WhatsApp</a>` : '';
+    return href ? ` <a class="btn small wa" href="${href}" target="_blank" rel="noopener noreferrer" title="Open a WhatsApp chat">${WA_ICON}WhatsApp</a>` : '';
   }
-  // A "Call" link for a number: mobiles as +91, a landline as typed. '' when it is not one number.
+  // A "Call" button for a number: mobiles as +91, a landline as typed. '' when it is not one number.
   function callChip(number) {
     const n = waNumber(number);
     const digits = String(number == null ? '' : number).replace(/\D/g, '');
     const tel = n ? '+' + n : (digits.length >= 6 && digits.length <= 13 ? digits : '');
-    return tel ? ` <a class="wa-link call-link" href="tel:${tel}" title="Call ${tel}">Call</a>` : '';
+    return tel ? ` <a class="btn small gray call-link" href="tel:${tel}" title="Call ${tel}">${CALL_ICON}Call</a>` : '';
   }
-  // A number in a list with its Call and WhatsApp links. safe = the number already escaped for HTML.
+  // A number in a list with its Call and WhatsApp buttons. safe = the number already escaped for HTML.
   function phoneLinks(number, safe) {
     return number ? `<div class="phonelinks"><span>${safe}</span><span class="phoneacts">${callChip(number)}${waChip(number)}</span></div>` : '';
   }

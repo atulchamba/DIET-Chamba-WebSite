@@ -3,7 +3,7 @@
 <head>
   <!-- Made by tools/build-staff-pages.js from apps-script/Admin.html. Do not edit: edit that file and run the tool. -->
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https:; connect-src https://script.google.com https://script.googleusercontent.com; frame-src https://drive.google.com https://docs.google.com blob:; form-action 'self' https://script.google.com; base-uri 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https:; connect-src https://script.google.com https://script.googleusercontent.com; frame-src 'self' https://drive.google.com https://docs.google.com blob:; form-action 'self' https://script.google.com; base-uri 'none'; object-src 'none'">
   <meta name="robots" content="noindex">
   <meta name="theme-color" content="#173b5f">
   <link rel="manifest" href="manifest.webmanifest">
@@ -464,7 +464,7 @@ th,td{text-align:left;padding:10px var(--s-4);border-bottom:1px solid var(--n-10
 td.cellname{font-weight:550;color:var(--n-900)}
 /* People, interventions and directory lists fit the width: long values wrap between words,
    emails anywhere (never letter by letter in a narrow column: below 900 px they become cards) */
-table.stack td{white-space:normal}
+table.stack td,table.stack th{white-space:normal}
 table.stack td[data-label="Email"] div{overflow-wrap:anywhere}
 table.stack td .tag{display:flex;width:max-content}
 td.cellactions{white-space:nowrap}
@@ -815,6 +815,7 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
             <button type="button" class="menuitem" data-tab="members" data-admin-only data-icon="staff" data-hint="Names, groups and roles">Staff</button>
             <button type="button" class="menuitem" data-tab="interventions" data-admin-only data-icon="list" data-hint="Programmes and their coordinators">Interventions</button>
             <button type="button" class="menuitem" data-tab="categories" data-admin-only data-icon="folder" data-hint="Names used to file documents">Categories</button>
+            <button type="button" class="menuitem" data-tab="website" hidden data-icon="site" data-hint="Pages and menu of the public website">Edit website</button>
             <button type="button" class="menuitem" data-tab="ownertools" hidden data-icon="tools" data-hint="Upkeep of the website">Owner tools</button>
           </div>
         </nav>
@@ -3618,6 +3619,876 @@ The Principal, GSSS Tissa"></textarea></label>
       <pre class="tasklog" id="ownerLog" hidden></pre>
     </section>
 
+    <section id="website" class="panel" hidden>
+      <!-- "Edit website" in Administration (Administrators only): the public website's pages and menu.
+     The server side and the shape of what is saved: SiteEditor.gs. The website that shows it: app.js.
+     Everything is changed here first (work) and sent together by Save. -->
+<style>
+  .se-bar{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2);margin:0 calc(-1*var(--s-6)) var(--s-5);padding:var(--s-3) var(--s-6);background:var(--n-0);border-bottom:1px solid var(--n-200)}
+  /* With a page open, the text tools stay in view instead */
+  .se-bar:has(~#seEdit:not([hidden])){position:static}
+  .se-state{flex:1 1 160px;min-width:0;color:var(--n-600);font-size:var(--fs-sm);font-weight:600}
+  .se-state.changed{color:var(--warning-700)}
+  .se-menu{margin:0 0 var(--s-4);border:1px solid var(--n-200);border-radius:var(--r-lg);overflow:hidden}
+  .se-menuhead{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--s-3);padding:var(--s-3) var(--s-4);background:var(--n-50);border-bottom:1px solid var(--n-200)}
+  .se-menuhead .field{flex:2 1 180px}
+  .se-menuhead .field.se-short{flex:1 1 120px}
+  .se-tools{display:flex;gap:var(--s-1)}
+  .se-row{display:flex;align-items:center;gap:var(--s-2);padding:var(--s-2) var(--s-4);border-bottom:1px solid var(--n-100)}
+  .se-title{flex:1 1 auto;min-width:0;padding:var(--s-2) 0;border:0;background:transparent;color:var(--primary-600);font:inherit;font-weight:600;text-align:left;overflow-wrap:anywhere;cursor:pointer}
+  .se-title:hover{text-decoration:underline}
+  .se-title small{display:block;color:var(--n-600);font-weight:400}
+  .se-foot{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2) var(--s-4);padding:var(--s-3) var(--s-4)}
+  .btn.se-icon{width:38px;height:38px;min-height:38px;padding:0;flex:none}
+  .se-icon svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .se-versions{margin:0;padding:0;list-style:none}
+  .se-versions li{display:flex;align-items:center;justify-content:space-between;gap:var(--s-3);padding:var(--s-2) 0;border-bottom:1px solid var(--n-100)}
+  .se-toolbar{position:sticky;top:0;z-index:4;display:flex;flex-wrap:wrap;gap:var(--s-1);padding:var(--s-2);border:1px solid var(--n-300);border-bottom:0;border-radius:var(--r-lg) var(--r-lg) 0 0;background:var(--n-50)}
+  .se-toolbar .btn{height:38px;min-height:38px;padding:0 var(--s-3)}
+  .se-tabletools{display:contents}
+  .se-tabletools[hidden]{display:none}
+  /* The text as on the website: the same rules as .sitepage in styles.css */
+  .se-page{min-height:300px;padding:var(--s-6);border:1px solid var(--n-300);border-radius:0 0 var(--r-lg) var(--r-lg);background:var(--n-0);color:var(--n-800);font-size:var(--fs-md);line-height:1.65;overflow-wrap:break-word}
+  .se-page:focus{outline:2px solid var(--primary-500);outline-offset:-1px}
+  .panel .se-page h3,.se-page h4{margin:var(--s-6) 0 var(--s-2);padding:0;border:0;color:var(--n-900);font-size:var(--fs-lg)}
+  .se-page p,.se-page ul,.se-page ol{margin:var(--s-3) 0}
+  .se-page ul,.se-page ol{padding-left:22px}
+  .se-page li{margin:var(--s-1) 0}
+  .se-page a{color:var(--primary-600)}
+  .se-page img{display:block;width:100%;height:auto;margin:var(--s-4) 0;border-radius:var(--r-lg);cursor:pointer}
+  .se-page img.plain{width:auto;max-width:100%}
+  .se-page table{width:100%;margin:var(--s-4) 0;border-collapse:collapse}
+  .se-page th,.se-page td{min-width:40px;padding:var(--s-2) var(--s-3);border:1px solid var(--n-200);text-align:left;vertical-align:top;white-space:normal}
+  .se-page th{background:var(--n-50);color:inherit;font-size:inherit;font-weight:650;letter-spacing:normal;text-transform:none}
+  dialog.se-preview{width:min(1240px,96vw);height:92vh;max-height:92vh;padding:var(--s-3)}
+  .se-previewbox{display:flex;flex-direction:column;gap:var(--s-3);height:100%}
+  .se-previewhead{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2)}
+  .se-previewhead strong{flex:1 1 160px}
+  .se-previewbox iframe{flex:1 1 0;min-height:0;width:100%;margin:0 auto;border:1px solid var(--n-300);border-radius:var(--r-md);background:var(--n-0)}
+  .se-previewbox.phone iframe{max-width:390px}
+  @media(max-width:600px){
+    .se-bar{margin:0 calc(-1*var(--s-4)) var(--s-4);padding:var(--s-2) var(--s-4)}
+    .se-state{flex-basis:100%}
+    .se-bar .btn{flex:1 1 0;padding:0 var(--s-2)}
+    .se-page{padding:var(--s-4)}
+    .se-row,.se-menuhead,.se-foot{padding-left:var(--s-3);padding-right:var(--s-3)}
+    .se-width{display:none!important}
+    .se-toolbar .btn{height:36px;min-height:36px;padding:0 10px;font-size:var(--fs-sm)}
+    /* In a table, its own tools take the place of those that do not belong in one */
+    .se-toolbar:has(.se-tabletools:not([hidden])) [data-do]:is([data-do="h3"],[data-do="p"],[data-do="photo"],[data-do="table"],[data-do^="insert"]){display:none}
+    .se-page th,.se-page td{padding:6px;min-width:0;overflow-wrap:anywhere}
+  }
+</style>
+
+<h2>Edit website</h2>
+<p class="note">The pages and the menu that everyone sees on the public website. Nothing changes there until you press <strong>Save</strong>.</p>
+<p id="seLoading" class="note" role="status">Loading the website…</p>
+<div id="seMain" hidden>
+  <div class="se-bar">
+    <span class="se-state" id="seState" role="status"></span>
+    <button type="button" class="btn gray" id="seCancel">Cancel changes</button>
+    <button type="button" class="btn secondary" id="sePreview">Preview</button>
+    <button type="button" class="btn" id="seSave">Save</button>
+  </div>
+
+  <div id="seList">
+    <h3 class="subhead">Top of the home page</h3>
+    <div class="grid">
+      <div class="field"><label for="seHeroTitle">Heading</label><input id="seHeroTitle" maxlength="80"></div>
+      <div class="field"><label for="seHeroText">Sentence under it</label><input id="seHeroText" maxlength="300"></div>
+    </div>
+    <h3>Menu and pages</h3>
+    <p class="note">Press a page to change its text. The arrows change the order. A menu name with one page opens that page; with more pages it opens a list.</p>
+    <div id="seMenus"></div>
+    <p><button type="button" class="btn secondary" id="seAddMenu">Add menu name</button></p>
+    <h3>Earlier versions</h3>
+    <p class="note">If something went wrong, open an earlier version, check it with Preview, and press Save to put it back.</p>
+    <ul class="se-versions" id="seVersions"></ul>
+  </div>
+
+  <div id="seEdit" hidden>
+    <p><button type="button" class="btn gray" id="seBack">Back to all pages</button></p>
+    <div class="grid">
+      <div class="field"><label for="seTitle">Page title</label><input id="seTitle" maxlength="120"></div>
+      <div class="field"><label for="seUnder">Under the menu name</label><select id="seUnder"></select></div>
+    </div>
+    <p class="note" id="seAddress"></p>
+    <div class="se-toolbar" id="seToolbar" role="toolbar" aria-label="Text tools">
+      <button type="button" class="btn gray" data-do="h3">Heading</button>
+      <button type="button" class="btn gray" data-do="p">Text</button>
+      <button type="button" class="btn gray" data-do="bold" aria-label="Bold"><b>B</b></button>
+      <button type="button" class="btn gray" data-do="italic" aria-label="Italic"><i>I</i></button>
+      <button type="button" class="btn gray" data-do="insertUnorderedList">• List</button>
+      <button type="button" class="btn gray" data-do="insertOrderedList">1. List</button>
+      <button type="button" class="btn gray" data-do="link">Link</button>
+      <button type="button" class="btn gray" data-do="photo">Photo</button>
+      <button type="button" class="btn gray" data-do="table">Table</button>
+      <button type="button" class="btn gray" data-do="undo">Undo</button>
+      <button type="button" class="btn gray" data-do="redo">Redo</button>
+      <span class="se-tabletools" id="seTableTools" hidden>
+        <button type="button" class="btn secondary" data-do="rowAdd">Add row</button>
+        <button type="button" class="btn secondary" data-do="rowRemove">Remove row</button>
+        <button type="button" class="btn secondary" data-do="colAdd">Add column</button>
+        <button type="button" class="btn secondary" data-do="colRemove">Remove column</button>
+        <button type="button" class="btn red" data-do="tableRemove">Remove table</button>
+      </span>
+    </div>
+    <div class="se-page" id="seText" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Text of the page"></div>
+    <p class="note">Press a photo to change its description or remove it.</p>
+    <p><button type="button" class="btn red" id="seRemovePage">Remove this page</button></p>
+  </div>
+</div>
+
+<dialog id="seLinkDialog" class="msgbox">
+  <h2>Link</h2>
+  <div class="field"><label for="seLinkText">Words to press</label><input id="seLinkText" maxlength="300"></div>
+  <div class="field" style="margin-top:var(--s-3)"><label for="seLinkKind">Opens</label>
+    <select id="seLinkKind"><option value="web">Another website</option><option value="page">A page of this website</option><option value="mail">An email</option><option value="tel">A phone call</option></select></div>
+  <div class="field" style="margin-top:var(--s-3)"><label for="seLinkTo" id="seLinkToLabel">Web address</label><input id="seLinkTo" maxlength="1000"><select id="seLinkPage"></select></div>
+  <p class="note" id="seLinkProblem" role="alert"></p>
+  <div class="dialogactions">
+    <button type="button" class="btn red" id="seLinkRemove">Remove link</button>
+    <button type="button" class="btn gray" id="seLinkCancel">Cancel</button>
+    <button type="button" class="btn" id="seLinkOk">OK</button>
+  </div>
+</dialog>
+
+<dialog id="sePhotoDialog" class="msgbox">
+  <h2>Photo</h2>
+  <div class="field" id="sePhotoPick"><label for="sePhotoFile">Choose a photo (JPG or PNG)</label><input id="sePhotoFile" type="file" accept="image/jpeg,image/png,image/webp"></div>
+  <div class="field" style="margin-top:var(--s-3)"><label for="sePhotoAlt">What does it show?</label><input id="sePhotoAlt" maxlength="300" placeholder="e.g. Teachers at the science workshop"></div>
+  <p class="note">This is read aloud to people who cannot see the photo. Everyone can see photos on the public website, so use one only with the permission of the people in it.</p>
+  <p class="note" id="sePhotoProblem" role="alert"></p>
+  <div class="dialogactions">
+    <button type="button" class="btn red" id="sePhotoRemove">Remove photo</button>
+    <button type="button" class="btn gray" id="sePhotoCancel">Cancel</button>
+    <button type="button" class="btn" id="sePhotoOk">OK</button>
+  </div>
+</dialog>
+
+<dialog id="seAsk" class="msgbox">
+  <h2 id="seAskTitle"></h2>
+  <p id="seAskText"></p>
+  <div class="dialogactions">
+    <button type="button" class="btn gray" id="seAskNo">Go back</button>
+    <button type="button" class="btn" id="seAskYes"></button>
+  </div>
+</dialog>
+
+<dialog id="sePreviewDialog" class="se-preview">
+  <div class="se-previewbox" id="sePreviewBox">
+    <div class="se-previewhead">
+      <strong>Preview (not saved)</strong>
+      <button type="button" class="btn gray se-width" data-width="phone">Phone</button>
+      <button type="button" class="btn gray se-width" data-width="computer">Computer</button>
+      <button type="button" class="btn" id="sePreviewClose">Close</button>
+    </div>
+    <iframe id="sePreviewFrame" title="Preview of the public website"></iframe>
+  </div>
+</dialog>
+
+<script>
+(function() {
+  const $ = id => document.getElementById(id);
+  const PREVIEW_KEY = 'diet-chamba-site-preview';   // both keys as in app.js
+  const SITE_KEY = 'diet-chamba-site-v1';
+  const UP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>';
+  const DOWN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg>';
+
+  let base = 0;          // the version these pages started from
+  let saved = '';        // that version, as text: to know whether anything changed
+  let work = null;       // the pages as they are on this screen
+  let versions = [];
+  let builtIn = null;    // the website's own first pages (pages.js)
+  let page = null;       // the page open in the editor
+  let busy = false;
+  const photos = {};     // number -> data, for the photos seen here
+
+  const copy = x => JSON.parse(JSON.stringify(x));
+  const changed = () => !!work && JSON.stringify(work) !== saved;
+  const menuOf = p => work.menus.find(m => m.pages.includes(p));
+  const allPages = () => work.menus.flatMap(m => m.pages);
+
+  /* ---------- opening ---------- */
+
+  const tab = document.querySelector('[data-tab="website"]');
+  tab.addEventListener('click', () => { if (!work && !busy) load(); });
+
+  function loadBuiltIn() {
+    if (builtIn) return Promise.resolve();
+    return new Promise((ok, fail) => {
+      const s = document.createElement('script');
+      s.src = './pages.js';
+      s.onload = () => { builtIn = copy(SITE_BUILT_IN); ok(); };
+      s.onerror = () => fail(new Error('Could not load the website. Check the internet connection and open Edit website again.'));
+      document.head.appendChild(s);
+    });
+  }
+
+  function load() {
+    busy = true;
+    $('seLoading').hidden = false;
+    $('seLoading').textContent = 'Loading the website…';
+    $('seMain').hidden = true;
+    const failed = error => {
+      busy = false;
+      $('seLoading').textContent = 'The website could not be loaded. Press Edit website in the menu to try again.';
+      showError(error);
+    };
+    loadBuiltIn().then(() => {
+      staffRun().withSuccessHandler(result => {
+        busy = false;
+        begin(result.n, result.site || copy(builtIn), result.versions);
+        $('seLoading').hidden = true;
+        $('seMain').hidden = false;
+      }).withFailureHandler(failed).getSiteForEdit();
+    }, failed);
+  }
+
+  function begin(n, site, list) {
+    base = n;
+    work = copy(site);
+    saved = JSON.stringify(work);
+    versions = list;
+    page = null;
+    showList();
+  }
+
+  window.addEventListener('beforeunload', event => { if (changed()) event.preventDefault(); });
+
+  /* ---------- the bar: Save, Preview, Cancel ---------- */
+
+  function showState() {
+    const on = changed();
+    $('seState').textContent = busy ? 'Saving…' : on ? 'Changes not saved yet' : 'No changes to save';
+    $('seState').classList.toggle('changed', on && !busy);
+    $('seSave').disabled = $('seCancel').disabled = !on || busy;
+  }
+
+  $('seSave').addEventListener('click', () => {
+    if (busy || !changed()) return;
+    keepText();
+    busy = true;
+    lock(true);
+    showState();
+    const openId = page && page.id;
+    const done = () => { busy = false; lock(false); showState(); };
+    staffRun().withSuccessHandler(result => {
+      done();
+      // This device's copy of the website, so that opening it now shows the new pages at once
+      try { localStorage.setItem(SITE_KEY, JSON.stringify({ n: result.n, site: result.site })); } catch (e) { /* it asks the server */ }
+      begin(result.n, result.site, result.versions);
+      const again = allPages().find(p => p.id === openId);
+      if (again) openPage(again);
+      showOk(result.message);
+    }).withFailureHandler(error => { done(); showError(error); }).saveSite({ base: base, site: work });
+  });
+
+  // While it is being saved nothing may change, or that change would be lost.
+  function lock(on) { $('seList').inert = $('seEdit').inert = on; }
+
+  $('seCancel').addEventListener('click', () => {
+    ask('Cancel changes?', 'Everything you changed since the last Save is lost.', 'Cancel changes', () => load());
+  });
+
+  function setPreviewWidth(width) {
+    $('sePreviewBox').classList.toggle('phone', width === 'phone');
+    document.querySelectorAll('.se-width').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.width === width)));
+  }
+  $('sePreview').addEventListener('click', () => {
+    keepText();
+    try { localStorage.setItem(PREVIEW_KEY, JSON.stringify(work)); } catch (e) { showError('The preview could not open: this device has no room left.'); return; }
+    const host = $('sePreviewFrame');
+    const at = page ? '#about/' + page.id : '#home';
+    // A new frame each time: it reads the pages when it opens
+    const frame = host.cloneNode(false);
+    frame.src = 'index.html?preview=1' + (page && page.id === 'welcome' ? '#home' : at);
+    host.replaceWith(frame);
+    setPreviewWidth('phone');
+    $('sePreviewDialog').showModal();
+  });
+  document.querySelectorAll('.se-width').forEach(b => b.addEventListener('click', () => setPreviewWidth(b.dataset.width)));
+  $('sePreviewClose').addEventListener('click', () => $('sePreviewDialog').close());
+  $('sePreviewDialog').addEventListener('close', () => {
+    $('sePreviewFrame').removeAttribute('src');
+    try { localStorage.removeItem(PREVIEW_KEY); } catch (e) { /* nothing kept */ }
+  });
+
+  let onYes = null;
+  function ask(title, text, yes, then) {
+    $('seAskTitle').textContent = title;
+    $('seAskText').textContent = text;
+    $('seAskYes').textContent = yes;
+    onYes = then;
+    $('seAsk').showModal();
+  }
+  $('seAskNo').addEventListener('click', () => $('seAsk').close());
+  $('seAskYes').addEventListener('click', () => { $('seAsk').close(); onYes(); });
+
+  /* ---------- the menu and its pages ---------- */
+
+  function showList() {
+    page = null;
+    $('seList').hidden = false;
+    $('seEdit').hidden = true;
+    $('seHeroTitle').value = work.hero.title;
+    $('seHeroText').value = work.hero.text;
+    drawMenus();
+    const when = at => new Date(at).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+    $('seVersions').innerHTML = versions.map((v, i) =>
+      `<li><span>${esc(when(v.at))}, ${esc(v.by)}</span>${i ? `<button type="button" class="btn small gray" data-version="${v.n}">Open</button>` : '<span class="note">On the website now</span>'}</li>`).join('') +
+      `<li><span>The website as it was before Edit website</span>${versions.length ? '<button type="button" class="btn small gray" data-version="0">Open</button>' : '<span class="note">On the website now</span>'}</li>`;
+    showState();
+  }
+
+  function drawMenus() {
+    const arrows = (what, i, count, name) =>
+      `<button type="button" class="btn gray se-icon" data-${what}="${i}" data-by="-1" aria-label="Move ${esc(name)} up"${i ? '' : ' disabled'}>${UP}</button>` +
+      `<button type="button" class="btn gray se-icon" data-${what}="${i}" data-by="1" aria-label="Move ${esc(name)} down"${i < count - 1 ? '' : ' disabled'}>${DOWN}</button>`;
+    $('seMenus').innerHTML = work.menus.map((m, mi) => `
+      <div class="se-menu" data-menu="${mi}">
+        <div class="se-menuhead">
+          <div class="field"><label for="seName${mi}">Menu name</label><input id="seName${mi}" data-name maxlength="30" value="${esc(m.name)}"></div>
+          <div class="field se-short"><label for="seShort${mi}">Short name for phones</label><input id="seShort${mi}" data-short maxlength="12" value="${esc(m.short)}" placeholder="Optional"></div>
+          <div class="se-tools">${arrows('movemenu', mi, work.menus.length, m.name)}</div>
+        </div>
+        ${m.pages.map((p, pi) => `
+        <div class="se-row">
+          <button type="button" class="se-title" data-open="${pi}">${esc(p.title)}${p.id === 'welcome' ? '<small>The text of the home page</small>' : ''}</button>
+          ${arrows('movepage', pi, m.pages.length, p.title)}
+        </div>`).join('')}
+        <div class="se-foot">
+          <button type="button" class="btn small secondary" data-addpage>Add page</button>
+          ${m.pages.length === 1 ? `<label><input type="checkbox" data-links${m.links ? ' checked' : ''}> Menu shows the links on this page</label>` : ''}
+          ${m.pages.length ? '' : '<button type="button" class="btn small red" data-removemenu>Remove menu name</button>'}
+        </div>
+      </div>`).join('');
+    $('seAddMenu').disabled = work.menus.length >= 8;
+  }
+
+  $('seHeroTitle').addEventListener('input', event => { work.hero.title = event.target.value.trim(); showState(); });
+  $('seHeroText').addEventListener('input', event => { work.hero.text = event.target.value.trim(); showState(); });
+
+  $('seMenus').addEventListener('input', event => {
+    const m = work.menus[event.target.closest('.se-menu').dataset.menu];
+    if ('name' in event.target.dataset) m.name = event.target.value.trim();
+    if ('short' in event.target.dataset) m.short = event.target.value.trim();
+    if ('links' in event.target.dataset) m.links = event.target.checked;
+    showState();
+  });
+
+  $('seMenus').addEventListener('click', event => {
+    const b = event.target.closest('button');
+    if (!b) return;
+    const mi = Number(b.closest('.se-menu').dataset.menu);
+    const m = work.menus[mi];
+    const move = (list, from, by) => { list.splice(from + by, 0, list.splice(from, 1)[0]); };
+    if ('open' in b.dataset) { openPage(m.pages[b.dataset.open]); return; }
+    if ('addpage' in b.dataset) {
+      const p = { id: newId('new-page', allPages()), title: '', html: '<p></p>', fresh: true };
+      m.pages.push(p);
+      m.links = false;
+      openPage(p);
+      $('seTitle').focus();
+      return;
+    }
+    if ('removemenu' in b.dataset) work.menus.splice(mi, 1);
+    if ('movemenu' in b.dataset) move(work.menus, mi, Number(b.dataset.by));
+    if ('movepage' in b.dataset) move(m.pages, Number(b.dataset.movepage), Number(b.dataset.by));
+    const what = 'movemenu' in b.dataset ? 'movemenu' : 'movepage';
+    const label = b.getAttribute('aria-label');
+    drawMenus();
+    showState();
+    // The same arrow stays under the finger and keeps the focus
+    const again = Array.from($('seMenus').querySelectorAll('[data-' + what + ']')).find(x => x.getAttribute('aria-label') === label);
+    if (again && !again.disabled) again.focus();
+  });
+
+  $('seAddMenu').addEventListener('click', () => {
+    work.menus.push({ id: newId('menu', work.menus), name: '', short: '', links: false, pages: [] });
+    drawMenus();
+    showState();
+    $('seName' + (work.menus.length - 1)).focus();
+  });
+
+  /** An address no other page (or menu) has: words, words-2, words-3 ... */
+  function newId(words, list) {
+    const start = String(words).normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50).replace(/-+$/, '') || 'page';
+    let id = start;
+    for (let i = 2; list.some(x => x.id === id); i++) id = start + '-' + i;
+    return id;
+  }
+
+  $('seVersions').addEventListener('click', event => {
+    const b = event.target.closest('[data-version]');
+    if (!b || busy) return;
+    const n = Number(b.dataset.version);
+    const open = site => {
+      work = copy(site);
+      showList();
+      window.scrollTo(0, 0);
+      showOk('The earlier version is open here. Check it with Preview, then press Save to put it on the website.');
+    };
+    const get = () => {
+      if (!n) { open(builtIn); return; }
+      b.disabled = true;
+      staffRun().withSuccessHandler(result => open(result.site))
+        .withFailureHandler(error => { b.disabled = false; showError(error); }).getSiteVersion(n);
+    };
+    if (changed()) ask('Open an earlier version?', 'The changes you have not saved are lost.', 'Open it', get);
+    else get();
+  });
+
+  /* ---------- one page ---------- */
+
+  const text = $('seText');
+  let past = [], future = [], lastText = '', typing = null, range = null;
+
+  function openPage(p) {
+    page = p;
+    $('seList').hidden = true;
+    $('seEdit').hidden = false;
+    $('seTitle').value = p.title;
+    $('seUnder').innerHTML = work.menus.map((m, i) => `<option value="${i}"${m === menuOf(p) ? ' selected' : ''}>${esc(m.name || '(no name yet)')}</option>`).join('');
+    $('seRemovePage').hidden = p.id === 'welcome';
+    showAddress();
+    fillText(p.html);
+    past = []; future = []; lastText = text.innerHTML; range = null;
+    tableTools();
+    showState();
+    document.getElementById('website').scrollIntoView({ block: 'start' });
+  }
+
+  function showAddress() {
+    $('seAddress').textContent = page.id === 'welcome' ? 'This is the text of the home page.'
+      : 'Address: atulchamba.github.io/DIET-Chamba-WebSite/#about/' + page.id + (page.fresh ? '' : '. It stays the same when you change the title, so links that people have keep working.');
+  }
+
+  function fillText(html) {
+    text.innerHTML = html;
+    showPhotos();
+  }
+
+  $('seTitle').addEventListener('input', event => {
+    page.title = event.target.value.trim();
+    if (page.fresh) {   // a new page takes its address from its title, until it is saved
+      page.id = newId(page.title || 'new-page', allPages().filter(p => p !== page));
+      showAddress();
+    }
+    showState();
+  });
+  $('seUnder').addEventListener('change', event => {
+    const from = menuOf(page), to = work.menus[event.target.value];
+    from.pages.splice(from.pages.indexOf(page), 1);
+    to.pages.push(page);
+    from.links = to.links = false;
+    showState();
+  });
+  $('seBack').addEventListener('click', () => {
+    keepText();
+    const p = page;
+    // A new page left empty was not wanted
+    if (p.fresh && !p.title && !p.html.replace(/<[^>]*>/g, '').trim() && !/<img/.test(p.html)) removePage(p);
+    if (p.title) delete p.fresh;   // other pages may link to its address now
+    showList();
+    document.getElementById('website').scrollIntoView({ block: 'start' });
+  });
+  function removePage(p) { const m = menuOf(p); m.pages.splice(m.pages.indexOf(p), 1); }
+  $('seRemovePage').addEventListener('click', () => {
+    ask('Remove this page?', 'It goes from the website and its menu when you press Save. You can bring it back later from Earlier versions.', 'Remove page', () => {
+      removePage(page);
+      showList();
+    });
+  });
+
+  /* ---------- typing ---------- */
+
+  try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch (e) { /* cleanText turns div into p */ }
+
+  /** Puts what is on the screen into the page. Only after a change, so opening a page changes nothing. */
+  function keepText() {
+    if (!page) return;
+    clearTimeout(typing);
+    typing = null;
+    if (text.innerHTML === lastText) return;
+    past.push(lastText);
+    if (past.length > 100) past.shift();
+    future = [];
+    lastText = text.innerHTML;
+    page.html = cleanText(text);
+    showState();
+  }
+
+  text.addEventListener('input', () => {
+    if (!typing) typing = setTimeout(keepText, 500);
+    tableTools();
+  });
+  text.addEventListener('blur', keepText);
+
+  function step(from, to) {
+    keepText();
+    if (!from.length) return;
+    to.push(lastText);
+    text.innerHTML = lastText = from.pop();
+    showPhotos();
+    page.html = cleanText(text);
+    text.focus();
+    const end = document.createRange();
+    end.selectNodeContents(text);
+    end.collapse(false);
+    select(end);
+    showState();
+  }
+  text.addEventListener('beforeinput', event => {
+    if (event.inputType === 'historyUndo') { event.preventDefault(); step(past, future); }
+    if (event.inputType === 'historyRedo') { event.preventDefault(); step(future, past); }
+  });
+  text.addEventListener('keydown', event => {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+    const key = event.key.toLowerCase();
+    if (key === 'z') { event.preventDefault(); if (event.shiftKey) step(future, past); else step(past, future); }
+    if (key === 'y') { event.preventDefault(); step(future, past); }
+  });
+
+  // Copied from Word or another website: the words, headings, lists, tables and links come; the looks do not.
+  text.addEventListener('paste', event => {
+    event.preventDefault();
+    const html = event.clipboardData.getData('text/html');
+    const plain = event.clipboardData.getData('text/plain');
+    if (html) {
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      doc.querySelectorAll('img').forEach(img => { if (!knownPhoto(img)) img.remove(); });
+      const clean = cleanText(doc.body, true);
+      // One line without marks goes into the sentence, not under it as a new paragraph
+      const one = clean.match(/^<p>((?:(?!<\/?p>)[\s\S])*)<\/p>$/);
+      document.execCommand('insertHTML', false, one ? one[1] : clean);
+      showPhotos();
+    } else if (/\n/.test(plain.trim())) {
+      document.execCommand('insertHTML', false, plain.trim().split(/\r?\n+/).map(l => '<p>' + esc(l) + '</p>').join(''));
+    } else {
+      document.execCommand('insertText', false, plain);
+    }
+  });
+  text.addEventListener('drop', event => event.preventDefault());
+
+  /* ---------- cleaning, as cleanSiteHtml_ on the server ---------- */
+
+  const KEEP = /^(p|h3|h4|ul|ol|li|strong|em|u|a|blockquote|table|thead|tbody|tr|th|td|br|hr|img)$/;
+  const SAME = { b: 'strong', i: 'em', div: 'p', h1: 'h3', h2: 'h3', h5: 'h4', h6: 'h4' };
+  const BLOCK = /^(p|h3|h4|ul|ol|blockquote|table|hr|img)$/;
+  const knownPhoto = img => /^[a-f0-9]{32}$/.test(img.dataset.photo || '') || /^images\/[\w-]+\.(jpg|png|webp)$/.test(img.getAttribute('src') || '');
+
+  function goodLink(href) {
+    href = String(href || '').trim();
+    const own = href.match(/^https:\/\/atulchamba\.github\.io\/DIET-Chamba-WebSite\/?(?:index\.html)?(#(?:about(?:\/[a-z0-9-]+)?|home|more))$/);
+    if (own) return own[1];
+    return /^(#(about(\/[a-z0-9-]+)?|home|more)$|https?:\/\/[^\s<>"]+$|mailto:[^\s<>"]+$|tel:[^\s<>"]+$)/i.test(href) ? href : '';
+  }
+
+  function cleanText(root, pasted) {
+    const attr = s => esc(s);
+    const inside = (node, inBlock) => Array.from(node.childNodes).map(n => write(n, inBlock)).join('');
+    function write(node, inBlock) {
+      if (node.nodeType === 3) return node.data.replace(/\u200b/g, '').replace(pasted ? /\s+/g : /$^/, ' ').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+      if (node.nodeType !== 1) return '';
+      let name = node.tagName.toLowerCase();
+      if (/^(script|style|title|meta|link|template|iframe|object|svg|math|select|textarea|noscript)$/.test(name) || /:/.test(name)) return '';
+      name = Object.prototype.hasOwnProperty.call(SAME, name) ? SAME[name] : name;
+      if (!KEEP.test(name)) {
+        const weight = parseInt(node.style && node.style.fontWeight, 10);
+        const content = inside(node, inBlock);
+        return name === 'span' && (weight >= 600 || node.style.fontWeight === 'bold') && content.trim() && !/<(p|h3|h4|ul|ol|table)/.test(content) ? '<strong>' + content + '</strong>' : content;
+      }
+      // Google Docs wraps everything it copies in a <b> that is not bold
+      if (name === 'strong' && /^(normal|400)$/.test(node.style.fontWeight)) return inside(node, inBlock);
+      if (name === 'br' || name === 'hr') return '<' + name + '>';
+      if (name === 'img') {
+        if (!knownPhoto(node)) return '';
+        const size = ['width', 'height'].map(k => /^\d{1,4}$/.test(node.getAttribute(k) || '') ? ` ${k}="${node.getAttribute(k)}"` : '').join('');
+        return `<img${node.classList.contains('plain') ? ' class="plain"' : ''}${node.dataset.photo ? ` data-photo="${node.dataset.photo}"` : ` src="${attr(node.getAttribute('src'))}"`}${size} alt="${attr(node.getAttribute('alt') || '')}">`;
+      }
+      const holder = /^(p|h3|h4|strong|em|u|a)$/.test(name);
+      // A paragraph around other blocks (a div) is only a box: its blocks stand by themselves
+      if (name === 'p' && Array.from(node.children).some(c => BLOCK.test(SAME[c.tagName.toLowerCase()] || c.tagName.toLowerCase()) && c.tagName !== 'IMG')) {
+        return inBlock ? inside(node, true) : blocks(node);
+      }
+      const content = inside(node, true);
+      if (holder && !/<img/.test(content) && !content.replace(/<br>|&nbsp;|\u00a0/g, '').trim()) return name === 'p' || /^h/.test(name) ? '' : content;
+      let extra = '';
+      if (name === 'a') {
+        const href = goodLink(node.getAttribute('href'));
+        if (!href) return content;
+        extra = ` href="${attr(href)}"` + (/^https?:/i.test(href) ? ' target="_blank" rel="noopener noreferrer"' : '');
+      }
+      if (name === 'td' || name === 'th') ['colspan', 'rowspan'].forEach(k => { if (node[k === 'colspan' ? 'colSpan' : 'rowSpan'] > 1) extra += ` ${k}="${node.getAttribute(k)}"`; });
+      return `<${name}${extra}>${content}</${name}>`;
+    }
+    /** The outer level: words that stand in no paragraph get one. */
+    function blocks(node) {
+      let out = '', line = '';
+      const endLine = () => {
+        const l = line.replace(/^(\s|<br>)+|(\s|<br>)+$/g, '');
+        if (l.replace(/&nbsp;|\u00a0/g, '').trim()) out += '<p>' + l + '</p>\n';
+        line = '';
+      };
+      Array.from(node.childNodes).forEach(n => {
+        const html = write(n, false);
+        if (/^\s*<(p|h3|h4|ul|ol|blockquote|table|hr|img)\b/.test(html)) { endLine(); out += html.trim() + '\n'; }
+        else line += html;
+      });
+      endLine();
+      return out;
+    }
+    return blocks(root).trim();
+  }
+
+  /* ---------- the tools ---------- */
+
+  const selection = () => {
+    const s = window.getSelection();
+    return s.rangeCount && text.contains(s.getRangeAt(0).commonAncestorContainer) ? s.getRangeAt(0) : null;
+  };
+  function select(r) { const s = window.getSelection(); s.removeAllRanges(); s.addRange(r); }
+  const around = tag => {
+    const r = selection();
+    if (!r) return null;
+    const n = r.startContainer.nodeType === 1 ? r.startContainer : r.startContainer.parentElement;
+    const found = n.closest(tag);
+    return found && text.contains(found) && found !== text ? found : null;
+  };
+  /** Back to where the person was typing; at the end when they were nowhere yet. */
+  function backToText() {
+    text.focus();
+    if (range && text.contains(range.startContainer)) { select(range); return; }
+    const end = document.createRange();
+    end.selectNodeContents(text);
+    end.collapse(false);
+    select(end);
+  }
+  function tableTools() { $('seTableTools').hidden = !around('td,th'); }
+  document.addEventListener('selectionchange', () => { if (page && selection()) { range = selection().cloneRange(); tableTools(); } });
+
+  $('seToolbar').addEventListener('mousedown', event => event.preventDefault());   // the marked words stay marked
+  $('seToolbar').addEventListener('click', event => {
+    const b = event.target.closest('[data-do]');
+    if (!b) return;
+    const what = b.dataset.do;
+    if (what === 'undo') { step(past, future); return; }
+    if (what === 'redo') { step(future, past); return; }
+    keepText();
+    if (!selection()) backToText();
+    if (what === 'link') { openLink(); return; }
+    if (what === 'photo') { openPhoto(null); return; }
+    if (what === 'h3' || what === 'p') document.execCommand('formatBlock', false, '<' + what + '>');
+    else if (/^(row|col|table)/.test(what)) editTable(what);
+    else document.execCommand(what);
+    keepText();
+    tableTools();
+  });
+
+  /** Puts a block (table, photo) after the paragraph, list or table where the person is. */
+  function insertBlock(node) {
+    let at = range && text.contains(range.startContainer) ? range.startContainer : null;
+    while (at && at !== text && at.parentNode !== text) at = at.parentNode;
+    if (at && at !== text) at.after(node); else text.appendChild(node);
+    // Somewhere to go on typing
+    if (!node.nextElementSibling) node.after(Object.assign(document.createElement('p'), { innerHTML: '<br>' }));
+  }
+
+  function editTable(what) {
+    const cell = around('td,th');
+    if (what === 'table') {
+      const t = document.createElement('table');
+      t.innerHTML = '<thead><tr><th>Heading</th><th>Heading</th></tr></thead><tbody>' + '<tr><td><br></td><td><br></td></tr>'.repeat(2) + '</tbody>';
+      insertBlock(t);
+      const r = document.createRange();
+      r.selectNodeContents(t.querySelector('th'));
+      select(r);
+      return;
+    }
+    if (!cell) return;
+    const table = cell.closest('table'), row = cell.parentElement, col = cell.cellIndex;
+    const newCell = tag => Object.assign(document.createElement(tag), { innerHTML: '<br>' });
+    if (what === 'rowAdd') {
+      const r = document.createElement('tr');
+      Array.from(row.cells).forEach(() => r.appendChild(newCell('td')));
+      const body = table.tBodies[0];
+      if (row.closest('thead') && body) body.prepend(r); else row.after(r);
+    }
+    if (what === 'rowRemove') { if (table.rows.length > 1) row.remove(); else table.remove(); }
+    if (what === 'colAdd') Array.from(table.rows).forEach(r => { const c = r.cells[Math.min(col, r.cells.length - 1)]; if (c) c.after(newCell(c.tagName.toLowerCase())); });
+    if (what === 'colRemove') {
+      if (row.cells.length > 1) Array.from(table.rows).forEach(r => { if (r.cells[col]) r.cells[col].remove(); });
+      else table.remove();
+    }
+    if (what === 'tableRemove') table.remove();
+  }
+
+  /* ---------- links ---------- */
+
+  let link = null;
+  function openLink() {
+    link = around('a');
+    if (link) { const r = document.createRange(); r.selectNodeContents(link); select(r); }
+    range = selection().cloneRange();
+    const href = link ? link.getAttribute('href') : '';
+    const kind = /^#/.test(href) ? 'page' : /^mailto:/i.test(href) ? 'mail' : /^tel:/i.test(href) ? 'tel' : 'web';
+    $('seLinkText').value = range.toString();
+    $('seLinkKind').value = kind;
+    $('seLinkPage').innerHTML = '<option value="#home">Home</option>' + allPages().filter(p => p.id !== 'welcome').map(p => `<option value="#about/${p.id}">${esc(p.title || '(no title yet)')}</option>`).join('');
+    if (kind === 'page') $('seLinkPage').value = href;
+    $('seLinkTo').value = kind === 'page' ? '' : href.replace(/^(mailto|tel):/i, '');
+    $('seLinkRemove').hidden = !link;
+    $('seLinkProblem').textContent = '';
+    showLinkKind();
+    $('seLinkDialog').showModal();
+  }
+  function showLinkKind() {
+    const kind = $('seLinkKind').value;
+    $('seLinkTo').hidden = kind === 'page';
+    $('seLinkPage').hidden = kind !== 'page';
+    $('seLinkToLabel').textContent = { web: 'Web address', page: 'Page', mail: 'Email address', tel: 'Phone number' }[kind];
+    $('seLinkToLabel').htmlFor = kind === 'page' ? 'seLinkPage' : 'seLinkTo';
+    $('seLinkTo').placeholder = { web: 'https://…', mail: 'name@example.com', tel: '01899 232025' }[kind] || '';
+  }
+  $('seLinkKind').addEventListener('change', showLinkKind);
+  $('seLinkCancel').addEventListener('click', () => $('seLinkDialog').close());
+  $('seLinkRemove').addEventListener('click', () => {
+    $('seLinkDialog').close();
+    link.replaceWith(...link.childNodes);
+    keepText();
+  });
+  $('seLinkOk').addEventListener('click', () => {
+    const kind = $('seLinkKind').value;
+    let to = kind === 'page' ? $('seLinkPage').value : $('seLinkTo').value.trim();
+    if (kind === 'web' && to && !/^https?:\/\//i.test(to)) to = 'https://' + to;
+    if (kind === 'mail') to = 'mailto:' + to;
+    if (kind === 'tel') to = 'tel:' + to.replace(/[^\d+]/g, '');
+    const bad = kind === 'web' ? !/^https?:\/\/[^\s<>"]+\.[^\s<>"]+$/i.test(to) : kind === 'mail' ? !/^mailto:[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(to) : kind === 'tel' ? !/^tel:\+?\d{3,15}$/.test(to) : false;
+    if (bad) { $('seLinkProblem').textContent = { web: 'Please write the full web address.', mail: 'Please write the full email address.', tel: 'Please write the phone number.' }[kind]; return; }
+    to = goodLink(to);
+    const words = $('seLinkText').value.trim() || (kind === 'page' ? $('seLinkPage').selectedOptions[0].textContent : $('seLinkTo').value.trim());
+    $('seLinkDialog').close();
+    if (link) {
+      link.setAttribute('href', to);
+      if (link.textContent !== words) link.textContent = words;
+    } else {
+      backToText();
+      if (!range.collapsed && range.toString().trim() === words) document.execCommand('createLink', false, to);
+      else {
+        const r = selection();
+        r.deleteContents();
+        const a = Object.assign(document.createElement('a'), { textContent: words });
+        a.setAttribute('href', to);
+        const space = document.createTextNode('\u00a0');   // what is typed next stands after the link, not in it
+        r.insertNode(space);
+        r.insertNode(a);
+        r.setStart(space, 1);
+        r.collapse(true);
+        select(r);
+      }
+    }
+    keepText();
+  });
+
+  /* ---------- photos ---------- */
+
+  let photo = null;   // the photo pressed, or null for a new one
+  const photoCache = () => window.caches ? caches.open('diet-chamba-photos').catch(() => null) : Promise.resolve(null);   // as in app.js
+
+  function showPhotos() {
+    text.querySelectorAll('img[data-photo]').forEach(img => {
+      const id = img.dataset.photo;
+      const show = data => {
+        photos[id] = data;
+        // The page may have been drawn again meanwhile (Undo)
+        const before = text.innerHTML === lastText;
+        text.querySelectorAll('img[data-photo="' + id + '"]').forEach(x => { x.src = 'data:image/jpeg;base64,' + data; });
+        if (before) lastText = text.innerHTML;   // a photo arriving is not a change
+      };
+      if (img.getAttribute('src')) return;
+      if (photos[id]) { show(photos[id]); return; }
+      photoCache().then(c => c && c.match('./site-photo/' + id)).then(hit => hit ? hit.text().then(show)
+        : staffRun().withSuccessHandler(result => show(result.data)).withFailureHandler(() => {}).getSitePhoto(id));
+    });
+  }
+
+  text.addEventListener('click', event => {
+    if (event.target.tagName === 'IMG') openPhoto(event.target);
+    else if (event.target.closest('a')) event.preventDefault();
+  });
+
+  function openPhoto(img) {
+    keepText();
+    photo = img;
+    $('sePhotoPick').hidden = !!img;
+    $('sePhotoRemove').hidden = !img;
+    $('sePhotoFile').value = '';
+    $('sePhotoAlt').value = img ? img.getAttribute('alt') || '' : '';
+    $('sePhotoProblem').textContent = '';
+    $('sePhotoOk').disabled = false;
+    $('sePhotoDialog').showModal();
+  }
+  $('sePhotoCancel').addEventListener('click', () => $('sePhotoDialog').close());
+  $('sePhotoRemove').addEventListener('click', () => {
+    $('sePhotoDialog').close();
+    photo.remove();
+    keepText();
+  });
+  $('sePhotoOk').addEventListener('click', () => {
+    const alt = $('sePhotoAlt').value.trim();
+    const say = message => { $('sePhotoProblem').textContent = message; };
+    if (!alt) { say('Please write what the photo shows.'); return; }
+    if (photo) {
+      photo.setAttribute('alt', alt);
+      $('sePhotoDialog').close();
+      keepText();
+      return;
+    }
+    const file = $('sePhotoFile').files[0];
+    if (!file) { say('Please choose a photo.'); return; }
+    const onPage = page;
+    $('sePhotoOk').disabled = true;
+    say('Adding the photo…');
+    const failed = error => { $('sePhotoOk').disabled = false; say(error && error.message ? error.message : String(error)); };
+    makeSmaller(file).then(small => {
+      staffRun().withSuccessHandler(result => {
+        photos[result.id] = small.data;
+        photoCache().then(c => c && c.put('./site-photo/' + result.id, new Response(small.data))).catch(() => {});
+        if (page !== onPage || !$('sePhotoDialog').open) return;   // cancelled meanwhile
+        $('sePhotoDialog').close();
+        const img = document.createElement('img');
+        img.dataset.photo = result.id;
+        img.width = small.width;
+        img.height = small.height;
+        img.alt = alt;
+        img.src = 'data:image/jpeg;base64,' + small.data;
+        insertBlock(img);
+        keepText();
+        img.scrollIntoView({ block: 'nearest' });
+      }).withFailureHandler(failed).saveSitePhoto(small.data);
+    }).catch(failed);
+  });
+
+  /** A JPEG at most 1280 wide or high. Drawing it again also leaves out the place where it was taken. */
+  function makeSmaller(file) {
+    return createImageBitmap(file).catch(() => { throw new Error('This photo could not be opened. Please choose a JPG or PNG photo.'); }).then(bitmap => {
+      const scale = Math.min(1, 1280 / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      const g = canvas.getContext('2d');
+      g.fillStyle = '#fff';
+      g.fillRect(0, 0, canvas.width, canvas.height);
+      g.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      return { data: canvas.toDataURL('image/jpeg', 0.8).split(',')[1], width: canvas.width, height: canvas.height };
+    });
+  }
+})();
+</script>
+
+    </section>
+
     <section id="interventions" class="panel" hidden>
       <h2>Interventions and coordinators</h2>
       <div class="grid">
@@ -4161,6 +5032,7 @@ var ListTools = (function() {
       document.querySelector('[data-tab="categories"]').hidden = !p.manageCategories;
       document.querySelector('[data-tab="members"]').hidden = !p.manageMembers;
       document.querySelector('[data-tab="interventions"]').hidden = !p.manageInterventions;
+      document.querySelector('[data-tab="website"]').hidden = !(p.manageWebsite && window.STAFF_WEB);   // SiteEditorUi.html
       document.querySelector('[data-tab="ownertools"]').hidden = !state.ownerTools;
       renderOwnerTools();
       document.getElementById('categories').hidden = !p.manageCategories || activeTab !== 'categories';
@@ -5348,13 +6220,21 @@ document.addEventListener('click', function(ev) {
     border-radius: 8px; padding: 8px 14px; font-weight: 600; text-decoration: none; white-space: nowrap; }
   .wa-btn:hover, .wa-btn:focus-visible { background: #0b6e39; }
   .wa-btn.sent { background: #667085; }
-  .wa-link { color: #128c4a; font-weight: 600; text-decoration: none; white-space: nowrap; }
-  .wa-link:hover { text-decoration: underline; }
-  .call-link { color: var(--primary-600, #233c7a); }
-  .phonelinks { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; }
-  .phoneacts { display: inline-flex; gap: 16px; }
-  .phoneacts a { padding: 6px 0; }
-  .stack td[data-label="WhatsApp number"]::before { white-space: normal; }
+  /* Call and WhatsApp buttons beside a number (user, 25 Dec 2026). In the phone cards the number
+     cell takes the full width, so both buttons fit side by side. */
+  .phonelinks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+  .phoneacts { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+  .phoneacts .btn { flex: 1 0 auto; gap: 5px; padding: 0 9px; }
+  .phoneacts svg { flex: none; width: 15px; height: 15px; }
+  @media (max-width: 900px), (min-width: 1024px) and (max-width: 1131.98px) {
+    table.stack td[data-label="WhatsApp number"] { display: block; }
+    table.stack td[data-label="WhatsApp number"]:empty { display: none; }
+    table.stack td[data-label="WhatsApp number"]::before { display: block; margin-bottom: 4px; }
+    .phonelinks > span:first-child { flex: 1 0 100%; font-size: var(--fs-base); }
+    .phoneacts { flex: 1 1 100%; gap: 8px; }
+    .phoneacts .btn { flex: 1 1 0; max-width: 220px; min-height: 44px; }
+    .phoneacts svg { width: 18px; height: 18px; }
+  }
 </style>
 <script>
   // 91 and a 10-digit Indian mobile number (+91, 91 or 0 in front is dropped), or '' (a landline too).
@@ -5368,19 +6248,21 @@ document.addEventListener('click', function(ev) {
     const n = waNumber(number);
     return n ? 'https://wa.me/' + n + (text ? '?text=' + encodeURIComponent(text) : '') : '';
   }
-  // A small "WhatsApp" link after a number in a list ('' when the number is not a mobile).
+  const CALL_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg>';
+  const WA_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21l1.65-4.8A9 9 0 1 1 8 19.5L3 21z"/><path d="M9 9.5c0 3 2.5 5.5 5.5 5.5l1-1.6-2-1-1 .8a4 4 0 0 1-1.7-1.7l.8-1-1-2L9 9.5z" fill="currentColor" stroke="none"/></svg>';
+  // A small "WhatsApp" button after a number in a list ('' when the number is not a mobile).
   function waChip(number) {
     const href = waLink(number);
-    return href ? ` <a class="wa-link" href="${href}" target="_blank" rel="noopener noreferrer" title="Open a WhatsApp chat">WhatsApp</a>` : '';
+    return href ? ` <a class="btn small wa" href="${href}" target="_blank" rel="noopener noreferrer" title="Open a WhatsApp chat">${WA_ICON}WhatsApp</a>` : '';
   }
-  // A "Call" link for a number: mobiles as +91, a landline as typed. '' when it is not one number.
+  // A "Call" button for a number: mobiles as +91, a landline as typed. '' when it is not one number.
   function callChip(number) {
     const n = waNumber(number);
     const digits = String(number == null ? '' : number).replace(/\D/g, '');
     const tel = n ? '+' + n : (digits.length >= 6 && digits.length <= 13 ? digits : '');
-    return tel ? ` <a class="wa-link call-link" href="tel:${tel}" title="Call ${tel}">Call</a>` : '';
+    return tel ? ` <a class="btn small gray call-link" href="tel:${tel}" title="Call ${tel}">${CALL_ICON}Call</a>` : '';
   }
-  // A number in a list with its Call and WhatsApp links. safe = the number already escaped for HTML.
+  // A number in a list with its Call and WhatsApp buttons. safe = the number already escaped for HTML.
   function phoneLinks(number, safe) {
     return number ? `<div class="phonelinks"><span>${safe}</span><span class="phoneacts">${callChip(number)}${waChip(number)}</span></div>` : '';
   }

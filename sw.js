@@ -2,16 +2,18 @@
 
 // Change this number whenever you want every device to drop its old cached files,
 // and change the ?v= number on app.js and styles.css here and in index.html to match.
-const CACHE = 'diet-chamba-v35';
+const CACHE = 'diet-chamba-v36';
+// Photos of the pages, kept by app.js; they stay when the files above change.
+const PHOTOS = 'diet-chamba-photos';
 const SHELL = [
   './',
   './index.html',
-  './styles.css?v=35',
-  './theme.js?v=35',
-  './signed-in.js?v=35',
-  './pages.js?v=35',
-  './app.js?v=35',
-  './staff.js?v=35',
+  './styles.css?v=36',
+  './theme.js?v=36',
+  './signed-in.js?v=36',
+  './pages.js?v=36',
+  './app.js?v=36',
+  './staff.js?v=36',
   './staff-api.js?v=3',
   './fonts/inter-latin.woff2',
   './manifest.webmanifest',
@@ -37,7 +39,7 @@ self.addEventListener('activate', function(event) {
   event.waitUntil(
     caches.keys()
       .then(function(keys) {
-        return Promise.all(keys.filter(function(k) { return k !== CACHE; })
+        return Promise.all(keys.filter(function(k) { return k !== CACHE && k !== PHOTOS; })
           .map(function(k) { return caches.delete(k); }));
       })
       .then(function() { return self.clients.claim(); })
@@ -47,7 +49,7 @@ self.addEventListener('activate', function(event) {
 // Files whose address names their version (?v=...) and the font never change: from the saved copy
 // at once. Everything else is network first, so updates you publish reach people straight away.
 // If the network fails, fall back to the saved copy so the site still opens offline.
-// Only this site's own files are handled: the document list (Apps Script) and the
+// Only this site's own files are handled: the saved pages (Apps Script, app.js) and the
 // Google Drive links always go straight to the network.
 self.addEventListener('fetch', function(event) {
   const req = event.request;

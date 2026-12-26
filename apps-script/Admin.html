@@ -36,6 +36,7 @@
             <button type="button" class="menuitem" data-tab="members" data-admin-only data-icon="staff" data-hint="Names, groups and roles">Staff</button>
             <button type="button" class="menuitem" data-tab="interventions" data-admin-only data-icon="list" data-hint="Programmes and their coordinators">Interventions</button>
             <button type="button" class="menuitem" data-tab="categories" data-admin-only data-icon="folder" data-hint="Names used to file documents">Categories</button>
+            <button type="button" class="menuitem" data-tab="website" hidden data-icon="site" data-hint="Pages and menu of the public website">Edit website</button>
             <button type="button" class="menuitem" data-tab="ownertools" hidden data-icon="tools" data-hint="Upkeep of the website">Owner tools</button>
           </div>
         </nav>
@@ -169,6 +170,10 @@
       <p class="note">These are the jobs that used to need the Apps Script editor. Each one is safe to run again.</p>
       <div class="tasklist" id="ownerTasks"></div>
       <pre class="tasklog" id="ownerLog" hidden></pre>
+    </section>
+
+    <section id="website" class="panel" hidden>
+      <?!= include_('SiteEditorUi') ?>
     </section>
 
     <section id="interventions" class="panel" hidden>
@@ -714,6 +719,7 @@ var ListTools = (function() {
       document.querySelector('[data-tab="categories"]').hidden = !p.manageCategories;
       document.querySelector('[data-tab="members"]').hidden = !p.manageMembers;
       document.querySelector('[data-tab="interventions"]').hidden = !p.manageInterventions;
+      document.querySelector('[data-tab="website"]').hidden = !(p.manageWebsite && window.STAFF_WEB);   // SiteEditorUi.html
       document.querySelector('[data-tab="ownertools"]').hidden = !state.ownerTools;
       renderOwnerTools();
       document.getElementById('categories').hidden = !p.manageCategories || activeTab !== 'categories';
