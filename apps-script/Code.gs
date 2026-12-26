@@ -257,17 +257,16 @@ function getAdminData_() {
     permissions: {
       upload: ['Uploader','Publisher','Administrator'].includes(role),
       publish: ['Publisher','Administrator'].includes(role),
-      editMetadata: ['Publisher','Administrator'].includes(role),
       manageStaff: role === 'Administrator',
       manageCategories: role === 'Administrator',
       manageMembers: role === 'Administrator',
       manageInterventions: role === 'Administrator',
-      manageWebsite: role === 'Administrator',
-      deleteDocuments: role === 'Administrator'
+      manageWebsite: role === 'Administrator'
     },
     categories: getCategories_(),
     documents: allDocs.map(function(d) { d.officeName = d.office === OFFICE.DIET ? '' : officeName_(d.office); return d; }),
     offices: officesForEdit_(allDocs),   // names for the cards and the Edit window (Offices.gs)
+    can: documentRightsFor_(documentUser_(ctx.email), allDocs),   // what this person may change (Manage.gs)
     letterTrails: letterTrailsForAdmin_(docsById, ctx.email),
     enclosures: enclosuresByParent_(docsById, function() { return true; }, ctx.email),
     staff: role === 'Administrator' ? getStaffList_() : [],
@@ -554,7 +553,8 @@ function updateDocumentStatusAs_(who, id, visibility, status, privacy) {
         const hiddenNote = (stat === 'Published' && !access.live)
           ? ' Note: it is outside its visibility period, so it is not visible right now.' : '';
         result = { message: statusChangeMessage_(String(data[i][1] || ''), oldVis, oldStat, vis, stat,
-            parseAudience_(change.audience), officeOfRow_(data[i]).office, change.to) + hiddenNote +
+            parseAudience_(change.audience), officeOfRow_(data[i]).office, change.to,
+            String(change.audience || '') !== String(data[i][AUDIENCE_COL - 1] || '') || change.to !== officeOfRow_(data[i]).to) + hiddenNote +
           (file ? '' : ' (Note: the Drive file was already missing.)') + shareWarning };
         break;
       }
@@ -572,14 +572,17 @@ function updateDocumentStatusAs_(who, id, visibility, status, privacy) {
  * what changed and who can now see it. For example:
  * '"CSSS scholarship letter" is now Published (was Draft). Everyone who can sign in can open it.'
  */
-function statusChangeMessage_(title, oldVis, oldStat, vis, stat, audience, office, officeTo) {
+function statusChangeMessage_(title, oldVis, oldStat, vis, stat, audience, office, officeTo, whoChanged) {
   const name = title ? '"' + title + '"' : 'The document';
   const changes = [];
   if (oldStat !== stat) changes.push({ now: stat, was: oldStat });
   if (oldVis !== vis) changes.push({ now: vis, was: oldVis });
   let first;
   const say = w => w === APP.ALL_USERS || w === APP.OLD_PUBLIC ? 'open to All users' : w || 'not set';
-  if (!changes.length) {
+  if (!changes.length && whoChanged) {
+    first = 'Who can see ' + name + ' is saved: ' + ((audience || []).indexOf(OFFICE.OWN) !== -1 ? officeWhoText_(office, officeTo)
+      : (audience || []).join(', ') === DIET_GROUP ? 'all staff of ' + officeName_(OFFICE.DIET) : (audience || []).join(', ')) + '.';
+  } else if (!changes.length) {
     first = name + ' was already ' + stat + ' and ' + say(vis) + '. Nothing changed.';
   } else {
     first = name + ' is now ' + changes.map(c => say(c.now)).join(' and ') +
@@ -589,7 +592,7 @@ function statusChangeMessage_(title, oldVis, oldStat, vis, stat, audience, offic
   if (stat !== 'Published') {
     who = office && office !== OFFICE.DIET
       ? 'It is a Draft: only the Office Head and DIET\'s Uploaders, Publishers and Administrators can see it until it is published.'
-      : 'It is a Draft, so only Uploaders, Publishers and Administrators can see it until it is published.';
+      : 'It is a Draft, so only DIET\'s Office Heads, Uploaders, Publishers and Administrators can see it until it is published.';
   } else if (isAllUsers_(vis)) {
     who = 'Everyone who can sign in can open it, whatever their role or group. The public cannot.';
   } else if ((audience || []).indexOf(OFFICE.OWN) !== -1) {
@@ -601,9 +604,14 @@ function statusChangeMessage_(title, oldVis, oldStat, vis, stat, audience, offic
   return first + ' ' + who;
 }
 
-/** Publisher or Administrator may correct title, category, reference, date and description. */
+/**
+ * Corrects a document's details: Publishers and Administrators any document, an Office Head those of
+ * their office, others the ones they uploaded (documentRights_, Manage.gs). Only Publishers and
+ * Administrators send the groups; an Office Head chooses who may see it with "Privacy".
+ */
 function updateDocumentMetadata(id, fields) {
-  const actor = requireRole_(['Publisher','Administrator']).email;
+  const me = requireDocumentUser_();
+  const actor = me.email;
   id = String(id || '').trim();
   if (!id) throw new Error('Document ID is required.');
   if (!fields || typeof fields !== 'object') throw new Error('Invalid request.');
@@ -621,7 +629,7 @@ function updateDocumentMetadata(id, fields) {
     throw new Error('The alternate link must be a valid address starting with https:// (no spaces, at most 500 characters).');
   }
   // The visibility period is only changed when the request includes it.
-  const hasWindow = Object.prototype.hasOwnProperty.call(fields, 'visibleFrom') ||
+  let hasWindow = Object.prototype.hasOwnProperty.call(fields, 'visibleFrom') ||
     Object.prototype.hasOwnProperty.call(fields, 'visibleUntil');
   const newFrom = hasWindow ? parseWindowInput_(fields.visibleFrom) : '';
   const newUntil = hasWindow ? parseWindowInput_(fields.visibleUntil) : '';
@@ -631,13 +639,13 @@ function updateDocumentMetadata(id, fields) {
   const requestedFileBase = String(fields.fileName || '').trim();
   const hasLetter = ['addressedTo', 'sender', 'intervention', 'coordinator']
     .some(k => Object.prototype.hasOwnProperty.call(fields, k));
-  const hasCoordinator = Object.prototype.hasOwnProperty.call(fields, 'coordinator');
+  let hasCoordinator = Object.prototype.hasOwnProperty.call(fields, 'coordinator');
   const newCoordinator = String(fields.coordinator || '').trim();
   const newAddressedTo = clean_(fields.addressedTo, 300);
   const newSender = clean_(fields.sender, 300);
   const newIntervention = String(fields.intervention || '').trim();
   // The groups are only changed when the request includes them.
-  const hasAudience = Object.prototype.hasOwnProperty.call(fields, 'audience');
+  let hasAudience = Object.prototype.hasOwnProperty.call(fields, 'audience');
 
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
@@ -646,6 +654,15 @@ function updateDocumentMetadata(id, fields) {
     const data = sh.getDataRange().getValues();
     for (let i = 1; i < data.length; i++) {
       if (String(data[i][0]) === id) {
+        const may = documentRights_(me, ownerOfRow_(data[i]));
+        if (!may.edit) {
+          throw new Error('You can change only documents that you uploaded or that belong to your own office.');
+        }
+        if (!may.any) hasAudience = false;
+        if (!may.publish) hasWindow = false;
+        // Only DIET's own documents have a coordinator (saveOfficeDocument in Offices.gs).
+        const noCoordinator = !may.any && ownerOfRow_(data[i]).office !== OFFICE.DIET;
+        if (noCoordinator) hasCoordinator = false;
         // Resolve the intervention first, so an invalid choice saves nothing.
         let letterName = '';
         let letterCoordinator = '';
@@ -665,6 +682,11 @@ function updateDocumentMetadata(id, fields) {
           } else {
             throw new Error('Select a valid intervention from the list.');
           }
+        }
+        // Without a coordinator in the request the present one stays, unless the intervention changed.
+        if (hasLetter && !hasCoordinator && (noCoordinator || letterName.toLowerCase() === String(data[i][20] || '').trim().toLowerCase())) {
+          letterCoordinator = String(data[i][21] || '');
+          letterContact = [String(data[i][22] || ''), String(data[i][23] || ''), String(data[i][24] || '')];
         }
         // Another coordinator from the list may be chosen instead of the intervention's.
         if (hasCoordinator && newCoordinator.toLowerCase() !== letterCoordinator.toLowerCase()) {
@@ -690,10 +712,10 @@ function updateDocumentMetadata(id, fields) {
         const oldPlace = docPlace_(data[i]);
         const isOwn = matchGroups_(oldAudience).indexOf(OFFICE.OWN) !== -1;
         // officePrivacy: who of the office's own staff may open it; only sent when it was changed.
-        if (fields.officePrivacy && !isOwn) {
+        if (may.any && fields.officePrivacy && !isOwn) {
           throw new Error('Who may open this document was changed by someone else. Reload the page and try again.');
         }
-        const picked = fields.officePrivacy ? officePrivacy_({ office: oldPlace.office }, fields.officePrivacy) : null;
+        const picked = may.any && fields.officePrivacy ? officePrivacy_({ office: oldPlace.office }, fields.officePrivacy) : null;
         const newTo = picked ? picked.to : oldPlace.to;
         if (hasAudience && isOwn) {
           // An office's own document stays with its own staff; groups can be ticked besides them.
@@ -746,7 +768,8 @@ function updateDocumentMetadata(id, fields) {
             windowWarning = ' WARNING: Google Drive sharing could not be updated now (' + e.message + '). The scheduler will retry.';
           }
         }
-        setStateCells_(sh, i + 1, state, '');   // also marks an inbox document as reviewed
+        // Also marks an inbox document as reviewed, when saved by someone who may publish.
+        setStateCells_(sh, i + 1, state, may.publish ? '' : String(data[i][17] || ''));
 
         if (hasLetter) {
           const lr = sh.getRange(i + 1, 19, 1, 7);   // columns S..Y
@@ -822,8 +845,9 @@ function updateDocumentMetadata(id, fields) {
         const published = String(data[i][10]) === 'Published';
         let warning = restricted && published ? trySyncMembersIndex_() : '';
         if (restricted && !published) {
-          warning += ' NOTE: it is still a ' + (String(data[i][10]) || 'Draft') +
-            ', so the ticked groups cannot see it yet. Press Publish to show it in the users’ area.';
+          warning += ' NOTE: it is still a ' + (String(data[i][10]) || 'Draft') + (may.any
+            ? ', so the ticked groups cannot see it yet. Press Publish to show it in the users’ area.'
+            : may.publish ? ', so nobody else sees it until you press Publish.' : ', so others see it only after it is published.');
         }
         return { message: summary + renameWarning + windowWarning + warning };
       }
@@ -834,9 +858,10 @@ function updateDocumentMetadata(id, fields) {
   }
 }
 
-/** Only Administrators may permanently remove a document. */
+/** Administrators remove any document; others only their own upload, before any action (checkDelete_, Manage.gs). */
 function deleteDocument(id) {
-  const actor = requireRole_(['Administrator']).email;
+  const me = requireDocumentUser_();
+  const actor = me.email;
   id = String(id || '').trim();
   if (!id) throw new Error('Document ID is required.');
 
@@ -845,7 +870,9 @@ function deleteDocument(id) {
   try {
     const sh = db_().getSheetByName(APP.SHEET);
     const data = sh.getDataRange().getValues();
-    if (!data.some((r, i) => i > 0 && String(r[0]) === id)) throw new Error('Document not found.');
+    const target = data.find((r, i) => i > 0 && String(r[0]) === id);
+    if (!target) throw new Error('Document not found.');
+    checkDelete_(me, target, data);
 
     // A letter takes with it the letters written in action on it (replies), its enclosures and
     // theirs, and its rows in "Letter Actions" (user, 19 Dec 2026: deleted letters left their
@@ -2535,7 +2562,8 @@ function getLikesSummary_(email) {
 
 /** Likes the document, or removes the like if it was already liked. Returns { liked, count }. */
 function toggleLike(id) {
-  const ctx = requireStaff_();
+  const ctx = requireDocumentUser_();
+  if (!ctx.role && !ctx.office) throw new Error('Permission denied.');
   id = String(id || '').trim();
   if (!id) throw new Error('Document ID is required.');
 
@@ -2587,6 +2615,12 @@ function addCardDetails_(documents) {
     d.uploadedBy = inbox ? 'Drive inbox' : (full.uploadedByName || '');
     d.uploaderEmail = inbox ? '' : full.uploadedBy;
   });
+}
+
+function visibleIds_(documents) {
+  const out = {};
+  documents.forEach(function(d) { out[d.id] = true; });
+  return out;
 }
 
 /** Read-only page load: each sheet is read once (Snapshot.gs). */
@@ -2750,6 +2784,7 @@ function getMembersPageData_() {
     (access.groups.indexOf('DEOs') !== -1 || !!access.role);
   return { stamp: stamp, email: email, me: signedInDetails_(email), groups: myGroups, categories: categories, documents: documents,
            office: officeForClient_(email), officeDocs: officeControls_(email, allDocuments),
+           manage: manageForMembers_(email, allDocuments, visibleIds_(documents)),
            canEditDirectory: canEditDirectory, canAssign: canAssign };
 }
 

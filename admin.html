@@ -2285,16 +2285,17 @@ window.StaffFresh = window.StaffFresh || (function() {
 // The history of one assigned letter, step by step. Also used by Manage documents (Admin.html),
 // which passes publish: true (visibility list + Publish) and edit: true (Edit) for the letters written.
 function renderLetterTrail(steps, opts) {
-  opts = opts || {};
+  // edit, publish: (id) => whether that letter gets the button; buttons: (letter) => the page's own instead.
+  opts = Object.assign({ edit: () => false, publish: () => false, buttons: () => '' }, opts);
   return '<ol class="lt-steps">' + (steps || []).map((st, n) => {
     const cls = /^Returned/.test(st.what) ? 'ret' : /^Closed/.test(st.what) ? 'done' : '';
     const letters = (st.letters || []).map(l => '<li>' + (l.no ? '<strong class="lt-no">' + esc(l.no) + '</strong> ' : l.serial ? '<strong class="lt-no">No. ' + esc(l.serial) + '</strong> ' : '') +
       (l.url ? '<a href="' + esc(l.url) + '" target="_blank" rel="noopener">' + esc(l.title) + '</a>' : esc(l.title)) +
       (l.to ? ' · to ' + esc(l.to) : '') + ' <span class="lt-meta">(' + esc(l.visibility) + ', ' + esc(l.status) +
       (l.by ? ', uploaded by ' + esc(l.by) : '') + ')</span>' +
-      ((opts.publish || opts.edit) && l.id ? '<div class="lt-docact">' +
-        (opts.edit ? '<button type="button" class="btn secondary small" data-action="edit" data-id="' + esc(l.id) + '" aria-label="Edit ' + esc(l.title) + '">Edit</button>' : '') +
-        (opts.publish ? '<select class="visSelect" data-id="' + esc(l.id) + '" data-status="' + esc(l.status) + '" aria-label="Visibility of ' + esc(l.title) + '">' +
+      opts.buttons(l) + (l.id && (opts.publish(l.id) || opts.edit(l.id)) ? '<div class="lt-docact">' +
+        (opts.edit(l.id) ? '<button type="button" class="btn secondary small" data-action="edit" data-id="' + esc(l.id) + '" aria-label="Edit ' + esc(l.title) + '">Edit</button>' : '') +
+        (opts.publish(l.id) ? '<select class="visSelect" data-id="' + esc(l.id) + '" data-status="' + esc(l.status) + '" aria-label="Visibility of ' + esc(l.title) + '">' +
           ['All users', 'Private'].map(v => '<option' + (v === l.visibility ? ' selected' : '') + '>' + v + '</option>').join('') + '</select>' +
           '<button type="button" class="btn secondary small" data-action="status" data-id="' + esc(l.id) +
           '" data-value="' + esc(l.visibility) + '" data-status="' + (l.status === 'Published' ? 'Draft' : 'Published') + '">' +
@@ -4853,25 +4854,294 @@ The Principal, GSSS Tissa"></textarea></label>
     </div>
   </dialog>
 
+
   <dialog id="shareDialog" class="msgbox">
-    <h2>Share document</h2>
-    <p id="shareTitle" class="note"></p>
-    <p id="shareWarn" class="warnnote"></p>
-    <div class="sharegrid">
-      <a class="btn wa" id="shWhatsApp" target="_blank" rel="noopener noreferrer">WhatsApp</a>
-      <a class="btn" id="shEmail" target="_blank" rel="noopener noreferrer">Email</a>
-      <a class="btn gray" id="shPrint" target="_blank" rel="noopener noreferrer">Print</a>
-      <a class="btn gray" id="shDownload" target="_blank" rel="noopener noreferrer">Download</a>
-      <button type="button" class="btn gray" id="shLike">♡ Like (0)</button>
+  <h2>Share document</h2>
+  <p id="shareTitle" class="note"></p>
+  <p id="shareWarn" class="warnnote"></p>
+  <div class="sharegrid">
+    <a class="btn wa" id="shWhatsApp" target="_blank" rel="noopener noreferrer">WhatsApp</a>
+    <a class="btn" id="shEmail" target="_blank" rel="noopener noreferrer">Email</a>
+    <a class="btn gray" id="shPrint" target="_blank" rel="noopener noreferrer">Print</a>
+    <a class="btn gray" id="shDownload" target="_blank" rel="noopener noreferrer">Download</a>
+    <button type="button" class="btn gray" id="shLike">♡ Like (0)</button>
+  </div>
+  <p class="note">Print opens the document in a new tab: use the printer icon there (or Ctrl+P).</p>
+  <div class="field">
+    <label for="shLink">Link</label>
+    <div class="linkrow"><input id="shLink" readonly><button type="button" class="btn gray" id="shCopy">Copy</button></div>
+    <span class="note" id="shCopyMsg"></span>
+  </div>
+  <div class="dialogactions"><button type="button" class="btn gray" id="shClose">Close</button></div>
+</dialog>
+<dialog id="editDialog">
+  <div class="dlgtitle">
+    <a id="editSerial" class="serial" target="_blank" rel="noopener noreferrer" hidden></a>
+    <h2>Edit document details</h2>
+  </div>
+  <form id="editForm">
+    <div class="grid">
+      <div class="field full">
+        <label for="editTitle">Subject *</label>
+        <textarea id="editTitle" rows="2" required maxlength="500"></textarea>
+      </div>
+      <div class="field full">
+        <label for="editFileName">File Name</label>
+        <input id="editFileName" maxlength="80">
+        <span class="note">Changing this renames the file (it keeps its type, for example .pdf).</span>
+      </div>
+      <div class="field">
+        <label for="editCategory">Category *</label>
+        <select id="editCategory" required></select>
+      </div>
+      <div class="field">
+        <label for="editRef">Reference number</label>
+        <input id="editRef" maxlength="100">
+      </div>
+      <div class="field">
+        <label for="editDate">Issue date</label>
+        <input id="editDate" type="date">
+      </div>
+      <div class="field">
+        <label for="editAddressed">Addressed to</label>
+        <input id="editAddressed" maxlength="300">
+      </div>
+      <div class="field">
+        <label for="editSender">Sender</label>
+        <input id="editSender" maxlength="300">
+      </div>
+      <div class="field">
+        <label for="editIntervention">Intervention</label>
+        <select id="editIntervention"></select>
+      </div>
+      <div class="field" id="editCoordField">
+        <label for="editCoordinator">Coordinator</label>
+        <select id="editCoordinator"><option value="">— Not set —</option></select>
+        <span id="editCoordDetails" class="note"></span>
+      </div>
+      <div class="field full">
+        <label for="editDescription">Description</label>
+        <textarea id="editDescription" maxlength="1500"></textarea>
+      </div>
+      <div class="field full">
+        <label for="editAlt">Alternate download link (optional)</label>
+        <input id="editAlt" type="url" maxlength="500" placeholder="https://…">
+        <span class="note">Another place where the same document can be opened, shown on All users documents. Anyone who has this address may be able to open it: Google Drive's rules do not cover it. It must start with https://</span>
+      </div>
+      <div class="field" data-edit-period>
+        <label for="editFrom">Visible from (optional)</label>
+        <input id="editFrom" type="datetime-local">
+      </div>
+      <div class="field" data-edit-period>
+        <label for="editUntil">Visible until (optional)</label>
+        <input id="editUntil" type="datetime-local">
+      </div>
+      <p class="note full" data-edit-period>Times are in Indian Standard Time. Clear both to show the document for as long as it is Published.</p>
+      <div class="field full" id="editOfficeField" hidden>
+        <span class="label" id="editOfficeLabel"></span>
+        <div class="officewho" id="editOfficeWho" role="radiogroup" aria-labelledby="editOfficeLabel"></div>
+      </div>
+      <div class="field full" id="editAudienceField">
+        <span class="label" id="editAudienceLabel">Who may open it (when Private)</span>
+        <div class="groupchecks" id="editAudienceChecks" role="group" aria-label="Groups that may open this document"></div>
+        <span class="note" id="editAudienceNote"></span>
+      </div>
     </div>
-    <p class="note">Print opens the document in a new tab: use the printer icon there (or Ctrl+P).</p>
-    <div class="field">
-      <label for="shLink">Link</label>
-      <div class="linkrow"><input id="shLink" readonly><button type="button" class="btn gray" id="shCopy">Copy</button></div>
-      <span class="note" id="shCopyMsg"></span>
+    <p id="editMsg" class="msg bad" role="alert" hidden></p>
+    <div class="dialogactions">
+      <button type="button" class="btn gray" id="editCancel">Cancel</button>
+      <button type="submit" class="btn" id="editSave">Save changes</button>
     </div>
-    <div class="dialogactions"><button type="button" class="btn gray" id="shClose">Close</button></div>
-  </dialog>
+  </form>
+</dialog>
+<script>
+// "Edit document details", "Share document", "Add enclosure" and "Delete", one for both pages:
+// Administration and the Users' area. Change them here only. The page tells DocWindows.mount()
+// what is its own. Needs the page's staffRun() and esc(), and UploadForm (UploadUi.html).
+// Server: updateDocumentMetadata and deleteDocument (Code.gs), who may do what in Manage.gs.
+const DocWindows = (function() {
+  let page = null;
+  let editing = null;    // { id, can } while the edit window is open
+  let sharing = null;    // the document in the share window
+  const el = id => document.getElementById(id);
+
+  /**
+   * p: { who: { show(d), read() -> { audience, officePrivacy } or null when not complete } to choose the
+   *      groups in the edit window, or null when that is done elsewhere,
+   *      categories() -> [name], likes() -> { counts, mine }, coordinator(d) -> show that field,
+   *      done(message), showError(error) }
+   */
+  function mount(p) {
+    page = p;
+    UploadForm.makeSearchable('editIntervention', 'Type to search interventions…');
+    UploadForm.makeSearchable('editCoordinator', 'Type to search coordinators…');
+  }
+
+  // ---- Edit document details ----
+  // can: { publish } of this document (documentRightsFor_, Manage.gs).
+  function edit(d, can) {
+    if (!d) return;
+    editing = { id: d.id, can: can, coordinator: page.coordinator(d) };
+    // The document number in its red circle, as on the card; it opens the document.
+    const serial = el('editSerial');
+    serial.hidden = !d.serial;
+    serial.textContent = d.serial || '';
+    if (d.viewUrl) serial.href = d.viewUrl; else serial.removeAttribute('href');
+    serial.title = 'Document number ' + (d.serial || '') + (d.viewUrl ? ': open the document' : '');
+    serial.setAttribute('aria-label', serial.title + (d.viewUrl ? ' (opens in a new tab)' : ''));
+    el('editTitle').value = d.title || '';
+    const categories = page.categories();
+    el('editCategory').innerHTML = (categories.includes(d.category) ? '' : '<option value="">Choose…</option>') +
+      categories.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+    el('editCategory').value = categories.includes(d.category) ? d.category : '';
+    el('editRef').value = d.referenceNumber || '';
+    el('editDate').value = d.issueDateIso || '';
+    el('editDescription').value = d.description || '';
+    el('editAlt').value = d.alternateUrl || '';
+    el('editFileName').value = String(d.fileName || '').replace(/\.[^.]+$/, '');
+    el('editFrom').value = d.visibleFromInput || '';
+    el('editUntil').value = d.visibleUntilInput || '';
+    el('editForm').querySelectorAll('[data-edit-period]').forEach(x => { x.hidden = !editing.can.publish; });
+    el('editAudienceField').hidden = !page.who;
+    if (page.who) page.who.show(d);
+    el('editAddressed').value = d.addressedTo || '';
+    el('editSender').value = d.sender || '';
+    el('editIntervention').innerHTML = UploadForm.interventionOptions(d.intervention || '');
+    el('editIntervention').value = d.intervention || '';
+    el('editCoordField').hidden = !editing.coordinator;
+    el('editCoordinator').innerHTML = UploadForm.coordinatorOptions(d.coordinator || '');
+    UploadForm.setCoordinator('editCoordinator', 'editCoordDetails', d.coordinator || '');
+    if (!UploadForm.personDetails(d.coordinator)) {
+      el('editCoordDetails').textContent = [d.coordinatorDesignation, d.coordinatorPhone, d.coordinatorEmail].filter(Boolean).join(' · ');
+    }
+    editSays('');
+    el('editSave').disabled = false;
+    el('editDialog').showModal();
+  }
+
+  function editSays(text) {
+    el('editMsg').textContent = text;
+    el('editMsg').hidden = !text;
+  }
+
+  el('editCoordinator').addEventListener('change', () => {
+    el('editCoordDetails').textContent = UploadForm.personDetails(el('editCoordinator').value);
+  });
+  el('editIntervention').addEventListener('change', () => {
+    UploadForm.setCoordinator('editCoordinator', 'editCoordDetails', UploadForm.coordinatorFor(el('editIntervention').value));
+  });
+  el('editCancel').addEventListener('click', () => el('editDialog').close());
+  el('editForm').addEventListener('submit', event => {
+    event.preventDefault();
+    const who = page.who ? page.who.read() : {};
+    if (!who) return;   // the page has said what is missing
+    const v = id => el(id).value;
+    const fields = Object.assign({
+      title: v('editTitle'), category: v('editCategory'), referenceNumber: v('editRef'), issueDate: v('editDate'),
+      description: v('editDescription'), alternateUrl: v('editAlt'), fileName: v('editFileName'),
+      addressedTo: v('editAddressed'), sender: v('editSender'), intervention: v('editIntervention')
+    }, who);
+    if (editing.can.publish) { fields.visibleFrom = v('editFrom'); fields.visibleUntil = v('editUntil'); }
+    if (editing.coordinator) fields.coordinator = v('editCoordinator');
+    el('editSave').disabled = true;
+    editSays('');
+    staffRun().withSuccessHandler(result => {
+      el('editSave').disabled = false;
+      el('editDialog').close();
+      page.done(result.message);
+    }).withFailureHandler(error => {   // the window stays open, so nothing typed is lost
+      el('editSave').disabled = false;
+      editSays(error && error.message ? error.message : String(error));
+      el('editMsg').scrollIntoView({ block: 'nearest' });
+    }).updateDocumentMetadata(editing.id, fields);
+  });
+
+  // ---- Delete ----
+  function remove(d, can, button) {
+    if (can.stop) { page.showError(new Error(can.stop)); return; }
+    const more = can.all ? '\n\nIf it is a letter, the replies and letters written in action on it, its enclosures and its action history are deleted with it.'
+      : (can.withWhom ? '\n\nIt is with ' + can.withWhom + ' for action now. They will no longer see it.' : '') +
+      (d.enclosureOf ? '' : '\n\nIts enclosures are deleted with it.');
+    if (!confirm('Delete "' + d.title + '"?\n\nThe file goes to the Google Drive trash and the document leaves the website.' +
+      more)) return;
+    if (button) button.disabled = true;
+    staffRun().withSuccessHandler(result => page.done(result.message))
+      .withFailureHandler(error => { if (button) button.disabled = false; page.showError(error); }).deleteDocument(d.id);
+  }
+
+  // ---- Add enclosure ----
+  function addEnclosure(id, button) {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.multiple = true;
+    input.addEventListener('change', () => {
+      if (!input.files.length) return;
+      button.disabled = true;
+      button.textContent = 'Adding ' + input.files.length + ' enclosure(s)…';
+      UploadForm.uploadEnclosures(id, input.files, notes => page.done(notes.join(' ')));
+    });
+    input.click();
+  }
+
+  // ---- Share (WhatsApp, Email, Print, Download, Like) ----
+  function isOpenToAll(d) {
+    return d.visibility === 'All users' && d.status === 'Published' && (d.windowState === 'none' || d.windowState === 'live');
+  }
+  function renderLikeButton(id) {
+    const likes = page.likes();
+    const mine = !!likes.mine[id];
+    const button = el('shLike');
+    button.textContent = (mine ? '♥ Liked' : '♡ Like') + ' (' + (likes.counts[id] || 0) + ')';
+    button.classList.toggle('liked', mine);
+  }
+  function share(d) {
+    if (!d || d.visibility === 'Private') return;   // Private documents must not be passed on
+    sharing = d;
+    const text = d.title + '\n' + d.viewUrl;
+    el('shareTitle').textContent = d.title;
+    el('shLink').value = d.viewUrl;
+    el('shCopyMsg').textContent = '';
+    el('shWhatsApp').href = 'https:\/\/wa.me/?text=' + encodeURIComponent('DIET Chamba: ' + text);
+    el('shEmail').href = 'mailto:?subject=' + encodeURIComponent('DIET Chamba: ' + d.title) + '&body=' + encodeURIComponent(text);
+    el('shPrint').href = d.viewUrl;
+    el('shDownload').href = d.downloadUrl;
+    el('shareWarn').textContent = isOpenToAll(d)
+      ? 'Only people who can sign in here can open this link, with the Google account they sign in with. Nobody else can.'
+      : 'Only its Office Head and DIET\'s Uploaders, Publishers and Administrators can open this link now, because the document is not published or is outside its visibility period.';
+    renderLikeButton(d.id);
+    el('shareDialog').showModal();
+  }
+  el('shClose').addEventListener('click', () => el('shareDialog').close());
+  el('shCopy').addEventListener('click', () => {
+    const input = el('shLink');
+    const msg = el('shCopyMsg');
+    input.select();
+    const fallback = () => {
+      try { document.execCommand('copy'); msg.textContent = 'Link copied.'; }
+      catch (e) { msg.textContent = 'Press Ctrl+C to copy the selected link.'; }
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(input.value).then(() => { msg.textContent = 'Link copied.'; }, fallback);
+    } else {
+      fallback();
+    }
+  });
+  el('shLike').addEventListener('click', () => {
+    const id = sharing.id;
+    const button = el('shLike');
+    button.disabled = true;
+    staffRun().withSuccessHandler(result => {
+      const likes = page.likes();
+      likes.counts[id] = result.count;
+      if (result.liked) likes.mine[id] = true; else delete likes.mine[id];
+      button.disabled = false;
+      renderLikeButton(id);
+    }).withFailureHandler(error => { button.disabled = false; page.showError(error); }).toggleLike(id);
+  });
+
+  return { mount, edit, share, remove, addEnclosure };
+})();
+</script>
 
   <dialog id="ivDialog" class="msgbox">
     <h2>Choose the coordinator</h2>
@@ -4928,85 +5198,6 @@ The Principal, GSSS Tissa"></textarea></label>
     </div>
   </dialog>
 
-  <dialog id="editDialog">
-    <div class="dlgtitle">
-      <a id="editSerial" class="serial" target="_blank" rel="noopener noreferrer" hidden></a>
-      <h2>Edit document details</h2>
-    </div>
-    <form id="editForm">
-      <div class="grid">
-        <div class="field full">
-          <label for="editTitle">Subject *</label>
-          <textarea id="editTitle" rows="2" required maxlength="500"></textarea>
-        </div>
-        <div class="field full">
-          <label for="editFileName">File Name</label>
-          <input id="editFileName" maxlength="80">
-          <span class="note">Changing this renames the file (it keeps its type, for example .pdf).</span>
-        </div>
-        <div class="field">
-          <label for="editCategory">Category *</label>
-          <select id="editCategory" required></select>
-        </div>
-        <div class="field">
-          <label for="editRef">Reference number</label>
-          <input id="editRef" maxlength="100">
-        </div>
-        <div class="field">
-          <label for="editDate">Issue date</label>
-          <input id="editDate" type="date">
-        </div>
-        <div class="field">
-          <label for="editAddressed">Addressed to</label>
-          <input id="editAddressed" maxlength="300">
-        </div>
-        <div class="field">
-          <label for="editSender">Sender</label>
-          <input id="editSender" maxlength="300">
-        </div>
-        <div class="field">
-          <label for="editIntervention">Intervention</label>
-          <select id="editIntervention"></select>
-        </div>
-        <div class="field">
-          <label for="editCoordinator">Coordinator</label>
-          <select id="editCoordinator"><option value="">— Not set —</option></select>
-          <span id="editCoordDetails" class="note"></span>
-        </div>
-        <div class="field full">
-          <label for="editDescription">Description</label>
-          <textarea id="editDescription" maxlength="1500"></textarea>
-        </div>
-        <div class="field full">
-          <label for="editAlt">Alternate download link (optional)</label>
-          <input id="editAlt" type="url" maxlength="500" placeholder="https://…">
-          <span class="note">Another place where the same document can be opened, shown on All users documents. Anyone who has this address may be able to open it: Google Drive's rules do not cover it. It must start with https://</span>
-        </div>
-        <div class="field">
-          <label for="editFrom">Visible from (optional)</label>
-          <input id="editFrom" type="datetime-local">
-        </div>
-        <div class="field">
-          <label for="editUntil">Visible until (optional)</label>
-          <input id="editUntil" type="datetime-local">
-        </div>
-        <p class="note full">Times are in Indian Standard Time. Clear both to show the document for as long as it is Published.</p>
-        <div class="field full" id="editOfficeField" hidden>
-          <span class="label" id="editOfficeLabel"></span>
-          <div class="officewho" id="editOfficeWho" role="radiogroup" aria-labelledby="editOfficeLabel"></div>
-        </div>
-        <div class="field full">
-          <span class="label" id="editAudienceLabel">Who may open it (when Private)</span>
-          <div class="groupchecks" id="editAudienceChecks" role="group" aria-label="Groups that may open this document"></div>
-          <span class="note" id="editAudienceNote"></span>
-        </div>
-      </div>
-      <div class="dialogactions">
-        <button type="button" class="btn gray" id="editCancel">Cancel</button>
-        <button type="submit" class="btn" id="editSave">Save changes</button>
-      </div>
-    </form>
-  </dialog>
 
   <script>
 // ---- Document card kit: serial number, date filter and upload line, the same on every list ----
@@ -5349,10 +5540,9 @@ var ListTools = (function() {
     let state = null;
     let activeTab = '';
     let managePage = 1;
-    let editingId = '';
 
     // The upload form is one piece for both pages (UploadUi.html); here it has the groups to share with.
-    const { makeSearchable, uploadEnclosures, coordinatorOptions, interventionOptions, coordinatorFor, setCoordinator, personDetails } = UploadForm;
+    const { makeSearchable } = UploadForm;
     UploadForm.mount({
       save: 'saveDocument',
       who: {
@@ -5364,6 +5554,17 @@ var ListTools = (function() {
       showOk: showOk, showError: showError, uploaded: init,
       cancelled() { activateTab('manage'); }
     });
+    // The windows Edit, Share and Delete are one piece for both pages too (DocWindowsUi.html).
+    DocWindows.mount({
+      who: { show: showEditWho, read: readEditWho },
+      categories: () => state.categories || [],
+      likes: () => state.likes || (state.likes = { counts: {}, mine: {} }),
+      coordinator: () => true,
+      done(message) { showOk(message); init(); },
+      showError: error => showError(error)
+    });
+    // What this person may do with a document (Manage.gs): { edit, publish, remove, stop, withWhom }.
+    function canOf(id) { return (state.can || {})[id] || {}; }
 
     function init() {
       // If the server never answers, say so instead of leaving every button dead.
@@ -5405,7 +5606,7 @@ var ListTools = (function() {
       document.getElementById('manageNote').textContent =
         p.publish
           ? ''   // Publishers and Administrators see it from the buttons on each card
-          : 'You can view document records. New uploads under the Uploader role are automatically saved as Private Drafts for review by a Publisher or Administrator.';
+          : 'You can view document records. New uploads under the Uploader role are automatically saved as Private Drafts for review by a Publisher or Administrator. You can edit or delete the ones you uploaded.';
 
       // Stay on the tab the user was using; only choose a default the first time.
       // Signing in opens the latest documents, as on the public website (user, 25 Dec 2026).
@@ -5418,7 +5619,6 @@ var ListTools = (function() {
       UploadForm.refresh({ categories: categories, interventions: state.interventions || [], coordinators: state.coordinators || [],
         clerks: state.clerks || {}, publish: !!(state.permissions || {}).publish, letters: true });
       renderCategoryRequests();
-      document.getElementById('editCategory').innerHTML = options;
       document.getElementById('catList').innerHTML =
         categories.map(c => `<li class="catrow"><span>${esc(c)}</span>${(state.permissions || {}).manageCategories
           ? `<button type="button" class="btn secondary small" data-action="rename-cat" data-name="${esc(c)}">Rename</button>` : ''}</li>`).join('');
@@ -5880,14 +6080,14 @@ var ListTools = (function() {
     }
 
     // "View action history" on a letter that was assigned for action (renderLetterTrail: LettersUi.html).
-    function letterTrailNote(d, p) {
+    function letterTrailNote(d) {
       const items = ((state.letterTrails && state.letterTrails.trails) || {})[d.id];
       if (!items || !items.length || typeof renderLetterTrail !== 'function') return '';
       const steps = items.reduce((n, it) => n + it.steps.length, 0);
       return '<details class="lt-trail"><summary>View action history (' + steps + ' step' + (steps === 1 ? '' : 's') + ')</summary>' +
         items.map(it => '<div class="lt-meta" style="margin-top:6px"><strong>' + esc(it.coordinator) + '</strong> · ' + esc(it.status) +
           (it.overdue ? ' · <span style="color:var(--danger-600)">overdue</span>' : '') + ' · due ' + esc(it.due) + '</div>' +
-          renderLetterTrail(it.steps, { publish: !!p.publish, edit: !!p.editMetadata })).join('') + '</details>';
+          renderLetterTrail(it.steps, { publish: id => canOf(id).publish, edit: id => canOf(id).edit })).join('') + '</details>';
     }
 
     // Who has this letter for action now (unfinished items; Assign.gs).
@@ -5905,18 +6105,18 @@ var ListTools = (function() {
     }
 
     // "Enclosures (n)" under a letter, each with its own visibility, and "Add enclosure".
-    function enclosureNote(d, p) {
+    function enclosureNote(d) {
       const list = (state.enclosures || {})[d.id] || [];
-      const canAdd = !d.enclosureOf && (p.publish || String(d.uploadedBy).toLowerCase() === String(state.email).toLowerCase());
+      const canAdd = !d.enclosureOf && canOf(d.id).edit;
       if (!list.length && !canAdd) return '';
-      const items = list.map(x => `<li><strong class="lt-no">${esc(x.no)}</strong> <a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a>
+      const items = list.map(x => { const p = canOf(x.id); return `<li><strong class="lt-no">${esc(x.no)}</strong> <a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a>
         <span class="lt-meta">(${esc(x.visibility)}, ${esc(x.status)})</span>
-        ${(p.publish || p.editMetadata || p.deleteDocuments) ? `<div class="lt-docact">
-          ${p.editMetadata ? `<button type="button" class="btn secondary small" data-action="edit" data-id="${esc(x.id)}" aria-label="Edit ${esc(x.title)}">Edit</button>` : ''}
+        ${p.edit ? `<div class="lt-docact">
+          <button type="button" class="btn secondary small" data-action="edit" data-id="${esc(x.id)}" aria-label="Edit ${esc(x.title)}">Edit</button>
           ${p.publish ? `${visToggle(x, ' small')}
             <button type="button" class="btn secondary small" data-action="status" data-id="${esc(x.id)}" data-value="${esc(x.visibility)}" data-status="${x.status === 'Published' ? 'Draft' : 'Published'}">${x.status === 'Published' ? 'Unpublish' : 'Publish'}</button>` : ''}
-          ${p.deleteDocuments ? `<button type="button" class="btn red small" data-action="delete-document" data-id="${esc(x.id)}" aria-label="Delete ${esc(x.title)}">Delete</button>` : ''}
-        </div>` : ''}</li>`).join('');
+          ${p.remove ? `<button type="button" class="btn red small" data-action="delete-document" data-id="${esc(x.id)}" aria-label="Delete ${esc(x.title)}">Delete</button>` : ''}
+        </div>` : ''}</li>`; }).join('');
       return `<details class="lt-trail"${list.length ? '' : ' hidden'}><summary>Enclosures (${list.length})</summary><ul class="lt-encl">${items}</ul></details>` +
         (canAdd ? `<div><button type="button" class="btn secondary small" data-action="add-enclosure" data-id="${esc(d.id)}" aria-label="Add an enclosure to ${esc(d.title)}">📎 Add enclosure</button></div>` : '');
     }
@@ -5958,13 +6158,14 @@ var ListTools = (function() {
       document.getElementById('docRows').innerHTML = slice.map(d => {
         // Order agreed with the user (20 Dec 2026): View, Edit, All users/Private, Publish/Unpublish,
         // Share, Delete, then Assign (or Reassign, once assigned) and Reply (25 Dec 2026).
+        const can = canOf(d.id);
         const actions = [
           `<a class="btn" href="${esc(d.viewUrl)}" target="_blank" rel="noopener noreferrer" aria-label="View ${esc(d.title)} (opens in a new tab)">View</a>`
         ];
-        if (p.editMetadata) {
+        if (can.edit) {
           actions.push(`<button type="button" class="btn secondary" data-action="edit" data-id="${esc(d.id)}" aria-label="Edit ${esc(d.title)}">Edit</button>`);
         }
-        if (p.publish) {
+        if (can.publish) {
           actions.push(visToggle(d, ''));
           actions.push(`<button type="button" class="btn secondary" data-action="status" data-id="${esc(d.id)}" data-value="${esc(d.visibility)}" data-status="${d.status === 'Published' ? 'Draft' : 'Published'}">${d.status === 'Published' ? 'Unpublish' : 'Publish'}</button>`);
         }
@@ -5972,7 +6173,7 @@ var ListTools = (function() {
         if (d.visibility !== 'Private') {
           actions.push(`<button type="button" class="btn secondary" data-action="share" data-id="${esc(d.id)}" aria-label="Share ${esc(d.title)}">Share</button>`);
         }
-        if (p.deleteDocuments) {
+        if (can.remove) {
           actions.push(`<button type="button" class="btn red" data-action="delete-document" data-id="${esc(d.id)}" aria-label="Delete ${esc(d.title)}">Delete</button>`);
         }
         actions.push(...LetterActions.ownButtons(d));
@@ -5986,9 +6187,9 @@ var ListTools = (function() {
           <dl class="facts">${docFacts(d)}</dl>
           ${d.description ? `<p class="desc">${esc(d.description)}</p>` : ''}
           ${windowNote(d)}${coordinatorNote(d)}
-          ${enclosureNote(d, p)}
+          ${enclosureNote(d)}
           ${LetterActions.html(d, p.publish ? assignedOf(d) : [])}
-          ${letterTrailNote(d, p)}
+          ${letterTrailNote(d)}
           <div class="actions rowactions">${actions.join('')}</div>
           ${uploaderNote(d)}
         </article>`;
@@ -6010,6 +6211,8 @@ var ListTools = (function() {
       markMenu(id);
     }
 
+    function docOf(id) { return (state.documents || []).find(x => x.id === id); }
+
     function handleTableAction(event) {
       const letter = event.target.closest('button[data-letter]');
       if (letter) {
@@ -6029,26 +6232,13 @@ var ListTools = (function() {
         }).withFailureHandler(error => { button.disabled = false; showError(error); })
           .updateDocumentStatus(button.dataset.id, button.dataset.value, button.dataset.status);
       } else if (action === 'share') {
-        openShare(button.dataset.id);
+        DocWindows.share(docOf(button.dataset.id));
       } else if (action === 'add-enclosure') {
-        const input = document.createElement('input');
-        input.type = 'file';
-        input.multiple = true;
-        input.addEventListener('change', () => {
-          if (!input.files.length) return;
-          button.disabled = true;
-          button.textContent = 'Adding ' + input.files.length + ' enclosure(s)…';
-          uploadEnclosures(button.dataset.id, input.files, notes => { showOk(notes.join(' ')); init(); });
-        });
-        input.click();
+        DocWindows.addEnclosure(button.dataset.id, button);
       } else if (action === 'edit') {
-        openEdit(button.dataset.id);
+        DocWindows.edit(docOf(button.dataset.id), canOf(button.dataset.id));
       } else if (action === 'delete-document') {
-        if (!confirm('Move this document to the Drive trash and remove its record from the website?\n\nIf it is a letter, the replies and letters written in action on it, its enclosures and its action history are deleted with it.')) return;
-        staffRun().withSuccessHandler(result => {
-          showOk(result.message);
-          init();
-        }).withFailureHandler(showError).deleteDocument(button.dataset.id);
+        DocWindows.remove(docOf(button.dataset.id), canOf(button.dataset.id), button);
       } else if (action === 'remove-staff') {
         const email = button.dataset.email;
         if (!confirm('Remove website access for ' + email + '?')) return;
@@ -6170,27 +6360,13 @@ var ListTools = (function() {
       return { who: who, emails: who === 'chosen' ? Array.from(box.querySelectorAll('.officepeople input:checked')).map(x => x.value) : [] };
     }
 
-    function openEdit(id) {
-      const d = (state.documents || []).find(x => x.id === id);
-      if (!d) return;
-      editingId = id;
-      // The document number in its red circle, as on the card; it opens the document.
-      const serial = document.getElementById('editSerial');
-      serial.hidden = !d.serial;
-      serial.textContent = d.serial || '';
-      if (d.viewUrl) serial.href = d.viewUrl; else serial.removeAttribute('href');
-      serial.title = 'Document number ' + (d.serial || '') + (d.viewUrl ? ': open the document' : '');
-      serial.setAttribute('aria-label', serial.title + (d.viewUrl ? ' (opens in a new tab)' : ''));
-      document.getElementById('editTitle').value = d.title;
-      document.getElementById('editCategory').value = d.category;
-      document.getElementById('editRef').value = d.referenceNumber;
-      document.getElementById('editDate').value = d.issueDateIso || '';
-      document.getElementById('editDescription').value = d.description;
-      document.getElementById('editAlt').value = d.alternateUrl || '';
-      document.getElementById('editFileName').value = String(d.fileName || '').replace(/\.[^.]+$/, '');
-      document.getElementById('editFrom').value = d.visibleFromInput || '';
-      document.getElementById('editUntil').value = d.visibleUntilInput || '';
+    // The groups (and the office's own staff) in "Edit document details".
+    function showEditWho(d) {
       document.getElementById('editAudienceChecks').innerHTML = groupChecks('editAud', d.audience || ['DIET'], true);
+      document.getElementById('editAudienceField').hidden = !canOf(d.id).publish;
+      document.getElementById('editOfficeField').hidden = true;
+      editOffice = null;
+      if (!canOf(d.id).publish) return;   // an Uploader's own document: a Publisher decides this
       renderEditOffice(d);
       if (editOffice && editOffice.isDiet) {
         const staffTick = document.querySelector('#editAudienceChecks input[value="DIET"]');
@@ -6206,23 +6382,9 @@ var ListTools = (function() {
           ? 'Tick at least one group. Not visible yet: this document is a ' + (d.status || 'Draft') +
             '. Publish it so the ticked groups can see it.'
           : 'Tick at least one group.';
-      document.getElementById('editAddressed').value = d.addressedTo || '';
-      document.getElementById('editSender').value = d.sender || '';
-      const editIv = document.getElementById('editIntervention');
-      editIv.innerHTML = interventionOptions(d.intervention || '');
-      editIv.value = d.intervention || '';
-      document.getElementById('editCoordinator').innerHTML = coordinatorOptions(d.coordinator || '');
-      setCoordinator('editCoordinator', 'editCoordDetails', d.coordinator || '');
-      if (!personDetails(d.coordinator)) {
-        document.getElementById('editCoordDetails').textContent =
-          [d.coordinatorDesignation, d.coordinatorPhone, d.coordinatorEmail].filter(Boolean).join(' · ');
-      }
-      document.getElementById('editDialog').showModal();
     }
-
-    function saveEdit(event) {
-      event.preventDefault();
-      const button = document.getElementById('editSave');
+    function readEditWho() {
+      if (document.getElementById('editAudienceField').hidden) return {};
       const audience = checkedGroups('editAudienceChecks');
       let officePrivacy = null;   // sent only when changed, so that other edits leave it alone
       if (editOffice) {
@@ -6232,41 +6394,12 @@ var ListTools = (function() {
             const first = document.querySelector('#editOfficeWho .officepeople input') || document.querySelector('#editOfficeWho input');
             first.setCustomValidity('Tick at least one person, or choose Office Head only.');
             first.reportValidity();
-            return;
+            return null;
           }
           officePrivacy = choice;
         } else if (editOffice.isDiet && choice.who === 'staff') audience.push('DIET');
       }
-      button.disabled = true;
-      staffRun()
-        .withSuccessHandler(result => {
-          button.disabled = false;
-          document.getElementById('editDialog').close();
-          showOk(result.message);
-          init();
-        })
-        .withFailureHandler(error => {
-          button.disabled = false;
-          document.getElementById('editDialog').close();
-          showError(error);
-        })
-        .updateDocumentMetadata(editingId, {
-          title: val('editTitle'),
-          category: val('editCategory'),
-          referenceNumber: val('editRef'),
-          issueDate: val('editDate'),
-          description: val('editDescription'),
-          alternateUrl: val('editAlt'),
-          fileName: val('editFileName'),
-          visibleFrom: val('editFrom'),
-          visibleUntil: val('editUntil'),
-          addressedTo: val('editAddressed'),
-          sender: val('editSender'),
-          intervention: val('editIntervention'),
-          coordinator: val('editCoordinator'),
-          audience: audience,
-          officePrivacy: officePrivacy
-        });
+      return { audience: audience, officePrivacy: officePrivacy };
     }
 
     function addMemberUi() {
@@ -6416,13 +6549,6 @@ var ListTools = (function() {
     Saved.mount(document.getElementById('listTools'), () => { managePage = 1; renderManage(); });
     document.getElementById('reviewOnly').addEventListener('change', () => { managePage = 1; renderManage(); });
 
-    document.getElementById('editCoordinator').addEventListener('change', () => {
-      document.getElementById('editCoordDetails').textContent = personDetails(val('editCoordinator'));
-    });
-    document.getElementById('editIntervention').addEventListener('change', () => {
-      const name = document.getElementById('editIntervention').value;
-      setCoordinator('editCoordinator', 'editCoordDetails', coordinatorFor(name));
-    });
 
     document.getElementById('saveIvBtn').addEventListener('click', saveInterventionUi);
     document.getElementById('ivNewPick').addEventListener('change', showIvNewDetails);
@@ -6437,8 +6563,6 @@ var ListTools = (function() {
     };
     document.getElementById('pagePrev').addEventListener('click', () => turnPage(-1));
     document.getElementById('pageNext').addEventListener('click', () => turnPage(1));
-    document.getElementById('editForm').addEventListener('submit', saveEdit);
-    document.getElementById('editCancel').addEventListener('click', () => document.getElementById('editDialog').close());
 
     // Choosing an existing coordinator fills in their other details, so nothing has to be typed again.
     document.getElementById('ivPick').addEventListener('change', showIvPickDetails);
@@ -6453,75 +6577,8 @@ var ListTools = (function() {
     });
     document.getElementById('pdCancel').addEventListener('click', () => document.getElementById('personDialog').close());
 
-    // ---- Share (WhatsApp, Email, Print, Download, Like) ----
-    const shareState = { id: '' };
-
-    function isOpenToAll(d) {
-      return d.visibility === 'All users' && d.status === 'Published' && (d.windowState === 'none' || d.windowState === 'live');
-    }
-    function likeInfo(id) {
-      const likes = state.likes || { counts: {}, mine: {} };
-      return { count: likes.counts[id] || 0, mine: !!likes.mine[id] };
-    }
-    function renderLikeButton(id) {
-      const info = likeInfo(id);
-      const button = document.getElementById('shLike');
-      button.textContent = (info.mine ? '♥ Liked' : '♡ Like') + ' (' + info.count + ')';
-      button.classList.toggle('liked', info.mine);
-    }
-    function openShare(id) {
-      const d = (state.documents || []).find(x => x.id === id);
-      if (!d || d.visibility === 'Private') return;
-      shareState.id = id;
-      const text = d.title + '\n' + d.viewUrl;
-      document.getElementById('shareTitle').textContent = d.title;
-      document.getElementById('shLink').value = d.viewUrl;
-      document.getElementById('shCopyMsg').textContent = '';
-      document.getElementById('shWhatsApp').href = 'https:\/\/wa.me/?text=' + encodeURIComponent('DIET Chamba: ' + text);
-      document.getElementById('shEmail').href = 'mailto:?subject=' + encodeURIComponent('DIET Chamba: ' + d.title) + '&body=' + encodeURIComponent(text);
-      document.getElementById('shPrint').href = d.viewUrl;
-      document.getElementById('shDownload').href = d.downloadUrl;
-      document.getElementById('shareWarn').textContent = isOpenToAll(d)
-        ? 'Only people who can sign in here can open this link, with the Google account they sign in with. Nobody else can.'
-        : 'Only Uploaders, Publishers and Administrators can open this link now, because the document is not published or is outside its visibility period.';
-      renderLikeButton(id);
-      document.getElementById('shareDialog').showModal();
-    }
-    document.getElementById('shClose').addEventListener('click', () => document.getElementById('shareDialog').close());
     document.getElementById('errorOk').addEventListener('click', () => document.getElementById('errorDialog').close());
-    document.getElementById('shCopy').addEventListener('click', () => {
-      const input = document.getElementById('shLink');
-      const msg = document.getElementById('shCopyMsg');
-      input.select();
-      const fallback = () => {
-        try { document.execCommand('copy'); msg.textContent = 'Link copied.'; }
-        catch (e) { msg.textContent = 'Press Ctrl+C to copy the selected link.'; }
-      };
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(input.value).then(() => { msg.textContent = 'Link copied.'; }, fallback);
-      } else {
-        fallback();
-      }
-    });
-    document.getElementById('shLike').addEventListener('click', () => {
-      const id = shareState.id;
-      const button = document.getElementById('shLike');
-      button.disabled = true;
-      staffRun().withSuccessHandler(result => {
-        const likes = state.likes || (state.likes = { counts: {}, mine: {} });
-        likes.counts[id] = result.count;
-        if (result.liked) likes.mine[id] = true; else delete likes.mine[id];
-        button.disabled = false;
-        renderLikeButton(id);
-      }).withFailureHandler(error => {
-        button.disabled = false;
-        showError(error);
-      }).toggleLike(id);
-    });
-
-    makeSearchable('editIntervention', 'Type to search interventions…');
     makeSearchable('ivNewPick', 'Type to search staff…');
-    makeSearchable('editCoordinator', 'Type to search coordinators…');
 
     init();
     rememberPageInAddress('admin');
