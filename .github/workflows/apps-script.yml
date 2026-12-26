@@ -23,7 +23,14 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Nothing is put live when a button or a main job is broken (tests/README.md).
+  check:
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy || vars.AUTO_DEPLOY == 'true'
+    uses: ./.github/workflows/check-buttons.yml
+
   sync:
+    needs: check
+    if: ${{ !cancelled() && needs.check.result != 'failure' && needs.check.result != 'cancelled' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

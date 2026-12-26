@@ -1,0 +1,62 @@
+name: Check the buttons
+
+# Signs in to a test copy of the website as each kind of user, presses the buttons and does the main
+# jobs (tests/README.md). Runs on every pull request, and before "Sync Apps Script" puts anything live.
+
+on:
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  part:
+    name: ${{ matrix.run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        run:
+          - access.js
+          - jobs.js 1/3
+          - jobs.js 2/3
+          - jobs.js 3/3
+          - buttons.js owner 1/3
+          - buttons.js owner 2/3
+          - buttons.js owner 3/3
+          - buttons.js publisher
+          - buttons.js uploader
+          - buttons.js dpo
+          - buttons.js head
+          - buttons.js coord
+          - buttons.js deo
+          - buttons.js diary
+          - buttons.js despatch
+          - buttons.js teacher
+          - buttons.js staff
+          - buttons.js letteronly
+    defaults:
+      run:
+        working-directory: tests
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - run: npm ci
+      - name: Get the browser
+        if: matrix.run != 'access.js'
+        run: npx playwright install --with-deps --only-shell chromium
+      - name: Check
+        run: node ${{ matrix.run }}
+
+  # One name for all parts, so that main can ask for it.
+  buttons:
+    name: Buttons work
+    needs: part
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.part.result }}" = success
