@@ -2192,7 +2192,7 @@ const UploadForm = (function() {
         <span class="note" id="manageCount"></span>
       </div>
       <div class="docs" id="docRows" aria-live="polite"></div>
-      <div class="pager">
+      <div class="pager" id="pager" hidden>
         <button type="button" class="btn gray" id="pagePrev">‹ Previous</button>
         <span class="note" id="pageInfo"></span>
         <button type="button" class="btn gray" id="pageNext">Next ›</button>
@@ -5857,6 +5857,7 @@ var ListTools = (function() {
       }).join('') || `<div class="empty">${Saved.emptyText(listableDocs()) || 'No documents found.'}</div>`;
 
       document.getElementById('manageCount').textContent = docs.length + ' record(s)';
+      document.getElementById('pager').hidden = pages < 2;   // one page: nothing to turn (user, 26 Dec 2026)
       document.getElementById('pageInfo').textContent = 'Page ' + managePage + ' of ' + pages;
       document.getElementById('pagePrev').disabled = managePage <= 1;
       document.getElementById('pageNext').disabled = managePage >= pages;
@@ -6286,8 +6287,14 @@ var ListTools = (function() {
     document.getElementById('ivFind').addEventListener('input', renderIvRows);
     document.getElementById('ivRows').addEventListener('click', handleTableAction);
 
-    document.getElementById('pagePrev').addEventListener('click', () => { managePage--; renderManage(); });
-    document.getElementById('pageNext').addEventListener('click', () => { managePage++; renderManage(); });
+    // The new page is shown from its first document, not from where the button was.
+    const turnPage = by => {
+      managePage += by;
+      renderManage();
+      document.getElementById('docRows').scrollIntoView({ block: 'start' });
+    };
+    document.getElementById('pagePrev').addEventListener('click', () => turnPage(-1));
+    document.getElementById('pageNext').addEventListener('click', () => turnPage(1));
     document.getElementById('editForm').addEventListener('submit', saveEdit);
     document.getElementById('editCancel').addEventListener('click', () => document.getElementById('editDialog').close());
 
