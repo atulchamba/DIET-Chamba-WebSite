@@ -10,8 +10,8 @@ Drive, mail, sign-in) is played by `google.js`, so nothing real is read or chang
 | `jobs.js` | The main jobs: upload, new letter, report, review, issue, assign, reply, share, view, edit ... |
 | `buttons.js` | Every button does something: no error, no refusal, no page that moves sideways. |
 
-It runs on every pull request and before "put live" (`.github/workflows/check-buttons.yml`). When it
-fails, "put live" does not run. The log of the failed part names the button or the job.
+It runs on every pull request (`.github/workflows/check-buttons.yml`). "Put live" goes ahead only when
+the pull request passed with exactly these files, or else runs the check first. The log of the failed part names the button or the job.
 
 On a computer with Node:
 
