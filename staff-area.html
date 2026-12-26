@@ -394,6 +394,27 @@ p.note.full{margin:0}
 .kpick select{width:100%;min-width:0;text-overflow:ellipsis}
 .kpick select.on{border-color:var(--primary-500);background-color:var(--primary-50);color:var(--primary-800);font-weight:600}
 
+/* The first page and the registers (user, 26 Dec 2026): no headings, and every button and dropdown
+   has one height and one shape. On a computer the dropdowns, Saved and Search share a row. */
+#manage,#docsPanel,#registers,#registersPanel{--ctl-h:32px;--ctl-h-sm:32px}
+#ltTrack{--ctl-h:40px}
+:is(#manage,#docsPanel,#registers,#registersPanel) :is(.lt-chip,.searchtoggle,.datebar button){height:var(--ctl-h);min-height:var(--ctl-h);border-radius:var(--r-md);font-size:var(--fs-sm);font-weight:600}
+:is(#manage,#docsPanel) .scope{box-sizing:border-box;height:var(--ctl-h);padding:2px}
+:is(#manage,#docsPanel) .scope button{height:100%;min-height:0}
+:is(#manage,#docsPanel) .kpick select{font-size:var(--fs-sm)}
+:is(#manage,#docsPanel) .lt-bar{margin-bottom:var(--s-2)}
+#listTools{display:flex;flex-wrap:wrap;gap:var(--s-2);margin-bottom:var(--s-3)}
+#listTools .kpick{flex:1 1 420px;margin:0}
+#listTools .khead{flex:0 0 auto;gap:var(--s-2);margin:0}
+#listTools .kspanel{flex:1 0 100%;min-width:0}
+#listTools .datebar{margin-bottom:0}
+@media(max-width:600px){
+  #ltTrack{--ctl-h:44px}
+  #listTools :is(.kpick,.khead,.kspanel){flex:1 0 100%;min-width:0}
+  #listTools .searchtoggle{flex:1 1 0;justify-content:center;margin:0}
+  #docsView .sectionhead{gap:var(--s-1);margin-bottom:var(--s-2)}
+}
+
 /* ================================================================== */
 /*  8. Document cards                                                  */
 /* ================================================================== */
@@ -3764,7 +3785,7 @@ The Principal, GSSS Tissa"></textarea></label>
      person, the buttons All documents / To do / To review / To issue / Assigned by me / Done, and the
      letters of the chosen button. The script is in LettersUi.html; the page's own list is #docsView. -->
 <div class="lt-wrap">
-  <h2>Documents and letters</h2>
+  <h2 class="sr-only">Documents and letters</h2>
   <div id="ltWaiting" class="lt-waiting" role="status" hidden></div>
   <div class="lt-bar lt-group" id="ltBar" role="group" aria-label="What to show" hidden></div>
   <p id="ltMsg" class="lt-msg" role="status" aria-live="polite"></p>
@@ -3794,7 +3815,7 @@ The Principal, GSSS Tissa"></textarea></label>
 
     <div id="docsView">
     <div id="listTools"></div>
-    <h2>Latest documents</h2>
+    <h2 class="sr-only">Latest documents</h2>
     <div class="sectionhead">
       <div class="scope" role="group" aria-label="Which documents to show">
         <button type="button" data-scope="restricted" aria-pressed="false">Private</button>
@@ -3984,7 +4005,12 @@ var ListTools = (function() {
     root = el;
     onChange = callback || onChange;
     el.innerHTML =
-      '<div class="khead"><h3>Browse</h3><button type="button" class="searchtoggle" data-k="stoggle" aria-expanded="false">' +
+      '<div class="kbrowse kpick" role="group" aria-label="Browse">' +
+        FIELDS.map(function(f) {
+          return '<select data-k="' + f[0] + '" aria-label="' + f[1] + '"><option value="">' + f[1] + '</option></select>';
+        }).join('') +
+      '</div>' +
+      '<div class="khead"><button type="button" class="searchtoggle" data-k="stoggle" aria-expanded="false">' +
         '<span aria-hidden="true">🔍</span> Search</button></div>' +
       '<div class="kspanel" data-k="spanel" hidden>' +
       '<div class="ktools" role="search">' +
@@ -3993,11 +4019,6 @@ var ListTools = (function() {
         '<select data-k="sort" aria-label="Sort documents"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="az">Title A–Z</option></select>' +
       '</div>' +
       '<div data-k="dates"></div>' +
-      '</div>' +
-      '<div class="kbrowse kpick">' +
-        FIELDS.map(function(f) {
-          return '<select data-k="' + f[0] + '" aria-label="' + f[1] + '"><option value="">' + f[1] + '</option></select>';
-        }).join('') +
       '</div>';
     q('q').addEventListener('input', changed);
     q('year').addEventListener('change', changed);
