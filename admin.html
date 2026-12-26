@@ -1120,6 +1120,94 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
   })();
 </script>
 
+  <!-- Before the page's own script: the lists use its Call and WhatsApp buttons (phoneLinks), and right
+       after a sign-in they are drawn before anything below that script has been read. -->
+  <!-- "Send on WhatsApp": shared by Admin.html and Members.html (included by include_('WhatsAppUi')).
+     When a staff action emails someone, the server adds the same message as result.whatsapp
+     (WhatsApp.gs); the page's staffRun() calls showWhatsApp(result). Each button opens WhatsApp
+     with the message typed in; the sender presses Send there. Nothing is sent by itself. -->
+<dialog id="waDialog">
+  <h2>Also send on WhatsApp</h2>
+  <p class="note">The email has gone. To send the same message on WhatsApp, press the button for each person: WhatsApp opens with the message typed in, and you press Send there.</p>
+  <div id="waList"></div>
+  <div class="dialogactions">
+    <button type="button" class="btn gray" id="waClose">Done</button>
+  </div>
+</dialog>
+<style>
+  #waList { display: grid; gap: 10px; margin: 12px 0; }
+  .wa-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+    border: 1px solid var(--line, #d0d5dd); border-radius: 10px; padding: 10px 12px; }
+  .wa-row .wa-who { min-width: 0; overflow-wrap: anywhere; }
+  .wa-btn { display: inline-flex; align-items: center; gap: 6px; background: #128c4a; color: #fff !important;
+    border-radius: 8px; padding: 8px 14px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+  .wa-btn:hover, .wa-btn:focus-visible { background: #0b6e39; }
+  .wa-btn.sent { background: #667085; }
+  /* Call and WhatsApp buttons beside a number (user, 25 Dec 2026). In the phone cards the number
+     cell takes the full width, so both buttons fit side by side. */
+  .phonelinks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+  .phoneacts { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+  .phoneacts .btn { flex: 1 0 auto; gap: 5px; padding: 0 9px; }
+  .phoneacts svg { flex: none; width: 15px; height: 15px; }
+  @media (max-width: 900px), (min-width: 1024px) and (max-width: 1131.98px) {
+    table.stack td[data-label="WhatsApp number"] { display: block; }
+    table.stack td[data-label="WhatsApp number"]:empty { display: none; }
+    table.stack td[data-label="WhatsApp number"]::before { display: block; margin-bottom: 4px; }
+    .phonelinks > span:first-child { flex: 1 0 100%; font-size: var(--fs-base); }
+    .phoneacts { flex: 1 1 100%; gap: 8px; }
+    .phoneacts .btn { flex: 1 1 0; max-width: 220px; min-height: 44px; }
+    .phoneacts svg { width: 18px; height: 18px; }
+  }
+</style>
+<script>
+  // 91 and a 10-digit Indian mobile number (+91, 91 or 0 in front is dropped), or '' (a landline too).
+  function waNumber(v) {
+    let d = String(v == null ? '' : v).replace(/\D/g, '');
+    if (d.length === 11 && d.charAt(0) === '0') d = d.slice(1);
+    if (d.length === 12 && d.slice(0, 2) === '91') d = d.slice(2);
+    return /^[6-9]\d{9}$/.test(d) ? '91' + d : '';
+  }
+  function waLink(number, text) {
+    const n = waNumber(number);
+    return n ? 'https://wa.me/' + n + (text ? '?text=' + encodeURIComponent(text) : '') : '';
+  }
+  const CALL_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg>';
+  const WA_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21l1.65-4.8A9 9 0 1 1 8 19.5L3 21z"/><path d="M9 9.5c0 3 2.5 5.5 5.5 5.5l1-1.6-2-1-1 .8a4 4 0 0 1-1.7-1.7l.8-1-1-2L9 9.5z" fill="currentColor" stroke="none"/></svg>';
+  // A small "WhatsApp" button after a number in a list ('' when the number is not a mobile).
+  function waChip(number) {
+    const href = waLink(number);
+    return href ? ` <a class="btn small wa" href="${href}" target="_blank" rel="noopener noreferrer" title="Open a WhatsApp chat">${WA_ICON}WhatsApp</a>` : '';
+  }
+  // A "Call" button for a number: mobiles as +91, a landline as typed. '' when it is not one number.
+  function callChip(number) {
+    const n = waNumber(number);
+    const digits = String(number == null ? '' : number).replace(/\D/g, '');
+    const tel = n ? '+' + n : (digits.length >= 6 && digits.length <= 13 ? digits : '');
+    return tel ? ` <a class="btn small gray call-link" href="tel:${tel}" title="Call ${tel}">${CALL_ICON}Call</a>` : '';
+  }
+  // A number in a list with its Call and WhatsApp buttons. safe = the number already escaped for HTML.
+  function phoneLinks(number, safe) {
+    return number ? `<div class="phonelinks"><span>${safe}</span><span class="phoneacts">${callChip(number)}${waChip(number)}</span></div>` : '';
+  }
+  function showWhatsApp(result) {
+    const list = result && Array.isArray(result.whatsapp) ? result.whatsapp : [];
+    if (!list.length) return;
+    const e = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    document.getElementById('waList').innerHTML = list.map(p => {
+      const href = p.number ? waLink(p.number, p.text) : '';
+      return `<div class="wa-row"><div class="wa-who"><strong>${e(p.name)}</strong><div class="note">${p.number ? '+' + e(p.number) : 'No WhatsApp number in the Staff tab'}</div></div>` +
+        (href ? `<a class="wa-btn" href="${e(href)}" target="_blank" rel="noopener noreferrer">Send on WhatsApp</a>` : '') + '</div>';
+    }).join('');
+    document.getElementById('waList').querySelectorAll('.wa-btn').forEach(a => a.addEventListener('click', () => {
+      a.classList.add('sent');
+      a.textContent = 'Opened in WhatsApp';
+    }));
+    const dlg = document.getElementById('waDialog');
+    if (!dlg.open) dlg.showModal();
+  }
+  document.getElementById('waClose').addEventListener('click', () => document.getElementById('waDialog').close());
+</script>
+
 
   <div class="wrap">
     <div id="message" class="msg" role="status" aria-live="polite"></div>
@@ -6353,91 +6441,5 @@ document.addEventListener('click', function(ev) {
   if (t && !ev.target.closest('a,button')) t.classList.toggle('shown');
 });
   </script>
-  <!-- "Send on WhatsApp": shared by Admin.html and Members.html (included by include_('WhatsAppUi')).
-     When a staff action emails someone, the server adds the same message as result.whatsapp
-     (WhatsApp.gs); the page's staffRun() calls showWhatsApp(result). Each button opens WhatsApp
-     with the message typed in; the sender presses Send there. Nothing is sent by itself. -->
-<dialog id="waDialog">
-  <h2>Also send on WhatsApp</h2>
-  <p class="note">The email has gone. To send the same message on WhatsApp, press the button for each person: WhatsApp opens with the message typed in, and you press Send there.</p>
-  <div id="waList"></div>
-  <div class="dialogactions">
-    <button type="button" class="btn gray" id="waClose">Done</button>
-  </div>
-</dialog>
-<style>
-  #waList { display: grid; gap: 10px; margin: 12px 0; }
-  .wa-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
-    border: 1px solid var(--line, #d0d5dd); border-radius: 10px; padding: 10px 12px; }
-  .wa-row .wa-who { min-width: 0; overflow-wrap: anywhere; }
-  .wa-btn { display: inline-flex; align-items: center; gap: 6px; background: #128c4a; color: #fff !important;
-    border-radius: 8px; padding: 8px 14px; font-weight: 600; text-decoration: none; white-space: nowrap; }
-  .wa-btn:hover, .wa-btn:focus-visible { background: #0b6e39; }
-  .wa-btn.sent { background: #667085; }
-  /* Call and WhatsApp buttons beside a number (user, 25 Dec 2026). In the phone cards the number
-     cell takes the full width, so both buttons fit side by side. */
-  .phonelinks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
-  .phoneacts { display: inline-flex; flex-wrap: wrap; gap: 6px; }
-  .phoneacts .btn { flex: 1 0 auto; gap: 5px; padding: 0 9px; }
-  .phoneacts svg { flex: none; width: 15px; height: 15px; }
-  @media (max-width: 900px), (min-width: 1024px) and (max-width: 1131.98px) {
-    table.stack td[data-label="WhatsApp number"] { display: block; }
-    table.stack td[data-label="WhatsApp number"]:empty { display: none; }
-    table.stack td[data-label="WhatsApp number"]::before { display: block; margin-bottom: 4px; }
-    .phonelinks > span:first-child { flex: 1 0 100%; font-size: var(--fs-base); }
-    .phoneacts { flex: 1 1 100%; gap: 8px; }
-    .phoneacts .btn { flex: 1 1 0; max-width: 220px; min-height: 44px; }
-    .phoneacts svg { width: 18px; height: 18px; }
-  }
-</style>
-<script>
-  // 91 and a 10-digit Indian mobile number (+91, 91 or 0 in front is dropped), or '' (a landline too).
-  function waNumber(v) {
-    let d = String(v == null ? '' : v).replace(/\D/g, '');
-    if (d.length === 11 && d.charAt(0) === '0') d = d.slice(1);
-    if (d.length === 12 && d.slice(0, 2) === '91') d = d.slice(2);
-    return /^[6-9]\d{9}$/.test(d) ? '91' + d : '';
-  }
-  function waLink(number, text) {
-    const n = waNumber(number);
-    return n ? 'https://wa.me/' + n + (text ? '?text=' + encodeURIComponent(text) : '') : '';
-  }
-  const CALL_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg>';
-  const WA_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21l1.65-4.8A9 9 0 1 1 8 19.5L3 21z"/><path d="M9 9.5c0 3 2.5 5.5 5.5 5.5l1-1.6-2-1-1 .8a4 4 0 0 1-1.7-1.7l.8-1-1-2L9 9.5z" fill="currentColor" stroke="none"/></svg>';
-  // A small "WhatsApp" button after a number in a list ('' when the number is not a mobile).
-  function waChip(number) {
-    const href = waLink(number);
-    return href ? ` <a class="btn small wa" href="${href}" target="_blank" rel="noopener noreferrer" title="Open a WhatsApp chat">${WA_ICON}WhatsApp</a>` : '';
-  }
-  // A "Call" button for a number: mobiles as +91, a landline as typed. '' when it is not one number.
-  function callChip(number) {
-    const n = waNumber(number);
-    const digits = String(number == null ? '' : number).replace(/\D/g, '');
-    const tel = n ? '+' + n : (digits.length >= 6 && digits.length <= 13 ? digits : '');
-    return tel ? ` <a class="btn small gray call-link" href="tel:${tel}" title="Call ${tel}">${CALL_ICON}Call</a>` : '';
-  }
-  // A number in a list with its Call and WhatsApp buttons. safe = the number already escaped for HTML.
-  function phoneLinks(number, safe) {
-    return number ? `<div class="phonelinks"><span>${safe}</span><span class="phoneacts">${callChip(number)}${waChip(number)}</span></div>` : '';
-  }
-  function showWhatsApp(result) {
-    const list = result && Array.isArray(result.whatsapp) ? result.whatsapp : [];
-    if (!list.length) return;
-    const e = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    document.getElementById('waList').innerHTML = list.map(p => {
-      const href = p.number ? waLink(p.number, p.text) : '';
-      return `<div class="wa-row"><div class="wa-who"><strong>${e(p.name)}</strong><div class="note">${p.number ? '+' + e(p.number) : 'No WhatsApp number in the Staff tab'}</div></div>` +
-        (href ? `<a class="wa-btn" href="${e(href)}" target="_blank" rel="noopener noreferrer">Send on WhatsApp</a>` : '') + '</div>';
-    }).join('');
-    document.getElementById('waList').querySelectorAll('.wa-btn').forEach(a => a.addEventListener('click', () => {
-      a.classList.add('sent');
-      a.textContent = 'Opened in WhatsApp';
-    }));
-    const dlg = document.getElementById('waDialog');
-    if (!dlg.open) dlg.showModal();
-  }
-  document.getElementById('waClose').addEventListener('click', () => document.getElementById('waDialog').close());
-</script>
-
 </body>
 </html>
