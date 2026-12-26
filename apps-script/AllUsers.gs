@@ -18,6 +18,7 @@ const ALL_USERS_LIVE_PROP = 'ALL_USERS_SINCE';
 const ALL_USERS_FOLDER_PROP = 'ALL_USERS_FOLDER_ID';
 const ALL_USERS_FOLDER_NAME = 'All users (everyone who can sign in)';
 const ALL_USERS_FAILED_CACHE = 'ALL_USERS_NOT_SHARED';
+const STAFF_FOLDER_FAILED_CACHE = 'STAFF_FOLDER_NOT_SHARED';
 const DRIVE_SHARE_LIMIT = 600;   // Google Drive's limit of single email addresses
 
 /** True for "All users", and for its old name "Public". */
@@ -51,8 +52,12 @@ function accountKey_(email) {
   return m ? m[1].replace(/\./g, '') + '@gmail.com' : e;
 }
 
-/** Everyone on the access list who needs the folder shared with them: { accountKey: email }. */
-function allUsersEmails_() {
+/**
+ * Everyone on the access list who needs a folder shared with them: { accountKey: email }.
+ * Without a group: all who can sign in. With one: only that group. People with a role reach
+ * every folder through the Documents folder, so they are left out.
+ */
+function allUsersEmails_(group) {
   const all = PropertiesService.getScriptProperties().getProperties();
   const owner = accountKey_(websiteOwnerEmail_());
   const out = {};
@@ -62,55 +67,77 @@ function allUsersEmails_() {
     let entry = null;
     try { entry = JSON.parse(all[k]); } catch (e) { entry = null; }
     if (!entry || entry.r || !isValidEmail_(email) || accountKey_(email) === owner) return;
-    if ((entry.g && entry.g.length) || entry.l) out[accountKey_(email)] = email;
+    const groups = entry.g || [];
+    if (group ? groups.indexOf(group) !== -1 : (groups.length || entry.l)) out[accountKey_(email)] = email;
   });
   return out;
 }
 
 /**
- * Makes the folder's viewers equal to the people who can sign in, until budgetMs is used up; the
- * timer goes on from there. An address Google refuses is tried again after 6 hours.
- * Returns { left, failed: [emails], total }.
+ * Makes the folder's viewers equal to the wanted people, until budgetMs is used up; the timer goes
+ * on from there. An address Google refuses is tried again after 6 hours, and Google's reason is kept.
+ * The folder's owner and editors are never touched.
+ * Returns { left, failed: ["email: Google's reason"], total }.
  */
-function shareAllUsersFolder_(budgetMs) {
+function shareFolderWith_(folder, wanted, failedCacheKey, budgetMs) {
   const started = Date.now();
-  const folder = allUsersFolder_();
-  const wanted = allUsersEmails_();
   const has = {};
   folder.getViewers().forEach(function(u) { const e = u.getEmail(); if (e) has[accountKey_(e)] = e; });
+  const more = {};   // reach the folder without being a viewer
+  folder.getEditors().concat(folder.getOwner() || []).forEach(function(u) { const e = u.getEmail(); if (e) more[accountKey_(e)] = e; });
 
   const cache = CacheService.getScriptCache();
   let refused = {};
-  try { refused = JSON.parse(cache.get(ALL_USERS_FAILED_CACHE) || '{}') || {}; } catch (e) { refused = {}; }
+  try { refused = JSON.parse(cache.get(failedCacheKey) || '{}') || {}; } catch (e) { refused = {}; }
 
-  // Whoever can no longer sign in goes first.
-  Object.keys(has).filter(function(k) { return !wanted[k]; }).forEach(function(k) {
-    try { folder.removeViewer(has[k]); } catch (e) { console.warn('All users folder: ' + has[k] + ' not removed: ' + e.message); }
+  // Whoever may no longer open the folder goes first.
+  Object.keys(has).filter(function(k) { return !wanted[k] && !more[k]; }).forEach(function(k) {
+    try { folder.removeViewer(has[k]); } catch (e) { console.warn(folder.getName() + ': ' + has[k] + ' not removed: ' + e.message); }
   });
   let left = 0;
   let news = false;
-  Object.keys(wanted).filter(function(k) { return !has[k]; }).forEach(function(k) {
+  const missing = Object.keys(wanted).filter(function(k) { return !has[k] && !more[k]; });
+  missing.forEach(function(k) {
     if (refused[k]) return;
     if (Date.now() - started > budgetMs) { left++; return; }
     try {
       // Not folder.addViewer(): that sends each person an email from Google.
       Drive.Permissions.create({ type: 'user', role: 'reader', emailAddress: wanted[k] }, folder.getId(), { sendNotificationEmail: false });
     } catch (e) {
-      refused[k] = 1;
+      refused[k] = String(e.message || e).slice(0, 300);
       news = true;
-      console.warn('All users folder not shared with ' + wanted[k] + ': ' + e.message);
+      console.warn(folder.getName() + ' not shared with ' + wanted[k] + ': ' + e.message);
     }
   });
-  if (news) { try { cache.put(ALL_USERS_FAILED_CACHE, JSON.stringify(refused), 21600); } catch (e) { /* tried again next time */ } }
-  return { left: left, failed: Object.keys(refused).filter(function(k) { return wanted[k] && !has[k]; }).map(function(k) { return wanted[k]; }),
+  if (news) { try { cache.put(failedCacheKey, JSON.stringify(refused), 21600); } catch (e) { /* tried again next time */ } }
+  return { left: left, failed: missing.filter(function(k) { return refused[k]; }).map(function(k) { return wanted[k] + ': ' + refused[k]; }),
     total: Object.keys(wanted).length };
 }
 
-/** After the access list changed. Never throws; does nothing before the folder exists. */
+/** The All users folder: everyone who can sign in. */
+function shareAllUsersFolder_(budgetMs) {
+  return shareFolderWith_(allUsersFolder_(), allUsersEmails_(), ALL_USERS_FAILED_CACHE, budgetMs);
+}
+
+/**
+ * The Restricted (Staff) folder, with the Private documents open to DIET: everyone in the DIET group.
+ * People typed straight into the Staff sheet never got this folder before (found 26 Dec 2026).
+ * Returns null before setupMembers().
+ */
+function shareStaffFolder_(budgetMs) {
+  const id = PropertiesService.getScriptProperties().getProperty('RESTRICTED_FOLDER_ID');
+  if (!id) return null;
+  const wanted = allUsersEmails_(DIET_GROUP);
+  if (!Object.keys(wanted).length) return null;   // an empty list is more likely a fault than a DIET without staff
+  return shareFolderWith_(DriveApp.getFolderById(id), wanted, STAFF_FOLDER_FAILED_CACHE, budgetMs);
+}
+
+/** After the access list changed: both folders follow. Never throws; does nothing before a folder exists. */
 function allUsersFollowAccess_() {
   try {
     if (PropertiesService.getScriptProperties().getProperty(ALL_USERS_FOLDER_PROP)) shareAllUsersFolder_(15 * 1000);
   } catch (e) { console.warn('All users folder not updated: ' + e.message); }
+  try { shareStaffFolder_(15 * 1000); } catch (e) { console.warn('Restricted (Staff) folder not updated: ' + e.message); }
 }
 
 /**
@@ -165,6 +192,7 @@ function allUsersTick_() {
   const moved = movePublicDocuments_(60 * 1000);
   const shared = shareAllUsersFolder_(60 * 1000);
   const problems = moved.failed.slice();
+  try { shareStaffFolder_(60 * 1000); } catch (e) { problems.push('Restricted (Staff) folder: ' + e.message); }
   if (shared.total > DRIVE_SHARE_LIMIT - 50) {
     problems.push(shared.total + ' people can sign in, and Google Drive shares a folder with about ' + DRIVE_SHARE_LIMIT +
       ' single addresses. The All users folder needs a Google Group for more.');
@@ -180,14 +208,19 @@ function closePublicAccess() {
   requireOwner_();
   const started = Date.now();
   noteAllUsersLive_();
-  CacheService.getScriptCache().remove(ALL_USERS_FAILED_CACHE);
+  CacheService.getScriptCache().removeAll([ALL_USERS_FAILED_CACHE, STAFF_FOLDER_FAILED_CACHE]);
   const moved = movePublicDocuments_(120 * 1000);
   Logger.log(moved.moved + ' document(s) changed from Public to All users.' + (moved.left ? ' ' + moved.left + ' left: run this again.' : ''));
   moved.failed.forEach(function(x) { Logger.log(x); });
 
   const shared = shareAllUsersFolder_(90 * 1000);
   Logger.log('People who can sign in (without a role): ' + shared.total + '. ' + (shared.left ? shared.left + ' are still being added, every 15 minutes.' : 'The All users folder is shared with them.'));
-  if (shared.failed.length) Logger.log('Google could not share with: ' + shared.failed.join(', ') + ' (no Google account with that address).');
+  shared.failed.forEach(function(x) { Logger.log('Google did not let the All users folder be shared with ' + x); });
+  const staff = shareStaffFolder_(60 * 1000);
+  if (staff) {
+    Logger.log('DIET staff (without a role): ' + staff.total + '. ' + (staff.left ? staff.left + ' are still being added to the Private folder, every 15 minutes.' : 'The Private (DIET) folder is shared with them.'));
+    staff.failed.forEach(function(x) { Logger.log('Google did not let the Private (DIET) folder be shared with ' + x); });
+  }
 
   let checked = 0, closed = 0, unchecked = 0;
   getAllDocuments_().forEach(function(d) {
