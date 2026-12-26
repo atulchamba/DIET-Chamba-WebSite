@@ -184,7 +184,7 @@ function driveViewUrl_(fileId, email) {
   return fileId ? 'https://drive.google.com/file/d/' + encodeURIComponent(String(fileId)) + '/view?authuser=' + encodeURIComponent(email) : '';
 }
 
-/** The despatch entries of one item's letters, for its card in "My letters". */
+/** The despatch entries of one item's letters, for its card in "Documents and letters". */
 function despatchForItem_(r, docs, me) {
   const by = despatchByDoc_();
   const id = String(r[LC['ID']]);

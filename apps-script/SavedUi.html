@@ -25,6 +25,15 @@
       button.title = on ? 'Remove from Saved' : 'Save on this device';
     }
 
+    /** Only the saved documents, or all of them. */
+    function show(on) {
+      if (on === only) return;
+      only = on;
+      toggle.classList.toggle('on', only);
+      toggle.setAttribute('aria-pressed', String(only));
+      changed();
+    }
+
     /** Puts the Saved button beside Search, after ListTools.mount(host). */
     function mount(host, onChange) {
       changed = onChange;
@@ -34,12 +43,7 @@
       toggle.className = 'searchtoggle savedtoggle';
       toggle.innerHTML = ICON + 'Saved';
       toggle.setAttribute('aria-pressed', 'false');
-      toggle.addEventListener('click', () => {
-        only = !only;
-        toggle.classList.toggle('on', only);
-        toggle.setAttribute('aria-pressed', String(only));
-        changed();
-      });
+      toggle.addEventListener('click', () => show(!only));
       search.before(toggle);
     }
 
@@ -61,6 +65,7 @@
 
     return {
       mount: mount,
+      show: show,
       /** The list to show: all of it, or only the saved ones while Saved is on. */
       filter: list => only ? list.filter(has) : list,
       /** The bookmark for a card. */
