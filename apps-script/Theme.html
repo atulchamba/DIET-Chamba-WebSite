@@ -396,11 +396,25 @@ p.note.full{margin:0}
 #listTools .khead{flex:0 0 auto;gap:var(--s-2);margin:0}
 #listTools .kspanel{flex:1 0 100%;min-width:0}
 #listTools .datebar{margin-bottom:0}
+/* Search box with its button at the right end, More filters, and the line that says what was found */
+#listTools .ktools{margin:0}
+#listTools .ksearch{display:flex}
+#listTools .ksearch input{flex:1 1 0;min-width:0;border-radius:var(--r-md) 0 0 var(--r-md)}
+#listTools .ksearch .btn{flex:none;height:var(--ctl-h);min-height:var(--ctl-h);font-size:var(--fs-sm);border-radius:0 var(--r-md) var(--r-md) 0}
+#listTools .searchtoggle[aria-expanded="true"]:not(.on){background:var(--n-0);border-color:var(--n-300);color:var(--n-700)}
+#listTools .kmore{display:grid;gap:var(--s-2);margin-top:var(--s-2)}
+#listTools .kmore[hidden]{display:none}
+:is(#count,#manageCount){scroll-margin-top:var(--s-3)}
+.kresult{display:flex;align-items:center;gap:var(--s-2);min-width:0;color:var(--n-800);font-size:var(--fs-sm)}
+.kresult>span{min-width:0;overflow-wrap:anywhere}
+.kclear{flex:none;display:inline-flex;align-items:center;justify-content:center;width:var(--ctl-h);height:var(--ctl-h);padding:0;border:1px solid var(--n-300);border-radius:var(--r-md);background:var(--n-0);color:var(--n-700);font:inherit;cursor:pointer}
+.kclear:hover{border-color:var(--n-400);color:var(--n-900)}
 @media(max-width:600px){
   #ltTrack{--ctl-h:44px}
   #listTools :is(.kpick,.khead,.kspanel){flex:1 0 100%;min-width:0}
   #listTools .searchtoggle{flex:1 1 0;justify-content:center;margin:0}
   #docsView .sectionhead{gap:var(--s-1);margin-bottom:var(--s-2)}
+  .kresult{flex:1 0 100%;justify-content:space-between}
 }
 
 /* ================================================================== */

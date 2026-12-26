@@ -410,11 +410,25 @@ p.note.full{margin:0}
 #listTools .khead{flex:0 0 auto;gap:var(--s-2);margin:0}
 #listTools .kspanel{flex:1 0 100%;min-width:0}
 #listTools .datebar{margin-bottom:0}
+/* Search box with its button at the right end, More filters, and the line that says what was found */
+#listTools .ktools{margin:0}
+#listTools .ksearch{display:flex}
+#listTools .ksearch input{flex:1 1 0;min-width:0;border-radius:var(--r-md) 0 0 var(--r-md)}
+#listTools .ksearch .btn{flex:none;height:var(--ctl-h);min-height:var(--ctl-h);font-size:var(--fs-sm);border-radius:0 var(--r-md) var(--r-md) 0}
+#listTools .searchtoggle[aria-expanded="true"]:not(.on){background:var(--n-0);border-color:var(--n-300);color:var(--n-700)}
+#listTools .kmore{display:grid;gap:var(--s-2);margin-top:var(--s-2)}
+#listTools .kmore[hidden]{display:none}
+:is(#count,#manageCount){scroll-margin-top:var(--s-3)}
+.kresult{display:flex;align-items:center;gap:var(--s-2);min-width:0;color:var(--n-800);font-size:var(--fs-sm)}
+.kresult>span{min-width:0;overflow-wrap:anywhere}
+.kclear{flex:none;display:inline-flex;align-items:center;justify-content:center;width:var(--ctl-h);height:var(--ctl-h);padding:0;border:1px solid var(--n-300);border-radius:var(--r-md);background:var(--n-0);color:var(--n-700);font:inherit;cursor:pointer}
+.kclear:hover{border-color:var(--n-400);color:var(--n-900)}
 @media(max-width:600px){
   #ltTrack{--ctl-h:44px}
   #listTools :is(.kpick,.khead,.kspanel){flex:1 0 100%;min-width:0}
   #listTools .searchtoggle{flex:1 1 0;justify-content:center;margin:0}
   #docsView .sectionhead{gap:var(--s-1);margin-bottom:var(--s-2)}
+  .kresult{flex:1 0 100%;justify-content:space-between}
 }
 
 /* ================================================================== */
@@ -3880,7 +3894,7 @@ The Principal, GSSS Tissa"></textarea></label>
         <button type="button" data-scope="all" aria-pressed="true">All</button>
         <button type="button" data-scope="office" aria-pressed="false" id="officeScope" hidden>My office</button>
       </div>
-      <span id="count" class="meta"></span>
+      <span id="count" class="meta" role="status"></span>
     </div>
     <p id="docsMsg" class="msg ok" role="status" aria-live="polite"></p>
     <div id="docs" class="docs"><div class="empty">Loading documents…</div></div>
@@ -4327,7 +4341,13 @@ var CardKit = (function() {
             st.linked.map(docLink).join(', ') + '</li>' : '') + '</ul></li>';
       }).join('') + '</ol></details>';
   }
-  return { mount: mount, reset: reset, passes: passes, filter: filter, active: function() { return !!state.range; },
+  // The date filter in words, for the line above the list: "uploaded this week".
+  function label() {
+    if (state.range !== 'custom') return { today: 'uploaded today', week: 'uploaded this week', month: 'uploaded this month', year: 'uploaded this year' }[state.range] || '';
+    var dmy = function(v) { return v.split('-').reverse().join('/'); };
+    return 'uploaded' + (state.from ? ' from ' + dmy(state.from) : '') + (state.to ? (state.from ? ' to ' : ' up to ') + dmy(state.to) : '');
+  }
+  return { mount: mount, reset: reset, passes: passes, filter: filter, label: label, active: function() { return !!state.range; },
            serialHtml: serialHtml, uploaderHtml: uploaderHtml, trailHtml: trailHtml, enclosuresHtml: enclosuresHtml };
 })();
 // ---- List tools: the same search, year, sort, date and Browse boxes as the public website ----
@@ -4343,10 +4363,46 @@ var ListTools = (function() {
   function pickedMatch(d) { return FIELDS.every(function(f) { return !picks[f[0]] || d[f[0]] === picks[f[0]]; }); }
   // Newest first = last uploaded on top (user, 24 Dec 2026), whatever date is on the letter.
   function when(d) { return Date.parse(d.uploadedAtIso || d.issueDateIso || '') || 0; }
-  // The Search button shows or hides the search box, year, sort and dates; it stays coloured
-  // while any of them is in use.
-  function searchInUse() { return !!(q('q').value.trim() || q('year').value || q('sort').value !== 'new' || CardKit.active()); }
-  function changed() { if (root) q('stoggle').classList.toggle('on', searchInUse()); onChange(); }
+  // Year, order and dates stand under "More filters", so the results come just below the box
+  // (user, 26 Dec 2026). These are the ones in use, in words.
+  function extras() {
+    return [q('year').value, CardKit.label(), { old: 'oldest first', az: 'title A–Z' }[q('sort').value]].filter(Boolean);
+  }
+  // The first button opens or closes the search. While closed it stays coloured if a search is on,
+  // and More filters says how many are in use, so nothing hidden changes the list unseen.
+  function sync() {
+    var n = extras().length, open = !q('spanel').hidden, more = !q('more').hidden;
+    q('stoggle').classList.toggle('on', !open && !!(q('q').value.trim() || n));
+    q('stoggle').setAttribute('aria-expanded', String(open));
+    q('stoggle').innerHTML = open ? '<span aria-hidden="true">✕</span> Close search' : '<span aria-hidden="true">🔍</span> Search';
+    q('mtoggle').classList.toggle('on', n > 0);
+    q('mtoggle').setAttribute('aria-expanded', String(more));
+    q('mtoggle').innerHTML = 'More filters' + (n ? ' (' + n + ' in use)' : '') + ' <span aria-hidden="true">' + (more ? '▴' : '▾') + '</span>';
+  }
+  function changed() { if (root) sync(); onChange(); }
+  // The line above the list: "2 documents found for “Rashi” · 2026", with ✕ to clear the search.
+  var line = null;
+  function result(el, n) {
+    line = el;
+    var text = root ? q('q').value.trim() : '', more = root ? extras() : [];
+    el.classList.toggle('kresult', !!(text || more.length));
+    el.innerHTML = '<span>' + n + (n === 1 ? ' document' : ' documents') + (text ? ' found for “<strong>' + h(text) + '</strong>”' : '') +
+      more.map(function(m) { return ' · ' + h(m); }).join('') + '</span>' +
+      (text || more.length ? '<button type="button" class="kclear" aria-label="Clear the search" title="Clear the search">✕</button>' : '');
+    el.onclick = function(ev) {
+      if (!ev.target.closest('.kclear')) return;
+      clearSearch();
+      changed();
+      q('stoggle').focus({ preventScroll: true });
+    };
+  }
+  function clearSearch() { q('q').value = ''; q('year').value = ''; q('sort').value = 'new'; CardKit.reset(); }
+  // Search pressed, here or on the phone's keyboard: the keyboard goes and the results come up.
+  function go() {
+    if (!q('q').value.trim() && !extras().length) { q('q').focus(); return; }
+    if (document.activeElement) document.activeElement.blur();
+    if (line) line.scrollIntoView({ block: 'start' });
+  }
   function mount(el, callback) {
     if (!el) return;
     root = el;
@@ -4357,26 +4413,33 @@ var ListTools = (function() {
           return '<select data-k="' + f[0] + '" aria-label="' + f[1] + '"><option value="">' + f[1] + '</option></select>';
         }).join('') +
       '</div>' +
-      '<div class="khead"><button type="button" class="searchtoggle" data-k="stoggle" aria-expanded="false">' +
-        '<span aria-hidden="true">🔍</span> Search</button></div>' +
+      '<div class="khead"><button type="button" class="searchtoggle" data-k="stoggle"></button></div>' +
       '<div class="kspanel" data-k="spanel" hidden>' +
-      '<div class="ktools" role="search">' +
-        '<div class="ksearch"><input data-k="q" type="search" placeholder="Search document no., title, reference or keyword" aria-label="Search documents" autocomplete="off" enterkeyhint="search"></div>' +
-        '<select data-k="year" aria-label="Filter by year"><option value="">All years</option></select>' +
-        '<select data-k="sort" aria-label="Sort documents"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="az">Title A–Z</option></select>' +
-      '</div>' +
-      '<div data-k="dates"></div>' +
+        '<form class="ktools" role="search" data-k="form">' +
+          '<div class="ksearch"><input data-k="q" type="search" placeholder="Number, title or keyword" aria-label="Search documents by number, title, reference or keyword" autocomplete="off" enterkeyhint="search">' +
+            '<button type="submit" class="btn">Search</button></div>' +
+          '<button type="button" class="searchtoggle" data-k="mtoggle"></button>' +
+        '</form>' +
+        '<div class="kmore" data-k="more" hidden>' +
+          '<div class="ktools">' +
+            '<select data-k="year" aria-label="Filter by year"><option value="">All years</option></select>' +
+            '<select data-k="sort" aria-label="Sort documents"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="az">Title A–Z</option></select>' +
+          '</div>' +
+          '<div data-k="dates"></div>' +
+        '</div>' +
       '</div>';
     q('q').addEventListener('input', changed);
+    q('form').addEventListener('submit', function(ev) { ev.preventDefault(); go(); });
     q('year').addEventListener('change', changed);
     q('sort').addEventListener('change', changed);
     CardKit.mount(q('dates'), changed);
     q('stoggle').addEventListener('click', function() {
-      var open = q('spanel').hidden;
-      q('spanel').hidden = !open;
-      this.setAttribute('aria-expanded', String(open));
-      if (open) q('q').focus();
+      q('spanel').hidden = !q('spanel').hidden;
+      sync();
+      if (!q('spanel').hidden) q('q').focus();
     });
+    q('mtoggle').addEventListener('click', function() { q('more').hidden = !q('more').hidden; sync(); });
+    sync();
     FIELDS.forEach(function(f) {
       q(f[0]).addEventListener('change', function() { picks[f[0]] = this.value; tiles(); changed(); });
     });
@@ -4396,6 +4459,7 @@ var ListTools = (function() {
     years = years.filter(function(v, i) { return years.indexOf(v) === i; }).sort().reverse();
     y.innerHTML = '<option value="">All years</option>' + years.map(function(v) { return '<option>' + v + '</option>'; }).join('');
     y.value = years.indexOf(keep) !== -1 ? keep : '';
+    sync();
     tiles();
   }
   // Fills each dropdown with the names that have documents (and the chosen one), with counts.
@@ -4432,12 +4496,7 @@ var ListTools = (function() {
       return diff || (sort === 'old' ? 1 : -1) * ((Number(a.serial) || 0) - (Number(b.serial) || 0));
     });
   }
-  function active() { return !!(root && (q('q').value.trim() || q('year').value || q('sort').value !== 'new' || anyPick() || CardKit.active())); }
-  function reset() {
-    if (!root) return;
-    q('q').value = ''; q('year').value = ''; q('sort').value = 'new'; picks.category = picks.intervention = picks.coordinator = ''; CardKit.reset(); tiles(); q('stoggle').classList.remove('on');
-  }
-  return { mount: mount, setData: setData, apply: apply, active: active, reset: reset };
+  return { mount: mount, setData: setData, apply: apply, result: result };
 })();
 
     // Every call to the server carries this page's sign-in session (StaffSignIn.gs), so the
@@ -4576,7 +4635,7 @@ var ListTools = (function() {
       const docs = ListTools.apply(Saved.filter(scopedDocs()), d =>
         [d.title, d.category, d.intervention, d.coordinator, d.referenceNumber, d.description, d.sender, d.addressedTo, d.uploadedBy, d.uploaderEmail, d.issueDate].join(' '));
 
-      document.getElementById('count').textContent = docs.length + ' document(s)';
+      ListTools.result(document.getElementById('count'), docs.length);
       const fact = (label, value) => value ? `<div><dt>${label}</dt><dd>${esc(value)}</dd></div>` : '';
       document.getElementById('docs').innerHTML = docs.length ? docs.map(d => d.cardHtml ? d.cardHtml() : `
         <article class="doc">
