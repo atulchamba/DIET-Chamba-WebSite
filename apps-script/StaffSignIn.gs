@@ -74,6 +74,8 @@ function staffApi_() {
     addEnclosure: addEnclosure, lookupDocumentsBySerial: lookupDocumentsBySerial, createNewLetter: createNewLetter,
     recordLetterIssue: recordLetterIssue, uploadFinalLetter: uploadFinalLetter, letterDraftForStamp: letterDraftForStamp, reportReceiptProblem: reportReceiptProblem, remarkLetter: remarkLetter, reassignLetter: reassignLetter,
     setDiaryNumber: setDiaryNumber,
+    letterEmailData: letterEmailData, emailLetter: emailLetter,
+    connectOfficeMail: connectOfficeMail, testOfficeMail: testOfficeMail, disconnectOfficeMail: disconnectOfficeMail,
     addPerson: addPerson, removePerson: removePerson, checkAccess: checkAccess,
     changePersonEmail: changePersonEmail,
     setOfficeHead: setOfficeHead, saveOfficeDocument: saveOfficeDocument, setOfficeDocument: setOfficeDocument,

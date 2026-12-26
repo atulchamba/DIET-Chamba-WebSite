@@ -24,7 +24,8 @@ const DESPATCH = {
   SHEET: 'Despatch Register',
   HEADERS: ['Despatch No.', 'Office', 'Year', 'Allotted At', 'Document ID', 'Serial No.', 'Subject',
     'Addressed To', 'Reference No.', 'Priority', 'Item ID', 'Approved By', 'Issue By', 'Issued At',
-    'Mode', 'Issued By', 'Signed File ID', 'Draft File ID', 'Soft Copy File ID'],
+    'Mode', 'Issued By', 'Signed File ID', 'Draft File ID', 'Soft Copy File ID',
+    'Emailed At', 'Emailed To'],   // "Email this letter" (OfficeMail.gs): the last time, and every time with its addresses
   MODES: ['Email', 'By hand', 'Post', 'Registered post', 'Speed post', 'Fax'],
   // Time allowed to issue an approved letter (11.6 (11)): Immediate the same day when approved
   // before 3 PM (else the next day), Urgent by the end of the next day, Ordinary within 72 hours.
@@ -173,6 +174,8 @@ function despatchEntryForClient_(x, docs, me) {
     late: !!late,
     url: d.fileId ? 'https://drive.google.com/file/d/' + encodeURIComponent(d.fileId) + '/view?authuser=' + encodeURIComponent(me.email) : '',
     signed: !!r[DC['Signed File ID']],
+    emailed: fmt(toDate_(r[DC['Emailed At']])),
+    emailedTo: String(r[DC['Emailed To']] || ''),
     softUrl: driveViewUrl_(r[DC['Soft Copy File ID']], me.email),
     signedUrl: driveViewUrl_(r[DC['Signed File ID']], me.email),
     // How the soft copy gets its despatch number: made again here, or stamped in the browser (a PDF).

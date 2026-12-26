@@ -603,6 +603,11 @@ dialog.msgbox p,#errorDialog p{margin:0 0 var(--s-4)}
 details.lt-box{border:1px solid var(--n-200);background:var(--n-0);margin-bottom:var(--s-4)}
 details.lt-box[open]>summary{margin-bottom:var(--s-2)}
 fieldset.lt-box{min-width:0}
+.lt-mailrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--s-2) var(--s-3);align-items:center;padding:var(--s-2) 0;border-bottom:1px solid var(--n-200)}
+.lt-mailrow:has(.lt-mailname){grid-template-columns:auto minmax(0,1fr) minmax(0,1fr)}
+.lt-mailwho{overflow-wrap:anywhere}
+.lt-mailwho>span{font-weight:400}
+.lt-sentto{white-space:pre-line;overflow-wrap:anywhere}
 .lt-form{display:grid;gap:var(--s-3) var(--s-4);grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));align-items:end}
 .lt-form .lt-full{grid-column:1/-1}
 .lt-ask{margin:0 0 var(--s-3);font-size:var(--fs-md);font-weight:650;color:var(--n-900)}
@@ -721,6 +726,9 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
   .sectionhead{align-items:flex-start}
   .pager{justify-content:space-between}
   .taskrow{flex-direction:column;align-items:stretch}
+  .lt-mailrow{grid-template-columns:minmax(0,1fr)}
+  .lt-mailrow:has(.lt-mailname){grid-template-columns:auto minmax(0,1fr)}
+  .lt-mailrow:has(.lt-mailname) .lt-mailto{grid-column:2}
   dialog{padding:var(--s-5)}
   .dialogactions{flex-wrap:nowrap}
   .dialogactions .btn{flex:1 1 0}
@@ -2492,7 +2500,7 @@ document.addEventListener('DOMContentLoaded', function() {
     return `<div class="lt-desp${open ? '' : ' ok'}"><strong>${open ? '📮 To issue' : '✅ Issued'}</strong><ul>${list.map(d => `<li>
       ${d.no ? `<strong class="lt-no">Despatch No. ${e(d.no)}</strong> ` : ''}<span class="lt-meta">(${e(d.office)})</span> · ${d.url ? `<a href="${e(d.url)}" target="_blank" rel="noopener">${e(d.title)}</a>` : e(d.title)}
       ${d.issued ? `<div class="lt-meta">Issued ${e(d.issued)} · ${e(d.mode)}${d.reference ? ' · No. ' + e(d.reference) : ''}${d.late ? ' · <span style="color:var(--danger-600)">late</span>' : ''}</div>
-          ${issuedCopiesHtml(d)}${canIssue && !d.signed ? `<button type="button" class="btn small" data-lt="final" data-doc="${e(d.docId)}">✍ Upload final letter</button>` : ''}`
+          ${issuedCopiesHtml(d)}${canIssue && !d.signed ? `<button type="button" class="btn small" data-lt="final" data-doc="${e(d.docId)}">✍ Upload final letter</button>` : ''}${canIssue ? emailHtml(d) : ''}`
         : `<div class="lt-meta${d.late ? '" style="color:var(--danger-600);font-weight:700' : ''}">Issue by ${e(d.issueBy)}${d.late ? ' (late)' : ''}. Get it signed, take its despatch number from the office register and issue it.</div>
           ${canIssue ? `<button type="button" class="btn small" data-lt="issue" data-id="${e(i.id)}" data-doc="${e(d.docId)}">📮 Record issue</button>` : ''}`}
     </li>`).join('')}</ul></div>`;
@@ -2507,6 +2515,12 @@ document.addEventListener('DOMContentLoaded', function() {
     return '<div class="lt-meta">' + links.join(' · ') + '</div>';
   }
 
+  // "Email this letter": once the signed letter is there and the office address is connected.
+  function emailHtml(d) {
+    return (d.emailed ? `<details class="lt-meta"><summary>✉ Emailed ${e(d.emailed)}</summary><div class="lt-sentto">${e(d.emailedTo)}</div></details>` : '') +
+      (data.officeMail && d.signed ? `<div><button type="button" class="btn small${d.emailed ? ' secondary' : ''}" data-lt="email" data-doc="${e(d.docId)}">✉ ${d.emailed ? 'Email again' : 'Email this letter'}</button></div>` : '');
+  }
+
   // Publishers and Administrators: the despatch register (newest first).
   function renderRegister() {
     const reg = data.register || [];
@@ -2515,7 +2529,7 @@ document.addEventListener('DOMContentLoaded', function() {
         <td data-label="Letter"><div>${d.url ? `<a href="${e(d.url)}" target="_blank" rel="noopener">${e(d.title)}</a>` : e(d.title)}${d.reference ? `<div class="lt-meta">No. ${e(d.reference)}</div>` : ''}</div></td>
         <td data-label="To"><div>${e(d.to)}</div></td><td data-label="Priority"><div>${e(d.priority)}</div></td><td data-label="Approved"><div>${e(d.allotted)}<div class="lt-meta">${e(d.approvedBy || 'not yet approved')}</div></div></td>
         <td data-label="Issue"${d.late && !d.issued ? ' style="color:var(--danger-600);font-weight:700"' : ''}><div>${d.issued ? e(d.issued) + '<div class="lt-meta">' + e(d.mode) + '</div>' + issuedCopiesHtml(d) +
-            (d.signed ? '' : '<div><button type="button" class="btn small" data-lt="final" data-doc="' + e(d.docId) + '">✍ Upload final letter</button></div>')
+            (d.signed ? '' : '<div><button type="button" class="btn small" data-lt="final" data-doc="' + e(d.docId) + '">✍ Upload final letter</button></div>') + emailHtml(d)
           : 'Not yet (by ' + e(d.issueBy) + ')<div><button type="button" class="btn small" data-lt="issue-reg" data-doc="' + e(d.docId) + '">📮 Record issue</button></div>'}</div></td></tr>`).join('') +
       '</tbody></table></div>' : '<div class="lt-empty">No letters to issue yet. A letter appears here when its action is reported with “Email the Dispatch Clerk” ticked, or when it is approved (Closed); its dispatch number is typed when its issue is recorded.</div>';
   }
@@ -2690,7 +2704,7 @@ document.addEventListener('DOMContentLoaded', function() {
         <label>Issued on *<input id="ltIssueDay" type="date" required max="${today()}" value="${today()}"></label>
         <label>Sent by *<select id="ltIssueMode">${(data.despatchModes || ['Email', 'By hand', 'Post']).map(m => `<option>${e(m)}</option>`).join('')}</select></label>
         <label class="lt-full">Final letter as sent (scan or photo of the signed letter; you can also upload it later)<input id="ltIssueFile" type="file" accept="${FILE_ACCEPT}"></label>
-        <p class="lt-full lt-meta" style="margin:0">${e(softNote)} Both the soft copy and the final letter are kept in View action history; the final letter becomes the letter on the website (same visibility).</p>
+        <p class="lt-full lt-meta" style="margin:0">${e(softNote)} Both the soft copy and the final letter are kept in View action history; the final letter becomes the letter on the website (same visibility).${data.officeMail ? ' With “Email” and the final letter chosen, the next window emails it to the offices; nothing goes until you press Send there.' : ''}</p>
         <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltIssueBtn">Record issue</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div>
       </form><p id="ltDlgMsg" class="lt-msg"></p>`);
     // The despatch number goes at the end of the letter number, until the letter number is typed by hand.
@@ -2714,7 +2728,8 @@ document.addEventListener('DOMContentLoaded', function() {
         } catch (err) { console.warn('Soft copy not stamped', err); }
       }
       dlgMsg('Saving…', true);
-      staffRun().withSuccessHandler(res => { saved(res); })
+      const emailNext = !!(file && data.officeMail && $('ltIssueMode').value === 'Email');
+      staffRun().withSuccessHandler(res => { saved(res); if (emailNext) emailDialog(docId); })
         .withFailureHandler(err => { $('ltIssueBtn').disabled = false; dlgMsg(errText(err), false); })
         .recordLetterIssue({ documentId: docId, despatchNo: $('ltIssueNo').value, issuedOn: $('ltIssueDay').value, mode: $('ltIssueMode').value,
           referenceNumber: $('ltIssueRef').value, file: file, stampedCopy: stampedCopy });
@@ -2774,6 +2789,91 @@ document.addEventListener('DOMContentLoaded', function() {
       staffRun().withSuccessHandler(res => { saved(res); })
         .withFailureHandler(err => { $('ltFinalBtn').disabled = false; dlgMsg(errText(err), false); })
         .uploadFinalLetter({ documentId: docId, file: file });
+    });
+  }
+
+  // "Email this letter": the offices of the letter with their addresses, checked by a person
+  // before Send. Typed addresses are kept for the next letters.
+  function emailDialog(docId) {
+    openDialog('<h2>✉ Email this letter</h2><p class="lt-meta">Getting the offices and their addresses…</p><p id="ltDlgMsg" class="lt-msg"></p>' +
+      '<div class="lt-acts"><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div>');
+    const token = $('ltDlgMsg');
+    staffRun().withSuccessHandler(d => { if ($('ltDlgMsg') === token && $('ltDialog').open) emailForm(d); })
+      .withFailureHandler(err => { if ($('ltDlgMsg') === token) dlgMsg(errText(err), false); }).letterEmailData(docId);
+  }
+  function emailForm(d) {
+    const row = (r, own) => `<div class="lt-mailrow" data-kind="${r.kind}"${r.group ? ` data-group="${e(r.group)}"` : ''}${r.of ? ` data-of="${e(r.of)}"` : ''}${r.sent ? ' data-sent="1"' : ''}>
+      <label class="lt-mailwho"><input type="checkbox" class="lt-mailon"${r.on === undefined ? (r.email && !r.sent ? ' checked' : '') : (r.on ? ' checked' : '')} aria-label="Send to ${e(r.office || 'this office')}">
+        ${own ? '' : `<span>${e(r.office)}${r.sent ? ' <span class="lt-meta">(already sent)</span>' : r.group ? ' <span class="lt-meta">(one Google Group address, instead of the offices below)</span>' : ''}</span>`}</label>
+      ${own ? '<input class="lt-mailname" maxlength="300" aria-label="Name of the office" placeholder="Name of the office">' : ''}
+      <input class="lt-mailto" maxlength="2000" inputmode="email" autocapitalize="off" autocomplete="off" aria-label="Email of ${e(r.office || 'this office')}" placeholder="${r.group ? 'group address, if you have one' : 'email address'}" value="${e(r.email)}"></div>`;
+    const part = (kind, title) => {
+      const of = d.rows.filter(r => r.kind === kind);
+      return of.length ? `<h3>${title} (${of.filter(r => !r.group).length})</h3>${of.map(r => row(r)).join('')}` : '';
+    };
+    openDialog(`<h2>✉ Email this letter</h2>
+      <p class="lt-meta">${e(d.title)}<br>From <strong>${e(d.from)}</strong> · ${e(d.left)} recipients left today</p>
+      <form id="ltMailForm" class="lt-form">
+        <div class="lt-full" id="ltMailRows">${part('to', 'To')}${part('cc', 'Copy to')}</div>
+        <div class="lt-full"><button type="button" class="btn secondary small" id="ltMailAdd">+ Add another office</button>
+          <p class="lt-meta">Tick the offices to send to. An address you type is remembered for the next letters. A Google Group address works too.</p></div>
+        <label class="lt-full">Subject *<input id="ltMailSubject" required maxlength="240" value="${e(d.subject)}"></label>
+        <label class="lt-full">Message *<textarea id="ltMailText" required rows="6" maxlength="5000">${e(d.message)}</textarea></label>
+        <div class="lt-full"><strong>Files</strong><div class="lt-meta">📎 The final signed letter</div>${(d.extras || []).map(x =>
+          `<label class="lt-mailwho"><input type="checkbox" class="lt-mailextra" value="${e(x.id)}"${x.on ? ' checked' : ''}> <span>${x.no ? '#' + e(x.no) + ' ' : ''}${e(x.title)}</span></label>`).join('')}</div>
+        <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltMailBtn">Send</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div>
+      </form><p id="ltDlgMsg" class="lt-msg" role="status"></p>`);
+    const ticked = () => Array.from(document.querySelectorAll('.lt-mailrow')).filter(r => r.querySelector('.lt-mailon').checked);
+    const addresses = r => r.querySelector('.lt-mailto').value.split(/[\s,;]+/).filter(Boolean);
+    const count = () => new Set([].concat(...ticked().map(addresses)).map(x => x.toLowerCase())).size;
+    const paint = () => {
+      const n = count();
+      $('ltMailBtn').textContent = n ? 'Send to ' + n + (n === 1 ? ' address' : ' addresses') : 'Send';
+    };
+    $('ltMailAdd').addEventListener('click', () => {
+      // With the "To" offices, above "Copy to".
+      const copies = $('ltMailRows').querySelector('[data-kind="cc"]');
+      const html = row({ kind: 'to', office: '', email: '' }, true);
+      if (copies) copies.previousElementSibling.insertAdjacentHTML('beforebegin', html);
+      else $('ltMailRows').insertAdjacentHTML('beforeend', html);
+      Array.from(document.querySelectorAll('.lt-mailname')).pop().focus();
+    });
+    $('ltMailRows').addEventListener('input', ev => {
+      // Typing an address ticks its office; emptying it unticks it.
+      const r = ev.target.closest('.lt-mailrow'), on = r.querySelector('.lt-mailon');
+      const was = on.checked;
+      if (ev.target.classList.contains('lt-mailto')) on.checked = !!ev.target.value.trim();
+      // Either the group address or the single offices, so nobody gets the letter twice.
+      const others = r.dataset.group ? '[data-of="' + r.dataset.group + '"]' : r.dataset.of ? '[data-group="' + r.dataset.of + '"]' : '';
+      if (others && (ev.target === on || on.checked !== was)) {
+        document.querySelectorAll('.lt-mailrow' + others).forEach(x => {
+          x.querySelector('.lt-mailon').checked = !!r.dataset.group && !on.checked && !!x.querySelector('.lt-mailto').value.trim() && !x.dataset.sent;
+        });
+      }
+      paint();
+    });
+    paint();
+    // The same email pressed twice has the same number, so it is not sent twice.
+    let last = { key: '', id: '' };
+    $('ltMailForm').addEventListener('submit', ev => {
+      ev.preventDefault();
+      const rows = ticked().map(r => ({ kind: r.dataset.kind, email: r.querySelector('.lt-mailto').value,
+        office: (r.querySelector('.lt-mailname') ? r.querySelector('.lt-mailname').value : r.querySelector('.lt-mailwho span').firstChild.textContent).trim() }));
+      if (!rows.length) { dlgMsg('Tick at least one office.', false); return; }
+      const nameless = rows.find(r => !r.office);
+      if (nameless) { dlgMsg('Write the name of the office for ' + (nameless.email || 'the added row') + '.', false); return; }
+      const empty = rows.find(r => !r.email.trim());
+      if (empty) { dlgMsg('Type the email address of ' + empty.office + ', or untick it.', false); return; }
+      if (count() > d.max) { dlgMsg('Google allows ' + d.max + ' addresses in one email. Send it in parts, or use a Google Group address.', false); return; }
+      const payload = { documentId: d.documentId, rows: rows, subject: $('ltMailSubject').value, message: $('ltMailText').value,
+        extras: Array.from(document.querySelectorAll('.lt-mailextra:checked')).map(x => x.value) };
+      const key = JSON.stringify(payload);
+      if (last.key !== key) last = { key: key, id: Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('') };
+      payload.requestId = last.id;
+      $('ltMailBtn').disabled = true; dlgMsg('Sending… (this can take a minute)', true);
+      staffRun().withSuccessHandler(saved)
+        .withFailureHandler(err => { if ($('ltMailBtn')) $('ltMailBtn').disabled = false; dlgMsg(errText(err), false); })
+        .emailLetter(payload);
     });
   }
 
@@ -3650,6 +3750,7 @@ The Principal, GSSS Tissa"></textarea></label>
     if (!b) return;
     if (b.dataset.lt === 'cancel') { closeDialog(); return; }
     if (b.dataset.lt === 'issue-reg') { msg(''); issueDialog(null, b.dataset.doc); return; }
+    if (b.dataset.lt === 'email') { msg(''); emailDialog(b.dataset.doc); return; }
     if (b.dataset.lt === 'final') { msg(''); finalDialog(b.dataset.doc); return; }
     if (b.dataset.lt === 'diaryno-reg') { const d = (data.diary || []).find(x => x.docId === b.dataset.doc); if (d) { msg(''); diaryNoDialog(d); } return; }
     if (b.dataset.lt === 'review') { setView('review'); showCard(b.dataset.doc); return; }

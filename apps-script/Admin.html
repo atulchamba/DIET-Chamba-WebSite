@@ -168,6 +168,17 @@
       <p class="note">Only you see this tab, because your account owns the website's files. Links open in a new tab.</p>
       <h3 class="subhead">Open</h3>
       <div class="toollinks" id="ownerLinks"></div>
+      <h3 class="subhead">Office email address</h3>
+      <p class="note" id="omState"></p>
+      <form id="omForm" class="form" autocomplete="off">
+        <label>Mail helper link<input id="omUrl" required maxlength="300" placeholder="https://script.google.com/macros/s/…/exec"></label>
+        <label>Mail helper key<input id="omKey" type="password" required maxlength="100" autocomplete="new-password"></label>
+        <div><button type="submit" class="btn small" id="omSave">Connect</button></div>
+      </form>
+      <div class="rowactions" id="omActions" hidden>
+        <button type="button" class="btn small" id="omTest">Send me a test email</button>
+        <button type="button" class="btn gray small" id="omOff">Disconnect</button>
+      </div>
       <h3 class="subhead">Run a task</h3>
       <p class="note">These are the jobs that used to need the Apps Script editor. Each one is safe to run again.</p>
       <div class="tasklist" id="ownerTasks"></div>
@@ -856,12 +867,45 @@ var ListTools = (function() {
     function renderOwnerTools() {
       const t = state.ownerTools;
       if (!t) return;
+      renderOfficeMail(t.officeMail);
       document.getElementById('ownerLinks').innerHTML = (t.links || []).map(l =>
         `<a class="btn secondary" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.label)}</a>`).join('');
       document.getElementById('ownerTasks').innerHTML = (t.tasks || []).map(k =>
         `<div class="taskrow"><div><strong>${esc(k.label)}</strong><div class="note">${esc(k.note)}</div></div>
           <button type="button" class="btn small${k.confirm ? ' red' : ''}" data-action="owner-task" data-fn="${esc(k.fn)}" data-label="${esc(k.label)}" data-confirm="${esc(k.confirm || '')}">Run</button></div>`).join('');
     }
+
+    // The office mail helper (OfficeMail.gs): its key is saved, never shown again.
+    function renderOfficeMail(m) {
+      m = m || {};
+      document.getElementById('omState').textContent = m.on
+        ? 'Connected: the website sends its emails from ' + m.address + '. “Email this letter” is offered on issued letters.'
+        : 'Not connected: emails go from your own account. Set up the mail helper in the office Gmail account (OFFICE_MAIL.md on GitHub), then paste its link and key here.';
+      document.getElementById('omForm').hidden = !!m.on;
+      document.getElementById('omActions').hidden = !m.on;
+    }
+    (function() {
+      const buttons = ['omSave', 'omTest', 'omOff'].map(id => document.getElementById(id));
+      const run = () => {
+        buttons.forEach(b => b.disabled = true);
+        const free = () => buttons.forEach(b => b.disabled = false);
+        return staffRun().withSuccessHandler(result => {
+          free();
+          showOk(result.message);
+          if (result.officeMail) { state.ownerTools.officeMail = result.officeMail; renderOfficeMail(result.officeMail); }
+        }).withFailureHandler(error => { free(); showError(error); });
+      };
+      document.getElementById('omForm').addEventListener('submit', ev => {
+        ev.preventDefault();
+        const url = document.getElementById('omUrl').value, key = document.getElementById('omKey').value;
+        document.getElementById('omKey').value = '';
+        run().connectOfficeMail({ url: url, key: key });
+      });
+      document.getElementById('omTest').addEventListener('click', () => run().testOfficeMail());
+      document.getElementById('omOff').addEventListener('click', () => {
+        if (confirm('Disconnect the office address? Emails then go from your own account again.')) run().disconnectOfficeMail();
+      });
+    })();
 
     function runOwnerTaskUi(button) {
       let word = '';
