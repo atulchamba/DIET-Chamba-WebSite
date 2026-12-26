@@ -4,7 +4,7 @@
  * Makes the website's staff pages from the Apps Script pages, so there is one source to edit:
  *   apps-script/Admin.html   -> admin.html       (Administration)
  *   apps-script/Members.html -> staff-area.html  (Staff area)
- * It puts in the included files (Theme, LettersUi), replaces the few <?= ?> template parts with
+ * It puts in the included files (Theme, LettersUi, UploadUi ...), replaces the few <?= ?> template parts with
  * their website versions and loads staff-api.js, which sends the pages' server calls to the
  * Apps Script as JSON. Run after changing any of those Apps Script pages:
  *   node tools/build-staff-pages.js            (writes the files)
@@ -30,7 +30,7 @@ const CSP = [
   "font-src 'self'",
   "img-src 'self' data: blob: https:",
   "connect-src https://script.google.com https://script.googleusercontent.com",
-  "frame-src https://drive.google.com https://docs.google.com blob:",
+  "frame-src 'self' https://drive.google.com https://docs.google.com blob:",   // 'self': the preview in Edit website
   "form-action 'self' https://script.google.com",
   "base-uri 'none'",
   "object-src 'none'"
@@ -53,7 +53,7 @@ function build(p) {
   let html = read(p.from);
   const where = p.from;
 
-  // include_('Theme') and include_('LettersUi')
+  // include_('Theme'), include_('LettersUi'), include_('UploadUi') ...
   html = html.replace(/<\?!=\s*include_\('(\w+)'\)\s*\?>/g, (m, name) => read(name + '.html'));
 
   // Google Fonts are not allowed by the website's rules: use the website's own copy of Inter.

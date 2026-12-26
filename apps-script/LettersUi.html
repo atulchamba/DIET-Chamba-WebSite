@@ -1,39 +1,21 @@
-<!-- "My letters": shared by Admin.html and Members.html (included by include_('LettersUi')).
-     Needs the page's staffRun() and esc(). Server side: Letters.gs. -->
-<!-- Styles for this part are in Theme.html ("My letters"). -->
+<!-- Letters: shared by Admin.html and Members.html (included by include_('LettersUi') in the section
+     "Registers and reports"). The markup here is that section; the letters a person works on are on the
+     first page, "Documents and letters" (LettersTop.html). The script below is for both.
+     Needs the page's staffRun(), esc() and LetterPage. Server side: Letters.gs. -->
+<!-- Styles for this part are in Theme.html ("Letters"). -->
 
 <div class="lt-wrap">
-  <div class="sectionhead"><h2>My letters</h2><span id="ltCount" class="lt-meta"></span></div>
-  <p class="lt-meta">Letters assigned to you for action, and letters you assigned that wait for your review. Report what was done and upload the letter(s) you wrote: your reply to the sender and/or letters to block or school officials.</p>
-  <div id="ltTrack" hidden>
-    <details class="lt-box" id="ltTrackBox">
-      <summary><strong>Track a letter: send it to a coordinator for action</strong></summary>
-      <form id="ltAssignForm" class="lt-form" style="margin-top:10px">
-        <label class="lt-full">Letter *<input id="ltDocSearch" list="ltDocList" placeholder="Type to find the letter by subject or reference" required></label>
-        <datalist id="ltDocList"></datalist>
-        <label>Coordinator *<select id="ltCoord" required></select></label>
-        <label>Diary No. <span class="lt-meta">(from the office diary)</span><input id="ltDiaryNo" maxlength="60" placeholder="e.g. 1234"></label>
-        <label>Received on<input id="ltRecvOn" type="date"></label>
-        <label>Received by<select id="ltRecvMode"></select></label>
-        <label style="flex-direction:row;font-weight:400;align-items:center;gap:6px;align-self:end"><input type="checkbox" id="ltIsDo"> D.O. letter (separate diary)</label>
-        <label>Priority<select id="ltPriority"></select></label>
-        <label>Due date *<input id="ltDue" type="date" required></label>
-        <p class="lt-full lt-meta" style="margin:0" id="ltPrioHint"></p>
-        <label class="lt-full">Orders / note for the coordinator<textarea id="ltNote" maxlength="1000" placeholder="Optional. Verbal orders can be written here in one line, e.g. “Principal: send the data to SPD by 24 Dec.”"></textarea></label>
-        <div class="lt-full"><button class="btn" type="submit" id="ltAssignBtn">Send for action</button></div>
-      </form>
-    </details>
-  </div>
-  <div class="lt-bar" id="ltBar"></div>
-  <p id="ltMsg" class="lt-msg" role="status" aria-live="polite"></p>
-  <div id="ltList" class="lt-list"><div class="lt-empty">Loading letters…</div></div>
+  <h2>Registers and reports</h2>
+  <div class="lt-bar" id="ltRegBar"></div>
+  <p id="ltRegMsg" class="lt-msg" role="status" aria-live="polite"></p>
+  <div id="ltRegList" class="lt-list"><div class="lt-empty">Loading…</div></div>
 </div>
 
 <dialog id="ltDialog"><div id="ltDialogBody"></div></dialog>
 
 <script>
 // Keeps the staff pages up to date without Reload (user, 21 Dec 2026: a letter sent for action did
-// not show in the coordinator's "My letters" until they refreshed). Every 30 seconds while the page
+// not show in the coordinator's list until they refreshed). Every 30 seconds while the page
 // is in view it asks the server one quick question, "when was anything last saved?" (changeStamp,
 // Fresh.gs), and each list that is older than that reads itself again. Shared by Admin and Members.
 window.StaffFresh = window.StaffFresh || (function() {
@@ -89,9 +71,16 @@ function renderLetterTrail(steps, opts) {
   }).join('') + '</ol>';
 }
 
-// Assign or Reassign, and Reply, on the documents of a list (Manage documents, Staff area).
-// LetterActions.open is set below, once the page has loaded.
+// What the document lists show and offer for a letter (Manage documents, Staff area): who it is with,
+// Assign or Reassign, and Reply. open, own, ownButtons, start and bar are set below, once the page has loaded.
 window.LetterActions = {
+  own: () => [], ownButtons: () => [], bar: () => {},
+  start: v => { LetterActions.first = v; },   // asked for before the script below has run
+  // The lines of one document: the person's own work on it first, then who else has it.
+  html: (d, list) => {
+    const own = LetterActions.own(d);
+    return LetterActions.withHtml(own.concat((list || []).filter(x => !own.some(o => o.id === x.id))));
+  },
   // "With <name> · due ..." lines, and the buttons of one document. Once a letter is with someone
   // there is no Assign, only Reassign (until action is reported). Reply is always there; an office
   // reply takes the letter off the coordinator (user, 25 Dec 2026; unassignForReply_, Assign.gs).
@@ -105,7 +94,8 @@ window.LetterActions = {
 // Runs once the page's own script (staffRun, esc) has loaded.
 document.addEventListener('DOMContentLoaded', function() {
   let data = null;
-  let view = 'todo';
+  let view = LetterActions.first || 'docs';   // the button pressed on the first page: docs, todo, review, issue, assigned or done
+  let reg = '';         // the one pressed in Registers and reports: all, overdue, people, diary or register
   let docsByLabel = {};
   const $ = id => document.getElementById(id);
   const e = v => esc(v);
@@ -125,10 +115,19 @@ document.addEventListener('DOMContentLoaded', function() {
   const addDays = n => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
   const prioOptions = sel => (data.priorities || PRIORITIES).map(x => `<option${x === (sel || 'Ordinary') ? ' selected' : ''}>${e(x)}</option>`).join('');
 
+  const inRegisters = () => !$('ltRegList').closest('section').hidden;
   function msg(text, ok) {
-    const el = $('ltMsg');
+    const el = $(inRegisters() ? 'ltRegMsg' : 'ltMsg');
     el.textContent = text || '';
     el.className = 'lt-msg' + (text ? (ok ? ' ok' : ' bad') : '');
+  }
+  // After a dialog saved something: say so at the top, and read the letters and the documents again.
+  function saved(res) {
+    closeDialog();
+    msg(res.message, true);
+    $(inRegisters() ? 'ltRegMsg' : 'ltMsg').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    load();
+    LetterPage.changed();
   }
   function errText(err) { return err && err.message ? err.message : String(err); }
 
@@ -141,15 +140,21 @@ document.addEventListener('DOMContentLoaded', function() {
       loading = false;
       if (quiet && busy()) return;   // the person started something meanwhile: the next check reads again
       const open = quiet ? openBoxes() : null;
+      if (!data) msg('');   // an earlier try may have failed
       data = d;
       render();
+      showOnDocuments();
       if (open) reopenBoxes(open);
       if (after) after();
     })
       .withFailureHandler(err => {
         loading = false;
         if (quiet) return;
-        $('ltList').innerHTML = '<div class="lt-empty">' + e(errText(err)) + '</div>';
+        if (data) return;   // the letters read before stay
+        const text = 'Your letters could not be read: ' + errText(err);
+        $('ltMsg').textContent = text;   // on the first page, whichever button is pressed
+        $('ltMsg').className = 'lt-msg bad';
+        $('ltList').innerHTML = $('ltRegList').innerHTML = '<div class="lt-empty">' + e(text) + '</div>';
       })
       .getMyLetters();
   }
@@ -166,15 +171,15 @@ document.addEventListener('DOMContentLoaded', function() {
     return (h ? h.textContent : '') + '|' + (sum ? sum.textContent.split('(')[0].trim() : '');
   };
   function openBoxes() {
-    return new Set(Array.from($('ltList').querySelectorAll('details[open]')).map(boxKey));
+    return new Set(Array.from(document.querySelectorAll('#ltList details[open],#ltRegList details[open]')).map(boxKey));
   }
   function reopenBoxes(keys) {
-    $('ltList').querySelectorAll('details').forEach(d => { if (keys.has(boxKey(d))) d.open = true; });
+    document.querySelectorAll('#ltList details,#ltRegList details').forEach(d => { if (keys.has(boxKey(d))) d.open = true; });
   }
 
   // Letters sent to me, and changes others make, appear by themselves (StaffFresh above).
   StaffFresh.watch(stamp => {
-    if (!data || loading || stamp === String(data.stamp || '') || busy()) return;
+    if (loading || busy() || (data && stamp === String(data.stamp || ''))) return;
     load(null, true);
   });
 
@@ -194,40 +199,99 @@ document.addEventListener('DOMContentLoaded', function() {
     };
   }
 
+  const chip = (attr, key, label, on) =>
+    `<button type="button" class="lt-chip${on ? ' on' : ''}" data-${attr}="${key}" aria-pressed="${on}">${label}</button>`;
+  const many = (n, one, more) => n + ' ' + (n === 1 ? one : more);
+  const sorted = list => list.slice().sort((a, b) => (b.overdue - a.overdue) || (rank(a) - rank(b)) || String(a.dueIso).localeCompare(String(b.dueIso)));
+
   function render() {
+    // All documents is the page's own list; every other button shows letters in its place.
+    $('ltView').hidden = view === 'docs';
+    $('docsView').hidden = view !== 'docs';
+    if (!data) { if (view !== 'docs' && !$('ltList').innerHTML) $('ltList').innerHTML = '<div class="lt-empty">Loading letters…</div>'; return; }
     const L = lists();
     const jobs = clerkJobs();
-    // Three groups: the person's own work, the whole office and the registers. Most people have the
-    // first one only, and then its name is not shown.
-    const own = [['todo', 'To do'], ['review', 'To review'], ['assigned', 'Assigned by me'], ['done', 'Done']];
-    if (L.issue.length) own.splice(2, 0, ['issue', 'To issue']);
-    const groups = [['My work', own]];
-    if (data.isManager) groups.push(['Whole office', [['all', 'All letters'], ['overdue', 'Overdue'], ['people', 'By coordinator']]]);
-    // The diary and despatch coordinator (and Publishers / Administrators) keep the two registers.
-    if (data.isManager || data.isClerk) {
-      const noDy = (data.diary || []).filter(d => !d.no).length;
-      const toIssue = (data.register || []).filter(d => !d.issued).length;
-      groups.push(['Registers', [['diary', 'Diary' + (noDy ? ' (' + noDy + ' without no.)' : '')], ['register', 'Despatch' + (toIssue ? ' (' + toIssue + ' to issue)' : '')]]]);
-    }
-    const chip = ([k, label]) =>
-      `<button type="button" class="lt-chip${view === k ? ' on' : ''}" data-ltview="${k}" aria-pressed="${view === k}">${label}${k === 'people' || k === 'register' || k === 'diary' ? '' : ' (' + (L[k].length + (k === 'todo' ? jobs.length : 0)) + ')'}</button>`;
-    $('ltBar').innerHTML = groups.map(([name, chips]) =>
-      `<div class="lt-group" role="group" aria-label="${name}">${groups.length > 1 ? `<span class="lt-groupname" aria-hidden="true">${name}</span>` : ''}${chips.map(chip).join('')}</div>`).join('');
-    $('ltCount').textContent = L.todo.length + jobs.length ? (L.todo.length + jobs.length) + ' waiting for your action' : '';
-    const pending = L.todo.length + L.review.length + L.issue.filter(i => i.mine).length + jobs.length;
-    document.querySelectorAll('[data-tab="letters"]:not([data-newletter]), [data-tab="lettersPanel"]:not([data-newletter])').forEach(b => {
-      setMenuCount(b, pending, pending ? (L.todo.length + jobs.length) + ' to act on, ' + L.review.length + ' to review, ' + L.issue.filter(i => i.mine).length + ' to issue' : '');
-    });
-    $('ltTrack').hidden = !data.isManager;
+    const todo = L.todo.length + jobs.length;
+    const toIssue = L.issue.filter(i => i.mine).length;
+    const pending = todo + L.review.length + toIssue;
+    renderBar(L, todo);
+
+    // The line on top of All documents: what is waiting, each part a button that shows it.
+    const late = L.todo.filter(i => i.overdue).length + jobs.filter(d => d.job === 'despatch' && d.late).length;
+    const parts = [];
+    if (todo) parts.push(['todo', many(todo, 'letter needs', 'letters need') + ' your action' + (late ? ' (' + late + ' overdue)' : '')]);
+    if (L.review.length) parts.push(['review', many(L.review.length, 'letter waits', 'letters wait') + ' for your review']);
+    if (toIssue) parts.push(['issue', many(toIssue, 'letter', 'letters') + ' to issue']);
+    $('ltWaiting').hidden = view !== 'docs' || !parts.length;
+    $('ltWaiting').innerHTML = parts.map(([k, text]) => `<button type="button" data-ltview="${k}">${text}</button>`).join('');
+
+    // The count stands at Documents and letters in the menu, and at Home on a phone.
+    setMenuCount(document.querySelector('#tabs [data-home]'), pending, pending ? todo + ' to act on, ' + L.review.length + ' to review, ' + toIssue + ' to issue' : '');
+
     if (data.isManager) fillAssignForm();
-    if (view === 'people') { renderPeople(); return; }
-    if (view === 'register') { renderRegister(); return; }
-    if (view === 'diary') { renderDiary(); return; }
-    const list = (L[view] || []).slice().sort((a, b) => (b.overdue - a.overdue) || (rank(a) - rank(b)) || String(a.dueIso).localeCompare(String(b.dueIso)));
-    const extra = view === 'todo' ? jobs.map(clerkCard).join('') : '';
-    $('ltList').innerHTML = list.length || extra ? extra + list.map(card).join('')
-      : '<div class="lt-empty">' + ({ todo: 'Nothing waiting for your action.', review: 'Nothing waiting for your review.',
-        assigned: 'You have not assigned any letters.', done: 'Nothing here yet.', issue: 'Nothing waiting to be issued.' }[view] || 'Nothing here.') + '</div>';
+    $('ltTrack').hidden = !data.isManager || view !== 'assigned';
+    if (view !== 'docs') {
+      const list = sorted(L[view] || []);
+      const extra = view === 'todo' ? jobs.map(clerkCard).join('') : '';
+      $('ltList').innerHTML = list.length || extra ? extra + list.map(card).join('')
+        : '<div class="lt-empty">' + ({ todo: 'Nothing waiting for your action.', review: 'Nothing waiting for your review.',
+          assigned: 'You have not assigned any letters.', done: 'Nothing here yet.', issue: 'Nothing waiting to be issued.' }[view] || 'Nothing here.') + '</div>';
+    }
+    renderRegisters(L);
+  }
+
+  // Only the buttons a person can use. Someone who has never had a letter, and cannot assign one, has none.
+  function renderBar(L, todo) {
+    const assigns = data.isManager || !!data.assign;
+    const chips = [['docs', 'All documents', LetterPage.count(), true], ['todo', 'To do', todo, true],
+      ['review', 'To review', L.review.length, assigns], ['issue', 'To issue', L.issue.length, false],
+      ['assigned', 'Assigned by me', L.assigned.length, assigns], ['done', 'Done', L.done.length, L.todo.length > 0]]
+      .filter(([k, , n, always]) => always || n || k === view);
+    $('ltBar').hidden = chips.length < 3 && !todo && view === 'docs';
+    $('ltBar').innerHTML = chips.map(([k, label, n]) => chip('ltview', k, label + ' (' + n + ')', view === k)).join('');
+  }
+
+  // "Registers and reports", a menu item of its own: the whole office's letters for Publishers and
+  // Administrators, and the two registers for them and the diary and despatch coordinator.
+  function renderRegisters(L) {
+    const allowed = data.isManager || data.isClerk;
+    document.querySelector('#tabs [data-registers]').hidden = !allowed;
+    if (!allowed) return;
+    const noDy = (data.diary || []).filter(d => !d.no).length;
+    const toIssue = (data.register || []).filter(d => !d.issued).length;
+    const groups = data.isManager ? [['Whole office', [['all', 'All letters (' + L.all.length + ')'], ['overdue', 'Overdue (' + L.overdue.length + ')'], ['people', 'By coordinator']]]] : [];
+    groups.push(['Registers', [['diary', 'Diary' + (noDy ? ' (' + noDy + ' without no.)' : '')], ['register', 'Despatch' + (toIssue ? ' (' + toIssue + ' to issue)' : '')]]]);
+    if (!groups.some(g => g[1].some(c => c[0] === reg))) reg = groups[0][1][0][0];
+    $('ltRegBar').innerHTML = groups.map(([name, chips]) =>
+      `<div class="lt-group" role="group" aria-label="${name}">${groups.length > 1 ? `<span class="lt-groupname" aria-hidden="true">${name}</span>` : ''}${chips.map(([k, label]) => chip('ltreg', k, label, reg === k)).join('')}</div>`).join('');
+    if (reg === 'people') renderPeople();
+    else if (reg === 'register') renderRegister();
+    else if (reg === 'diary') renderDiary();
+    else $('ltRegList').innerHTML = sorted(L[reg]).map(card).join('') || '<div class="lt-empty">Nothing here.</div>';
+  }
+
+  function setView(v) {
+    if (v !== view) msg('');
+    view = v;
+    render();
+  }
+
+  // The person's own unfinished work on a document of the list: letters with them, and letters whose
+  // action they review. The page draws its list again only when this has changed.
+  const ownItems = d => ((data && data.items) || []).filter(i => i.docId === d.id && !i.isNew &&
+    ((i.mine && !/^(Closed|Unassigned|Not my subject)$/.test(i.status)) || i.canReview));
+  LetterActions.own = d => ownItems(d).map(i => ({ id: i.id, coordinator: i.mine ? 'you' : i.assigneeName || i.assigneeEmail, status: i.status, due: i.due, overdue: i.overdue }));
+  LetterActions.ownButtons = d => ownItems(d).filter(i => i.mine && i.canAct).map(i =>
+      `<button type="button" class="btn" data-lt="act" data-id="${e(i.id)}" aria-label="Report ATR: ${e(d.title)}">Report ATR</button>`)
+    .concat(ownItems(d).some(i => i.canReview) ? [`<button type="button" class="btn" data-lt="review" data-doc="${e(d.id)}" aria-label="Review: ${e(d.title)}">Review</button>`] : []);
+  LetterActions.start = setView;
+  LetterActions.bar = () => { if (data) { const L = lists(); renderBar(L, L.todo.length + clerkJobs().length); } };
+  let shown = '[]';
+  function showOnDocuments() {
+    const now = JSON.stringify(data.items.filter(i => i.mine || i.canReview).map(i => [i.id, i.docId, i.status, i.due, i.overdue, i.canAct, i.canReview]));
+    if (now === shown) return;
+    shown = now;
+    LetterPage.redraw();
   }
 
   // The Diary / Dispatch Clerk's work, shown in To do: letters waiting for a diary number and
@@ -253,6 +317,8 @@ document.addEventListener('DOMContentLoaded', function() {
     </article>`;
   }
 
+  const isDone = i => /^(Closed|Unassigned)$/.test(i.status);
+
   function statusPill(i) {
     const cls = String(i.status).split(' ')[0];
     return (i.priority && i.priority !== 'Ordinary' ? `<span class="lt-pill prio">${e(i.priority)}</span>` : '') +
@@ -266,6 +332,8 @@ document.addEventListener('DOMContentLoaded', function() {
     if (i.canAct && i.mine) acts.push(`<button type="button" class="btn" data-lt="act" data-id="${e(i.id)}">${i.isNew ? 'Send the corrected letter' : 'Report ATR'}</button>`);
     if (i.canAct && i.mine && !i.isNew) acts.push(`<button type="button" class="btn secondary" data-lt="problem" data-id="${e(i.id)}">⚠ Problem on receipt</button>`);
     if ((data.isManager || data.isClerk) && i.diary && !i.diary.no) acts.push(`<button type="button" class="btn secondary" data-lt="diaryno" data-id="${e(i.id)}">Add diary no.</button>`);
+    const inList = !i.mine && !i.isNew && !isDone(i) && LetterPage.find(i.docId);
+    if (inList) acts.push(`<button type="button" class="btn secondary" data-lt="reply" data-id="${e(i.id)}">Reply</button>`);
     if (i.canReassign) acts.push(`<button type="button" class="btn${i.canRemark ? '' : ' secondary'}" data-lt="remark" data-id="${e(i.id)}">Reassign</button>`);
     if (i.canReview) {
       acts.push(`<button type="button" class="btn" data-lt="close" data-id="${e(i.id)}">Close</button>`);
@@ -327,7 +395,7 @@ document.addEventListener('DOMContentLoaded', function() {
   // Publishers and Administrators: the despatch register (newest first).
   function renderRegister() {
     const reg = data.register || [];
-    $('ltList').innerHTML = reg.length ? `<div style="grid-column:1/-1"><table class="lt-table stack"><thead><tr><th>Despatch No.</th><th>Letter</th><th>To</th><th>Priority</th><th>Approved</th><th>Issue</th></tr></thead><tbody>` +
+    $('ltRegList').innerHTML = reg.length ? `<div style="grid-column:1/-1"><table class="lt-table stack"><thead><tr><th>Despatch No.</th><th>Letter</th><th>To</th><th>Priority</th><th>Approved</th><th>Issue</th></tr></thead><tbody>` +
       reg.map(d => `<tr><td data-label="Despatch No."><div>${d.no ? `<strong class="lt-no">${e(d.no)}</strong>` : '<span class="lt-meta">not issued</span>'}<div class="lt-meta">${e(d.office)}</div></div></td>
         <td data-label="Letter"><div>${d.url ? `<a href="${e(d.url)}" target="_blank" rel="noopener">${e(d.title)}</a>` : e(d.title)}${d.reference ? `<div class="lt-meta">No. ${e(d.reference)}</div>` : ''}</div></td>
         <td data-label="To"><div>${e(d.to)}</div></td><td data-label="Priority"><div>${e(d.priority)}</div></td><td data-label="Approved"><div>${e(d.allotted)}<div class="lt-meta">${e(d.approvedBy || 'not yet approved')}</div></div></td>
@@ -340,7 +408,7 @@ document.addEventListener('DOMContentLoaded', function() {
   // Diary register for Publishers and Administrators (newest first).
   function renderDiary() {
     const list = data.diary || [];
-    $('ltList').innerHTML = list.length ? `<div style="grid-column:1/-1"><table class="lt-table stack"><thead><tr><th>Diary No.</th><th>Received</th><th>Letter</th><th>From</th><th>Marked to</th></tr></thead><tbody>` +
+    $('ltRegList').innerHTML = list.length ? `<div style="grid-column:1/-1"><table class="lt-table stack"><thead><tr><th>Diary No.</th><th>Received</th><th>Letter</th><th>From</th><th>Marked to</th></tr></thead><tbody>` +
       list.map(d => `<tr><td data-label="Diary No."><div>${d.no ? `<strong class="lt-no">${e(d.no)}</strong>` : `<button type="button" class="btn small" data-lt="diaryno-reg" data-doc="${e(d.docId)}">Add diary no.</button>`}<div class="lt-meta">${e(d.register)}</div></div></td>
         <td data-label="Received"><div>${e(d.receivedOn)}<div class="lt-meta">${e(d.mode)}</div></div></td>
         <td data-label="Letter"><div>${d.serial ? '<strong class="lt-no">#' + e(d.serial) + '</strong> ' : ''}${e(d.subject)}${d.letterNo ? `<div class="lt-meta">No. ${e(d.letterNo)}${d.dated ? ' dated ' + e(d.dated) : ''}</div>` : ''}</div></td>
@@ -362,7 +430,7 @@ document.addEventListener('DOMContentLoaded', function() {
       ev.preventDefault();
       const prob = (document.querySelector('input[name=ltProb]:checked') || {}).value;
       $('ltProbBtn').disabled = true;
-      staffRun().withSuccessHandler(res => { closeDialog(); msg(res.message, true); load(); })
+      staffRun().withSuccessHandler(res => { saved(res); })
         .withFailureHandler(err => { $('ltProbBtn').disabled = false; dlgMsg(errText(err), false); })
         .reportReceiptProblem(i.id, prob, $('ltProbNote').value);
     });
@@ -405,10 +473,11 @@ document.addEventListener('DOMContentLoaded', function() {
       (officeWord() === 'school' ? 'your school’s UDISE code.' : 'the same group and block as you.')
     : 'No coordinator with an email was found in the Interventions list.'}</p>`;
 
-  // After a dialog saved something: the document list that opened it shows the message, else My letters.
+  // The same from a dialog that a document list opened: that list shows the message and reads itself again.
   function finished(res, done) {
+    if (!done) { saved(res); return; }
     closeDialog();
-    if (done) done(res.message); else msg(res.message, true);
+    done(res.message);
     load();
   }
 
@@ -531,7 +600,7 @@ document.addEventListener('DOMContentLoaded', function() {
       }
       dlgMsg('Saving…', true);
       const emailNext = !!(file && data.officeMail && $('ltIssueMode').value === 'Email');
-      staffRun().withSuccessHandler(res => { closeDialog(); msg(res.message, true); load(); if (emailNext) emailDialog(docId); })
+      staffRun().withSuccessHandler(res => { saved(res); if (emailNext) emailDialog(docId); })
         .withFailureHandler(err => { $('ltIssueBtn').disabled = false; dlgMsg(errText(err), false); })
         .recordLetterIssue({ documentId: docId, despatchNo: $('ltIssueNo').value, issuedOn: $('ltIssueDay').value, mode: $('ltIssueMode').value,
           referenceNumber: $('ltIssueRef').value, file: file, stampedCopy: stampedCopy });
@@ -588,7 +657,7 @@ document.addEventListener('DOMContentLoaded', function() {
       let file = null;
       try { file = await readFile($('ltFinalFile').files[0]); } catch (err) { dlgMsg(errText(err), false); return; }
       $('ltFinalBtn').disabled = true; dlgMsg('Uploading…', true);
-      staffRun().withSuccessHandler(res => { closeDialog(); msg(res.message, true); load(); })
+      staffRun().withSuccessHandler(res => { saved(res); })
         .withFailureHandler(err => { $('ltFinalBtn').disabled = false; dlgMsg(errText(err), false); })
         .uploadFinalLetter({ documentId: docId, file: file });
     });
@@ -673,7 +742,7 @@ document.addEventListener('DOMContentLoaded', function() {
       if (last.key !== key) last = { key: key, id: Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('') };
       payload.requestId = last.id;
       $('ltMailBtn').disabled = true; dlgMsg('Sending… (this can take a minute)', true);
-      staffRun().withSuccessHandler(res => { closeDialog(); msg(res.message, true); load(); })
+      staffRun().withSuccessHandler(saved)
         .withFailureHandler(err => { if ($('ltMailBtn')) $('ltMailBtn').disabled = false; dlgMsg(errText(err), false); })
         .emailLetter(payload);
     });
@@ -688,7 +757,7 @@ document.addEventListener('DOMContentLoaded', function() {
       if (i.overdue) p.late++;
     });
     const rows = Object.entries(people).sort((a, b) => b[1].late - a[1].late || b[1].open - a[1].open);
-    $('ltList').innerHTML = rows.length ? `<div><table class="lt-table stack"><thead><tr><th>Coordinator</th><th>To act</th><th>Overdue</th><th>Waiting for review</th></tr></thead><tbody>` +
+    $('ltRegList').innerHTML = rows.length ? `<div><table class="lt-table stack"><thead><tr><th>Coordinator</th><th>To act</th><th>Overdue</th><th>Waiting for review</th></tr></thead><tbody>` +
       rows.map(([email, p]) => `<tr><td data-label="" class="cellname">${e(p.name || email)}<div class="lt-meta">${e(email)}</div></td><td data-label="To act">${p.open}</td><td data-label="Overdue"${p.late ? ' style="color:var(--danger-600);font-weight:700"' : ''}>${p.late}</td><td data-label="Waiting for review">${p.review}</td></tr>`).join('') +
       '</tbody></table></div>' : '<div class="lt-empty">Nothing pending.</div>';
   }
@@ -724,7 +793,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }).join('');
   }
 
-  // The document lists open this dialog too, while the "My letters" section is hidden.
+  // The document lists open this dialog too, while the section this is written in is hidden.
   document.body.appendChild($('ltDialog'));
 
   $('ltAssignForm').addEventListener('submit', ev => {
@@ -737,7 +806,7 @@ document.addEventListener('DOMContentLoaded', function() {
       $('ltAssignBtn').disabled = false;
       $('ltDocSearch').value = ''; $('ltNote').value = ''; $('ltPriority').value = 'Ordinary'; $('ltPriority').dispatchEvent(new Event('change'));
       $('ltIsDo').checked = false; $('ltRecvOn').value = today(); $('ltDiaryNo').value = '';
-      msg(res.message, true); view = 'all'; load();
+      view = 'assigned'; saved(res);
     }).withFailureHandler(err => { $('ltAssignBtn').disabled = false; msg(errText(err), false); })
       .assignLetter({ documentId: d.id, coordinator: $('ltCoord').value, dueDate: $('ltDue').value, note: $('ltNote').value,
         priority: $('ltPriority').value, receivedOn: $('ltRecvOn').value, receivedMode: $('ltRecvMode').value, isDo: $('ltIsDo').checked,
@@ -871,7 +940,7 @@ document.addEventListener('DOMContentLoaded', function() {
             </div></details>
           ${(data.despatchClerks || []).length && !i.isSchool ? `<label class="lt-full" id="ltEmailDespatchBox" style="flex-direction:row;font-weight:400;align-items:center;gap:6px"><input type="checkbox" id="ltEmailDespatch" checked> Email the letter(s) I wrote to ${e(data.despatchClerks.map(p => p.name).join(', '))} (Dispatch) for dispatch numbers</label>` : ''}
           <p class="lt-full lt-meta" style="margin:0"><span id="ltSavedNote">Each letter is saved on the website as a private draft linked to this letter. </span>${i.isReply
-            ? (i.isSchool && !i.ownOffice ? 'Your reply goes to DIET Chamba, who will accept it or return it with a comment.' : 'Your reply then waits in “My letters” (To review): press Close there to approve it for issue.')
+            ? (i.isSchool && !i.ownOffice ? 'Your reply goes to DIET Chamba, who will accept it or return it with a comment.' : 'Your reply then waits in To review: press Close there to approve it for issue.')
             : 'A Publisher can publish it if others should see it.'}</p>
         </div>
         <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltActBtn" hidden>${i.isReply ? 'Send reply' : 'Send for review'}</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div>
@@ -1428,7 +1497,7 @@ The Principal, GSSS Tissa"></textarea></label>
     $('ltRevForm').addEventListener('submit', ev => {
       ev.preventDefault();
       $('ltRevBtn').disabled = true;
-      staffRun().withSuccessHandler(res => { closeDialog(); msg(res.message, true); load(); })
+      staffRun().withSuccessHandler(res => { saved(res); })
         .withFailureHandler(err => { $('ltRevBtn').disabled = false; dlgMsg(errText(err), false); })
         .reviewLetterAction(i.id, decision, $('ltRevNote').value, $('ltRevOrders').value);
     });
@@ -1494,7 +1563,7 @@ The Principal, GSSS Tissa"></textarea></label>
         const notes = [res.message];
         const next = () => {
           const f = files.shift();
-          if (!f) { closeDialog(); msg(notes.join(' '), true); view = 'done'; load(); return; }
+          if (!f) { view = 'done'; saved({ message: notes.join(' ') }); return; }
           dlgMsg('Adding enclosure ' + f.name + '…', true);
           readFile(f).then(r => staffRun().withSuccessHandler(x => { notes.push(x.message); next(); })
             .withFailureHandler(err => { notes.push(f.name + ': ' + errText(err)); next(); })
@@ -1530,6 +1599,12 @@ The Principal, GSSS Tissa"></textarea></label>
       } catch (err) { busy = false; $('nlSend').disabled = false; dlgMsg(errText(err), false); }
     });
   }
+  function showCard(docId) {
+    const i = lists().review.find(x => x.docId === docId);
+    const b = i && $('ltList').querySelector('[data-id="' + CSS.escape(i.id) + '"]');
+    if (b) b.closest('article').scrollIntoView({ block: 'start' });
+  }
+
   // The "✍ New letter" item in the page's top menu.
   window.openNewLetter = function() {
     if (data) newLetterDialog(); else load(newLetterDialog);
@@ -1539,7 +1614,9 @@ The Principal, GSSS Tissa"></textarea></label>
     const nl = ev.target.closest('[data-newletter]');
     if (nl) { setTimeout(window.openNewLetter, 0); return; }
     const chip = ev.target.closest('[data-ltview]');
-    if (chip) { view = chip.dataset.ltview; render(); return; }
+    if (chip) { setView(chip.dataset.ltview); return; }
+    const regChip = ev.target.closest('[data-ltreg]');
+    if (regChip) { msg(''); reg = regChip.dataset.ltreg; render(); return; }
     const b = ev.target.closest('[data-lt]');
     if (!b) return;
     if (b.dataset.lt === 'cancel') { closeDialog(); return; }
@@ -1547,9 +1624,11 @@ The Principal, GSSS Tissa"></textarea></label>
     if (b.dataset.lt === 'email') { msg(''); emailDialog(b.dataset.doc); return; }
     if (b.dataset.lt === 'final') { msg(''); finalDialog(b.dataset.doc); return; }
     if (b.dataset.lt === 'diaryno-reg') { const d = (data.diary || []).find(x => x.docId === b.dataset.doc); if (d) { msg(''); diaryNoDialog(d); } return; }
+    if (b.dataset.lt === 'review') { setView('review'); showCard(b.dataset.doc); return; }
     const i = byId(b.dataset.id);
     if (!i) return;
     msg('');
+    if (b.dataset.lt === 'reply') { const f = LetterPage.find(i.docId); if (f) LetterActions.open('reply', f.d, f.list); return; }
     if (b.dataset.lt === 'act') actDialog(i);
     else if (b.dataset.lt === 'close' || b.dataset.lt === 'return') reviewDialog(i, b.dataset.lt);
     else if (b.dataset.lt === 'issue') issueDialog(i, b.dataset.doc);

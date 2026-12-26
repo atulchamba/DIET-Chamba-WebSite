@@ -371,6 +371,13 @@ function requireOfficeHead_() {
   return head;
 }
 
+/** Who may use the upload form's AI/OCR auto-fill: role holders and Office Heads. Returns the email. */
+function requireUploader_() {
+  const email = currentUser_();
+  const head = email ? officeHead_(email) : null;
+  return head ? head.email : requireRole_(['Uploader','Publisher','Administrator']).email;
+}
+
 /**
  * Office Heads: upload a document of their own office. payload: the same as saveDocument, plus
  * privacy { who, emails } for a Private one.
@@ -380,28 +387,42 @@ function saveOfficeDocument(payload) {
   const p = payload && typeof payload === 'object' ? payload : {};
   const vis = normaliseVisibility_(p.visibility, null);
   if (!vis) throw new Error('Choose All users or Private.');
-  // Only these are taken from the page: nothing is sent to the diary or to a coordinator from here.
+  // Coordinators and the diary are DIET's own: from any other office these are never taken, whatever
+  // the page sends. (assignLetter checks again that a DIET head may send the letter for action.)
+  const diet = head.office === OFFICE.DIET;
   return saveDocumentAs_({ email: head.email, role: 'Office Head', head: head }, {
     title: p.title, category: p.category, newCategoryRequest: p.newCategoryRequest, referenceNumber: p.referenceNumber,
     issueDate: p.issueDate, description: p.description, sender: p.sender, addressedTo: p.addressedTo,
-    data: p.data, fileName: p.fileName, mimeType: p.mimeType, visibility: vis, status: p.status,
-    privacy: p.privacy
+    data: p.data, fileName: p.fileName, mimeType: p.mimeType, newFileName: p.newFileName, visibility: vis, status: p.status,
+    visibleFrom: p.visibleFrom, visibleUntil: p.visibleUntil, privacy: p.privacy,
+    intervention: p.intervention, coordinator: diet ? p.coordinator : '',
+    emailCoordinator: diet && p.emailCoordinator === true, dueDate: p.dueDate, priority: p.priority,
+    emailDiaryClerk: diet && p.emailDiaryClerk === true
   });
 }
 
 /* ---------------- Staff area ---------------- */
 
-/** For the Staff area page of an Office Head: { name, isDiet, staff: [{ email, name, designation }] }, or null. */
+/**
+ * For the Users' area of an Office Head: { name, isDiet, staff: [{ email, name, designation }] } and
+ * the lists of the upload form (UploadUi.html), or null. Coordinators' contact details and the
+ * diary clerks go to DIET's heads only; the others get the names of the interventions.
+ */
 function officeForClient_(email) {
   const h = officeHead_(email);
-  return h ? { name: officeName_(h.office), isDiet: h.office === OFFICE.DIET, categories: getCategories_(),
+  if (!h) return null;
+  const diet = h.office === OFFICE.DIET;
+  return { name: officeName_(h.office), isDiet: diet, categories: getCategories_(),
+    interventions: diet ? getInterventions_() : getInterventions_().map(function(x) { return { name: x.name }; }),
+    coordinators: diet ? getCoordinators_() : [], clerks: diet ? { diary: clerks_().diary } : {},
     staff: officeStaff_(h.office).filter(function(p) { return p.email !== h.email; })
-      .map(function(p) { return { email: p.email, name: p.name, designation: p.designation }; }) } : null;
+      .map(function(p) { return { email: p.email, name: p.name, designation: p.designation }; }) };
 }
 
 /**
  * What the page needs to manage each document of the head's office:
- * { documentId: { status, visibility, who, emails, locked } }. locked: it cannot be opened to all users here.
+ * { documentId: { status, visibility, who, emails, locked, period } }. locked: it cannot be opened to all
+ * users here. period: "from ... until ..." when it is shown for a time only.
  */
 function officeControls_(email, documents) {
   const out = {};
@@ -421,6 +442,7 @@ function officeControls_(email, documents) {
     if (d.office !== h.office) return;
     const own = d.audience.indexOf(OFFICE.OWN) !== -1;
     out[d.id] = { status: d.status, visibility: d.visibility, locked: locked(d, {}),
+      period: [d.visibleFrom && 'from ' + d.visibleFrom, d.visibleUntil && 'until ' + d.visibleUntil].filter(Boolean).join(' '),
       who: !own ? (d.audience.length === 1 && d.audience[0] === DIET_GROUP ? 'staff' : 'groups')
         : d.officeTo === OFFICE.HEAD_ONLY ? 'head' : d.officeTo ? 'chosen' : 'staff',
       groups: d.audience.filter(function(g) { return g !== OFFICE.OWN; }),

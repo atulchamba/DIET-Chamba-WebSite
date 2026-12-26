@@ -343,7 +343,7 @@ function checkAccess(email) {
     lines.push(m.source === INTERVENTIONS_SOURCE ? 'Added automatically: their email is in the Interventions sheet.'
       : m.source === DIRECTORY_SOURCE ? 'Added automatically from the DEO directory.' : 'Added by an administrator.');
   }
-  if (access.letters) lines.push('Has a letter to act on, so can sign in for "My letters".');
+  if (access.letters) lines.push('Has a letter to act on, so can sign in to act on it.');
   if (!lines.length) {
     const inIv = interventionEmails_()[email];
     lines.push('Cannot sign in: not in the Staff sheet and has no letter to act on.' +

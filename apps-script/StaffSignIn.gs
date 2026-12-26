@@ -79,6 +79,7 @@ function staffApi_() {
     addPerson: addPerson, removePerson: removePerson, checkAccess: checkAccess,
     changePersonEmail: changePersonEmail,
     setOfficeHead: setOfficeHead, saveOfficeDocument: saveOfficeDocument, setOfficeDocument: setOfficeDocument,
+    getSiteForEdit: getSiteForEdit, getSiteVersion: getSiteVersion, saveSite: saveSite, saveSitePhoto: saveSitePhoto, getSitePhoto: getSitePhoto,
     changeStamp: changeStamp   // asked every 30 seconds by the staff pages (Fresh.gs)
   };
 }
@@ -307,7 +308,7 @@ function websiteApi_(req) {
 }
 
 /**
- * What the staff page asks for as it opens: its documents and "My letters". Read together, so each
+ * What the staff page asks for as it opens: its documents and the person's letters. Read together, so each
  * sheet is read once for both (Snapshot.gs). If one fails the sign-in still counts: the page then
  * asks for it itself and shows the problem.
  */
@@ -337,7 +338,7 @@ function staffPageName_(email) {
 function staffPageFor_(email, session, page) {
   const access = accessFor_(email);
   if (access.role && page !== 'members') return staffTemplate_('Admin', 'DIET Chamba | Administration', session);
-  // People with a letter to act on (Letters.gs) may open the Staff area for "My letters".
+  // People with a letter to act on (Letters.gs) may open the Staff area to act on it.
   if (access.role || access.groups.length || access.letters) return staffTemplate_('Members', 'DIET Chamba | Users’ area', session);
   return messagePage_('Access restricted',
     'Your Google account (' + email + ') is not registered for the users’ area. If you think it should be, please contact the website administrator.');

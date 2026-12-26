@@ -11,7 +11,8 @@
       site: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5.5 5 12.5 0 18M12 3c-5 5.5-5 12.5 0 18"/>',
       docs: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
       upload: '<path d="M12 16V4M7 9l5-5 5 5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>',
-      mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
+      saved: '<path d="M6 4h12v17l-6-4.5L6 21z"/>',
+      registers: '<path d="M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2zM5 18a2 2 0 0 1 2-2h12M9 8h6M9 12h6"/>',
       write: '<path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/>',
       folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
       staff: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/>',
@@ -93,9 +94,8 @@
       button.addEventListener('click', () => { item.click(); window.scrollTo(0, 0); });
       return { item: item, button: button };
     });
-    // My letters first, on both pages.
-    const letters = barItems.find(x => x.item.dataset.icon === 'mail');
-    if (letters) bar.prepend(letters.button);
+    // New letter first, on both pages.
+    bar.prepend(barItems.find(x => 'newletter' in x.item.dataset).button);
     // Home goes to the centre, as a round button; the public website after it.
     const home = barItems.find(x => 'home' in x.item.dataset).button;
     home.classList.add('homebtn');
@@ -151,10 +151,10 @@
       else if (focusButton) more.focus({ preventScroll: true });
     };
 
-    /** Marks the open section. "New letter" is an action, not a section, so it is never marked. */
+    /** Marks the open section. "New letter" and "Saved" are actions, not sections, so they are never marked. */
     window.markMenu = function(tab) {
       list.querySelectorAll('button.menuitem').forEach(b => {
-        const on = b.dataset.tab === tab && !('newletter' in b.dataset);
+        const on = b.dataset.tab === tab && !('newletter' in b.dataset) && !('saved' in b.dataset);
         mark(b, on);
         if (on) current = b;
       });

@@ -98,6 +98,9 @@ function doGetInner_(e) {
       .setMimeType(ContentService.MimeType.JSON);
   }
 
+  // The public website's pages and photos, as saved in Edit website (SiteEditor.gs).
+  if (/^(site|sitephoto)$/i.test(String((e && e.parameter && e.parameter.action) || ''))) return siteResponse_(e);
+
   // One sign-in link for everybody: staff go to administration, members to the Staff area.
   // Opening these pages needs a sign-in first (StaffSignIn.gs).
   // A reloaded staff page comes back here with its sign-in session (?s=..., put in the address
@@ -259,6 +262,7 @@ function getAdminData_() {
       manageCategories: role === 'Administrator',
       manageMembers: role === 'Administrator',
       manageInterventions: role === 'Administrator',
+      manageWebsite: role === 'Administrator',
       deleteDocuments: role === 'Administrator'
     },
     categories: getCategories_(),
@@ -360,10 +364,13 @@ function saveDocumentAs_(ctx, payload) {
     const hit = findIntervention_(payload.intervention);
     if (!hit) throw new Error('Select a valid intervention from the list.');
     interventionName = hit.name;
-    coordinatorName = hit.coordinator;
-    coordinatorDesignation = hit.designation;
-    coordinatorPhone = hit.phone;
-    coordinatorEmail = hit.email;
+    // The coordinators are DIET's: a school's or block office's document names none.
+    if (office === OFFICE.DIET) {
+      coordinatorName = hit.coordinator;
+      coordinatorDesignation = hit.designation;
+      coordinatorPhone = hit.phone;
+      coordinatorEmail = hit.email;
+    }
   }
   const chosenCoordinator = String(payload.coordinator || '').trim();
   if (chosenCoordinator && chosenCoordinator.toLowerCase() !== coordinatorName.toLowerCase()) {
@@ -452,7 +459,7 @@ function saveDocumentAs_(ctx, payload) {
 
     // Email the document to its coordinator when the person uploading left the box ticked. A
     // Publisher or Administrator also sends it to them for action (user, 21 Dec 2026), so it shows
-    // in "My letters": the coordinator's To do and the uploader's Assigned by me (Letters.gs).
+    // in the coordinator's To do and the uploader's Assigned by me (Letters.gs).
     let mailNote = '';
     if (payload.emailCoordinator === true && actorRole !== 'Uploader' && coordinatorName &&
         isValidEmail_(normaliseEmail_(coordinatorEmail)) && normaliseEmail_(coordinatorEmail) !== normaliseEmail_(actor)) {
@@ -464,7 +471,7 @@ function saveDocumentAs_(ctx, payload) {
         mailNote = ' Sent for action: ' + res.message;
       } catch (e) {
         ASSIGN_FROM_UPLOAD_ = null;
-        mailNote = ' It was not sent for action (' + e.message + '); use "Track a letter" in My letters.';
+        mailNote = ' It was not sent for action (' + e.message + '); press Assign on the document instead.';
       }
     }
     if (!mailNote && payload.emailCoordinator === true) {
@@ -2730,7 +2737,7 @@ function getMembersPageData_() {
   documents = attachReaderTrails_(documents, byId, function(d) { return !!visible[d.id]; }, email);
   documents = attachEnclosures_(documents, byId, function(d) { return !!visible[d.id]; }, email);
   if (!myGroups.length && !access.role) {
-    // Only here for letters to act on: the All users documents, and "My letters".
+    // Only here for letters to act on: the All users documents, and their letters.
     const cats = Array.from(new Set(documents.map(d => d.category).filter(Boolean))).sort();
     return { stamp: stamp, email: email, me: signedInDetails_(email), groups: [], categories: cats, documents: documents, canEditDirectory: false, lettersOnly: true };
   }
@@ -3215,7 +3222,8 @@ function validateDocumentPayload_(p) {
   if (!p || typeof p !== 'object') throw new Error('Invalid upload request.');
   if (!String(p.title || '').trim()) throw new Error('The subject is required.');
   if (String(p.title).length > 500) throw new Error('The subject is too long (500 characters at most).');
-  if (!String(p.category || '').trim()) throw new Error('Category is required.');
+  // "Ask for a new category" comes without one (saveDocumentAs_ files it under Miscellaneous).
+  if (!String(p.category || '').trim() && !String(p.newCategoryRequest || '').trim()) throw new Error('Category is required.');
   if (!String(p.data || '').trim()) throw new Error('Please select a file.');
   if (!String(p.fileName || '').trim()) throw new Error('File name is missing.');
   if (String(p.data).length > Math.ceil(APP.MAX_FILE_BYTES * 4 / 3) + 16) {
@@ -3276,7 +3284,7 @@ function validateFileType_(fileName, mime, bytes) {
  * to Gemini. The API key remains in Script Properties; suggestions require review.
  */
 function suggestDocumentMetadata(payload) {
-  const actor = requireRole_(['Uploader','Publisher','Administrator']).email;
+  const actor = requireUploader_();   // Office Heads too (Offices.gs)
   if (!payload || !payload.data) throw new Error('Select a document first.');
 
   const fileName = safeFileName_(payload.fileName || 'document');
@@ -3972,7 +3980,7 @@ function saveIntervention(name, coordinator, designation, phone, email, mode) {
     let message;
     let linked = [];
     if (index >= 0 && mode === 'add') {
-      throw new Error('"' + String(rows[index][0]).trim() + '" is already in the list. Use Edit on its row to choose the coordinator.');
+      throw new Error('"' + String(rows[index][0]).trim() + '" is already in the list. Use Edit below it to change the coordinator.');
     }
     if (index >= 0) {
       const target = sh.getRange(index + 2, 2, 1, 4);
@@ -3984,8 +3992,9 @@ function saveIntervention(name, coordinator, designation, phone, email, mode) {
       // Staff area and Google Drive search show who is responsible today. A letter where
       // someone chose a different coordinator by hand keeps that choice.
       const oldCoord = String(rows[index][1] || '').trim().toLowerCase();
+      // Documents of other offices name no coordinator: those are DIET's (Offices.gs).
       linked = updateLinkedDocuments_(r => String(r[20] || '').trim().toLowerCase() === ivName.toLowerCase() &&
-        (!String(r[21] || '').trim() || String(r[21] || '').trim().toLowerCase() === oldCoord),
+        officeOfRow_(r).office === OFFICE.DIET && (!String(r[21] || '').trim() || String(r[21] || '').trim().toLowerCase() === oldCoord),
         { 22: coordinator, 23: letterDetails.designation, 24: letterDetails.phone, 25: letterDetails.email });
       message = (coordinator ? 'Coordinator details updated for "' + ivName + '".' : '"' + ivName + '" now has no coordinator.') +
         (linked.length ? ' ' + linked.length + ' letter' + (linked.length === 1 ? '' : 's') + ' filed under it now show' +
@@ -3993,7 +4002,7 @@ function saveIntervention(name, coordinator, designation, phone, email, mode) {
     } else {
       appendTextRow_(sh, [name, coordinator, designation, phone, email]);
       audit_(actor, 'ADD_INTERVENTION', '', name + (coordinator ? ' -> ' + coordinator : ''));
-      message = coordinator ? 'Intervention added.' : '"' + name + '" was added. Use Edit on its row to choose its coordinator.';
+      message = coordinator ? '"' + name + '" was added with ' + coordinator + ' as its coordinator.' : '"' + name + '" was added. Use Edit below it to choose its coordinator.';
     }
     const lockWarning = existed ? '' : applySheetLocks_();
     lock.releaseLock();
@@ -4309,7 +4318,7 @@ function refreshAccessList_() {
     if (entry && m.group === DIET_GROUP) entry.g.push(OLD_DIET_GROUP);
     if (entry && m.group === 'DEOs' && m.block) entry.b = m.block;
   });
-  // Coordinators, block officers and schools with an unfinished letter may sign in for "My letters".
+  // Coordinators, block officers and schools with an unfinished letter may sign in to act on it.
   letterAssignees_().forEach(function(email) {
     const entry = add(email);
     if (entry) entry.l = 1;
@@ -4330,7 +4339,7 @@ function refreshAccessList_() {
 }
 
 /**
- * After a letter is marked to someone: they need "My letters" access only if they have no role,
+ * After a letter is marked to someone: they need access to sign in only if they have no role,
  * group or letter yet. Rebuilding the whole list on every assignment made "Send for action" slow.
  */
 function refreshAccessListFor_(email) {

@@ -9,9 +9,8 @@
     /* Page-specific additions to Theme.html */
     .msg{margin:var(--s-3) 0 0}
     #dImportErrors:empty{display:none}
-    .form .ofwide{grid-column:1/-1}
-    .form textarea{width:100%;min-width:0}
-    .whobox{display:grid;gap:var(--s-2);margin:0 0 var(--s-4)}
+    .whobox{display:grid;gap:var(--s-2)}
+    #ofdWho .whobox{margin:0 0 var(--s-4)}
     .whobox .checkline{display:flex;align-items:flex-start;gap:var(--s-2)}
     .whobox .checkline input{flex:none;margin-top:3px}
     .whopeople{display:grid;gap:var(--s-2);margin-left:var(--s-6);max-height:220px;overflow:auto}
@@ -33,11 +32,13 @@
       <div class="menu" id="menu" hidden>
         <nav class="menulist" id="tabs" aria-label="Menu" hidden>
           <div class="menuhead"><strong>More</strong></div>
-          <div class="menugroup" aria-label="Documents and letters">
-            <button type="button" class="menuitem active" data-tab="docsPanel" data-icon="home" data-bar="Home" data-home>Documents</button>
-            <button type="button" class="menuitem" data-tab="officePanel" id="officeTab" hidden data-icon="upload" data-hint="Add a document of your office">Upload document</button>
-            <button type="button" class="menuitem" data-tab="lettersPanel" data-icon="mail" data-bar="My letters">My letters</button>
-            <button type="button" class="menuitem" data-tab="lettersPanel" data-newletter data-icon="write" data-bar="New letter">New letter</button>
+          <div class="menugroup" aria-label="Daily work">
+            <button type="button" class="menuitem active" data-tab="docsPanel" data-icon="home" data-bar="Home" data-home>Documents and letters</button>
+            <button type="button" class="menuitem" data-tab="officePanel" id="officeTab" hidden data-icon="upload" data-bar="Upload">Upload document</button>
+            <!-- On a phone's bar for those without Upload; a computer has the Saved button above the list. -->
+            <button type="button" class="menuitem" data-tab="docsPanel" id="savedTab" data-saved data-icon="saved" data-bar="Saved">Saved documents</button>
+            <button type="button" class="menuitem" data-tab="docsPanel" data-newletter data-icon="write" data-bar="New letter">New letter</button>
+            <button type="button" class="menuitem" data-tab="registersPanel" data-registers hidden data-icon="registers" data-hint="Diary and Despatch registers">Registers and reports</button>
           </div>
           <div class="menugroup" aria-label="Lists">
             <button type="button" class="menuitem" data-tab="dirPanel" id="dirTab" hidden data-icon="list" data-hint="Schools and offices of each block">DEO directory</button>
@@ -108,45 +109,29 @@
     </section>
     <section id="officePanel" hidden>
       <div class="panel">
-        <h2>Upload a document of my office</h2>
-        <p class="meta" id="ofName"></p>
-        <form id="ofForm" autocomplete="off">
-          <div class="form">
-            <label class="ofwide">Subject *<input id="ofTitle" required maxlength="500"></label>
-            <label>Category *<select id="ofCategory" required></select></label>
-            <label>Reference number<input id="ofRef" maxlength="100"></label>
-            <label>Date on the document<input id="ofDate" type="date"></label>
-            <label>From<input id="ofFrom" maxlength="300"></label>
-            <label>To<input id="ofTo" maxlength="300"></label>
-            <label class="ofwide">Description<textarea id="ofDesc" maxlength="1500" rows="3"></textarea></label>
-            <label class="ofwide">File * <span class="meta">(up to 10 MB)</span><input id="ofFile" type="file" required accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.odt,.ods,.zip"></label>
-          </div>
-          <h3>Who can see it</h3>
-          <div id="ofWho"></div>
-          <div class="formactions">
-            <button type="submit" class="btn" value="Published">Upload and publish</button>
-            <button type="submit" class="btn secondary" value="Draft">Save as draft</button>
-          </div>
-        </form>
+        <?!= include_('UploadUi') ?>
         <p id="ofMsg" class="msg" role="status" aria-live="polite"></p>
       </div>
     </section>
-    <section id="lettersPanel" hidden>
+    <section id="registersPanel" hidden>
       <?!= include_('LettersUi') ?>
     </section>
     <section id="docsPanel">
+    <?!= include_('LettersTop') ?>
+    <div id="docsView">
     <div id="listTools"></div>
     <h2>Latest documents</h2>
     <div class="sectionhead">
       <div class="scope" role="group" aria-label="Which documents to show">
         <button type="button" data-scope="restricted" aria-pressed="false">Private</button>
-        <button type="button" data-scope="all" aria-pressed="true">All Documents</button>
+        <button type="button" data-scope="all" aria-pressed="true">All</button>
         <button type="button" data-scope="office" aria-pressed="false" id="officeScope" hidden>My office</button>
       </div>
       <span id="count" class="meta"></span>
     </div>
     <p id="docsMsg" class="msg ok" role="status" aria-live="polite"></p>
     <div id="docs" class="docs"><div class="empty">Loading documents…</div></div>
+    </div>
     </section>
   </main>
   <dialog id="officeDialog">
@@ -464,7 +449,7 @@ var ListTools = (function() {
     let canAssign = false;   // the DIET Principal, school heads and managers (Assign.gs)
     let scope = 'all';   // 'restricted' or 'all'
 
-    // "Private" shows the documents ticked for some; "All Documents" adds those for all users; "My office"
+    // "Private" shows the documents ticked for some; "All" adds those for all users; "My office"
     // is an Office Head's own office's, drafts too.
     function scopedDocs() { return scope === 'office' ? allDocs.filter(d => officeDocs[d.id]) : scope === 'all' ? allDocs : allDocs.filter(d => !d.isPublic); }
     function setScope(next) {
@@ -504,8 +489,8 @@ var ListTools = (function() {
             document.getElementById('dirTab').hidden = false;
             loadDirectory();
           }
-          // People who only have letters to act on start on "My letters".
-          if (data.lettersOnly) showTab('lettersPanel');
+          // People who only have letters to act on start on To do.
+          if (data.lettersOnly) LetterActions.start('todo');
         })
         .withFailureHandler(error => {
           if (quiet) return;   // the next try comes soon
@@ -540,6 +525,7 @@ var ListTools = (function() {
     }
 
     function renderDocs() {
+      LetterActions.bar();   // the number at All documents
       const docs = ListTools.apply(Saved.filter(scopedDocs()), d =>
         [d.title, d.category, d.intervention, d.coordinator, d.referenceNumber, d.description, d.sender, d.addressedTo, d.uploadedBy, d.uploaderEmail, d.issueDate].join(' '));
 
@@ -550,20 +536,20 @@ var ListTools = (function() {
           ${Saved.button(d)}${CardKit.serialHtml(d)}
           <div class="tags">${officeTags(d)}<span class="tag vis">${d.isPublic || (officeDocs[d.id] || {}).visibility === 'All users' ? 'All users' : 'Private'}</span>${d.category ? `<span class="tag">${esc(d.category)}</span>` : ''}${d.intervention ? `<span class="tag soft">${esc(d.intervention)}</span>` : ''}</div>
           <h3>${esc(d.title)}</h3>
-          <dl class="facts">${fact('Office', d.office)}${fact('Dated:', d.issueDate)}${fact('Ref. no.', d.referenceNumber)}${fact('From', d.sender)}${fact('To', d.addressedTo)}${fact('For', officeFor(d.id))}</dl>
+          <dl class="facts">${fact('Office', d.office)}${fact('Dated:', d.issueDate)}${fact('Ref. no.', d.referenceNumber)}${fact('From', d.sender)}${fact('To', d.addressedTo)}${fact('For', officeFor(d.id))}${fact('Shown', (officeDocs[d.id] || {}).period)}</dl>
           ${d.description ? `<p class="desc">${esc(d.description)}</p>` : ''}
-          ${canAssign ? LetterActions.withHtml(d.assigned) : ''}
+          ${LetterActions.html(d, canAssign ? d.assigned : [])}
           ${CardKit.trailHtml(d)}
           <div class="actions">
             <a class="btn" href="${esc(d.viewUrl)}" target="_blank" rel="noopener noreferrer" aria-label="View ${esc(d.title)} (opens in a new tab)">View</a>
             ${d.altUrl ? `<a class="btn secondary" href="${esc(d.altUrl)}" target="_blank" rel="noopener noreferrer">Alternate link</a>` : ''}
-            ${canAssign ? LetterActions.buttons(d, d.assigned).join('') : ''}
+            ${LetterActions.ownButtons(d).join('')}${canAssign ? LetterActions.buttons(d, d.assigned).join('') : ''}
             ${officeButtons(d.id)}
           </div>
           ${CardKit.uploaderHtml(d.uploadedBy, d.uploaderEmail, d.uploadedAt)}
         </article>`).join('') :
-        (Saved.emptyText(scopedDocs()) ? `<div class="empty">${Saved.emptyText(scopedDocs())}</div>` : scope === 'office' && !scopedDocs().length ? '<div class="empty">Your office has no documents yet. Press Upload document in the menu (on a phone, under More).</div>'
-          : scope === 'restricted' && !scopedDocs().length ? '<div class="empty">There are no Private documents for you yet. Press All Documents to see the ones for all users.</div>' : '<div class="empty">No documents to show. Try another keyword, category or date, or check back later.</div>');
+        (Saved.emptyText(scopedDocs()) ? `<div class="empty">${Saved.emptyText(scopedDocs())}</div>` : scope === 'office' && !scopedDocs().length ? '<div class="empty">Your office has no documents yet. Press Upload document in the menu (on a phone, Upload below).</div>'
+          : scope === 'restricted' && !scopedDocs().length ? '<div class="empty">There are no Private documents for you yet. Press All to see the ones for all users.</div>' : '<div class="empty">No documents to show. Try another keyword, category or date, or check back later.</div>');
     }
 
     function esc(value) {
@@ -578,6 +564,14 @@ var ListTools = (function() {
       const b = event.target.closest('button[data-scope]');
       if (b && b.dataset.scope !== scope) setScope(b.dataset.scope);
     });
+
+    // What the letters (LettersUi.html) need of this page.
+    const LetterPage = {
+      count: () => allDocs.length,
+      redraw: () => { if (firstLoadDone) renderDocs(); },
+      changed: () => load(true),
+      find: id => { const d = canAssign && allDocs.find(x => x.id === id); return d ? { d: d, list: d.assigned } : null; }
+    };
 
     // Assign, Reassign and Reply on a document (LettersUi.html).
     document.getElementById('docs').addEventListener('click', event => {
@@ -595,22 +589,25 @@ var ListTools = (function() {
     let office = null;       // { name, isDiet, categories, staff } for an Office Head, else null
     let officeDocs = {};     // document id -> { status, visibility, who, groups, emails, locked }
     let officeEditing = '';
+    let firstOfficeForm = true;
+    const WHO_FIRST = { visibility: 'Private', who: 'staff', emails: [] };   // what the upload form starts with
 
     function setOffice(data) {
       office = data.office || null;
       officeDocs = office ? data.officeDocs || {} : {};
       allDocs.forEach(d => { d.ownOffice = !!officeDocs[d.id]; });
       document.getElementById('officeTab').hidden = !office;
+      document.getElementById('savedTab').hidden = !!office;
       document.getElementById('officeScope').hidden = !office;
       if (!office && scope === 'office') scope = 'all';
       if (!office) return;
-      document.getElementById('ofName').textContent = 'These documents belong to ' + office.name + '.';
-      const cat = document.getElementById('ofCategory');
-      if (cat.options.length !== office.categories.length + 1) {
-        cat.innerHTML = '<option value="">Choose…</option>' + office.categories.map(c => `<option>${esc(c)}</option>`).join('');
-      }
-      const who = document.getElementById('ofWho');
-      if (!who.innerHTML) who.innerHTML = whoHtml('ofw', { visibility: 'Private', who: 'staff', emails: [] });
+      // Not while the person is filling the form in: the lists they are choosing from stay as they are.
+      if (!firstOfficeForm && !document.getElementById('officePanel').hidden) return;
+      const who = document.getElementById('uploadWho');
+      if (firstOfficeForm) { firstOfficeForm = false; who.innerHTML = whoHtml('ofw', WHO_FIRST); }
+      // DIET's heads also send letters to its coordinators and its Diary Clerk; other offices have none.
+      UploadForm.refresh({ categories: office.categories, interventions: office.interventions, coordinators: office.coordinators,
+        clerks: office.clerks, publish: true, letters: office.isDiet, officeName: office.name });
     }
     // The choices of "Who can see it". c: what is chosen now (one of officeDocs).
     function whoHtml(name, c) {
@@ -705,35 +702,31 @@ var ListTools = (function() {
         });
       } catch (err) { msg.textContent = err.message; }
     });
-    document.getElementById('ofForm').addEventListener('submit', ev => {
-      ev.preventDefault();
-      const val = id => document.getElementById(id).value.trim();
-      const msg = document.getElementById('ofMsg');
-      const buttons = document.querySelectorAll('#ofForm button');
-      const say = (text, ok) => { msg.textContent = text; msg.className = 'msg ' + (ok ? 'ok' : 'bad'); };
-      const file = document.getElementById('ofFile').files[0];
-      let w;
-      try { w = whoChosen(document.getElementById('ofWho')); } catch (err) { say(err.message, false); return; }
-      if (!file) { say('Choose the file.', false); return; }
-      if (file.size > 10 * 1024 * 1024) { say('The file is larger than 10 MB.', false); return; }
-      const status = ev.submitter && ev.submitter.value === 'Draft' ? 'Draft' : 'Published';
-      const lock = on => buttons.forEach(b => { b.disabled = on; });
-      lock(true); say('Uploading…', true);
-      const reader = new FileReader();
-      reader.onerror = () => { lock(false); say('The file could not be read.', false); };
-      reader.onload = () => staffRun().withSuccessHandler(res => {
-        lock(false);
-        document.getElementById('ofForm').reset();
-        document.getElementById('ofWho').innerHTML = whoHtml('ofw', { visibility: 'Private', who: 'staff', emails: [] });
-        say(res.message, true);
-        load(true);
-      }).withFailureHandler(err => { lock(false); say(err.message || String(err), false); }).saveOfficeDocument({
-        title: val('ofTitle'), category: val('ofCategory'), referenceNumber: val('ofRef'), issueDate: val('ofDate'),
-        sender: val('ofFrom'), addressedTo: val('ofTo'), description: val('ofDesc'),
-        fileName: file.name, mimeType: file.type, data: String(reader.result).split(',')[1],
-        visibility: w.visibility, privacy: w.privacy, status: status
-      });
-      reader.readAsDataURL(file);
+    // "Upload document": the same form as in Administration (UploadUi.html), for the head's own office.
+    const uploadSays = (text, ok) => {
+      const el = document.getElementById('ofMsg');
+      el.textContent = text; el.className = 'msg ' + (ok ? 'ok' : 'bad');
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
+    UploadForm.mount({
+      save: 'saveOfficeDocument', office: true,
+      who: {
+        chosen: () => whoChosen(document.getElementById('uploadWho')),
+        toPrivate() {
+          const all = document.querySelector('#uploadWho input[value=all]');
+          if (all.checked) document.querySelector('#uploadWho input[value=staff]').checked = true;
+        },
+        privateNote: 'The status is now Draft, and it is not open to all users, until you change them.',
+        reset() { document.getElementById('uploadWho').innerHTML = whoHtml('ofw', WHO_FIRST); }
+      },
+      showOk: text => uploadSays(text, true),
+      showError: error => uploadSays(error && error.message ? error.message : String(error), false),
+      uploaded: () => load(true),
+      cancelled() { document.getElementById('ofMsg').textContent = ''; showTab('docsPanel'); }
+    });
+    // For chosen people or the head alone: not emailed to a coordinator unless the head ticks it.
+    document.getElementById('uploadWho').addEventListener('change', ev => {
+      if (ev.target.type === 'radio') UploadForm.emailCoordinator(ev.target.value === 'all' || ev.target.value === 'staff');
     });
 
     // ---- DEO directory ----
@@ -746,7 +739,7 @@ var ListTools = (function() {
       markMenu(id);
       document.getElementById('docsPanel').hidden = id !== 'docsPanel';
       document.getElementById('dirPanel').hidden = id !== 'dirPanel';
-      document.getElementById('lettersPanel').hidden = id !== 'lettersPanel';
+      document.getElementById('registersPanel').hidden = id !== 'registersPanel';
       document.getElementById('officePanel').hidden = id !== 'officePanel';
     }
 
@@ -794,7 +787,7 @@ var ListTools = (function() {
       document.getElementById('dCount').textContent = list.length + ' of ' + dirEntries.length + ' entr' + (dirEntries.length === 1 ? 'y' : 'ies');
       document.getElementById('dRows').innerHTML = list.map(e => `<tr>
           <td data-label="Group">${esc(e.group)}</td><td data-label="Name" class="cellname">${esc(e.name)}</td><td data-label="School / Office">${esc(e.office)}</td><td data-label="Block">${esc(e.block)}</td>
-          <td data-label="UDISE">${esc(e.udise)}</td><td data-label="WhatsApp number">${esc(e.mobile)}${waChip(e.mobile)}</td><td data-label="Email">${esc(e.email)}</td>
+          <td data-label="UDISE">${esc(e.udise)}</td><td data-label="WhatsApp number">${phoneLinks(e.mobile, esc(e.mobile))}</td><td data-label="Email">${esc(e.email)}</td>
           <td data-label="Access"><span class="st ${statusClass(e.status)}">${esc(e.status || '')}</span><div class="st">by ${esc(e.enteredBy)}${e.updatedAt ? ', ' + esc(e.updatedAt) : ''}</div></td>
           <td data-label="" class="cellactions"><button type="button" class="btn secondary" data-edit="${esc(e.id)}">Edit</button>
               <button type="button" class="btn red" data-del="${esc(e.id)}">Remove</button></td>
@@ -975,7 +968,11 @@ var ListTools = (function() {
 
     document.getElementById('tabs').addEventListener('click', ev => {
       const b = ev.target.closest('button[data-tab]');
-      if (b && !b.hidden) { showTab(b.dataset.tab); setMenuOpen(false, true); }
+      if (!b || b.hidden) return;
+      // Documents and letters (Home) opens on All documents; Saved on the saved ones.
+      if ('home' in b.dataset || 'saved' in b.dataset) { LetterActions.start('docs'); Saved.show('saved' in b.dataset); }
+      showTab(b.dataset.tab);
+      setMenuOpen(false, true);
     });
 
     document.getElementById('dirForm').addEventListener('submit', saveEntry);

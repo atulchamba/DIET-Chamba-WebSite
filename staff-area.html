@@ -3,7 +3,7 @@
 <head>
   <!-- Made by tools/build-staff-pages.js from apps-script/Members.html. Do not edit: edit that file and run the tool. -->
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https:; connect-src https://script.google.com https://script.googleusercontent.com; frame-src https://drive.google.com https://docs.google.com blob:; form-action 'self' https://script.google.com; base-uri 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https:; connect-src https://script.google.com https://script.googleusercontent.com; frame-src 'self' https://drive.google.com https://docs.google.com blob:; form-action 'self' https://script.google.com; base-uri 'none'; object-src 'none'">
   <meta name="robots" content="noindex">
   <meta name="theme-color" content="#173b5f">
   <link rel="manifest" href="manifest.webmanifest">
@@ -14,7 +14,7 @@
   <base target="_top">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
-  <!-- DIET Chamba design system for the staff pages (Admin, Members, Index, "My letters").
+  <!-- DIET Chamba design system for the staff pages (Admin, Members and the letters).
      Included in each page's <head> with include_('Theme'). The public website's styles.css uses the
      same design tokens (the :root block below): change a colour or size in both files together.
      Presentation only: no class or id here is used by the scripts to decide anything. -->
@@ -180,7 +180,7 @@ header .hlogo{flex:0 0 auto;width:36px;height:36px;margin:0;border-radius:var(--
   .acct::before{content:"";position:fixed;z-index:39;left:0;top:0;bottom:0;width:var(--side-w);background:var(--n-0);border-right:1px solid var(--n-200)}
   #tabs[hidden]{display:block!important}
   .menulist{position:fixed;z-index:40;left:0;top:0;bottom:0;width:calc(var(--side-w) - 1px);padding:var(--s-5) var(--s-3);overflow-y:auto}
-  .menuhead,.menuhint,.tabbar{display:none}
+  .menuhead,.menuhint,.tabbar,.menulist .menuitem[data-saved]{display:none}
   .menugroup{display:flex;flex-direction:column;gap:2px}
   /* A line between groups; a group with nothing to show takes no space */
   .menugroup:not(:has(button:not([hidden]),a)){display:none}
@@ -211,6 +211,7 @@ header .hlogo{flex:0 0 auto;width:36px;height:36px;margin:0;border-radius:var(--
   .tabbar .active:not(.homebtn)::before{content:"";position:absolute;top:-1px;left:22%;right:22%;height:4px;border-radius:0 0 4px 4px;background:#f59e0b}
   .tabbar button:focus-visible,.tabbar a:focus-visible{outline-offset:-3px}
   .homebtn i{display:flex;align-items:center;justify-content:center;width:48px;height:48px;margin-top:-24px;border:3px solid var(--n-0);border-radius:50%;background:var(--fill);color:#fff;box-shadow:0 0 0 1px var(--n-200),var(--sh-sm)}
+  .tabbar .homebtn .menucount{top:-16px;left:calc(50% + 12px)}
   .tabbar .menucount{position:absolute;top:6px;left:calc(50% + 6px);min-width:18px;padding:0 5px;font-size:11px;line-height:18px}
   /* More: a full page above the bar */
   body:has(#tabs:not([hidden])){overflow:hidden}
@@ -464,7 +465,7 @@ th,td{text-align:left;padding:10px var(--s-4);border-bottom:1px solid var(--n-10
 td.cellname{font-weight:550;color:var(--n-900)}
 /* People, interventions and directory lists fit the width: long values wrap between words,
    emails anywhere (never letter by letter in a narrow column: below 900 px they become cards) */
-table.stack td{white-space:normal}
+table.stack td,table.stack th{white-space:normal}
 table.stack td[data-label="Email"] div{overflow-wrap:anywhere}
 table.stack td .tag{display:flex;width:max-content}
 td.cellactions{white-space:nowrap}
@@ -481,9 +482,7 @@ tbody tr:hover>td{background:var(--n-25)}
 tbody tr:last-child>td{border-bottom:0}
 .rowactions{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .rowactions select{height:var(--ctl-h-sm);min-height:var(--ctl-h-sm);font-size:var(--fs-sm)}
-.ivtable .ivrow td{border-bottom:0;padding-bottom:var(--s-1)}
-.ivtable .ivact td{padding-top:0;padding-bottom:var(--s-3)}
-.ivtable .ivact:hover>td,.ivtable .ivrow:hover>td{background:transparent}
+.ivtable .rowactions{margin-top:var(--s-2);font-weight:400}
 tr.docrow td{border-bottom:0;padding-bottom:6px}
 tr.actionrow td{padding-top:var(--s-1);padding-bottom:var(--s-3);background:var(--n-50);border-bottom:1px solid var(--n-200)}
 .st{font-size:var(--fs-xs);font-weight:600;color:var(--n-500)}
@@ -545,6 +544,9 @@ dialog.msgbox p,#errorDialog p{margin:0 0 var(--s-4)}
 .dropzone .note{margin:var(--s-2) 0 0}
 .dzactions{justify-content:center;margin-top:var(--s-4)}
 .dzactions .btn,.scanactions .btn{max-width:100%;height:auto;min-height:var(--ctl-h);padding-top:6px;padding-bottom:6px;line-height:1.3;white-space:normal;text-align:center}
+@media(max-width:400px){.dzactions .btn{padding-left:6px;padding-right:6px}}
+@media(max-width:340px){.dzactions .btn{font-size:var(--fs-xs)}}
+.dropzone .note.filebad{color:var(--danger-700);font-weight:600;overflow-wrap:anywhere}
 .scanpanel{margin-top:var(--s-3);padding:var(--s-4);border:1px solid var(--n-200);border-radius:var(--r-lg);background:var(--n-0)}
 .scanactions{margin-top:var(--s-3)}
 .thumbs{display:flex;flex-wrap:wrap;gap:var(--s-3);margin-top:var(--s-2)}
@@ -566,13 +568,17 @@ dialog.msgbox p,#errorDialog p{margin:0 0 var(--s-4)}
 .comboList li.none{color:var(--n-500);cursor:default;background:transparent}
 
 /* ================================================================== */
-/*  13. "My letters" (LettersUi)                                       */
+/*  13. Letters (LettersTop, LettersUi)                                 */
 /* ================================================================== */
 .lt-wrap{display:block}
-.lt-wrap>.sectionhead{margin-bottom:var(--s-1)}
-.lt-wrap>p.lt-meta{margin:0 0 var(--s-5)}
+.lt-wrap>h2{margin-bottom:var(--s-3)}
+/* What is waiting, above All documents: each part is a button that shows those letters */
+.lt-waiting{display:flex;flex-wrap:wrap;gap:0 var(--s-5);margin:0 0 var(--s-3);padding:var(--s-1) var(--s-4);border:1px solid var(--warning-200);border-left:4px solid #f59e0b;border-radius:var(--r-md);background:var(--warning-50)}
+.lt-waiting button{min-height:36px;padding:0;border:0;background:transparent;color:var(--warning-700);font:inherit;font-weight:650;text-align:left;cursor:pointer}
+.lt-waiting button::after{content:"";display:inline-block;width:7px;height:7px;margin-left:8px;border:solid currentColor;border-width:2px 2px 0 0;transform:translateY(-1px) rotate(45deg)}
+.lt-waiting button:hover{text-decoration:underline;text-underline-offset:3px}
 .lt-bar{display:flex;flex-direction:column;gap:var(--s-3);margin:0 0 var(--s-4)}
-.lt-group{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2)}
+.lt-group{display:flex;flex-flow:row wrap;align-items:center;gap:var(--s-2)}
 .lt-groupname{flex:0 0 96px;color:var(--n-600);font-size:var(--fs-sm);font-weight:650}
 @media(max-width:600px){.lt-groupname{flex-basis:100%}}
 .lt-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:var(--s-4)}
@@ -617,7 +623,7 @@ fieldset.lt-box{min-width:0}
 details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-moresum{display:block}
 .lt-finish{padding-top:var(--s-2)}
 .lt-form h3{margin:0;padding:0;border:0;font-size:var(--fs-sm)}
-#lettersPanel [hidden],#ltDialog [hidden],.lt-box [hidden],.lt-form [hidden]{display:none!important}
+#ltDialog [hidden],.lt-box [hidden],.lt-form [hidden]{display:none!important}
 /* Pop-up list of recipients ("Send to", "Copy to"): only the list in the middle scrolls. */
 .lt-pick{max-width:660px;width:calc(100% - 24px);max-height:92vh;padding:var(--s-5);overflow:hidden}
 .lt-pick[open]{display:flex;flex-direction:column;gap:var(--s-3)}
@@ -754,6 +760,8 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
   table.stack td[colspan]::before{content:none}
   table.stack td.cellname{display:block;padding:0 0 var(--s-2);margin-bottom:var(--s-1);border-bottom:1px solid var(--n-100);font-size:var(--fs-md)}
   table.stack td.cellname::before{content:none}
+  .ivtable td.cellname>div{white-space:normal;overflow:visible}
+  .ivtable .rowactions .btn{flex:1 1 0}
   table.stack td select{width:100%;min-width:0}
   table.stack td.cellactions{display:flex;gap:var(--s-2);padding-top:var(--s-3);white-space:normal}
   table.stack td.cellactions::before{content:none}
@@ -769,9 +777,8 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
     /* Page-specific additions to Theme.html */
     .msg{margin:var(--s-3) 0 0}
     #dImportErrors:empty{display:none}
-    .form .ofwide{grid-column:1/-1}
-    .form textarea{width:100%;min-width:0}
-    .whobox{display:grid;gap:var(--s-2);margin:0 0 var(--s-4)}
+    .whobox{display:grid;gap:var(--s-2)}
+    #ofdWho .whobox{margin:0 0 var(--s-4)}
     .whobox .checkline{display:flex;align-items:flex-start;gap:var(--s-2)}
     .whobox .checkline input{flex:none;margin-top:3px}
     .whopeople{display:grid;gap:var(--s-2);margin-left:var(--s-6);max-height:220px;overflow:auto}
@@ -820,11 +827,13 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
       <div class="menu" id="menu" hidden>
         <nav class="menulist" id="tabs" aria-label="Menu" hidden>
           <div class="menuhead"><strong>More</strong></div>
-          <div class="menugroup" aria-label="Documents and letters">
-            <button type="button" class="menuitem active" data-tab="docsPanel" data-icon="home" data-bar="Home" data-home>Documents</button>
-            <button type="button" class="menuitem" data-tab="officePanel" id="officeTab" hidden data-icon="upload" data-hint="Add a document of your office">Upload document</button>
-            <button type="button" class="menuitem" data-tab="lettersPanel" data-icon="mail" data-bar="My letters">My letters</button>
-            <button type="button" class="menuitem" data-tab="lettersPanel" data-newletter data-icon="write" data-bar="New letter">New letter</button>
+          <div class="menugroup" aria-label="Daily work">
+            <button type="button" class="menuitem active" data-tab="docsPanel" data-icon="home" data-bar="Home" data-home>Documents and letters</button>
+            <button type="button" class="menuitem" data-tab="officePanel" id="officeTab" hidden data-icon="upload" data-bar="Upload">Upload document</button>
+            <!-- On a phone's bar for those without Upload; a computer has the Saved button above the list. -->
+            <button type="button" class="menuitem" data-tab="docsPanel" id="savedTab" data-saved data-icon="saved" data-bar="Saved">Saved documents</button>
+            <button type="button" class="menuitem" data-tab="docsPanel" data-newletter data-icon="write" data-bar="New letter">New letter</button>
+            <button type="button" class="menuitem" data-tab="registersPanel" data-registers hidden data-icon="registers" data-hint="Diary and Despatch registers">Registers and reports</button>
           </div>
           <div class="menugroup" aria-label="Lists">
             <button type="button" class="menuitem" data-tab="dirPanel" id="dirTab" hidden data-icon="list" data-hint="Schools and offices of each block">DEO directory</button>
@@ -849,7 +858,8 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
       site: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5.5 5 12.5 0 18M12 3c-5 5.5-5 12.5 0 18"/>',
       docs: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
       upload: '<path d="M12 16V4M7 9l5-5 5 5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>',
-      mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
+      saved: '<path d="M6 4h12v17l-6-4.5L6 21z"/>',
+      registers: '<path d="M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2zM5 18a2 2 0 0 1 2-2h12M9 8h6M9 12h6"/>',
       write: '<path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/>',
       folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
       staff: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/>',
@@ -931,9 +941,8 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
       button.addEventListener('click', () => { item.click(); window.scrollTo(0, 0); });
       return { item: item, button: button };
     });
-    // My letters first, on both pages.
-    const letters = barItems.find(x => x.item.dataset.icon === 'mail');
-    if (letters) bar.prepend(letters.button);
+    // New letter first, on both pages.
+    bar.prepend(barItems.find(x => 'newletter' in x.item.dataset).button);
     // Home goes to the centre, as a round button; the public website after it.
     const home = barItems.find(x => 'home' in x.item.dataset).button;
     home.classList.add('homebtn');
@@ -989,10 +998,10 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
       else if (focusButton) more.focus({ preventScroll: true });
     };
 
-    /** Marks the open section. "New letter" is an action, not a section, so it is never marked. */
+    /** Marks the open section. "New letter" and "Saved" are actions, not sections, so they are never marked. */
     window.markMenu = function(tab) {
       list.querySelectorAll('button.menuitem').forEach(b => {
-        const on = b.dataset.tab === tab && !('newletter' in b.dataset);
+        const on = b.dataset.tab === tab && !('newletter' in b.dataset) && !('saved' in b.dataset);
         mark(b, on);
         if (on) current = b;
       });
@@ -1072,6 +1081,15 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
       button.title = on ? 'Remove from Saved' : 'Save on this device';
     }
 
+    /** Only the saved documents, or all of them. */
+    function show(on) {
+      if (on === only) return;
+      only = on;
+      toggle.classList.toggle('on', only);
+      toggle.setAttribute('aria-pressed', String(only));
+      changed();
+    }
+
     /** Puts the Saved button beside Search, after ListTools.mount(host). */
     function mount(host, onChange) {
       changed = onChange;
@@ -1081,12 +1099,7 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
       toggle.className = 'searchtoggle savedtoggle';
       toggle.innerHTML = ICON + 'Saved';
       toggle.setAttribute('aria-pressed', 'false');
-      toggle.addEventListener('click', () => {
-        only = !only;
-        toggle.classList.toggle('on', only);
-        toggle.setAttribute('aria-pressed', String(only));
-        changed();
-      });
+      toggle.addEventListener('click', () => show(!only));
       search.before(toggle);
     }
 
@@ -1108,6 +1121,7 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
 
     return {
       mount: mount,
+      show: show,
       /** The list to show: all of it, or only the saved ones while Saved is on. */
       filter: list => only ? list.filter(has) : list,
       /** The bookmark for a card. */
@@ -1175,66 +1189,962 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
     </section>
     <section id="officePanel" hidden>
       <div class="panel">
-        <h2>Upload a document of my office</h2>
-        <p class="meta" id="ofName"></p>
-        <form id="ofForm" autocomplete="off">
-          <div class="form">
-            <label class="ofwide">Subject *<input id="ofTitle" required maxlength="500"></label>
-            <label>Category *<select id="ofCategory" required></select></label>
-            <label>Reference number<input id="ofRef" maxlength="100"></label>
-            <label>Date on the document<input id="ofDate" type="date"></label>
-            <label>From<input id="ofFrom" maxlength="300"></label>
-            <label>To<input id="ofTo" maxlength="300"></label>
-            <label class="ofwide">Description<textarea id="ofDesc" maxlength="1500" rows="3"></textarea></label>
-            <label class="ofwide">File * <span class="meta">(up to 10 MB)</span><input id="ofFile" type="file" required accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.odt,.ods,.zip"></label>
+        <!-- "Upload a new document": the one upload form, shared by Admin.html and Members.html
+     (included by include_('UploadUi'), inside a <section>). Styles are in Theme.html.
+     data-for="roles": only on the Administration page; data-for="office": only for an Office Head. -->
+  <h2>Upload a new document</h2>
+  <p class="note" id="uploadOffice" hidden></p>
+  <form id="uploadForm">
+    <div class="grid">
+      <div class="field full">
+        <label for="file">Select file *</label>
+        <div id="dropzone" class="dropzone">
+          <p class="dzhint"><strong>Drag and drop a file here</strong>, or choose one:</p>
+          <input id="file" type="file" required multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.rtf,.odt,.ods,.odp,.jpg,.jpeg,.png,.gif,.webp,.zip,.mp3,.wav">
+          <p id="fileInfo" class="note" role="status" aria-live="polite"></p>
+          <div class="dzactions"><button type="button" class="btn gray" id="scanBtn">📷 Scan multi-page document</button></div>
+        </div>
+        <div id="scanPanel" class="scanpanel" hidden>
+          <strong>Join pages into one PDF</strong>
+          <p class="note" id="scanMsg"></p>
+          <div id="scanThumbs" class="thumbs"></div>
+          <div class="scanactions">
+            <button type="button" class="btn gray" id="scanCamera">📷 Take a photo</button>
+            <button type="button" class="btn gray" id="scanGallery">🖼 Add from gallery</button>
+            <button type="button" class="btn" id="scanMake" disabled>Create PDF</button>
+            <button type="button" class="btn gray" id="scanCancel">Cancel</button>
           </div>
-          <h3>Who can see it</h3>
-          <div id="ofWho"></div>
-          <div class="formactions">
-            <button type="submit" class="btn" value="Published">Upload and publish</button>
-            <button type="submit" class="btn secondary" value="Draft">Save as draft</button>
-          </div>
-        </form>
+          <input id="scanCameraInput" type="file" accept="image/*" capture="environment" hidden>
+          <input id="scanGalleryInput" type="file" accept="image/*" multiple hidden>
+        </div>
+      </div>
+      <div class="field full">
+        <label style="display:flex;align-items:flex-start;gap:8px;font-weight:500">
+          <input id="aiConsent" type="checkbox" style="margin-top:2px">
+          <span>I confirm that this document is non-confidential.</span>
+        </label>
+        <div id="aiStatus" class="ai-status" role="status" aria-live="polite" hidden></div>
+      </div>
+      <div class="field full">
+        <label for="title">Subject *</label>
+        <textarea id="title" rows="2" required maxlength="500" placeholder="The subject exactly as written in the document"></textarea>
+      </div>
+      <div class="field full">
+        <label for="fname">File Name</label>
+        <input id="fname" maxlength="80">
+      </div>
+      <div class="field">
+        <label for="category">Category *</label>
+        <select id="category" required></select>
+      </div>
+      <div class="field full" id="newCatField" hidden>
+        <label for="newCatRequest">New category you want *</label>
+        <input id="newCatRequest" maxlength="150" placeholder="Name of the category">
+        <span class="note">None of the categories fits? The document is filed under Miscellaneous now, and your request goes to the administrator. If they create the category, the document moves into it.</span>
+      </div>
+      <div class="field">
+        <label for="ref">Reference number</label>
+        <input id="ref" maxlength="100">
+      </div>
+      <div class="field">
+        <label for="date">Issue date</label>
+        <input id="date" type="date">
+      </div>
+      <div class="field">
+        <label for="addressedTo">Addressed to</label>
+        <input id="addressedTo" maxlength="300">
+      </div>
+      <div class="field">
+        <label for="sender">Sender</label>
+        <input id="sender" maxlength="300">
+      </div>
+      <div class="field">
+        <label for="intervention">Intervention</label>
+        <select id="intervention"><option value="">— Not set —</option></select>
+      </div>
+      <div class="field" id="coordinatorField">
+        <label for="coordinator">Coordinator</label>
+        <select id="coordinator"><option value="">— Not set —</option></select>
+        <span id="coordDetails" class="note"></span>
+        <label class="checkline" id="emailCoordLine" hidden><input type="checkbox" id="emailCoord" checked> <span id="emailCoordText">Email this document to the coordinator</span></label>
+      </div>
+      <div class="field" id="actionDueField" hidden>
+        <label for="actionDue">Action due by</label>
+        <input type="date" id="actionDue">
+        <span class="note">The letter is also sent to the coordinator for action, so it shows in their To do and your Assigned by me.</span>
+      </div>
+      <div class="field" id="actionPrioField" hidden>
+        <label for="actionPrio">Priority</label>
+        <select id="actionPrio"><option>Ordinary</option><option>Urgent</option><option>Immediate</option><option>Most Immediate</option><option>Time-bound</option></select>
+      </div>
+      <div class="field full" id="emailDiaryLine" hidden>
+        <label class="checkline"><input type="checkbox" id="emailDiary" checked> <span id="emailDiaryText">Email the Diary Clerk for a diary number</span></label>
+      </div>
+      <div class="field full">
+        <label for="description">Description</label>
+        <textarea id="description" maxlength="1500"></textarea>
+      </div>
+      <div class="field full">
+        <label for="enclFiles">Enclosures that came with this letter (optional)</label>
+        <input id="enclFiles" type="file" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.rtf,.odt,.ods,.odp,.jpg,.jpeg,.png,.gif,.webp,.zip">
+      </div>
+      <div class="field" data-publish-only data-for="roles">
+        <label for="visibility">Visibility</label>
+        <select id="visibility"><option>All users</option><option>Private</option></select>
+      </div>
+      <div class="field full" id="audienceField" hidden>
+        <span class="label">Who may open it (Private documents) *</span>
+        <div class="groupchecks" id="audienceChecks" role="group" aria-label="Groups that may open this document"></div>
+        <span class="note">Only the ticked groups see this document in the Users’ area. "Heads only" is the BPO, the BEEO, or the Principal, Headmaster or Head Teacher; they can still assign the letter to their own staff. "Concerned Coordinator" is the coordinator chosen above. Uploaders, Publishers and Administrators can always see it.</span>
+      </div>
+      <div class="field full" data-for="office">
+        <span class="label">Who can see it *</span>
+        <div id="uploadWho"></div>
+      </div>
+      <div class="field" data-publish-only>
+        <label for="status">Publication status</label>
+        <select id="status"><option>Published</option><option>Draft</option></select>
+      </div>
+      <div class="field" data-publish-only>
+        <label for="visFrom">Visible from (optional)</label>
+        <input id="visFrom" type="datetime-local">
+      </div>
+      <div class="field" data-publish-only>
+        <label for="visUntil">Visible until (optional)</label>
+        <input id="visUntil" type="datetime-local">
+      </div>
+    </div>
+    <div class="formactions">
+      <button class="btn" id="uploadBtn" type="submit">Upload document</button>
+      <button class="btn gray" id="uploadCancel" type="button">Cancel</button>
+    </div>
+  </form>
+<script>
+// The upload form, one for both pages: Administration (saveDocument) and an Office Head's
+// Upload document in the Users' area (saveOfficeDocument). Change it here only. The page tells
+// UploadForm.mount() what is its own: how it saves, "who can see it" and where messages go.
+// Needs the page's staffRun() and esc(). Server: saveDocumentAs_ (Code.gs), saveOfficeDocument (Offices.gs).
+const UploadForm = (function() {
+  const form = document.getElementById('uploadForm');
+  let page = null;    // what mount() was given
+  let data = {};      // what refresh() was given
+  let people = {};    // coordinators by name in small letters
+  let aiRequestNumber = 0;
+  const manuallyEditedFields = new Set();
+  function val(id) { return document.getElementById(id).value; }
+
+  /**
+   * p: { save: name of the server function, office: true for an Office Head,
+   *      who: { chosen() -> part of the payload (throws a plain message), toPrivate(), privateNote, reset() },
+   *      showOk(text), showError(error), uploaded(), cancelled() }
+   */
+  function mount(p) {
+    page = p;
+    form.closest('section').querySelectorAll('[data-for]').forEach(el => { el.hidden = el.dataset.for !== (p.office ? 'office' : 'roles'); });
+  }
+
+  /**
+   * d: { categories, interventions, coordinators, clerks, publish: may publish,
+   *      letters: letters go to DIET's coordinators and diary from here, officeName }
+   */
+  function refresh(d) {
+    data = d;
+    const categories = data.categories || [];
+    const category = document.getElementById('category');
+    const currentCategory = category.value;
+    category.innerHTML = (page.office ? '<option value="">Choose…</option>' : '') +
+      categories.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('') +
+      `<option value="${NEW_CATEGORY}">Other: ask for a new category…</option>`;
+    if (currentCategory && (categories.includes(currentCategory) || currentCategory === NEW_CATEGORY)) category.value = currentCategory;
+    updateNewCategoryField();
+
+    // One entry per coordinator (the most complete record wins), used by the Coordinator lists.
+    // data.coordinators also has people whose row in the Interventions sheet has no intervention.
+    people = {};
+    (data.coordinators || []).map(c => ({ coordinator: c.name, designation: c.designation, phone: c.phone, email: c.email }))
+      .concat(data.interventions || []).forEach(i => {
+      const key = String(i.coordinator || '').trim().toLowerCase();
+      if (!key) return;
+      const score = [i.designation, i.phone, i.email].filter(Boolean).length;
+      if (!people[key] || score > people[key].score) {
+        people[key] = { name: i.coordinator, designation: i.designation, phone: i.phone, email: i.email, score: score };
+      }
+    });
+
+    const up = document.getElementById('intervention');
+    const keepUp = up.value;
+    up.innerHTML = interventionOptions('');
+    if ((data.interventions || []).some(i => i.name === keepUp)) up.value = keepUp;
+    const coordPick = document.getElementById('coordinator');
+    const keepCoord = coordPick.value;
+    coordPick.innerHTML = coordinatorOptions('');
+    setCoordinator('coordinator', 'coordDetails', keepCoord || coordinatorFor(up.value));
+
+    form.querySelectorAll('[data-publish-only]').forEach(el => {
+      el.hidden = !data.publish || (!!el.dataset.for && el.dataset.for !== (page.office ? 'office' : 'roles'));
+    });
+    document.getElementById('coordinatorField').hidden = !data.letters;
+    document.getElementById('uploadOffice').hidden = !data.officeName;
+    document.getElementById('uploadOffice').textContent = data.officeName ? 'This document will belong to ' + data.officeName + '.' : '';
+    updateEmailDiary();
+  }
+
+  // The category list's last choice: file under Miscellaneous and ask the administrator for a new one.
+  const NEW_CATEGORY = '__new_category__';
+  function updateNewCategoryField() {
+    const asking = document.getElementById('category').value === NEW_CATEGORY;
+    document.getElementById('newCatField').hidden = !asking;
+    document.getElementById('newCatRequest').required = asking;
+  }
+
+  // ---- Intervention and coordinator (also used by "Edit document details" in Admin.html) ----
+  // Every coordinator in the Interventions list, once each, for the Coordinator choices.
+  function coordinatorOptions(selected) {
+        const names = Object.keys(people).sort().map(k => people[k].name);
+    let html = '<option value="">— Not set —</option>' +
+      names.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
+    if (selected && !names.some(n => n.toLowerCase() === selected.toLowerCase())) {
+      html += `<option value="${esc(selected)}">${esc(selected)} (no longer in the list)</option>`;
+    }
+    return html;
+  }
+
+  function personDetails(name) {
+    const p = people[String(name || '').trim().toLowerCase()];
+    return p ? [p.designation, p.phone, p.email].filter(Boolean).join(' · ') : '';
+  }
+
+  // Shows a coordinator in a Coordinator list (and their contact details below it).
+  function setCoordinator(selectId, detailsId, name) {
+    const select = document.getElementById(selectId);
+    const match = Array.from(select.options).find(o => o.value && o.value.toLowerCase() === String(name || '').toLowerCase());
+    select.value = match ? match.value : '';
+    document.getElementById(detailsId).textContent = personDetails(select.value);
+    if (selectId === 'coordinator') updateEmailCoord();
+  }
+
+  // "Email this document to <coordinator>" shows only when the chosen coordinator has an email.
+  function updateEmailCoord() {
+    const p = people[String(val('coordinator') || '').trim().toLowerCase()];
+    const line = document.getElementById('emailCoordLine');
+    line.hidden = !data.letters || !(p && p.email);
+    if (p && p.email) document.getElementById('emailCoordText').textContent = 'Email this document to ' + p.name + ' (' + p.email + ') when I upload it';
+    // Publishers and Administrators also send it for action (Letters.gs assignLetter).
+    const track = !line.hidden && !!data.publish && document.getElementById('emailCoord').checked;
+    document.getElementById('actionDueField').hidden = !track;
+    document.getElementById('actionPrioField').hidden = !track;
+    const due = document.getElementById('actionDue');
+    if (track && !due.value) {
+      const d = new Date(Date.now() + 7 * 86400000);
+      due.value = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    }
+    if (track) document.getElementById('emailCoordText').textContent += ' and send it to them for action';
+  }
+
+  // "Email the Diary Clerk ..." shows when someone in Staff has "Diary" in their designation.
+  function updateEmailDiary() {
+    const list = data.letters ? (data.clerks || {}).diary || [] : [];
+    document.getElementById('emailDiaryLine').hidden = !list.length;
+    if (list.length) document.getElementById('emailDiaryText').textContent = 'Email ' +
+      list.map(p => p.name === p.email ? p.email : p.name + ' (Diary, ' + p.email + ')').join(', ') + ' for a diary number when I upload it';
+  }
+
+  function interventionOptions(selected) {
+    const list = data.interventions || [];
+    let html = '<option value="">— Not set —</option>' +
+      list.map(i => `<option value="${esc(i.name)}">${esc(i.name)}</option>`).join('');
+    if (selected && !list.some(i => i.name === selected)) {
+      html += `<option value="${esc(selected)}">${esc(selected)} (no longer in the list)</option>`;
+    }
+    return html;
+  }
+
+  function coordinatorFor(name) {
+    const hit = (data.interventions || []).find(i => i.name === name);
+    return hit ? hit.coordinator : '';
+  }
+
+  // ---- AI/OCR auto-fill ----
+  const AI_DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+  function setAiStatus(message, kind) {
+    const el = document.getElementById('aiStatus');
+    el.textContent = message;
+    el.hidden = !message;   // shown only while there is something to say about the chosen file
+    el.className = 'ai-status' + (kind ? ' ' + kind : '');
+  }
+
+  function analyseSelectedFile(file) {
+    const requestNumber = ++aiRequestNumber;
+    if (!file) {
+      setAiStatus('');
+      return;
+    }
+    const mime = file.type || mimeFromName(file.name);
+    if (!['application/pdf', AI_DOCX, 'image/jpeg', 'image/png', 'image/webp'].includes(mime)) {
+      setAiStatus('The AI cannot read this type of file. Please fill in the details by hand; the file can still be uploaded.');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setAiStatus('This file exceeds the 10 MB AI/OCR limit. Enter metadata manually or select a smaller file.', 'error');
+      return;
+    }
+    if (mime === AI_DOCX && file.size > 3 * 1024 * 1024) {
+      setAiStatus('The AI cannot read a Word file larger than 3 MB. Please fill in the details by hand, or save it as PDF and choose that.');
+      return;
+    }
+
+    if (!document.getElementById('aiConsent').checked) {
+      setAiStatus('Tick the box above if this document is non-confidential, and the AI will read it and fill in the details. Otherwise fill them in by hand.');
+      return;
+    }
+
+    setAiStatus('Reading document with AI/OCR… Please wait. The upload has not started yet.');
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (requestNumber !== aiRequestNumber) return;
+      staffRun()
+        .withSuccessHandler(result => {
+          if (requestNumber !== aiRequestNumber) return;
+          applyAiMetadata(result || {});
+          setAiStatus(((result && result.message) || 'AI/OCR suggestions are ready. Please verify every field.') +
+            ' ' + page.who.privateNote, 'success');
+        })
+        .withFailureHandler(error => {
+          if (requestNumber !== aiRequestNumber) return;
+          setAiStatus((error && error.message ? error.message : String(error)) + ' You may continue by entering the details manually.', 'error');
+        })
+        .suggestDocumentMetadata({
+          fileName: file.name,
+          mimeType: mime,
+          data: String(reader.result).split(',')[1]
+        });
+    };
+    reader.onerror = () => {
+      if (requestNumber === aiRequestNumber) setAiStatus('Could not read the selected file. Please try again.', 'error');
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function applyAiMetadata(data) {
+    const mapping = [
+      ['title','title'], ['category','category'], ['ref','referenceNumber'],
+      ['date','issueDate'], ['description','description'],
+      ['addressedTo','addressedTo'], ['sender','sender'], ['intervention','intervention'],
+      ['fname','fileName']
+    ];
+    mapping.forEach(([elementId, key]) => {
+      if (manuallyEditedFields.has(elementId)) return;   // never overwrite what the user typed
+      const el = document.getElementById(elementId);
+      const value = String(data[key] || '');
+      if (elementId === 'category' || elementId === 'intervention') {
+        const option = Array.from(el.options).find(o => o.value && o.value.toLowerCase() === value.toLowerCase());
+        if (option) el.value = option.value;
+        else if (elementId === 'intervention') el.value = '';   // no clear match: leave it for review
+      } else {
+        el.value = value;   // an empty suggestion clears an old AI value
+      }
+    });
+    // Anything the AI has filled in must be checked before it can be seen by others.
+    page.who.toPrivate();
+    document.getElementById('status').value = 'Draft';
+    if (!manuallyEditedFields.has('coordinator')) {
+      setCoordinator('coordinator', 'coordDetails', coordinatorFor(document.getElementById('intervention').value));
+    }
+    updateNewCategoryField();
+  }
+
+  // ---- Upload ----
+  function uploadFile(event) {
+    event.preventDefault();
+    const file = document.getElementById('file').files[0];
+    if (!file) return;
+    if (file.size > 10 * 1024 * 1024) {
+      page.showError({message:'Maximum file size is 10 MB.'});
+      return;
+    }
+    const askingCategory = val('category') === NEW_CATEGORY;
+    if (askingCategory && !val('newCatRequest').trim()) {
+      page.showError({message:'Enter the name of the new category you want, or choose a category from the list.'});
+      return;
+    }
+
+    let who;   // { visibility, audience } or { visibility, privacy }: this page's own choice
+    try { who = page.who.chosen(); } catch (err) { page.showError(err); return; }
+
+    const button = document.getElementById('uploadBtn');
+    button.disabled = true;
+    button.textContent = 'Uploading…';
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const payload = Object.assign({
+        title:val('title'), category:askingCategory ? '' : val('category'), referenceNumber:val('ref'),
+        newCategoryRequest:askingCategory ? val('newCatRequest').trim() : '',
+        issueDate:val('date'), description:val('description'),
+        status:val('status'),
+        visibleFrom:val('visFrom'), visibleUntil:val('visUntil'),
+        addressedTo:val('addressedTo'), sender:val('sender'), intervention:val('intervention'),
+        coordinator:val('coordinator'),
+        emailCoordinator:!document.getElementById('emailCoordLine').hidden && document.getElementById('emailCoord').checked,
+        emailDiaryClerk:!document.getElementById('emailDiaryLine').hidden && document.getElementById('emailDiary').checked,
+        dueDate:val('actionDue'), priority:val('actionPrio'),
+        newFileName:val('fname'),
+        fileName:file.name, mimeType:file.type || mimeFromName(file.name),
+        data:reader.result.split(',')[1]
+      }, who);
+
+      const enclosureFiles = Array.from(document.getElementById('enclFiles').files || []);
+      staffRun()
+        .withSuccessHandler(result => {
+          page.showOk(result.message + (enclosureFiles.length ? ' Adding ' + enclosureFiles.length + ' enclosure(s)…' : ''));
+          if (enclosureFiles.length && result.id) {
+            uploadEnclosures(result.id, enclosureFiles, notes => { page.showOk(result.message + ' ' + notes.join(' ')); page.uploaded(); });
+          }
+          resetUploadForm();
+          button.disabled = false;
+          button.textContent = 'Upload document';
+          page.uploaded();
+        })
+        .withFailureHandler(error => {
+          page.showError(error);
+          button.disabled = false;
+          button.textContent = 'Upload document';
+        })
+        [page.save](payload);
+    };
+    reader.onerror = () => {
+      page.showError({message:'Could not read the selected file.'});
+      button.disabled = false;
+      button.textContent = 'Upload document';
+    };
+    reader.readAsDataURL(file);
+  }
+
+  // Empties the upload form (after an upload, or on Cancel).
+  function resetUploadForm() {
+    document.getElementById('uploadForm').reset();
+    page.who.reset();
+    updateNewCategoryField();
+    document.getElementById('coordDetails').textContent = '';
+    updateEmailCoord();
+    updateEmailDiary();
+    document.getElementById('fileInfo').textContent = '';
+    document.getElementById('fileInfo').classList.remove('filebad');
+    manuallyEditedFields.clear();
+    aiRequestNumber++;   // an AI reply still on its way is ignored
+    setAiStatus('');
+  }
+
+  function mimeFromName(name) {
+    const ext = name.split('.').pop().toLowerCase();
+    return ({
+      pdf:'application/pdf',doc:'application/msword',
+      docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      xls:'application/vnd.ms-excel',
+      xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      ppt:'application/vnd.ms-powerpoint',
+      pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      txt:'text/plain',csv:'text/csv',rtf:'application/rtf',
+      odt:'application/vnd.oasis.opendocument.text',
+      ods:'application/vnd.oasis.opendocument.spreadsheet',
+      odp:'application/vnd.oasis.opendocument.presentation',
+      jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',gif:'image/gif',webp:'image/webp',
+      zip:'application/zip',mp3:'audio/mpeg',wav:'audio/wav'
+    })[ext] || 'application/octet-stream';
+  }
+
+  // Uploads enclosure files one by one under a letter; done(messages) at the end.
+  function uploadEnclosures(parentId, files, done) {
+    const list = Array.from(files || []);
+    const notes = [];
+    const next = () => {
+      const f = list.shift();
+      if (!f) { done(notes); return; }
+      if (f.size > 10 * 1024 * 1024) { notes.push(f.name + ': larger than 10 MB, not added.'); next(); return; }
+      const reader = new FileReader();
+      reader.onload = () => staffRun()
+        .withSuccessHandler(res => { notes.push(res.message); next(); })
+        .withFailureHandler(err => { notes.push(f.name + ': ' + (err && err.message ? err.message : err)); next(); })
+        .addEnclosure({ parentId: parentId, data: reader.result.split(',')[1], fileName: f.name,
+          mimeType: f.type || mimeFromName(f.name), title: f.name.replace(/\.[^.]+$/, '') });
+      reader.onerror = () => { notes.push(f.name + ': could not be read.'); next(); };
+      reader.readAsDataURL(f);
+    };
+    next();
+  }
+
+  // Why this file cannot be uploaded, or ''. The server checks again (validateFileType_).
+  let fileRefused = '';
+  function fileProblem(f) {
+    const ext = f.name.includes('.') ? '.' + f.name.split('.').pop().toLowerCase() : '';
+    if (!document.getElementById('file').accept.split(',').includes(ext)) {
+      return '"' + f.name + '" cannot be uploaded: this type of file is not accepted. Use PDF, Word, Excel, PowerPoint, a photo (JPG, PNG), text, ZIP or audio (MP3, WAV).';
+    }
+    if (f.size > 10 * 1024 * 1024) {
+      return '"' + f.name + '" is too large (' + (f.size / 1048576).toFixed(1) + ' MB). The most is 10 MB.' +
+        (isImageFile(f) ? ' Use "Scan multi-page document" below: it makes photos smaller.' : '');
+    }
+    return '';
+  }
+
+  document.getElementById('uploadForm').addEventListener('submit', uploadFile);
+  document.getElementById('file').addEventListener('change', event => {
+    const files = Array.from(event.target.files || []);
+    if (files.length > 1) { handleMultipleFiles(files); return; }   // offers to join them into one PDF
+    fileRefused = files[0] ? fileProblem(files[0]) : '';
+    if (fileRefused) event.target.value = '';
+    analyseSelectedFile(fileRefused ? null : files[0]);
+  });
+  document.getElementById('aiConsent').addEventListener('change', () => {
+    if (document.getElementById('aiConsent').checked) analyseSelectedFile(document.getElementById('file').files[0]);
+    else { aiRequestNumber++; analyseSelectedFile(document.getElementById('file').files[0]); }
+  });
+  [['title','input'],['category','change'],['ref','input'],['date','change'],['description','input'],
+   ['addressedTo','input'],['sender','input'],['intervention','change'],['fname','input'],['coordinator','change']].forEach(([id,eventName]) => {
+    document.getElementById(id).addEventListener(eventName, () => manuallyEditedFields.add(id));
+  });
+
+  // Choosing an intervention fills in its coordinator; any other coordinator can then be chosen.
+  document.getElementById('category').addEventListener('change', updateNewCategoryField);
+  document.getElementById('emailCoord').addEventListener('change', updateEmailCoord);
+  document.getElementById('coordinator').addEventListener('change', () => {
+    document.getElementById('coordDetails').textContent = personDetails(val('coordinator'));
+    updateEmailCoord();
+  });
+  document.getElementById('intervention').addEventListener('change', () => {
+    manuallyEditedFields.delete('coordinator');
+    setCoordinator('coordinator', 'coordDetails', coordinatorFor(val('intervention')));
+  });
+
+  // ---- Drag and drop for the upload form ----
+  (function setupDropzone() {
+    const zone = document.getElementById('dropzone');
+    const input = document.getElementById('file');
+    const info = document.getElementById('fileInfo');
+
+    function describe() {
+      const f = input.files && input.files[0];
+      info.classList.toggle('filebad', !!fileRefused);
+      if (fileRefused) { info.textContent = fileRefused; return; }
+      if (!f) { info.textContent = ''; return; }
+      const size = f.size >= 1048576 ? (f.size / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(f.size / 1024)) + ' KB';
+      info.textContent = 'Selected: ' + f.name + ' (' + size + ')';
+    }
+    input.addEventListener('change', describe);
+
+    ['dragenter', 'dragover'].forEach(name => zone.addEventListener(name, event => {
+      event.preventDefault();
+      zone.classList.add('over');
+    }));
+    ['dragleave', 'drop'].forEach(name => zone.addEventListener(name, event => {
+      event.preventDefault();
+      zone.classList.remove('over');
+    }));
+    zone.addEventListener('drop', event => {
+      const files = event.dataTransfer && event.dataTransfer.files;
+      if (!files || !files.length) return;
+      if (files.length > 1) { handleMultipleFiles(Array.from(files)); return; }
+      try {
+        const transfer = new DataTransfer();
+        transfer.items.add(files[0]);
+        input.files = transfer.files;
+      } catch (e) {
+        info.textContent = 'Your browser could not accept the dropped file. Please use the Choose file button.';
+        return;
+      }
+      input.dispatchEvent(new Event('change', { bubbles: true }));   // also triggers AI/OCR if consent is ticked
+      if (files.length > 1) info.textContent += ' Only the first file was used: please upload one document at a time.';
+    });
+
+    // A file dropped outside the zone must not make the browser leave this page.
+    ['dragover', 'drop'].forEach(name => window.addEventListener(name, event => { if (form.offsetParent) event.preventDefault(); }));
+  })();
+
+  // A dropdown you can type into to search. The original <select> stays in the page (hidden) so
+  // all other code keeps working: setting select.value or changing its options updates the box.
+  function makeSearchable(selectId, placeholder) {
+    const select = document.getElementById(selectId);
+    if (!select) return;
+
+    const wrap = document.createElement('div');
+    wrap.className = 'combo';
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'comboInput';
+    input.id = selectId + 'Search';
+    input.autocomplete = 'off';
+    input.placeholder = placeholder || 'Type to search…';
+    input.setAttribute('role', 'combobox');
+    input.setAttribute('aria-autocomplete', 'list');
+    input.setAttribute('aria-expanded', 'false');
+    const list = document.createElement('ul');
+    list.className = 'comboList';
+    list.setAttribute('role', 'listbox');
+    list.hidden = true;
+
+    const label = document.querySelector('label[for="' + selectId + '"]');
+    if (label) label.setAttribute('for', input.id);
+    select.parentNode.insertBefore(wrap, select);
+    wrap.appendChild(input);
+    wrap.appendChild(list);
+    wrap.appendChild(select);
+    select.hidden = true;
+
+    let active = -1;
+
+    function selectedText() {
+      const option = select.options[select.selectedIndex];
+      return option && option.value ? option.textContent : '';
+    }
+    function close() { list.hidden = true; input.setAttribute('aria-expanded', 'false'); active = -1; }
+    function open() { list.hidden = false; input.setAttribute('aria-expanded', 'true'); }
+    function highlight(items) {
+      items.forEach((li, i) => li.classList.toggle('active', i === active));
+      if (items[active]) items[active].scrollIntoView({ block: 'nearest' });
+    }
+    function render(filter) {
+      const q = String(filter || '').trim().toLowerCase();
+      const options = Array.from(select.options).filter(o => !q ? true : (o.value && o.textContent.toLowerCase().indexOf(q) !== -1));
+      list.innerHTML = '';
+      active = -1;
+      if (!options.length) {
+        const li = document.createElement('li');
+        li.className = 'none';
+        li.textContent = 'No match';
+        list.appendChild(li);
+        return;
+      }
+      options.forEach(o => {
+        const li = document.createElement('li');
+        li.setAttribute('role', 'option');
+        li.dataset.value = o.value;
+        li.textContent = o.textContent;
+        if (o.value === select.value) li.classList.add('sel');
+        li.addEventListener('mousedown', ev => { ev.preventDefault(); choose(o.value); });
+        list.appendChild(li);
+      });
+    }
+    function choose(value) {
+      const changed = select.value !== value;
+      select.value = value;
+      input.value = selectedText();
+      close();
+      if (changed) select.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    function refresh() {
+      input.value = selectedText();
+      if (!list.hidden) render('');
+    }
+
+    input.addEventListener('focus', () => { input.select(); render(''); open(); });
+    input.addEventListener('click', () => { if (list.hidden) { render(''); open(); } });
+    input.addEventListener('input', () => { render(input.value); open(); });
+    input.addEventListener('keydown', ev => {
+      const items = Array.from(list.querySelectorAll('li:not(.none)'));
+      if (ev.key === 'ArrowDown') {
+        ev.preventDefault();
+        if (list.hidden) { render(''); open(); return; }
+        active = Math.min(active + 1, items.length - 1);
+        highlight(items);
+      } else if (ev.key === 'ArrowUp') {
+        ev.preventDefault();
+        active = Math.max(active - 1, 0);
+        highlight(items);
+      } else if (ev.key === 'Enter') {
+        ev.preventDefault();   // never submit the form from this box
+        if (!list.hidden) {
+          if (active >= 0 && items[active]) choose(items[active].dataset.value);
+          else if (items.length === 1) choose(items[0].dataset.value);
+        }
+      } else if (ev.key === 'Escape') {
+        input.value = selectedText();
+        close();
+      }
+    });
+    input.addEventListener('blur', () => setTimeout(() => { input.value = selectedText(); close(); }, 120));
+
+    // Keep the box in step when other code sets .value, replaces the options, or the form is reset.
+    const valueDescriptor = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+    Object.defineProperty(select, 'value', {
+      configurable: true,
+      get() { return valueDescriptor.get.call(select); },
+      set(v) { valueDescriptor.set.call(select, v); refresh(); }
+    });
+    new MutationObserver(refresh).observe(select, { childList: true, subtree: true });
+    const form = select.closest('form');
+    if (form) form.addEventListener('reset', () => setTimeout(refresh, 0));
+    refresh();
+  }
+
+  // ---- Take photos / join several images into ONE PDF (all done in this browser, nothing extra is uploaded) ----
+  const scanner = { pages: [], busy: false };
+
+  function isImageFile(f) {
+    return /^image[/]/.test(f.type) || /\.(jpe?g|png|webp|gif)$/i.test(f.name);
+  }
+
+  // Puts one file into the upload form, exactly as if it had been chosen.
+  function useSingleFile(file, note) {
+    const input = document.getElementById('file');
+    const info = document.getElementById('fileInfo');
+    try {
+      const transfer = new DataTransfer();
+      transfer.items.add(file);
+      input.files = transfer.files;
+    } catch (e) {
+      info.textContent = 'Your browser could not accept this file. Please use the Choose file button.';
+      return;
+    }
+    input.dispatchEvent(new Event('change', { bubbles: true }));   // also starts AI/OCR if consent is ticked
+    if (note && !fileRefused) info.textContent += ' ' + note;
+  }
+
+  // Several files were chosen or dropped: ask whether to join them into one PDF.
+  function handleMultipleFiles(files) {
+    const input = document.getElementById('file');
+    const images = files.filter(isImageFile);
+    if (images.length === files.length) {
+      input.value = '';
+      document.getElementById('fileInfo').textContent = '';
+      openScanner(images);
+    } else {
+      useSingleFile(files[0], 'Only photos can be joined into one PDF. Please upload PDFs and other files one at a time; the first file was used.');
+    }
+  }
+
+  function openScanner(files) {
+    const panel = document.getElementById('scanPanel');
+    panel.hidden = false;
+    addScanFiles(files || []);
+    panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  function addScanFiles(files) {
+    files.forEach(f => scanner.pages.push({ file: f, url: URL.createObjectURL(f) }));
+    renderScanner();
+  }
+
+  function closeScanner() {
+    scanner.pages.forEach(p => URL.revokeObjectURL(p.url));
+    scanner.pages = [];
+    document.getElementById('scanPanel').hidden = true;
+    renderScanner();
+  }
+
+  function renderScanner() {
+    const n = scanner.pages.length;
+    document.getElementById('scanMsg').textContent = n
+      ? 'You have ' + n + ' page' + (n === 1 ? '' : 's') + '. Take or add more pages if needed, put them in order, then create one PDF.'
+      : 'No pages yet. Take a photo, or add images from your gallery.';
+    document.getElementById('scanThumbs').innerHTML = scanner.pages.map((p, i) =>
+      `<div class="thumb"><img src="${p.url}" alt="Page ${i + 1}">
+        <div class="thumbbar"><span>${i + 1}</span>
+          <button type="button" data-scan="up" data-i="${i}" ${i === 0 ? 'disabled' : ''} aria-label="Move earlier">◀</button>
+          <button type="button" data-scan="down" data-i="${i}" ${i === n - 1 ? 'disabled' : ''} aria-label="Move later">▶</button>
+          <button type="button" data-scan="del" data-i="${i}" aria-label="Remove page">✕</button>
+        </div></div>`).join('');
+    const make = document.getElementById('scanMake');
+    make.disabled = scanner.busy || n < 1;
+    make.textContent = n > 1 ? 'Join ' + n + ' pages into one PDF' : 'Create PDF';
+  }
+
+  // Reads one image, applies the camera's rotation, shrinks it and returns JPEG bytes.
+  async function imageToJpeg(file, maxSide, quality) {
+    let source = null;
+    let tempUrl = null;
+    let width, height;
+    try {
+      source = await createImageBitmap(file, { imageOrientation: 'from-image' });
+      width = source.width;
+      height = source.height;
+    } catch (e) {
+      source = null;
+    }
+    if (!source) {
+      tempUrl = URL.createObjectURL(file);
+      source = await new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error('Could not read the image "' + file.name + '".'));
+        img.src = tempUrl;
+      });
+      width = source.naturalWidth;
+      height = source.naturalHeight;
+    }
+    const scale = Math.min(1, maxSide / Math.max(width, height));
+    const cw = Math.max(1, Math.round(width * scale));
+    const ch = Math.max(1, Math.round(height * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = cw;
+    canvas.height = ch;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, cw, ch);
+    ctx.drawImage(source, 0, 0, cw, ch);
+    if (source.close) source.close();
+    if (tempUrl) URL.revokeObjectURL(tempUrl);
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
+    if (!blob) throw new Error('Could not process the image "' + file.name + '".');
+    return { bytes: new Uint8Array(await blob.arrayBuffer()), width: cw, height: ch };
+  }
+
+  // Builds a PDF with one A4 page per image (portrait or landscape to suit the photo).
+  function buildPdf(images) {
+    const enc = new TextEncoder();
+    const chunks = [];
+    const offsets = [];
+    let length = 0;
+    function push(part) {
+      const bytes = typeof part === 'string' ? enc.encode(part) : part;
+      chunks.push(bytes);
+      length += bytes.length;
+    }
+    function startObject(n) { offsets[n] = length; push(n + ' 0 obj\n'); }
+
+    const count = images.length;
+    push('%PDF-1.4\n');
+    push(new Uint8Array([0x25, 0xE2, 0xE3, 0xCF, 0xD3, 0x0A]));
+    startObject(1);
+    push('<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+    const kids = images.map((_, i) => (3 + 3 * i) + ' 0 R').join(' ');
+    startObject(2);
+    push('<< /Type /Pages /Kids [' + kids + '] /Count ' + count + ' >>\nendobj\n');
+
+    images.forEach((img, i) => {
+      const pageNo = 3 + 3 * i, imgNo = 4 + 3 * i, contentNo = 5 + 3 * i;
+      const landscape = img.width > img.height;
+      const pw = landscape ? 841.89 : 595.28;
+      const ph = landscape ? 595.28 : 841.89;
+      const s = Math.min(pw / img.width, ph / img.height);
+      const dw = img.width * s, dh = img.height * s;
+      const dx = (pw - dw) / 2, dy = (ph - dh) / 2;
+      const content = 'q ' + dw.toFixed(2) + ' 0 0 ' + dh.toFixed(2) + ' ' + dx.toFixed(2) + ' ' + dy.toFixed(2) + ' cm /Im0 Do Q';
+
+      startObject(pageNo);
+      push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + pw + ' ' + ph + '] /Resources << /XObject << /Im0 ' + imgNo +
+        ' 0 R >> >> /Contents ' + contentNo + ' 0 R >>\nendobj\n');
+      startObject(imgNo);
+      push('<< /Type /XObject /Subtype /Image /Width ' + img.width + ' /Height ' + img.height +
+        ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + img.bytes.length + ' >>\nstream\n');
+      push(img.bytes);
+      push('\nendstream\nendobj\n');
+      startObject(contentNo);
+      push('<< /Length ' + content.length + ' >>\nstream\n' + content + '\nendstream\nendobj\n');
+    });
+
+    const total = 3 + 3 * count;   // entry 0 (free) plus objects 1 .. 2 + 3 * count
+    const xrefStart = length;
+    let xref = 'xref\n0 ' + total + '\n0000000000 65535 f \n';
+    for (let n = 1; n < total; n++) xref += String(offsets[n]).padStart(10, '0') + ' 00000 n \n';
+    push(xref);
+    push('trailer\n<< /Size ' + total + ' /Root 1 0 R >>\nstartxref\n' + xrefStart + '\n%%EOF\n');
+    return new Blob(chunks, { type: 'application/pdf' });
+  }
+
+  async function makeScanPdf() {
+    if (scanner.busy || !scanner.pages.length) return;
+    scanner.busy = true;
+    const msg = document.getElementById('scanMsg');
+    renderScanner();
+    try {
+      let pdfBlob = null;
+      // Try a good quality first; if the PDF would exceed the 10 MB limit, shrink the pages and try again.
+      const attempts = [[1700, 0.8], [1400, 0.7], [1100, 0.6], [900, 0.5]];
+      for (let a = 0; a < attempts.length && !pdfBlob; a++) {
+        const jpegs = [];
+        for (let i = 0; i < scanner.pages.length; i++) {
+          msg.textContent = 'Preparing page ' + (i + 1) + ' of ' + scanner.pages.length + (a ? ' (making the file smaller)' : '') + '…';
+          jpegs.push(await imageToJpeg(scanner.pages[i].file, attempts[a][0], attempts[a][1]));
+        }
+        const blob = buildPdf(jpegs);
+        if (blob.size <= 9.5 * 1024 * 1024) pdfBlob = blob;
+      }
+      if (!pdfBlob) throw new Error('These pages are too large even after shrinking them. Please use fewer pages.');
+
+      const t = new Date();
+      const pad = n => String(n).padStart(2, '0');
+      const name = 'Scan_' + t.getFullYear() + pad(t.getMonth() + 1) + pad(t.getDate()) + '_' + pad(t.getHours()) + pad(t.getMinutes()) + '.pdf';
+      const pdfFile = new File([pdfBlob], name, { type: 'application/pdf' });
+      closeScanner();
+      useSingleFile(pdfFile, 'Created from your photos. Check the details below, then upload.');
+    } catch (err) {
+      msg.textContent = 'Could not create the PDF: ' + (err && err.message ? err.message : err);
+    } finally {
+      scanner.busy = false;
+      renderScanner();
+    }
+  }
+
+  document.getElementById('scanBtn').addEventListener('click', () => openScanner([]));
+  document.getElementById('scanCamera').addEventListener('click', () => document.getElementById('scanCameraInput').click());
+  document.getElementById('scanGallery').addEventListener('click', () => document.getElementById('scanGalleryInput').click());
+  ['scanCameraInput', 'scanGalleryInput'].forEach(id => {
+    document.getElementById(id).addEventListener('change', event => {
+      const files = Array.from(event.target.files || []).filter(isImageFile);
+      event.target.value = '';
+      if (files.length) addScanFiles(files);
+    });
+  });
+  document.getElementById('scanThumbs').addEventListener('click', event => {
+    const button = event.target.closest('button[data-scan]');
+    if (!button) return;
+    const i = Number(button.dataset.i);
+    const pages = scanner.pages;
+    if (button.dataset.scan === 'del') {
+      URL.revokeObjectURL(pages[i].url);
+      pages.splice(i, 1);
+    } else if (button.dataset.scan === 'up' && i > 0) {
+      [pages[i - 1], pages[i]] = [pages[i], pages[i - 1]];
+    } else if (button.dataset.scan === 'down' && i < pages.length - 1) {
+      [pages[i + 1], pages[i]] = [pages[i], pages[i + 1]];
+    }
+    renderScanner();
+  });
+  document.getElementById('scanCancel').addEventListener('click', closeScanner);
+  document.getElementById('scanMake').addEventListener('click', makeScanPdf);
+
+  // Cancel: nothing is uploaded; the form is emptied and the page shows its list again.
+  document.getElementById('uploadCancel').addEventListener('click', () => {
+    if (document.getElementById('uploadBtn').disabled) return;   // an upload is already on its way
+    closeScanner();
+    resetUploadForm();
+    page.cancelled();
+    window.scrollTo(0, 0);
+  });
+
+  makeSearchable('intervention', 'Type to search interventions…');
+  makeSearchable('coordinator', 'Type to search coordinators…');
+
+  return { mount, refresh, makeSearchable, uploadEnclosures, coordinatorOptions, interventionOptions,
+    coordinatorFor, setCoordinator, personDetails, people: () => people,
+    // Leave the "email the coordinator" box to the person: off until they tick it.
+    emailCoordinator: on => { document.getElementById('emailCoord').checked = on; updateEmailCoord(); } };
+})();
+</script>
+
         <p id="ofMsg" class="msg" role="status" aria-live="polite"></p>
       </div>
     </section>
-    <section id="lettersPanel" hidden>
-      <!-- "My letters": shared by Admin.html and Members.html (included by include_('LettersUi')).
-     Needs the page's staffRun() and esc(). Server side: Letters.gs. -->
-<!-- Styles for this part are in Theme.html ("My letters"). -->
+    <section id="registersPanel" hidden>
+      <!-- Letters: shared by Admin.html and Members.html (included by include_('LettersUi') in the section
+     "Registers and reports"). The markup here is that section; the letters a person works on are on the
+     first page, "Documents and letters" (LettersTop.html). The script below is for both.
+     Needs the page's staffRun(), esc() and LetterPage. Server side: Letters.gs. -->
+<!-- Styles for this part are in Theme.html ("Letters"). -->
 
 <div class="lt-wrap">
-  <div class="sectionhead"><h2>My letters</h2><span id="ltCount" class="lt-meta"></span></div>
-  <p class="lt-meta">Letters assigned to you for action, and letters you assigned that wait for your review. Report what was done and upload the letter(s) you wrote: your reply to the sender and/or letters to block or school officials.</p>
-  <div id="ltTrack" hidden>
-    <details class="lt-box" id="ltTrackBox">
-      <summary><strong>Track a letter: send it to a coordinator for action</strong></summary>
-      <form id="ltAssignForm" class="lt-form" style="margin-top:10px">
-        <label class="lt-full">Letter *<input id="ltDocSearch" list="ltDocList" placeholder="Type to find the letter by subject or reference" required></label>
-        <datalist id="ltDocList"></datalist>
-        <label>Coordinator *<select id="ltCoord" required></select></label>
-        <label>Diary No. <span class="lt-meta">(from the office diary)</span><input id="ltDiaryNo" maxlength="60" placeholder="e.g. 1234"></label>
-        <label>Received on<input id="ltRecvOn" type="date"></label>
-        <label>Received by<select id="ltRecvMode"></select></label>
-        <label style="flex-direction:row;font-weight:400;align-items:center;gap:6px;align-self:end"><input type="checkbox" id="ltIsDo"> D.O. letter (separate diary)</label>
-        <label>Priority<select id="ltPriority"></select></label>
-        <label>Due date *<input id="ltDue" type="date" required></label>
-        <p class="lt-full lt-meta" style="margin:0" id="ltPrioHint"></p>
-        <label class="lt-full">Orders / note for the coordinator<textarea id="ltNote" maxlength="1000" placeholder="Optional. Verbal orders can be written here in one line, e.g. “Principal: send the data to SPD by 24 Dec.”"></textarea></label>
-        <div class="lt-full"><button class="btn" type="submit" id="ltAssignBtn">Send for action</button></div>
-      </form>
-    </details>
-  </div>
-  <div class="lt-bar" id="ltBar"></div>
-  <p id="ltMsg" class="lt-msg" role="status" aria-live="polite"></p>
-  <div id="ltList" class="lt-list"><div class="lt-empty">Loading letters…</div></div>
+  <h2>Registers and reports</h2>
+  <div class="lt-bar" id="ltRegBar"></div>
+  <p id="ltRegMsg" class="lt-msg" role="status" aria-live="polite"></p>
+  <div id="ltRegList" class="lt-list"><div class="lt-empty">Loading…</div></div>
 </div>
 
 <dialog id="ltDialog"><div id="ltDialogBody"></div></dialog>
 
 <script>
 // Keeps the staff pages up to date without Reload (user, 21 Dec 2026: a letter sent for action did
-// not show in the coordinator's "My letters" until they refreshed). Every 30 seconds while the page
+// not show in the coordinator's list until they refreshed). Every 30 seconds while the page
 // is in view it asks the server one quick question, "when was anything last saved?" (changeStamp,
 // Fresh.gs), and each list that is older than that reads itself again. Shared by Admin and Members.
 window.StaffFresh = window.StaffFresh || (function() {
@@ -1290,9 +2200,16 @@ function renderLetterTrail(steps, opts) {
   }).join('') + '</ol>';
 }
 
-// Assign or Reassign, and Reply, on the documents of a list (Manage documents, Staff area).
-// LetterActions.open is set below, once the page has loaded.
+// What the document lists show and offer for a letter (Manage documents, Staff area): who it is with,
+// Assign or Reassign, and Reply. open, own, ownButtons, start and bar are set below, once the page has loaded.
 window.LetterActions = {
+  own: () => [], ownButtons: () => [], bar: () => {},
+  start: v => { LetterActions.first = v; },   // asked for before the script below has run
+  // The lines of one document: the person's own work on it first, then who else has it.
+  html: (d, list) => {
+    const own = LetterActions.own(d);
+    return LetterActions.withHtml(own.concat((list || []).filter(x => !own.some(o => o.id === x.id))));
+  },
   // "With <name> · due ..." lines, and the buttons of one document. Once a letter is with someone
   // there is no Assign, only Reassign (until action is reported). Reply is always there; an office
   // reply takes the letter off the coordinator (user, 25 Dec 2026; unassignForReply_, Assign.gs).
@@ -1306,7 +2223,8 @@ window.LetterActions = {
 // Runs once the page's own script (staffRun, esc) has loaded.
 document.addEventListener('DOMContentLoaded', function() {
   let data = null;
-  let view = 'todo';
+  let view = LetterActions.first || 'docs';   // the button pressed on the first page: docs, todo, review, issue, assigned or done
+  let reg = '';         // the one pressed in Registers and reports: all, overdue, people, diary or register
   let docsByLabel = {};
   const $ = id => document.getElementById(id);
   const e = v => esc(v);
@@ -1326,10 +2244,19 @@ document.addEventListener('DOMContentLoaded', function() {
   const addDays = n => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
   const prioOptions = sel => (data.priorities || PRIORITIES).map(x => `<option${x === (sel || 'Ordinary') ? ' selected' : ''}>${e(x)}</option>`).join('');
 
+  const inRegisters = () => !$('ltRegList').closest('section').hidden;
   function msg(text, ok) {
-    const el = $('ltMsg');
+    const el = $(inRegisters() ? 'ltRegMsg' : 'ltMsg');
     el.textContent = text || '';
     el.className = 'lt-msg' + (text ? (ok ? ' ok' : ' bad') : '');
+  }
+  // After a dialog saved something: say so at the top, and read the letters and the documents again.
+  function saved(res) {
+    closeDialog();
+    msg(res.message, true);
+    $(inRegisters() ? 'ltRegMsg' : 'ltMsg').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    load();
+    LetterPage.changed();
   }
   function errText(err) { return err && err.message ? err.message : String(err); }
 
@@ -1342,15 +2269,21 @@ document.addEventListener('DOMContentLoaded', function() {
       loading = false;
       if (quiet && busy()) return;   // the person started something meanwhile: the next check reads again
       const open = quiet ? openBoxes() : null;
+      if (!data) msg('');   // an earlier try may have failed
       data = d;
       render();
+      showOnDocuments();
       if (open) reopenBoxes(open);
       if (after) after();
     })
       .withFailureHandler(err => {
         loading = false;
         if (quiet) return;
-        $('ltList').innerHTML = '<div class="lt-empty">' + e(errText(err)) + '</div>';
+        if (data) return;   // the letters read before stay
+        const text = 'Your letters could not be read: ' + errText(err);
+        $('ltMsg').textContent = text;   // on the first page, whichever button is pressed
+        $('ltMsg').className = 'lt-msg bad';
+        $('ltList').innerHTML = $('ltRegList').innerHTML = '<div class="lt-empty">' + e(text) + '</div>';
       })
       .getMyLetters();
   }
@@ -1367,15 +2300,15 @@ document.addEventListener('DOMContentLoaded', function() {
     return (h ? h.textContent : '') + '|' + (sum ? sum.textContent.split('(')[0].trim() : '');
   };
   function openBoxes() {
-    return new Set(Array.from($('ltList').querySelectorAll('details[open]')).map(boxKey));
+    return new Set(Array.from(document.querySelectorAll('#ltList details[open],#ltRegList details[open]')).map(boxKey));
   }
   function reopenBoxes(keys) {
-    $('ltList').querySelectorAll('details').forEach(d => { if (keys.has(boxKey(d))) d.open = true; });
+    document.querySelectorAll('#ltList details,#ltRegList details').forEach(d => { if (keys.has(boxKey(d))) d.open = true; });
   }
 
   // Letters sent to me, and changes others make, appear by themselves (StaffFresh above).
   StaffFresh.watch(stamp => {
-    if (!data || loading || stamp === String(data.stamp || '') || busy()) return;
+    if (loading || busy() || (data && stamp === String(data.stamp || ''))) return;
     load(null, true);
   });
 
@@ -1395,40 +2328,99 @@ document.addEventListener('DOMContentLoaded', function() {
     };
   }
 
+  const chip = (attr, key, label, on) =>
+    `<button type="button" class="lt-chip${on ? ' on' : ''}" data-${attr}="${key}" aria-pressed="${on}">${label}</button>`;
+  const many = (n, one, more) => n + ' ' + (n === 1 ? one : more);
+  const sorted = list => list.slice().sort((a, b) => (b.overdue - a.overdue) || (rank(a) - rank(b)) || String(a.dueIso).localeCompare(String(b.dueIso)));
+
   function render() {
+    // All documents is the page's own list; every other button shows letters in its place.
+    $('ltView').hidden = view === 'docs';
+    $('docsView').hidden = view !== 'docs';
+    if (!data) { if (view !== 'docs' && !$('ltList').innerHTML) $('ltList').innerHTML = '<div class="lt-empty">Loading letters…</div>'; return; }
     const L = lists();
     const jobs = clerkJobs();
-    // Three groups: the person's own work, the whole office and the registers. Most people have the
-    // first one only, and then its name is not shown.
-    const own = [['todo', 'To do'], ['review', 'To review'], ['assigned', 'Assigned by me'], ['done', 'Done']];
-    if (L.issue.length) own.splice(2, 0, ['issue', 'To issue']);
-    const groups = [['My work', own]];
-    if (data.isManager) groups.push(['Whole office', [['all', 'All letters'], ['overdue', 'Overdue'], ['people', 'By coordinator']]]);
-    // The diary and despatch coordinator (and Publishers / Administrators) keep the two registers.
-    if (data.isManager || data.isClerk) {
-      const noDy = (data.diary || []).filter(d => !d.no).length;
-      const toIssue = (data.register || []).filter(d => !d.issued).length;
-      groups.push(['Registers', [['diary', 'Diary' + (noDy ? ' (' + noDy + ' without no.)' : '')], ['register', 'Despatch' + (toIssue ? ' (' + toIssue + ' to issue)' : '')]]]);
-    }
-    const chip = ([k, label]) =>
-      `<button type="button" class="lt-chip${view === k ? ' on' : ''}" data-ltview="${k}" aria-pressed="${view === k}">${label}${k === 'people' || k === 'register' || k === 'diary' ? '' : ' (' + (L[k].length + (k === 'todo' ? jobs.length : 0)) + ')'}</button>`;
-    $('ltBar').innerHTML = groups.map(([name, chips]) =>
-      `<div class="lt-group" role="group" aria-label="${name}">${groups.length > 1 ? `<span class="lt-groupname" aria-hidden="true">${name}</span>` : ''}${chips.map(chip).join('')}</div>`).join('');
-    $('ltCount').textContent = L.todo.length + jobs.length ? (L.todo.length + jobs.length) + ' waiting for your action' : '';
-    const pending = L.todo.length + L.review.length + L.issue.filter(i => i.mine).length + jobs.length;
-    document.querySelectorAll('[data-tab="letters"]:not([data-newletter]), [data-tab="lettersPanel"]:not([data-newletter])').forEach(b => {
-      setMenuCount(b, pending, pending ? (L.todo.length + jobs.length) + ' to act on, ' + L.review.length + ' to review, ' + L.issue.filter(i => i.mine).length + ' to issue' : '');
-    });
-    $('ltTrack').hidden = !data.isManager;
+    const todo = L.todo.length + jobs.length;
+    const toIssue = L.issue.filter(i => i.mine).length;
+    const pending = todo + L.review.length + toIssue;
+    renderBar(L, todo);
+
+    // The line on top of All documents: what is waiting, each part a button that shows it.
+    const late = L.todo.filter(i => i.overdue).length + jobs.filter(d => d.job === 'despatch' && d.late).length;
+    const parts = [];
+    if (todo) parts.push(['todo', many(todo, 'letter needs', 'letters need') + ' your action' + (late ? ' (' + late + ' overdue)' : '')]);
+    if (L.review.length) parts.push(['review', many(L.review.length, 'letter waits', 'letters wait') + ' for your review']);
+    if (toIssue) parts.push(['issue', many(toIssue, 'letter', 'letters') + ' to issue']);
+    $('ltWaiting').hidden = view !== 'docs' || !parts.length;
+    $('ltWaiting').innerHTML = parts.map(([k, text]) => `<button type="button" data-ltview="${k}">${text}</button>`).join('');
+
+    // The count stands at Documents and letters in the menu, and at Home on a phone.
+    setMenuCount(document.querySelector('#tabs [data-home]'), pending, pending ? todo + ' to act on, ' + L.review.length + ' to review, ' + toIssue + ' to issue' : '');
+
     if (data.isManager) fillAssignForm();
-    if (view === 'people') { renderPeople(); return; }
-    if (view === 'register') { renderRegister(); return; }
-    if (view === 'diary') { renderDiary(); return; }
-    const list = (L[view] || []).slice().sort((a, b) => (b.overdue - a.overdue) || (rank(a) - rank(b)) || String(a.dueIso).localeCompare(String(b.dueIso)));
-    const extra = view === 'todo' ? jobs.map(clerkCard).join('') : '';
-    $('ltList').innerHTML = list.length || extra ? extra + list.map(card).join('')
-      : '<div class="lt-empty">' + ({ todo: 'Nothing waiting for your action.', review: 'Nothing waiting for your review.',
-        assigned: 'You have not assigned any letters.', done: 'Nothing here yet.', issue: 'Nothing waiting to be issued.' }[view] || 'Nothing here.') + '</div>';
+    $('ltTrack').hidden = !data.isManager || view !== 'assigned';
+    if (view !== 'docs') {
+      const list = sorted(L[view] || []);
+      const extra = view === 'todo' ? jobs.map(clerkCard).join('') : '';
+      $('ltList').innerHTML = list.length || extra ? extra + list.map(card).join('')
+        : '<div class="lt-empty">' + ({ todo: 'Nothing waiting for your action.', review: 'Nothing waiting for your review.',
+          assigned: 'You have not assigned any letters.', done: 'Nothing here yet.', issue: 'Nothing waiting to be issued.' }[view] || 'Nothing here.') + '</div>';
+    }
+    renderRegisters(L);
+  }
+
+  // Only the buttons a person can use. Someone who has never had a letter, and cannot assign one, has none.
+  function renderBar(L, todo) {
+    const assigns = data.isManager || !!data.assign;
+    const chips = [['docs', 'All documents', LetterPage.count(), true], ['todo', 'To do', todo, true],
+      ['review', 'To review', L.review.length, assigns], ['issue', 'To issue', L.issue.length, false],
+      ['assigned', 'Assigned by me', L.assigned.length, assigns], ['done', 'Done', L.done.length, L.todo.length > 0]]
+      .filter(([k, , n, always]) => always || n || k === view);
+    $('ltBar').hidden = chips.length < 3 && !todo && view === 'docs';
+    $('ltBar').innerHTML = chips.map(([k, label, n]) => chip('ltview', k, label + ' (' + n + ')', view === k)).join('');
+  }
+
+  // "Registers and reports", a menu item of its own: the whole office's letters for Publishers and
+  // Administrators, and the two registers for them and the diary and despatch coordinator.
+  function renderRegisters(L) {
+    const allowed = data.isManager || data.isClerk;
+    document.querySelector('#tabs [data-registers]').hidden = !allowed;
+    if (!allowed) return;
+    const noDy = (data.diary || []).filter(d => !d.no).length;
+    const toIssue = (data.register || []).filter(d => !d.issued).length;
+    const groups = data.isManager ? [['Whole office', [['all', 'All letters (' + L.all.length + ')'], ['overdue', 'Overdue (' + L.overdue.length + ')'], ['people', 'By coordinator']]]] : [];
+    groups.push(['Registers', [['diary', 'Diary' + (noDy ? ' (' + noDy + ' without no.)' : '')], ['register', 'Despatch' + (toIssue ? ' (' + toIssue + ' to issue)' : '')]]]);
+    if (!groups.some(g => g[1].some(c => c[0] === reg))) reg = groups[0][1][0][0];
+    $('ltRegBar').innerHTML = groups.map(([name, chips]) =>
+      `<div class="lt-group" role="group" aria-label="${name}">${groups.length > 1 ? `<span class="lt-groupname" aria-hidden="true">${name}</span>` : ''}${chips.map(([k, label]) => chip('ltreg', k, label, reg === k)).join('')}</div>`).join('');
+    if (reg === 'people') renderPeople();
+    else if (reg === 'register') renderRegister();
+    else if (reg === 'diary') renderDiary();
+    else $('ltRegList').innerHTML = sorted(L[reg]).map(card).join('') || '<div class="lt-empty">Nothing here.</div>';
+  }
+
+  function setView(v) {
+    if (v !== view) msg('');
+    view = v;
+    render();
+  }
+
+  // The person's own unfinished work on a document of the list: letters with them, and letters whose
+  // action they review. The page draws its list again only when this has changed.
+  const ownItems = d => ((data && data.items) || []).filter(i => i.docId === d.id && !i.isNew &&
+    ((i.mine && !/^(Closed|Unassigned|Not my subject)$/.test(i.status)) || i.canReview));
+  LetterActions.own = d => ownItems(d).map(i => ({ id: i.id, coordinator: i.mine ? 'you' : i.assigneeName || i.assigneeEmail, status: i.status, due: i.due, overdue: i.overdue }));
+  LetterActions.ownButtons = d => ownItems(d).filter(i => i.mine && i.canAct).map(i =>
+      `<button type="button" class="btn" data-lt="act" data-id="${e(i.id)}" aria-label="Report ATR: ${e(d.title)}">Report ATR</button>`)
+    .concat(ownItems(d).some(i => i.canReview) ? [`<button type="button" class="btn" data-lt="review" data-doc="${e(d.id)}" aria-label="Review: ${e(d.title)}">Review</button>`] : []);
+  LetterActions.start = setView;
+  LetterActions.bar = () => { if (data) { const L = lists(); renderBar(L, L.todo.length + clerkJobs().length); } };
+  let shown = '[]';
+  function showOnDocuments() {
+    const now = JSON.stringify(data.items.filter(i => i.mine || i.canReview).map(i => [i.id, i.docId, i.status, i.due, i.overdue, i.canAct, i.canReview]));
+    if (now === shown) return;
+    shown = now;
+    LetterPage.redraw();
   }
 
   // The Diary / Dispatch Clerk's work, shown in To do: letters waiting for a diary number and
@@ -1454,6 +2446,8 @@ document.addEventListener('DOMContentLoaded', function() {
     </article>`;
   }
 
+  const isDone = i => /^(Closed|Unassigned)$/.test(i.status);
+
   function statusPill(i) {
     const cls = String(i.status).split(' ')[0];
     return (i.priority && i.priority !== 'Ordinary' ? `<span class="lt-pill prio">${e(i.priority)}</span>` : '') +
@@ -1467,6 +2461,8 @@ document.addEventListener('DOMContentLoaded', function() {
     if (i.canAct && i.mine) acts.push(`<button type="button" class="btn" data-lt="act" data-id="${e(i.id)}">${i.isNew ? 'Send the corrected letter' : 'Report ATR'}</button>`);
     if (i.canAct && i.mine && !i.isNew) acts.push(`<button type="button" class="btn secondary" data-lt="problem" data-id="${e(i.id)}">⚠ Problem on receipt</button>`);
     if ((data.isManager || data.isClerk) && i.diary && !i.diary.no) acts.push(`<button type="button" class="btn secondary" data-lt="diaryno" data-id="${e(i.id)}">Add diary no.</button>`);
+    const inList = !i.mine && !i.isNew && !isDone(i) && LetterPage.find(i.docId);
+    if (inList) acts.push(`<button type="button" class="btn secondary" data-lt="reply" data-id="${e(i.id)}">Reply</button>`);
     if (i.canReassign) acts.push(`<button type="button" class="btn${i.canRemark ? '' : ' secondary'}" data-lt="remark" data-id="${e(i.id)}">Reassign</button>`);
     if (i.canReview) {
       acts.push(`<button type="button" class="btn" data-lt="close" data-id="${e(i.id)}">Close</button>`);
@@ -1528,7 +2524,7 @@ document.addEventListener('DOMContentLoaded', function() {
   // Publishers and Administrators: the despatch register (newest first).
   function renderRegister() {
     const reg = data.register || [];
-    $('ltList').innerHTML = reg.length ? `<div style="grid-column:1/-1"><table class="lt-table stack"><thead><tr><th>Despatch No.</th><th>Letter</th><th>To</th><th>Priority</th><th>Approved</th><th>Issue</th></tr></thead><tbody>` +
+    $('ltRegList').innerHTML = reg.length ? `<div style="grid-column:1/-1"><table class="lt-table stack"><thead><tr><th>Despatch No.</th><th>Letter</th><th>To</th><th>Priority</th><th>Approved</th><th>Issue</th></tr></thead><tbody>` +
       reg.map(d => `<tr><td data-label="Despatch No."><div>${d.no ? `<strong class="lt-no">${e(d.no)}</strong>` : '<span class="lt-meta">not issued</span>'}<div class="lt-meta">${e(d.office)}</div></div></td>
         <td data-label="Letter"><div>${d.url ? `<a href="${e(d.url)}" target="_blank" rel="noopener">${e(d.title)}</a>` : e(d.title)}${d.reference ? `<div class="lt-meta">No. ${e(d.reference)}</div>` : ''}</div></td>
         <td data-label="To"><div>${e(d.to)}</div></td><td data-label="Priority"><div>${e(d.priority)}</div></td><td data-label="Approved"><div>${e(d.allotted)}<div class="lt-meta">${e(d.approvedBy || 'not yet approved')}</div></div></td>
@@ -1541,7 +2537,7 @@ document.addEventListener('DOMContentLoaded', function() {
   // Diary register for Publishers and Administrators (newest first).
   function renderDiary() {
     const list = data.diary || [];
-    $('ltList').innerHTML = list.length ? `<div style="grid-column:1/-1"><table class="lt-table stack"><thead><tr><th>Diary No.</th><th>Received</th><th>Letter</th><th>From</th><th>Marked to</th></tr></thead><tbody>` +
+    $('ltRegList').innerHTML = list.length ? `<div style="grid-column:1/-1"><table class="lt-table stack"><thead><tr><th>Diary No.</th><th>Received</th><th>Letter</th><th>From</th><th>Marked to</th></tr></thead><tbody>` +
       list.map(d => `<tr><td data-label="Diary No."><div>${d.no ? `<strong class="lt-no">${e(d.no)}</strong>` : `<button type="button" class="btn small" data-lt="diaryno-reg" data-doc="${e(d.docId)}">Add diary no.</button>`}<div class="lt-meta">${e(d.register)}</div></div></td>
         <td data-label="Received"><div>${e(d.receivedOn)}<div class="lt-meta">${e(d.mode)}</div></div></td>
         <td data-label="Letter"><div>${d.serial ? '<strong class="lt-no">#' + e(d.serial) + '</strong> ' : ''}${e(d.subject)}${d.letterNo ? `<div class="lt-meta">No. ${e(d.letterNo)}${d.dated ? ' dated ' + e(d.dated) : ''}</div>` : ''}</div></td>
@@ -1563,7 +2559,7 @@ document.addEventListener('DOMContentLoaded', function() {
       ev.preventDefault();
       const prob = (document.querySelector('input[name=ltProb]:checked') || {}).value;
       $('ltProbBtn').disabled = true;
-      staffRun().withSuccessHandler(res => { closeDialog(); msg(res.message, true); load(); })
+      staffRun().withSuccessHandler(res => { saved(res); })
         .withFailureHandler(err => { $('ltProbBtn').disabled = false; dlgMsg(errText(err), false); })
         .reportReceiptProblem(i.id, prob, $('ltProbNote').value);
     });
@@ -1606,10 +2602,11 @@ document.addEventListener('DOMContentLoaded', function() {
       (officeWord() === 'school' ? 'your school’s UDISE code.' : 'the same group and block as you.')
     : 'No coordinator with an email was found in the Interventions list.'}</p>`;
 
-  // After a dialog saved something: the document list that opened it shows the message, else My letters.
+  // The same from a dialog that a document list opened: that list shows the message and reads itself again.
   function finished(res, done) {
+    if (!done) { saved(res); return; }
     closeDialog();
-    if (done) done(res.message); else msg(res.message, true);
+    done(res.message);
     load();
   }
 
@@ -1732,7 +2729,7 @@ document.addEventListener('DOMContentLoaded', function() {
       }
       dlgMsg('Saving…', true);
       const emailNext = !!(file && data.officeMail && $('ltIssueMode').value === 'Email');
-      staffRun().withSuccessHandler(res => { closeDialog(); msg(res.message, true); load(); if (emailNext) emailDialog(docId); })
+      staffRun().withSuccessHandler(res => { saved(res); if (emailNext) emailDialog(docId); })
         .withFailureHandler(err => { $('ltIssueBtn').disabled = false; dlgMsg(errText(err), false); })
         .recordLetterIssue({ documentId: docId, despatchNo: $('ltIssueNo').value, issuedOn: $('ltIssueDay').value, mode: $('ltIssueMode').value,
           referenceNumber: $('ltIssueRef').value, file: file, stampedCopy: stampedCopy });
@@ -1789,7 +2786,7 @@ document.addEventListener('DOMContentLoaded', function() {
       let file = null;
       try { file = await readFile($('ltFinalFile').files[0]); } catch (err) { dlgMsg(errText(err), false); return; }
       $('ltFinalBtn').disabled = true; dlgMsg('Uploading…', true);
-      staffRun().withSuccessHandler(res => { closeDialog(); msg(res.message, true); load(); })
+      staffRun().withSuccessHandler(res => { saved(res); })
         .withFailureHandler(err => { $('ltFinalBtn').disabled = false; dlgMsg(errText(err), false); })
         .uploadFinalLetter({ documentId: docId, file: file });
     });
@@ -1874,7 +2871,7 @@ document.addEventListener('DOMContentLoaded', function() {
       if (last.key !== key) last = { key: key, id: Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('') };
       payload.requestId = last.id;
       $('ltMailBtn').disabled = true; dlgMsg('Sending… (this can take a minute)', true);
-      staffRun().withSuccessHandler(res => { closeDialog(); msg(res.message, true); load(); })
+      staffRun().withSuccessHandler(saved)
         .withFailureHandler(err => { if ($('ltMailBtn')) $('ltMailBtn').disabled = false; dlgMsg(errText(err), false); })
         .emailLetter(payload);
     });
@@ -1889,7 +2886,7 @@ document.addEventListener('DOMContentLoaded', function() {
       if (i.overdue) p.late++;
     });
     const rows = Object.entries(people).sort((a, b) => b[1].late - a[1].late || b[1].open - a[1].open);
-    $('ltList').innerHTML = rows.length ? `<div><table class="lt-table stack"><thead><tr><th>Coordinator</th><th>To act</th><th>Overdue</th><th>Waiting for review</th></tr></thead><tbody>` +
+    $('ltRegList').innerHTML = rows.length ? `<div><table class="lt-table stack"><thead><tr><th>Coordinator</th><th>To act</th><th>Overdue</th><th>Waiting for review</th></tr></thead><tbody>` +
       rows.map(([email, p]) => `<tr><td data-label="" class="cellname">${e(p.name || email)}<div class="lt-meta">${e(email)}</div></td><td data-label="To act">${p.open}</td><td data-label="Overdue"${p.late ? ' style="color:var(--danger-600);font-weight:700"' : ''}>${p.late}</td><td data-label="Waiting for review">${p.review}</td></tr>`).join('') +
       '</tbody></table></div>' : '<div class="lt-empty">Nothing pending.</div>';
   }
@@ -1925,7 +2922,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }).join('');
   }
 
-  // The document lists open this dialog too, while the "My letters" section is hidden.
+  // The document lists open this dialog too, while the section this is written in is hidden.
   document.body.appendChild($('ltDialog'));
 
   $('ltAssignForm').addEventListener('submit', ev => {
@@ -1938,7 +2935,7 @@ document.addEventListener('DOMContentLoaded', function() {
       $('ltAssignBtn').disabled = false;
       $('ltDocSearch').value = ''; $('ltNote').value = ''; $('ltPriority').value = 'Ordinary'; $('ltPriority').dispatchEvent(new Event('change'));
       $('ltIsDo').checked = false; $('ltRecvOn').value = today(); $('ltDiaryNo').value = '';
-      msg(res.message, true); view = 'all'; load();
+      view = 'assigned'; saved(res);
     }).withFailureHandler(err => { $('ltAssignBtn').disabled = false; msg(errText(err), false); })
       .assignLetter({ documentId: d.id, coordinator: $('ltCoord').value, dueDate: $('ltDue').value, note: $('ltNote').value,
         priority: $('ltPriority').value, receivedOn: $('ltRecvOn').value, receivedMode: $('ltRecvMode').value, isDo: $('ltIsDo').checked,
@@ -2072,7 +3069,7 @@ document.addEventListener('DOMContentLoaded', function() {
             </div></details>
           ${(data.despatchClerks || []).length && !i.isSchool ? `<label class="lt-full" id="ltEmailDespatchBox" style="flex-direction:row;font-weight:400;align-items:center;gap:6px"><input type="checkbox" id="ltEmailDespatch" checked> Email the letter(s) I wrote to ${e(data.despatchClerks.map(p => p.name).join(', '))} (Dispatch) for dispatch numbers</label>` : ''}
           <p class="lt-full lt-meta" style="margin:0"><span id="ltSavedNote">Each letter is saved on the website as a private draft linked to this letter. </span>${i.isReply
-            ? (i.isSchool && !i.ownOffice ? 'Your reply goes to DIET Chamba, who will accept it or return it with a comment.' : 'Your reply then waits in “My letters” (To review): press Close there to approve it for issue.')
+            ? (i.isSchool && !i.ownOffice ? 'Your reply goes to DIET Chamba, who will accept it or return it with a comment.' : 'Your reply then waits in To review: press Close there to approve it for issue.')
             : 'A Publisher can publish it if others should see it.'}</p>
         </div>
         <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltActBtn" hidden>${i.isReply ? 'Send reply' : 'Send for review'}</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div>
@@ -2629,7 +3626,7 @@ The Principal, GSSS Tissa"></textarea></label>
     $('ltRevForm').addEventListener('submit', ev => {
       ev.preventDefault();
       $('ltRevBtn').disabled = true;
-      staffRun().withSuccessHandler(res => { closeDialog(); msg(res.message, true); load(); })
+      staffRun().withSuccessHandler(res => { saved(res); })
         .withFailureHandler(err => { $('ltRevBtn').disabled = false; dlgMsg(errText(err), false); })
         .reviewLetterAction(i.id, decision, $('ltRevNote').value, $('ltRevOrders').value);
     });
@@ -2695,7 +3692,7 @@ The Principal, GSSS Tissa"></textarea></label>
         const notes = [res.message];
         const next = () => {
           const f = files.shift();
-          if (!f) { closeDialog(); msg(notes.join(' '), true); view = 'done'; load(); return; }
+          if (!f) { view = 'done'; saved({ message: notes.join(' ') }); return; }
           dlgMsg('Adding enclosure ' + f.name + '…', true);
           readFile(f).then(r => staffRun().withSuccessHandler(x => { notes.push(x.message); next(); })
             .withFailureHandler(err => { notes.push(f.name + ': ' + errText(err)); next(); })
@@ -2731,6 +3728,12 @@ The Principal, GSSS Tissa"></textarea></label>
       } catch (err) { busy = false; $('nlSend').disabled = false; dlgMsg(errText(err), false); }
     });
   }
+  function showCard(docId) {
+    const i = lists().review.find(x => x.docId === docId);
+    const b = i && $('ltList').querySelector('[data-id="' + CSS.escape(i.id) + '"]');
+    if (b) b.closest('article').scrollIntoView({ block: 'start' });
+  }
+
   // The "✍ New letter" item in the page's top menu.
   window.openNewLetter = function() {
     if (data) newLetterDialog(); else load(newLetterDialog);
@@ -2740,7 +3743,9 @@ The Principal, GSSS Tissa"></textarea></label>
     const nl = ev.target.closest('[data-newletter]');
     if (nl) { setTimeout(window.openNewLetter, 0); return; }
     const chip = ev.target.closest('[data-ltview]');
-    if (chip) { view = chip.dataset.ltview; render(); return; }
+    if (chip) { setView(chip.dataset.ltview); return; }
+    const regChip = ev.target.closest('[data-ltreg]');
+    if (regChip) { msg(''); reg = regChip.dataset.ltreg; render(); return; }
     const b = ev.target.closest('[data-lt]');
     if (!b) return;
     if (b.dataset.lt === 'cancel') { closeDialog(); return; }
@@ -2748,9 +3753,11 @@ The Principal, GSSS Tissa"></textarea></label>
     if (b.dataset.lt === 'email') { msg(''); emailDialog(b.dataset.doc); return; }
     if (b.dataset.lt === 'final') { msg(''); finalDialog(b.dataset.doc); return; }
     if (b.dataset.lt === 'diaryno-reg') { const d = (data.diary || []).find(x => x.docId === b.dataset.doc); if (d) { msg(''); diaryNoDialog(d); } return; }
+    if (b.dataset.lt === 'review') { setView('review'); showCard(b.dataset.doc); return; }
     const i = byId(b.dataset.id);
     if (!i) return;
     msg('');
+    if (b.dataset.lt === 'reply') { const f = LetterPage.find(i.docId); if (f) LetterActions.open('reply', f.d, f.list); return; }
     if (b.dataset.lt === 'act') actDialog(i);
     else if (b.dataset.lt === 'close' || b.dataset.lt === 'return') reviewDialog(i, b.dataset.lt);
     else if (b.dataset.lt === 'issue') issueDialog(i, b.dataset.doc);
@@ -2765,18 +3772,53 @@ The Principal, GSSS Tissa"></textarea></label>
 
     </section>
     <section id="docsPanel">
+    <!-- The top of "Documents and letters", the first page after signing in: shared by Admin.html and
+     Members.html (included by include_('LettersTop') above the document list). What is waiting for the
+     person, the buttons All documents / To do / To review / To issue / Assigned by me / Done, and the
+     letters of the chosen button. The script is in LettersUi.html; the page's own list is #docsView. -->
+<div class="lt-wrap">
+  <h2>Documents and letters</h2>
+  <div id="ltWaiting" class="lt-waiting" role="status" hidden></div>
+  <div class="lt-bar lt-group" id="ltBar" role="group" aria-label="What to show" hidden></div>
+  <p id="ltMsg" class="lt-msg" role="status" aria-live="polite"></p>
+  <div id="ltView" hidden>
+    <div id="ltTrack" hidden>
+      <details class="lt-box" id="ltTrackBox">
+        <summary><strong>Track a letter: send it to a coordinator for action</strong></summary>
+        <form id="ltAssignForm" class="lt-form" style="margin-top:10px">
+          <label class="lt-full">Letter *<input id="ltDocSearch" list="ltDocList" placeholder="Type to find the letter by subject or reference" required></label>
+          <datalist id="ltDocList"></datalist>
+          <label>Coordinator *<select id="ltCoord" required></select></label>
+          <label>Diary No. <span class="lt-meta">(from the office diary)</span><input id="ltDiaryNo" maxlength="60" placeholder="e.g. 1234"></label>
+          <label>Received on<input id="ltRecvOn" type="date"></label>
+          <label>Received by<select id="ltRecvMode"></select></label>
+          <label style="flex-direction:row;font-weight:400;align-items:center;gap:6px;align-self:end"><input type="checkbox" id="ltIsDo"> D.O. letter (separate diary)</label>
+          <label>Priority<select id="ltPriority"></select></label>
+          <label>Due date *<input id="ltDue" type="date" required></label>
+          <p class="lt-full lt-meta" style="margin:0" id="ltPrioHint"></p>
+          <label class="lt-full">Orders / note for the coordinator<textarea id="ltNote" maxlength="1000" placeholder="Optional. Verbal orders can be written here in one line, e.g. “Principal: send the data to SPD by 24 Dec.”"></textarea></label>
+          <div class="lt-full"><button class="btn" type="submit" id="ltAssignBtn">Send for action</button></div>
+        </form>
+      </details>
+    </div>
+    <div id="ltList" class="lt-list"></div>
+  </div>
+</div>
+
+    <div id="docsView">
     <div id="listTools"></div>
     <h2>Latest documents</h2>
     <div class="sectionhead">
       <div class="scope" role="group" aria-label="Which documents to show">
         <button type="button" data-scope="restricted" aria-pressed="false">Private</button>
-        <button type="button" data-scope="all" aria-pressed="true">All Documents</button>
+        <button type="button" data-scope="all" aria-pressed="true">All</button>
         <button type="button" data-scope="office" aria-pressed="false" id="officeScope" hidden>My office</button>
       </div>
       <span id="count" class="meta"></span>
     </div>
     <p id="docsMsg" class="msg ok" role="status" aria-live="polite"></p>
     <div id="docs" class="docs"><div class="empty">Loading documents…</div></div>
+    </div>
     </section>
   </main>
   <dialog id="officeDialog">
@@ -3094,7 +4136,7 @@ var ListTools = (function() {
     let canAssign = false;   // the DIET Principal, school heads and managers (Assign.gs)
     let scope = 'all';   // 'restricted' or 'all'
 
-    // "Private" shows the documents ticked for some; "All Documents" adds those for all users; "My office"
+    // "Private" shows the documents ticked for some; "All" adds those for all users; "My office"
     // is an Office Head's own office's, drafts too.
     function scopedDocs() { return scope === 'office' ? allDocs.filter(d => officeDocs[d.id]) : scope === 'all' ? allDocs : allDocs.filter(d => !d.isPublic); }
     function setScope(next) {
@@ -3134,8 +4176,8 @@ var ListTools = (function() {
             document.getElementById('dirTab').hidden = false;
             loadDirectory();
           }
-          // People who only have letters to act on start on "My letters".
-          if (data.lettersOnly) showTab('lettersPanel');
+          // People who only have letters to act on start on To do.
+          if (data.lettersOnly) LetterActions.start('todo');
         })
         .withFailureHandler(error => {
           if (quiet) return;   // the next try comes soon
@@ -3170,6 +4212,7 @@ var ListTools = (function() {
     }
 
     function renderDocs() {
+      LetterActions.bar();   // the number at All documents
       const docs = ListTools.apply(Saved.filter(scopedDocs()), d =>
         [d.title, d.category, d.intervention, d.coordinator, d.referenceNumber, d.description, d.sender, d.addressedTo, d.uploadedBy, d.uploaderEmail, d.issueDate].join(' '));
 
@@ -3180,20 +4223,20 @@ var ListTools = (function() {
           ${Saved.button(d)}${CardKit.serialHtml(d)}
           <div class="tags">${officeTags(d)}<span class="tag vis">${d.isPublic || (officeDocs[d.id] || {}).visibility === 'All users' ? 'All users' : 'Private'}</span>${d.category ? `<span class="tag">${esc(d.category)}</span>` : ''}${d.intervention ? `<span class="tag soft">${esc(d.intervention)}</span>` : ''}</div>
           <h3>${esc(d.title)}</h3>
-          <dl class="facts">${fact('Office', d.office)}${fact('Dated:', d.issueDate)}${fact('Ref. no.', d.referenceNumber)}${fact('From', d.sender)}${fact('To', d.addressedTo)}${fact('For', officeFor(d.id))}</dl>
+          <dl class="facts">${fact('Office', d.office)}${fact('Dated:', d.issueDate)}${fact('Ref. no.', d.referenceNumber)}${fact('From', d.sender)}${fact('To', d.addressedTo)}${fact('For', officeFor(d.id))}${fact('Shown', (officeDocs[d.id] || {}).period)}</dl>
           ${d.description ? `<p class="desc">${esc(d.description)}</p>` : ''}
-          ${canAssign ? LetterActions.withHtml(d.assigned) : ''}
+          ${LetterActions.html(d, canAssign ? d.assigned : [])}
           ${CardKit.trailHtml(d)}
           <div class="actions">
             <a class="btn" href="${esc(d.viewUrl)}" target="_blank" rel="noopener noreferrer" aria-label="View ${esc(d.title)} (opens in a new tab)">View</a>
             ${d.altUrl ? `<a class="btn secondary" href="${esc(d.altUrl)}" target="_blank" rel="noopener noreferrer">Alternate link</a>` : ''}
-            ${canAssign ? LetterActions.buttons(d, d.assigned).join('') : ''}
+            ${LetterActions.ownButtons(d).join('')}${canAssign ? LetterActions.buttons(d, d.assigned).join('') : ''}
             ${officeButtons(d.id)}
           </div>
           ${CardKit.uploaderHtml(d.uploadedBy, d.uploaderEmail, d.uploadedAt)}
         </article>`).join('') :
-        (Saved.emptyText(scopedDocs()) ? `<div class="empty">${Saved.emptyText(scopedDocs())}</div>` : scope === 'office' && !scopedDocs().length ? '<div class="empty">Your office has no documents yet. Press Upload document in the menu (on a phone, under More).</div>'
-          : scope === 'restricted' && !scopedDocs().length ? '<div class="empty">There are no Private documents for you yet. Press All Documents to see the ones for all users.</div>' : '<div class="empty">No documents to show. Try another keyword, category or date, or check back later.</div>');
+        (Saved.emptyText(scopedDocs()) ? `<div class="empty">${Saved.emptyText(scopedDocs())}</div>` : scope === 'office' && !scopedDocs().length ? '<div class="empty">Your office has no documents yet. Press Upload document in the menu (on a phone, Upload below).</div>'
+          : scope === 'restricted' && !scopedDocs().length ? '<div class="empty">There are no Private documents for you yet. Press All to see the ones for all users.</div>' : '<div class="empty">No documents to show. Try another keyword, category or date, or check back later.</div>');
     }
 
     function esc(value) {
@@ -3208,6 +4251,14 @@ var ListTools = (function() {
       const b = event.target.closest('button[data-scope]');
       if (b && b.dataset.scope !== scope) setScope(b.dataset.scope);
     });
+
+    // What the letters (LettersUi.html) need of this page.
+    const LetterPage = {
+      count: () => allDocs.length,
+      redraw: () => { if (firstLoadDone) renderDocs(); },
+      changed: () => load(true),
+      find: id => { const d = canAssign && allDocs.find(x => x.id === id); return d ? { d: d, list: d.assigned } : null; }
+    };
 
     // Assign, Reassign and Reply on a document (LettersUi.html).
     document.getElementById('docs').addEventListener('click', event => {
@@ -3225,22 +4276,25 @@ var ListTools = (function() {
     let office = null;       // { name, isDiet, categories, staff } for an Office Head, else null
     let officeDocs = {};     // document id -> { status, visibility, who, groups, emails, locked }
     let officeEditing = '';
+    let firstOfficeForm = true;
+    const WHO_FIRST = { visibility: 'Private', who: 'staff', emails: [] };   // what the upload form starts with
 
     function setOffice(data) {
       office = data.office || null;
       officeDocs = office ? data.officeDocs || {} : {};
       allDocs.forEach(d => { d.ownOffice = !!officeDocs[d.id]; });
       document.getElementById('officeTab').hidden = !office;
+      document.getElementById('savedTab').hidden = !!office;
       document.getElementById('officeScope').hidden = !office;
       if (!office && scope === 'office') scope = 'all';
       if (!office) return;
-      document.getElementById('ofName').textContent = 'These documents belong to ' + office.name + '.';
-      const cat = document.getElementById('ofCategory');
-      if (cat.options.length !== office.categories.length + 1) {
-        cat.innerHTML = '<option value="">Choose…</option>' + office.categories.map(c => `<option>${esc(c)}</option>`).join('');
-      }
-      const who = document.getElementById('ofWho');
-      if (!who.innerHTML) who.innerHTML = whoHtml('ofw', { visibility: 'Private', who: 'staff', emails: [] });
+      // Not while the person is filling the form in: the lists they are choosing from stay as they are.
+      if (!firstOfficeForm && !document.getElementById('officePanel').hidden) return;
+      const who = document.getElementById('uploadWho');
+      if (firstOfficeForm) { firstOfficeForm = false; who.innerHTML = whoHtml('ofw', WHO_FIRST); }
+      // DIET's heads also send letters to its coordinators and its Diary Clerk; other offices have none.
+      UploadForm.refresh({ categories: office.categories, interventions: office.interventions, coordinators: office.coordinators,
+        clerks: office.clerks, publish: true, letters: office.isDiet, officeName: office.name });
     }
     // The choices of "Who can see it". c: what is chosen now (one of officeDocs).
     function whoHtml(name, c) {
@@ -3335,35 +4389,31 @@ var ListTools = (function() {
         });
       } catch (err) { msg.textContent = err.message; }
     });
-    document.getElementById('ofForm').addEventListener('submit', ev => {
-      ev.preventDefault();
-      const val = id => document.getElementById(id).value.trim();
-      const msg = document.getElementById('ofMsg');
-      const buttons = document.querySelectorAll('#ofForm button');
-      const say = (text, ok) => { msg.textContent = text; msg.className = 'msg ' + (ok ? 'ok' : 'bad'); };
-      const file = document.getElementById('ofFile').files[0];
-      let w;
-      try { w = whoChosen(document.getElementById('ofWho')); } catch (err) { say(err.message, false); return; }
-      if (!file) { say('Choose the file.', false); return; }
-      if (file.size > 10 * 1024 * 1024) { say('The file is larger than 10 MB.', false); return; }
-      const status = ev.submitter && ev.submitter.value === 'Draft' ? 'Draft' : 'Published';
-      const lock = on => buttons.forEach(b => { b.disabled = on; });
-      lock(true); say('Uploading…', true);
-      const reader = new FileReader();
-      reader.onerror = () => { lock(false); say('The file could not be read.', false); };
-      reader.onload = () => staffRun().withSuccessHandler(res => {
-        lock(false);
-        document.getElementById('ofForm').reset();
-        document.getElementById('ofWho').innerHTML = whoHtml('ofw', { visibility: 'Private', who: 'staff', emails: [] });
-        say(res.message, true);
-        load(true);
-      }).withFailureHandler(err => { lock(false); say(err.message || String(err), false); }).saveOfficeDocument({
-        title: val('ofTitle'), category: val('ofCategory'), referenceNumber: val('ofRef'), issueDate: val('ofDate'),
-        sender: val('ofFrom'), addressedTo: val('ofTo'), description: val('ofDesc'),
-        fileName: file.name, mimeType: file.type, data: String(reader.result).split(',')[1],
-        visibility: w.visibility, privacy: w.privacy, status: status
-      });
-      reader.readAsDataURL(file);
+    // "Upload document": the same form as in Administration (UploadUi.html), for the head's own office.
+    const uploadSays = (text, ok) => {
+      const el = document.getElementById('ofMsg');
+      el.textContent = text; el.className = 'msg ' + (ok ? 'ok' : 'bad');
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
+    UploadForm.mount({
+      save: 'saveOfficeDocument', office: true,
+      who: {
+        chosen: () => whoChosen(document.getElementById('uploadWho')),
+        toPrivate() {
+          const all = document.querySelector('#uploadWho input[value=all]');
+          if (all.checked) document.querySelector('#uploadWho input[value=staff]').checked = true;
+        },
+        privateNote: 'The status is now Draft, and it is not open to all users, until you change them.',
+        reset() { document.getElementById('uploadWho').innerHTML = whoHtml('ofw', WHO_FIRST); }
+      },
+      showOk: text => uploadSays(text, true),
+      showError: error => uploadSays(error && error.message ? error.message : String(error), false),
+      uploaded: () => load(true),
+      cancelled() { document.getElementById('ofMsg').textContent = ''; showTab('docsPanel'); }
+    });
+    // For chosen people or the head alone: not emailed to a coordinator unless the head ticks it.
+    document.getElementById('uploadWho').addEventListener('change', ev => {
+      if (ev.target.type === 'radio') UploadForm.emailCoordinator(ev.target.value === 'all' || ev.target.value === 'staff');
     });
 
     // ---- DEO directory ----
@@ -3376,7 +4426,7 @@ var ListTools = (function() {
       markMenu(id);
       document.getElementById('docsPanel').hidden = id !== 'docsPanel';
       document.getElementById('dirPanel').hidden = id !== 'dirPanel';
-      document.getElementById('lettersPanel').hidden = id !== 'lettersPanel';
+      document.getElementById('registersPanel').hidden = id !== 'registersPanel';
       document.getElementById('officePanel').hidden = id !== 'officePanel';
     }
 
@@ -3424,7 +4474,7 @@ var ListTools = (function() {
       document.getElementById('dCount').textContent = list.length + ' of ' + dirEntries.length + ' entr' + (dirEntries.length === 1 ? 'y' : 'ies');
       document.getElementById('dRows').innerHTML = list.map(e => `<tr>
           <td data-label="Group">${esc(e.group)}</td><td data-label="Name" class="cellname">${esc(e.name)}</td><td data-label="School / Office">${esc(e.office)}</td><td data-label="Block">${esc(e.block)}</td>
-          <td data-label="UDISE">${esc(e.udise)}</td><td data-label="WhatsApp number">${esc(e.mobile)}${waChip(e.mobile)}</td><td data-label="Email">${esc(e.email)}</td>
+          <td data-label="UDISE">${esc(e.udise)}</td><td data-label="WhatsApp number">${phoneLinks(e.mobile, esc(e.mobile))}</td><td data-label="Email">${esc(e.email)}</td>
           <td data-label="Access"><span class="st ${statusClass(e.status)}">${esc(e.status || '')}</span><div class="st">by ${esc(e.enteredBy)}${e.updatedAt ? ', ' + esc(e.updatedAt) : ''}</div></td>
           <td data-label="" class="cellactions"><button type="button" class="btn secondary" data-edit="${esc(e.id)}">Edit</button>
               <button type="button" class="btn red" data-del="${esc(e.id)}">Remove</button></td>
@@ -3605,7 +4655,11 @@ var ListTools = (function() {
 
     document.getElementById('tabs').addEventListener('click', ev => {
       const b = ev.target.closest('button[data-tab]');
-      if (b && !b.hidden) { showTab(b.dataset.tab); setMenuOpen(false, true); }
+      if (!b || b.hidden) return;
+      // Documents and letters (Home) opens on All documents; Saved on the saved ones.
+      if ('home' in b.dataset || 'saved' in b.dataset) { LetterActions.start('docs'); Saved.show('saved' in b.dataset); }
+      showTab(b.dataset.tab);
+      setMenuOpen(false, true);
     });
 
     document.getElementById('dirForm').addEventListener('submit', saveEntry);
@@ -3668,25 +4722,51 @@ document.addEventListener('click', function(ev) {
     border-radius: 8px; padding: 8px 14px; font-weight: 600; text-decoration: none; white-space: nowrap; }
   .wa-btn:hover, .wa-btn:focus-visible { background: #0b6e39; }
   .wa-btn.sent { background: #667085; }
-  .wa-link { color: #128c4a; font-weight: 600; text-decoration: none; white-space: nowrap; }
-  .wa-link:hover { text-decoration: underline; }
+  /* Call and WhatsApp buttons beside a number (user, 25 Dec 2026). In the phone cards the number
+     cell takes the full width, so both buttons fit side by side. */
+  .phonelinks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+  .phoneacts { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+  .phoneacts .btn { flex: 1 0 auto; gap: 5px; padding: 0 9px; }
+  .phoneacts svg { flex: none; width: 15px; height: 15px; }
+  @media (max-width: 900px), (min-width: 1024px) and (max-width: 1131.98px) {
+    table.stack td[data-label="WhatsApp number"] { display: block; }
+    table.stack td[data-label="WhatsApp number"]:empty { display: none; }
+    table.stack td[data-label="WhatsApp number"]::before { display: block; margin-bottom: 4px; }
+    .phonelinks > span:first-child { flex: 1 0 100%; font-size: var(--fs-base); }
+    .phoneacts { flex: 1 1 100%; gap: 8px; }
+    .phoneacts .btn { flex: 1 1 0; max-width: 220px; min-height: 44px; }
+    .phoneacts svg { width: 18px; height: 18px; }
+  }
 </style>
 <script>
-  // A WhatsApp chat link for a 10-digit Indian number (+91, 91 or 0 in front is dropped), or ''.
+  // 91 and a 10-digit Indian mobile number (+91, 91 or 0 in front is dropped), or '' (a landline too).
   function waNumber(v) {
     let d = String(v == null ? '' : v).replace(/\D/g, '');
     if (d.length === 11 && d.charAt(0) === '0') d = d.slice(1);
     if (d.length === 12 && d.slice(0, 2) === '91') d = d.slice(2);
-    return /^\d{10}$/.test(d) ? '91' + d : '';
+    return /^[6-9]\d{9}$/.test(d) ? '91' + d : '';
   }
   function waLink(number, text) {
     const n = waNumber(number);
     return n ? 'https://wa.me/' + n + (text ? '?text=' + encodeURIComponent(text) : '') : '';
   }
-  // A small "WhatsApp" link after a number in a list ('' when the number is not a mobile).
+  const CALL_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg>';
+  const WA_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21l1.65-4.8A9 9 0 1 1 8 19.5L3 21z"/><path d="M9 9.5c0 3 2.5 5.5 5.5 5.5l1-1.6-2-1-1 .8a4 4 0 0 1-1.7-1.7l.8-1-1-2L9 9.5z" fill="currentColor" stroke="none"/></svg>';
+  // A small "WhatsApp" button after a number in a list ('' when the number is not a mobile).
   function waChip(number) {
     const href = waLink(number);
-    return href ? ` <a class="wa-link" href="${href}" target="_blank" rel="noopener noreferrer" title="Open a WhatsApp chat">WhatsApp</a>` : '';
+    return href ? ` <a class="btn small wa" href="${href}" target="_blank" rel="noopener noreferrer" title="Open a WhatsApp chat">${WA_ICON}WhatsApp</a>` : '';
+  }
+  // A "Call" button for a number: mobiles as +91, a landline as typed. '' when it is not one number.
+  function callChip(number) {
+    const n = waNumber(number);
+    const digits = String(number == null ? '' : number).replace(/\D/g, '');
+    const tel = n ? '+' + n : (digits.length >= 6 && digits.length <= 13 ? digits : '');
+    return tel ? ` <a class="btn small gray call-link" href="tel:${tel}" title="Call ${tel}">${CALL_ICON}Call</a>` : '';
+  }
+  // A number in a list with its Call and WhatsApp buttons. safe = the number already escaped for HTML.
+  function phoneLinks(number, safe) {
+    return number ? `<div class="phonelinks"><span>${safe}</span><span class="phoneacts">${callChip(number)}${waChip(number)}</span></div>` : '';
   }
   function showWhatsApp(result) {
     const list = result && Array.isArray(result.whatsapp) ? result.whatsapp : [];

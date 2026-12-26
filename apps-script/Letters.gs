@@ -217,7 +217,7 @@ function writeLetterItem_(sh, row, r) {
   const range = sh.getRange(row, 1, 1, LETTERS.HEADERS.length);
   range.setNumberFormats([r.map(function(v) { return v instanceof Date ? 'yyyy-mm-dd hh:mm:ss' : '@'; })]);
   range.setValues([r]);
-  noteChange_();   // "My letters" on the other staff pages reads again (Fresh.gs)
+  noteChange_();   // the letters on the other staff pages are read again (Fresh.gs)
 }
 
 function addHistory_(r, by, what, note, docIds, linkedIds, extra) {
@@ -352,7 +352,7 @@ function assignLetter(payload) {
     (pr !== LETTERS.DEFAULT_PRIORITY ? pr.toUpperCase() + ' - ' : '') + 'Action needed by ' + formatDay_(due) + ': ' + doc.title,
     'A letter has been assigned to you for action.\n\n' + letterSummary_(doc, r) +
     (String(payload.note || '').trim() ? '\nNote from ' + ctx.email + ': ' + clean_(payload.note, 1000) + '\n' : '') +
-    '\nOpen "My letters" and press "Report ATR" to report the action taken and upload the letter(s) you wrote' +
+    '\nSign in, press "To do" and then "Report ATR" to report the action taken and upload the letter(s) you wrote' +
     (school ? '.' : ': your reply to the sender and/or letters to block or school officials.') +
     (fromUpload.attach && fromUpload.attach.length ? '\n\nThe letter is attached.' : ''), fromUpload.attach);
   markNotified_(r[LC['ID']], sent);
@@ -361,7 +361,7 @@ function assignLetter(payload) {
   if (!diaryNo && clerks.length && !fromUpload.clerkAsked) {
     sendLetterMail_(clerks.join(','), 'Diary number needed: ' + doc.title,
       'This letter was sent to ' + person.name + ' for action without its diary number.\n\n' + letterSummary_(doc, r) +
-      '\nOpen "My letters" > Diary register and press "Add diary no." to type the number from the office diary.');
+      '\nSign in, press "To do" and then "Add diary no." to type the number from the office diary.');
   }
   return { message: (diaryNo ? 'Diary No. ' + diaryNo + '. ' : '') + 'Assigned to ' + person.name + ', due ' + formatDay_(due) + '.' +
     (sent ? ' An email has been sent.' : ' The email could not be sent today; it goes out with tomorrow morning\'s summary.') + share };
@@ -392,7 +392,7 @@ function newItemRow_(id, parentId, rootId, docId, email, name, type, block, udis
 /* ------------------------------------------------------------------ */
 
 /**
- * "My letters": letters assigned to me and letters I assigned. Publishers and Administrators
+ * The person's letters: letters assigned to me and letters I assigned. Publishers and Administrators
  * see every item (for the overdue and pending lists).
  */
 /** Read-only page load: each sheet is read once (Snapshot.gs). */
@@ -801,7 +801,7 @@ function submitLetterAction(payload) {
     (delay ? 'Reason for the delay: ' + delay + '\n' : '') +
     (files.length ? '\nLetters written:\n' + files.map(function(f) { return '- ' + f.kind + ', to ' + clean_(f.addressedTo, 300); }).join('\n') + '\n' : '') +
     (linkedIds.length ? '\nDocuments attached: ' + linkedList_(linkedIds) + '\n' : '') +
-    '\nOpen "My letters" to Close it, or Return it with a comment.');
+    '\nSign in and press "To review" to Close it, or Return it with a comment.');
   // "Email the Dispatch Clerk" ticked: the letters written go to the Dispatch Clerk, who gets them
   // ready for their despatch numbers (typed at "Record issue" once the letter is approved).
   let despatchNote = '';
@@ -817,7 +817,7 @@ function submitLetterAction(payload) {
         who + ' has taken action on this letter and written the letter(s) below. They need dispatch numbers.\n\n' +
         letterSummary_(doc, r) + '\nAction taken: ' + note + '\n\nLetters written:\n' +
         files.map(function(f, k) { return '- ' + f.kind + ', to ' + clean_(f.addressedTo, 300) + ': https://drive.google.com/file/d/' + fileIds[k] + '/view'; }).join('\n') +
-        '\n\nThey are in "My letters" > Despatch register now. Enter them in the office despatch register, then press ' +
+        '\n\nThey are in your "To do" now (and in "Registers and reports" > Despatch). Enter them in the office despatch register, then press ' +
         '"Record issue" and type the dispatch number (and upload the signed copy). The action has also gone to ' + sender + ' for approval.');
       despatchNote = sent ? ' The Dispatch Clerk (' + clerkNames_(clerks_().despatch.filter(function(p) { return clerks.indexOf(p.email) !== -1; })) + ') has been emailed.'
         : ' The email to the Dispatch Clerk could not be sent today (daily email limit).';
@@ -825,7 +825,7 @@ function submitLetterAction(payload) {
     }
   }
   const unassigned = payload.reply === true || isReplyId_(payload.itemId) ? unassignForReply_(me, r) : '';
-  return { message: (own ? 'Saved. It is in "My letters" (To review): press Close there to approve it.'
+  return { message: (own ? 'Saved. It is in "To review": press Close there to approve it.'
     : 'Action reported. ' + sender + ' has been told and will review it.') +
     (files.length ? ' Your letter(s) are saved as private drafts linked to this letter.' : '') + unassigned + despatchNote + share };
 }
@@ -877,7 +877,7 @@ function reviewLetterAction(itemId, decision, comment, orders) {
   if (nos.length && clerks.length) {
     sendLetterMail_(clerks.join(','), 'Ready to issue: ' + (documentsById_()[String(r[LC['Document ID']])] || {}).title,
       'Approved by ' + me.email + ' and ready to issue:\n- ' + nos.join('\n- ') + '\n\nWritten by ' + String(r[LC['Assignee Name']] || r[LC['Assignee Email']]) +
-      '.\nOnce it is signed and issued, open "My letters" > Despatch register and press "Record issue" (despatch number, date, mode, signed copy).');
+      '.\nOnce it is signed and issued, sign in, press "To do" and then "Record issue" (despatch number, date, mode, signed copy).');
   }
 
   const doc = documentsById_()[String(r[LC['Document ID']])] || {};
@@ -887,18 +887,18 @@ function reviewLetterAction(itemId, decision, comment, orders) {
       'Your new letter "' + (doc.title || '') + '" was ' + (decision === 'close' ? 'approved (closed)' : 'returned for changes') +
       ' by ' + me.email + '.' + (comment ? '\n\nComment: ' + comment : '') + (orders ? '\nVerbal orders: ' + orders : '') +
       (nos.length ? '\n\nReady to issue:\n- ' + nos.join('\n- ') + '\n\nGet it signed, take its despatch number from the office ' +
-        'despatch register, issue it and press "Record issue" in "My letters" (type the despatch number and upload the signed copy there).' : '') +
-      (decision === 'return' ? '\n\nOpen "My letters" and press "Send the corrected letter".' : ''));
+        'despatch register, issue it and press "Record issue" in "To issue" (type the despatch number and upload the signed copy there).' : '') +
+      (decision === 'return' ? '\n\nSign in, press "To do" and then "Send the corrected letter".' : ''));
   } else if (decision === 'return') {
     sendLetterMail_(to, 'Returned for more action: ' + (doc.title || 'letter'),
       'Your reported action on this letter was returned by ' + me.email + '.\n\n' + letterSummary_(doc, r) +
-      '\nWhat is needed: ' + comment + '\n\nOpen "My letters" to report again.');
+      '\nWhat is needed: ' + comment + '\n\nSign in and press "To do" to report again.');
   } else {
     sendLetterMail_(to, 'Closed: ' + (doc.title || 'letter'),
       'The action you reported on this letter has been accepted and closed by ' + me.email + '.\n\n' +
       letterSummary_(doc, r) + (comment ? '\nComment: ' + comment + '\n' : '') + (orders ? 'Verbal orders: ' + orders + '\n' : '') +
       (nos.length ? '\nLetters you wrote, ready to issue:\n- ' + nos.join('\n- ') + '\n\nGet each one signed, take its despatch number from the office ' +
-        'despatch register, issue it and press "Record issue" in "My letters" (type the despatch number and upload the signed copy there).\n' : ''));
+        'despatch register, issue it and press "Record issue" in "To issue" (type the despatch number and upload the signed copy there).\n' : ''));
   }
   return { message: (decision === 'close' ? 'Closed.' : 'Returned to ' + (r[LC['Assignee Name']] || to) + '.') +
     (nos.length ? ' Ready to issue: ' + nos.join('; ') + '.' : '') };
@@ -929,7 +929,11 @@ function saveLetterFile_(f, meta) {
     const audience = office !== OFFICE.DIET ? matchGroups_((meta.audience || []).concat(OFFICE.OWN))
       : isStaffOnly_(vis) ? (meta.audience || []) : [];
     const privateBy = !isStaffOnly_(vis) ? '' : getStaffRole_(meta.actor) ? OFFICE.BY_ROLE : OFFICE.BY_OFFICE;
-    applyDocumentAccess_(file, vis, stat, audience, { intervention: meta.intervention || '', office: office, to: officeTo });
+    // An enclosure is shown for the same time as its letter.
+    const fromD = meta.fromMs ? new Date(meta.fromMs) : '';
+    const untilD = meta.untilMs ? new Date(meta.untilMs) : '';
+    const access = windowAccess_(stat, fromD, untilD, Date.now());
+    applyDocumentAccess_(file, vis, access.effectiveStatus, audience, { intervention: meta.intervention || '', office: office, to: officeTo });
     describeDriveFile_(file, { title: meta.title, category: category, referenceNumber: meta.referenceNumber,
       issueDate: new Date(), sender: meta.sender, addressedTo: meta.addressedTo, intervention: meta.intervention || '' });
     const id = Utilities.getUuid();
@@ -940,7 +944,7 @@ function saveLetterFile_(f, meta) {
       ensureExtraColumns_(docSheet);
       appendTextRow_(docSheet, [id, clean_(meta.title, 500), category, meta.referenceNumber || '', meta.issueDate || new Date(),
         clean_(meta.description, 1500), storedName, mime, file.getId(), vis, stat, meta.actor,
-        new Date(), '', '', '', '', '', clean_(meta.addressedTo, 300), clean_(meta.sender, 300),
+        new Date(), '', fromD, untilD, access.state, '', clean_(meta.addressedTo, 300), clean_(meta.sender, 300),
         meta.intervention || '', meta.coordinator || '', '', '', '', audience.join(', '), '', meta.enclosureOf || '',
         office === OFFICE.DIET ? '' : office, officeTo, privateBy]);
       if (source) appendTextRow_(letterSourcesSheet_(), [id, new Date(), source]);
@@ -1057,7 +1061,7 @@ function lettersDailyTick_() {
     const sent = sendLetterMail_(to, subject,
       (p.fresh.length ? 'New letters for your action:\n' + p.fresh.join('\n') + '\n\n' : '') +
       (p.late.length ? 'Overdue - please report the action taken:\n' + p.late.join('\n') + '\n\n' : '') +
-      'Open "My letters" in the users’ area to view them and report the action taken.');
+      'Sign in to the users’ area and press "To do" to view them and report the action taken.');
     if (!sent) return;   // quota used up: tried again tomorrow
     p.rows.forEach(function(x) {
       if (x.isNew) sh.getRange(x.row, LC['Notified'] + 1).setNumberFormat('yyyy-mm-dd hh:mm:ss').setValue(now);
@@ -1090,7 +1094,7 @@ function letterAssignees_() {
   return Object.keys(out);
 }
 
-/** Puts another HTML file of this project into a page (used for "My letters"). */
+/** Puts another HTML file of this project into a page (LettersUi and the other shared parts). */
 function include_(name) {
   return HtmlService.createHtmlOutputFromFile(name).getContent();
 }
@@ -1741,7 +1745,8 @@ function addEnclosure(payload) {
     category: parent.category, intervention: parent.intervention, coordinator: parent.coordinator,
     sender: parent.sender, addressedTo: parent.addressedTo, referenceNumber: parent.referenceNumber,
     issueDate: issued, actor: me.email, visibility: parent.visibility, status: parent.status,
-    audience: parent.audience, enclosureOf: parent.id, office: parent.office, officeTo: parent.officeTo
+    audience: parent.audience, enclosureOf: parent.id, office: parent.office, officeTo: parent.officeTo,
+    fromMs: parent.fromMs, untilMs: parent.untilMs
   });
   let no = '';
   try {
@@ -1896,6 +1901,6 @@ function createNewLetter(payload) {
     'Subject: ' + subject + '\nKind: ' + kind + '\nTo: ' + addressedTo + '\n' +
     (note ? 'Note: ' + note + '\n' : '') +
     (linkedIds.length ? 'Documents attached: ' + linkedList_(linkedIds) + '\n' : '') +
-    '\nOpen "My letters" (To review) to Close it (approved) or Return it with a comment.');
+    '\nSign in and press "To review" to Close it (approved) or Return it with a comment.');
   return { docId: saved.id, message: 'Letter saved as a private draft and sent to ' + rev.name + ' for review.' + share };
 }

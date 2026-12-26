@@ -232,7 +232,7 @@ function reassignLetter(payload) {
   const dueNow = toDate_(r[LC['Due Date']]);
   const sent = sendLetterMail_(person.email, 'Action needed' + (dueNow ? ' by ' + formatDay_(dueNow) : '') + ': ' + (doc.title || 'letter'),
     'A letter has been assigned to you for action.\n\n' + letterSummary_(doc, r) + (note ? '\nNote from ' + me.email + ': ' + note + '\n' : '') +
-    '\nOpen "My letters" and press "Report ATR" to report the action taken and upload the letter(s) you wrote.');
+    '\nSign in, press "To do" and then "Report ATR" to report the action taken and upload the letter(s) you wrote.');
   markNotified_(r[LC['ID']], sent);
   // Whoever sent it back as "Not my subject" already knows.
   if (!wasNotMine) {

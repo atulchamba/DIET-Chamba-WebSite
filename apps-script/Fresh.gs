@@ -5,7 +5,7 @@
  * 1. A change stamp. Every saved change (each one writes the Audit Log) notes the time in the
  *    script cache. The staff pages ask for it every 30 seconds, which is quick, and read their
  *    lists again only when it has changed. So a letter sent for action appears in the
- *    coordinator's "My letters" by itself, without pressing Reload, and the pages no longer
+ *    coordinator's To do by itself, without pressing Reload, and the pages no longer
  *    re-read every list every minute when nothing has changed.
  *
  * 2. withScriptLock_: the shared lock, held by this run once even when steps nest, with a short
