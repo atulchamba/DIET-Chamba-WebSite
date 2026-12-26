@@ -48,6 +48,9 @@
   </header>
   <?!= include_('MenuUi') ?>
   <?!= include_('SavedUi') ?>
+  <!-- Before the page's own script: the lists use its Call and WhatsApp buttons (phoneLinks), and right
+       after a sign-in they are drawn before anything below that script has been read. -->
+  <?!= include_('WhatsAppUi') ?>
 
   <div class="wrap">
     <div id="message" class="msg" role="status" aria-live="polite"></div>
@@ -1901,6 +1904,5 @@ document.addEventListener('click', function(ev) {
   if (t && !ev.target.closest('a,button')) t.classList.toggle('shown');
 });
   </script>
-  <?!= include_('WhatsAppUi') ?>
 </body>
 </html>
