@@ -459,7 +459,7 @@ function saveDocumentAs_(ctx, payload) {
 
     // Email the document to its coordinator when the person uploading left the box ticked. A
     // Publisher or Administrator also sends it to them for action (user, 21 Dec 2026), so it shows
-    // in "My letters": the coordinator's To do and the uploader's Assigned by me (Letters.gs).
+    // in the coordinator's To do and the uploader's Assigned by me (Letters.gs).
     let mailNote = '';
     if (payload.emailCoordinator === true && actorRole !== 'Uploader' && coordinatorName &&
         isValidEmail_(normaliseEmail_(coordinatorEmail)) && normaliseEmail_(coordinatorEmail) !== normaliseEmail_(actor)) {
@@ -471,7 +471,7 @@ function saveDocumentAs_(ctx, payload) {
         mailNote = ' Sent for action: ' + res.message;
       } catch (e) {
         ASSIGN_FROM_UPLOAD_ = null;
-        mailNote = ' It was not sent for action (' + e.message + '); use "Track a letter" in My letters.';
+        mailNote = ' It was not sent for action (' + e.message + '); press Assign on the document instead.';
       }
     }
     if (!mailNote && payload.emailCoordinator === true) {
@@ -2737,7 +2737,7 @@ function getMembersPageData_() {
   documents = attachReaderTrails_(documents, byId, function(d) { return !!visible[d.id]; }, email);
   documents = attachEnclosures_(documents, byId, function(d) { return !!visible[d.id]; }, email);
   if (!myGroups.length && !access.role) {
-    // Only here for letters to act on: the All users documents, and "My letters".
+    // Only here for letters to act on: the All users documents, and their letters.
     const cats = Array.from(new Set(documents.map(d => d.category).filter(Boolean))).sort();
     return { stamp: stamp, email: email, me: signedInDetails_(email), groups: [], categories: cats, documents: documents, canEditDirectory: false, lettersOnly: true };
   }
@@ -4318,7 +4318,7 @@ function refreshAccessList_() {
     if (entry && m.group === DIET_GROUP) entry.g.push(OLD_DIET_GROUP);
     if (entry && m.group === 'DEOs' && m.block) entry.b = m.block;
   });
-  // Coordinators, block officers and schools with an unfinished letter may sign in for "My letters".
+  // Coordinators, block officers and schools with an unfinished letter may sign in to act on it.
   letterAssignees_().forEach(function(email) {
     const entry = add(email);
     if (entry) entry.l = 1;
@@ -4339,7 +4339,7 @@ function refreshAccessList_() {
 }
 
 /**
- * After a letter is marked to someone: they need "My letters" access only if they have no role,
+ * After a letter is marked to someone: they need access to sign in only if they have no role,
  * group or letter yet. Rebuilding the whole list on every assignment made "Send for action" slow.
  */
 function refreshAccessListFor_(email) {

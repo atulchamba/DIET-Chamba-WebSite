@@ -1,0 +1,32 @@
+<!-- The top of "Documents and letters", the first page after signing in: shared by Admin.html and
+     Members.html (included by include_('LettersTop') above the document list). What is waiting for the
+     person, the buttons All documents / To do / To review / To issue / Assigned by me / Done, and the
+     letters of the chosen button. The script is in LettersUi.html; the page's own list is #docsView. -->
+<div class="lt-wrap">
+  <h2>Documents and letters</h2>
+  <div id="ltWaiting" class="lt-waiting" role="status" hidden></div>
+  <div class="lt-bar lt-group" id="ltBar" role="group" aria-label="What to show" hidden></div>
+  <p id="ltMsg" class="lt-msg" role="status" aria-live="polite"></p>
+  <div id="ltView" hidden>
+    <div id="ltTrack" hidden>
+      <details class="lt-box" id="ltTrackBox">
+        <summary><strong>Track a letter: send it to a coordinator for action</strong></summary>
+        <form id="ltAssignForm" class="lt-form" style="margin-top:10px">
+          <label class="lt-full">Letter *<input id="ltDocSearch" list="ltDocList" placeholder="Type to find the letter by subject or reference" required></label>
+          <datalist id="ltDocList"></datalist>
+          <label>Coordinator *<select id="ltCoord" required></select></label>
+          <label>Diary No. <span class="lt-meta">(from the office diary)</span><input id="ltDiaryNo" maxlength="60" placeholder="e.g. 1234"></label>
+          <label>Received on<input id="ltRecvOn" type="date"></label>
+          <label>Received by<select id="ltRecvMode"></select></label>
+          <label style="flex-direction:row;font-weight:400;align-items:center;gap:6px;align-self:end"><input type="checkbox" id="ltIsDo"> D.O. letter (separate diary)</label>
+          <label>Priority<select id="ltPriority"></select></label>
+          <label>Due date *<input id="ltDue" type="date" required></label>
+          <p class="lt-full lt-meta" style="margin:0" id="ltPrioHint"></p>
+          <label class="lt-full">Orders / note for the coordinator<textarea id="ltNote" maxlength="1000" placeholder="Optional. Verbal orders can be written here in one line, e.g. “Principal: send the data to SPD by 24 Dec.”"></textarea></label>
+          <div class="lt-full"><button class="btn" type="submit" id="ltAssignBtn">Send for action</button></div>
+        </form>
+      </details>
+    </div>
+    <div id="ltList" class="lt-list"></div>
+  </div>
+</div>

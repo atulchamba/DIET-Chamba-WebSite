@@ -26,11 +26,11 @@
       <div class="menu" id="menu">
         <nav class="menulist" id="tabs" aria-label="Menu" hidden>
           <div class="menuhead"><strong>More</strong></div>
-          <div class="menugroup" aria-label="Documents and letters">
-            <button type="button" class="menuitem" data-tab="manage" data-icon="home" data-bar="Home" data-home>Documents</button>
+          <div class="menugroup" aria-label="Daily work">
+            <button type="button" class="menuitem" data-tab="manage" data-icon="home" data-bar="Home" data-home>Documents and letters</button>
             <button type="button" class="menuitem" data-tab="upload" data-icon="upload" data-bar="Upload">Upload document</button>
-            <button type="button" class="menuitem" data-tab="letters" data-icon="mail" data-bar="My letters">My letters</button>
-            <button type="button" class="menuitem" data-tab="letters" data-newletter data-icon="write" data-hint="Write a letter and send it">New letter</button>
+            <button type="button" class="menuitem" data-tab="manage" data-newletter data-icon="write" data-bar="New letter">New letter</button>
+            <button type="button" class="menuitem" data-tab="registers" data-registers hidden data-icon="registers" data-hint="Diary, Despatch, Overdue, By coordinator">Registers and reports</button>
           </div>
           <div class="menugroup" aria-label="Set up">
             <button type="button" class="menuitem" data-tab="members" data-admin-only data-icon="staff" data-hint="Names, groups and roles">Staff</button>
@@ -57,7 +57,8 @@
     </section>
 
     <section id="manage" class="panel" hidden>
-      <h2>Manage documents</h2>
+      <?!= include_('LettersTop') ?>
+      <div id="docsView">
       <p class="note" id="manageNote"></p>
       <div id="listTools"></div>
       <h3>Latest documents</h3>
@@ -71,9 +72,10 @@
         <span class="note" id="pageInfo"></span>
         <button type="button" class="btn gray" id="pageNext">Next ›</button>
       </div>
+      </div>
     </section>
 
-    <section id="letters" class="panel" hidden>
+    <section id="registers" class="panel" hidden>
       <?!= include_('LettersUi') ?>
     </section>
 
@@ -682,10 +684,7 @@ var ListTools = (function() {
         reset() { showHeadRows(document.getElementById('audienceChecks')); updateAudienceField(); }
       },
       showOk: showOk, showError: showError, uploaded: init,
-      cancelled() {   // Manage documents (or My letters) opens instead
-        const manage = document.querySelector('[data-tab="manage"]');
-        activateTab(manage && !manage.hidden ? 'manage' : 'letters');
-      }
+      cancelled() { activateTab('manage'); }
     });
 
     function init() {
@@ -727,7 +726,7 @@ var ListTools = (function() {
       updateAudienceField();
       document.getElementById('manageNote').textContent =
         p.publish
-          ? 'You can view files, edit details and change visibility and publication status.' + (p.deleteDocuments ? ' You can also delete documents.' : '')
+          ? ''   // Publishers and Administrators see it from the buttons on each card
           : 'You can view document records. New uploads under the Uploader role are automatically saved as Private Drafts for review by a Publisher or Administrator.';
 
       // Stay on the tab the user was using; only choose a default the first time.
@@ -1258,7 +1257,19 @@ var ListTools = (function() {
       return `<button type="button" class="btn secondary${size}" data-action="status" data-id="${esc(d.id)}" data-value="${next}" data-status="${esc(d.status)}" aria-label="${next === 'Private' ? 'Make' : 'Open'} ${esc(d.title)} ${next === 'Private' ? 'Private' : 'to all users'}">${label}</button>`;
     }
 
+    // What the letters (LettersUi.html) need of this page.
+    const LetterPage = {
+      count: () => state ? listableDocs().length : 0,
+      redraw: () => { if (state) renderManage(); },
+      changed: () => init(),
+      find: id => {
+        const d = state && (state.permissions || {}).publish && (state.documents || []).find(x => x.id === id);
+        return d ? { d: d, list: assignedOf(d) } : null;
+      }
+    };
+
     function renderManage() {
+      LetterActions.bar();   // the number at All documents
       const p = state.permissions || {};
       const docs = filteredDocs();   // sorted by the Sort box (newest first by default)
       document.getElementById('reviewCount').textContent = (state.documents || []).filter(d => d.needsReview).length;
@@ -1286,6 +1297,7 @@ var ListTools = (function() {
         if (p.deleteDocuments) {
           actions.push(`<button type="button" class="btn red" data-action="delete-document" data-id="${esc(d.id)}" aria-label="Delete ${esc(d.title)}">Delete</button>`);
         }
+        actions.push(...LetterActions.ownButtons(d));
         if (p.publish) {
           actions.push(...LetterActions.buttons(d, assignedOf(d)));
         }
@@ -1297,7 +1309,7 @@ var ListTools = (function() {
           ${d.description ? `<p class="desc">${esc(d.description)}</p>` : ''}
           ${windowNote(d)}${coordinatorNote(d)}
           ${enclosureNote(d, p)}
-          ${p.publish ? LetterActions.withHtml(assignedOf(d)) : ''}
+          ${LetterActions.html(d, p.publish ? assignedOf(d) : [])}
           ${letterTrailNote(d, p)}
           <div class="actions rowactions">${actions.join('')}</div>
           ${uploaderNote(d)}
@@ -1656,7 +1668,10 @@ var ListTools = (function() {
 
     document.getElementById('tabs').addEventListener('click', event => {
       const button = event.target.closest('button[data-tab]');
-      if (button && !button.hidden) { activateTab(button.dataset.tab); setMenuOpen(false, true); }
+      if (!button || button.hidden) return;
+      if ('home' in button.dataset) LetterActions.start('docs');   // Home opens on All documents
+      activateTab(button.dataset.tab);
+      setMenuOpen(false, true);
     });
 
     document.getElementById('visibility').addEventListener('change', updateAudienceField);

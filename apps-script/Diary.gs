@@ -243,7 +243,7 @@ function reportReceiptProblem(itemId, problem, note) {
   if (problem === DIARY.NOT_MINE) {
     sendLetterMail_(to, 'Not my subject: ' + (doc.title || 'letter'),
       who + ' says this letter is not their subject and has sent it back to you.\n\n' + letterSummary_(doc, r) +
-      '\nThey wrote: ' + note + '\n\nOpen "My letters" (To review) and mark it to the right coordinator.');
+      '\nThey wrote: ' + note + '\n\nSign in, press "To review" and mark it to the right coordinator.');
     return { message: 'Sent back to ' + to + ' to mark it to the right person.' };
   }
   sendLetterMail_(to, problem + ': ' + (doc.title || 'letter'),
@@ -325,7 +325,7 @@ function askDiaryNumber_(actor, d, blob) {
     if (dated) lines.push('Dated: ' + dated);
     if (d.sender) lines.push('From: ' + d.sender);
     lines.push('', attach ? 'The letter is attached.' : 'The file is too large to attach; open it in the users’ area.',
-      '', 'Enter it in the office diary, then open "My letters" > Diary register, press "Add diary no." next to it and type the number.',
+      '', 'Enter it in the office diary, then sign in, press "To do" (or "Registers and reports" > Diary in the menu), press "Add diary no." next to it and type the number.',
       '', 'Users’ area: ' + lettersLink_(), '', 'This is an automatic message from the DIET Chamba website.');
     const options = { name: 'DIET Chamba WebSite' };
     if (attach) options.attachments = [blob];
