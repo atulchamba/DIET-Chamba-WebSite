@@ -100,7 +100,9 @@ document.addEventListener('DOMContentLoaded', function() {
   let docsByLabel = {};
   const $ = id => document.getElementById(id);
   const e = v => esc(v);
-  const today = () => new Date().toISOString().slice(0, 10);
+  // The Indian date (5 h 30 min ahead of world time), as on the server, at any hour and on any device.
+  const addDays = n => new Date(Date.now() + 19800000 + n * 86400000).toISOString().slice(0, 10);
+  const today = () => addDays(0);
   const PRIORITIES = ['Most Immediate', 'Immediate', 'Urgent', 'Time-bound', 'Ordinary'];
   const rank = i => { const n = PRIORITIES.indexOf(i.priority); return n < 0 ? PRIORITIES.length : n; };
   // Suggested time for action (HP Office Manual 11.4 and 11.6: draft in 2 days, 1 if urgent;
@@ -113,7 +115,6 @@ document.addEventListener('DOMContentLoaded', function() {
     'Time-bound': 'Time-bound: choose the date by which it must be done.',
     'Ordinary': 'Ordinary: about 2 days to draft and 3 days to issue after approval (Office Manual).'
   };
-  const addDays = n => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
   const prioOptions = sel => (data.priorities || PRIORITIES).map(x => `<option${x === (sel || 'Ordinary') ? ' selected' : ''}>${e(x)}</option>`).join('');
 
   const inRegisters = () => !$('ltRegList').closest('section').hidden;
