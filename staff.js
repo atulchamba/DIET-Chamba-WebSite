@@ -33,6 +33,7 @@ const SIGNIN = {
   const HINT = 'dietStaffHint';       // email whose sign-in ran out, offered as "Continue as ..."
   const TRIP = 'dietStaffTrip';       // { state, nonce, at } while the person is at Google
   const FIRST = 'dietStaffFirst';     // the first page's data, picked up by staff-api.js
+  const OPEN = 'dietStaffOpen';        // { id, at }: the document of a shared link, opened by ViewerUi.html
   const PAGES = { admin: 'admin.html', members: 'staff-area.html' };
 
   const button = document.getElementById('gbutton');
@@ -210,6 +211,13 @@ const SIGNIN = {
   /* ---------------- start ---------------- */
 
   drop(HINT + 'Page');   // no longer used
+  // A shared link names a document. It is kept while the person is at Google; the server decides
+  // whether this person may open it.
+  const shared = /[?&]open=([\w-]{10,100})(?:&|$)/.exec(location.search);
+  if (shared) {
+    write(OPEN, { id: shared[1], at: Date.now() });
+    document.getElementById('signinText').textContent += ' The document that was shared with you opens after you sign in.';
+  }
   const token = tokenFromGoogle();
   if (token) { openStaffArea(token); return; }
 

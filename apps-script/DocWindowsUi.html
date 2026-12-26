@@ -236,12 +236,19 @@ const DocWindows = (function() {
     button.textContent = (mine ? '♥ Liked' : '♡ Like') + ' (' + (likes.counts[id] || 0) + ')';
     button.classList.toggle('liked', mine);
   }
+  // The website's own address, not Google Drive's: whoever gets it signs in and the document opens
+  // there (staff.js, ViewerUi.html). It names the document and nobody's email address.
+  function shareLink(d) {
+    const file = /\/file\/d\/([\w-]+)/.exec(d.viewUrl || '');
+    return file ? 'https:\/\/atulchamba.github.io/DIET-Chamba-WebSite/staff.html?open=' + file[1] : '';
+  }
   function share(d) {
     if (!d || d.visibility === 'Private') return;   // Private documents must not be passed on
     sharing = d;
-    const text = d.title + '\n' + d.viewUrl;
+    const link = shareLink(d);
+    const text = d.title + '\n' + link;
     el('shareTitle').textContent = d.title;
-    el('shLink').value = d.viewUrl;
+    el('shLink').value = link;
     el('shCopyMsg').textContent = '';
     el('shWhatsApp').href = 'https:\/\/wa.me/?text=' + encodeURIComponent('DIET Chamba: ' + text);
     el('shEmail').href = 'mailto:?subject=' + encodeURIComponent('DIET Chamba: ' + d.title) + '&body=' + encodeURIComponent(text);

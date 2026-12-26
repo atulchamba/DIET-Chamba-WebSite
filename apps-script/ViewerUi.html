@@ -122,8 +122,8 @@
 
   /* ---------------- opening ---------------- */
 
-  /** then: '' to read it, 'print' or 'save' (the buttons of the Share window). */
-  function open(id, title, then) {
+  /** then: '' to read it, 'print' or 'save' (the buttons of the Share window). answered: called when the server has answered. */
+  function open(id, title, then, answered) {
     const mine = ++turn;
     clear();
     now = { id: id, zoom: 1, pages: [] };
@@ -135,9 +135,10 @@
     }, 8000);
     if (then !== 'save') pdfLibrary().catch(() => { /* said below, if it is needed */ });
     fetchDocument(id, false).then(doc => {
+      if (answered) answered();
       if (mine !== turn) return null;
       now.doc = doc;
-      if (!title) $('dvTitle').textContent = String(doc.name || 'Document').replace(/\.\w{2,5}$/, '');
+      if (!title) $('dvTitle').textContent = doc.title || String(doc.name || 'Document').replace(/\.\w{2,5}$/, '');
       if (doc.reason) { cannotShow(doc, then); return null; }
       if (then === 'save') return save().then(() => { if (mine === turn) viewer.close(); });
       now.bytes = bytesOf(doc.data);
@@ -150,6 +151,7 @@
         if (then === 'print' && doc.canSave) print();
       });
     }).catch(err => {
+      if (answered) answered();
       if (mine !== turn) return;
       clearPages();
       if (err && err.broken && now.doc.canSave) {   // trying again would not help
@@ -441,6 +443,18 @@
     if (!file) return;
     event.preventDefault();
     open(file.id, a.dataset.title || '', file.then);
+  });
+
+  // A shared link (staff.html?open=...): the sign-in page kept which document it is for. If the
+  // sign-in turns out to have ended, the page goes back to sign in and the note is still there.
+  const SHARED = 'dietStaffOpen';
+  document.addEventListener('DOMContentLoaded', () => {
+    let shared = null;
+    try { shared = JSON.parse(localStorage.getItem(SHARED) || 'null'); } catch (err) { /* nothing kept */ }
+    if (!shared || !/^[\w-]{10,100}$/.test(String(shared.id)) || !(Date.now() - shared.at < 30 * 60000)) return;
+    const forget = () => { try { localStorage.removeItem(SHARED); } catch (err) { /* it runs out by itself */ } };
+    open(shared.id, '', '', forget);
+    viewer.addEventListener('close', forget, { once: true });
   });
 })();
 </script>

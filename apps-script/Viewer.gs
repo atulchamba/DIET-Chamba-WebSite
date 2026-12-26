@@ -30,14 +30,14 @@ const VIEWER = {
 /**
  * The file behind a View button or link, for the person signed in.
  * original: true gives the file as it was uploaded (Download), not turned into a PDF.
- * Returns { name, mimeType, data (base64), canSave, converted (shown as a PDF) } or, when it cannot be sent,
- * { name, canSave, reason: 'big' | 'type' }.
+ * Returns { name, title, mimeType, data (base64), canSave, converted (shown as a PDF) } or, when it cannot be sent,
+ * { name, title, canSave, reason: 'big' | 'type' }.
  */
 function openDocument(fileId, original) {
   const id = String(fileId || '');
   if (!/^[\w-]{10,100}$/.test(id)) throw new Error('This document could not be found.');
   const access = withSnapshot_(function() { return fileAccess_(letterUser_(), id); });
-  if (!access) throw new Error('You cannot open this document. It may have been made private or unpublished. Reload the page to see the latest list.');
+  if (!access) throw new Error('You cannot open this document. It may have been made private or unpublished. Reload the page to see the latest list. You are signed in as ' + currentUser_() + '.');
   if (original && !access.canSave) throw new Error('This document is private: it can be read here, but not downloaded.');
 
   let file;
@@ -46,7 +46,7 @@ function openDocument(fileId, original) {
     if (file.isTrashed()) file = null;
   } catch (e) { file = null; }
   if (!file) throw new Error('The file of this document is no longer in Google Drive.');
-  const out = { name: file.getName(), canSave: access.canSave };
+  const out = { name: file.getName(), title: access.title, canSave: access.canSave };
   if (file.getSize() > VIEWER.MAX_BYTES) { out.reason = 'big'; return out; }
 
   let blob = file.getBlob();
@@ -67,7 +67,7 @@ function openDocument(fileId, original) {
 }
 
 /**
- * May this person open the file? null, or { canSave }.
+ * May this person open the file? null, or { canSave, title }.
  * canSave (Download, Print): as in Google Drive, where people who can only view a Private file get
  * neither; the person who wrote or uploaded it, and those who issue it, need it on paper.
  */
@@ -80,7 +80,7 @@ function fileAccess_(me, fileId) {
   if (!(doc && known && (me.role || canOpenLetter_(me, doc))) && !linkedForUser_(me, fileId)) return null;
   const canSave = !!me.role || (!!doc && (!isStaffOnly_(doc.visibility) && doc.status === 'Published' ||
     normaliseEmail_(doc.uploadedBy) === me.email || issuesLetter_(me, doc.id)));
-  return { canSave: canSave };
+  return { canSave: canSave, title: doc ? doc.title : '' };
 }
 
 /** The document a file belongs to: its own file, or the soft copy or signed letter kept at its issue. */
