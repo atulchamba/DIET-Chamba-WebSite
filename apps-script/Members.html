@@ -123,7 +123,7 @@
     <?!= include_('LettersTop') ?>
     <div id="docsView">
     <div id="listTools"></div>
-    <h2>Latest documents</h2>
+    <h2 class="sr-only">Latest documents</h2>
     <div class="sectionhead">
       <div class="scope" role="group" aria-label="Which documents to show">
         <button type="button" data-scope="restricted" aria-pressed="false">Private</button>
@@ -313,7 +313,12 @@ var ListTools = (function() {
     root = el;
     onChange = callback || onChange;
     el.innerHTML =
-      '<div class="khead"><h3>Browse</h3><button type="button" class="searchtoggle" data-k="stoggle" aria-expanded="false">' +
+      '<div class="kbrowse kpick" role="group" aria-label="Browse">' +
+        FIELDS.map(function(f) {
+          return '<select data-k="' + f[0] + '" aria-label="' + f[1] + '"><option value="">' + f[1] + '</option></select>';
+        }).join('') +
+      '</div>' +
+      '<div class="khead"><button type="button" class="searchtoggle" data-k="stoggle" aria-expanded="false">' +
         '<span aria-hidden="true">🔍</span> Search</button></div>' +
       '<div class="kspanel" data-k="spanel" hidden>' +
       '<div class="ktools" role="search">' +
@@ -322,11 +327,6 @@ var ListTools = (function() {
         '<select data-k="sort" aria-label="Sort documents"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="az">Title A–Z</option></select>' +
       '</div>' +
       '<div data-k="dates"></div>' +
-      '</div>' +
-      '<div class="kbrowse kpick">' +
-        FIELDS.map(function(f) {
-          return '<select data-k="' + f[0] + '" aria-label="' + f[1] + '"><option value="">' + f[1] + '</option></select>';
-        }).join('') +
       '</div>';
     q('q').addEventListener('input', changed);
     q('year').addEventListener('change', changed);
