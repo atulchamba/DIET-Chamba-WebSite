@@ -9,9 +9,8 @@
     /* Page-specific additions to Theme.html */
     .msg{margin:var(--s-3) 0 0}
     #dImportErrors:empty{display:none}
-    .form .ofwide{grid-column:1/-1}
-    .form textarea{width:100%;min-width:0}
-    .whobox{display:grid;gap:var(--s-2);margin:0 0 var(--s-4)}
+    .whobox{display:grid;gap:var(--s-2)}
+    #ofdWho .whobox{margin:0 0 var(--s-4)}
     .whobox .checkline{display:flex;align-items:flex-start;gap:var(--s-2)}
     .whobox .checkline input{flex:none;margin-top:3px}
     .whopeople{display:grid;gap:var(--s-2);margin-left:var(--s-6);max-height:220px;overflow:auto}
@@ -108,26 +107,7 @@
     </section>
     <section id="officePanel" hidden>
       <div class="panel">
-        <h2>Upload a document of my office</h2>
-        <p class="meta" id="ofName"></p>
-        <form id="ofForm" autocomplete="off">
-          <div class="form">
-            <label class="ofwide">Subject *<input id="ofTitle" required maxlength="500"></label>
-            <label>Category *<select id="ofCategory" required></select></label>
-            <label>Reference number<input id="ofRef" maxlength="100"></label>
-            <label>Date on the document<input id="ofDate" type="date"></label>
-            <label>From<input id="ofFrom" maxlength="300"></label>
-            <label>To<input id="ofTo" maxlength="300"></label>
-            <label class="ofwide">Description<textarea id="ofDesc" maxlength="1500" rows="3"></textarea></label>
-            <label class="ofwide">File * <span class="meta">(up to 10 MB)</span><input id="ofFile" type="file" required accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.odt,.ods,.zip"></label>
-          </div>
-          <h3>Who can see it</h3>
-          <div id="ofWho"></div>
-          <div class="formactions">
-            <button type="submit" class="btn" value="Published">Upload and publish</button>
-            <button type="submit" class="btn secondary" value="Draft">Save as draft</button>
-          </div>
-        </form>
+        <?!= include_('UploadUi') ?>
         <p id="ofMsg" class="msg" role="status" aria-live="polite"></p>
       </div>
     </section>
@@ -550,7 +530,7 @@ var ListTools = (function() {
           ${Saved.button(d)}${CardKit.serialHtml(d)}
           <div class="tags">${officeTags(d)}<span class="tag vis">${d.isPublic || (officeDocs[d.id] || {}).visibility === 'All users' ? 'All users' : 'Private'}</span>${d.category ? `<span class="tag">${esc(d.category)}</span>` : ''}${d.intervention ? `<span class="tag soft">${esc(d.intervention)}</span>` : ''}</div>
           <h3>${esc(d.title)}</h3>
-          <dl class="facts">${fact('Office', d.office)}${fact('Dated:', d.issueDate)}${fact('Ref. no.', d.referenceNumber)}${fact('From', d.sender)}${fact('To', d.addressedTo)}${fact('For', officeFor(d.id))}</dl>
+          <dl class="facts">${fact('Office', d.office)}${fact('Dated:', d.issueDate)}${fact('Ref. no.', d.referenceNumber)}${fact('From', d.sender)}${fact('To', d.addressedTo)}${fact('For', officeFor(d.id))}${fact('Shown', (officeDocs[d.id] || {}).period)}</dl>
           ${d.description ? `<p class="desc">${esc(d.description)}</p>` : ''}
           ${canAssign ? LetterActions.withHtml(d.assigned) : ''}
           ${CardKit.trailHtml(d)}
@@ -595,6 +575,8 @@ var ListTools = (function() {
     let office = null;       // { name, isDiet, categories, staff } for an Office Head, else null
     let officeDocs = {};     // document id -> { status, visibility, who, groups, emails, locked }
     let officeEditing = '';
+    let firstOfficeForm = true;
+    const WHO_FIRST = { visibility: 'Private', who: 'staff', emails: [] };   // what the upload form starts with
 
     function setOffice(data) {
       office = data.office || null;
@@ -604,13 +586,13 @@ var ListTools = (function() {
       document.getElementById('officeScope').hidden = !office;
       if (!office && scope === 'office') scope = 'all';
       if (!office) return;
-      document.getElementById('ofName').textContent = 'These documents belong to ' + office.name + '.';
-      const cat = document.getElementById('ofCategory');
-      if (cat.options.length !== office.categories.length + 1) {
-        cat.innerHTML = '<option value="">Choose…</option>' + office.categories.map(c => `<option>${esc(c)}</option>`).join('');
-      }
-      const who = document.getElementById('ofWho');
-      if (!who.innerHTML) who.innerHTML = whoHtml('ofw', { visibility: 'Private', who: 'staff', emails: [] });
+      // Not while the person is filling the form in: the lists they are choosing from stay as they are.
+      if (!firstOfficeForm && !document.getElementById('officePanel').hidden) return;
+      const who = document.getElementById('uploadWho');
+      if (firstOfficeForm) { firstOfficeForm = false; who.innerHTML = whoHtml('ofw', WHO_FIRST); }
+      // DIET's heads also send letters to its coordinators and its Diary Clerk; other offices have none.
+      UploadForm.refresh({ categories: office.categories, interventions: office.interventions, coordinators: office.coordinators,
+        clerks: office.clerks, publish: true, letters: office.isDiet, officeName: office.name });
     }
     // The choices of "Who can see it". c: what is chosen now (one of officeDocs).
     function whoHtml(name, c) {
@@ -705,35 +687,31 @@ var ListTools = (function() {
         });
       } catch (err) { msg.textContent = err.message; }
     });
-    document.getElementById('ofForm').addEventListener('submit', ev => {
-      ev.preventDefault();
-      const val = id => document.getElementById(id).value.trim();
-      const msg = document.getElementById('ofMsg');
-      const buttons = document.querySelectorAll('#ofForm button');
-      const say = (text, ok) => { msg.textContent = text; msg.className = 'msg ' + (ok ? 'ok' : 'bad'); };
-      const file = document.getElementById('ofFile').files[0];
-      let w;
-      try { w = whoChosen(document.getElementById('ofWho')); } catch (err) { say(err.message, false); return; }
-      if (!file) { say('Choose the file.', false); return; }
-      if (file.size > 10 * 1024 * 1024) { say('The file is larger than 10 MB.', false); return; }
-      const status = ev.submitter && ev.submitter.value === 'Draft' ? 'Draft' : 'Published';
-      const lock = on => buttons.forEach(b => { b.disabled = on; });
-      lock(true); say('Uploading…', true);
-      const reader = new FileReader();
-      reader.onerror = () => { lock(false); say('The file could not be read.', false); };
-      reader.onload = () => staffRun().withSuccessHandler(res => {
-        lock(false);
-        document.getElementById('ofForm').reset();
-        document.getElementById('ofWho').innerHTML = whoHtml('ofw', { visibility: 'Private', who: 'staff', emails: [] });
-        say(res.message, true);
-        load(true);
-      }).withFailureHandler(err => { lock(false); say(err.message || String(err), false); }).saveOfficeDocument({
-        title: val('ofTitle'), category: val('ofCategory'), referenceNumber: val('ofRef'), issueDate: val('ofDate'),
-        sender: val('ofFrom'), addressedTo: val('ofTo'), description: val('ofDesc'),
-        fileName: file.name, mimeType: file.type, data: String(reader.result).split(',')[1],
-        visibility: w.visibility, privacy: w.privacy, status: status
-      });
-      reader.readAsDataURL(file);
+    // "Upload document": the same form as in Administration (UploadUi.html), for the head's own office.
+    const uploadSays = (text, ok) => {
+      const el = document.getElementById('ofMsg');
+      el.textContent = text; el.className = 'msg ' + (ok ? 'ok' : 'bad');
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
+    UploadForm.mount({
+      save: 'saveOfficeDocument', office: true,
+      who: {
+        chosen: () => whoChosen(document.getElementById('uploadWho')),
+        toPrivate() {
+          const all = document.querySelector('#uploadWho input[value=all]');
+          if (all.checked) document.querySelector('#uploadWho input[value=staff]').checked = true;
+        },
+        privateNote: 'The status is now Draft, and it is not open to all users, until you change them.',
+        reset() { document.getElementById('uploadWho').innerHTML = whoHtml('ofw', WHO_FIRST); }
+      },
+      showOk: text => uploadSays(text, true),
+      showError: error => uploadSays(error && error.message ? error.message : String(error), false),
+      uploaded: () => load(true),
+      cancelled() { document.getElementById('ofMsg').textContent = ''; showTab('docsPanel'); }
+    });
+    // For chosen people or the head alone: not emailed to a coordinator unless the head ticks it.
+    document.getElementById('uploadWho').addEventListener('change', ev => {
+      if (ev.target.type === 'radio') UploadForm.emailCoordinator(ev.target.value === 'all' || ev.target.value === 'staff');
     });
 
     // ---- DEO directory ----

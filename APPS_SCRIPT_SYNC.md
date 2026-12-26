@@ -89,7 +89,7 @@ making a new sign-in project); then repeat step 5.
 The Administration page and the Staff area also run on the website itself, as `admin.html`
 and `staff-area.html`, so they open full screen in the installed app (no Chrome address bar).
 They are made from `apps-script/Admin.html` and `Members.html` (with `Theme.html` and
-`LettersUi.html`), so those stay the only files to edit. After changing any of them, run:
+`LettersUi.html` and `UploadUi.html`), so those stay the only files to edit. After changing any of them, run:
 
     node tools/build-staff-pages.js
 
