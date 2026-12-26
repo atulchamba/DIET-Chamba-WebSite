@@ -26,10 +26,13 @@ const listButtons = () => {
     const name = (card ? b.innerText : b.getAttribute('aria-label') || b.innerText || b.title || '').replace(/[\d०-९]+/g, 'n').replace(/\s+/g, ' ').trim().slice(0, 60);
     const place = root === document.body ? (card ? 'card' : b.closest('nav,header,footer') ? 'menu' : 'page') : '#' + root.id + ' ' + ((root.querySelector('h2') || {}).innerText || '').slice(0, 40);
     return { n: n, name: name, id: place + ' | ' + (card && b.tagName === 'A' ? 'link' : name), off: b.disabled,
+      app: /^(mailto|tel):./.test(b.getAttribute('href') || ''), // opens the mail or phone app, which cannot be seen here
+     
       pressed: b.getAttribute('aria-pressed') === 'true' || b.getAttribute('aria-current') !== null || b.classList.contains('active') };
   });
 };
-const picture = () => JSON.stringify([document.body.innerHTML, location.href, scrollY, document.activeElement && document.activeElement.id,
+const picture = () => JSON.stringify([document.body.innerHTML, location.href, scrollY, document.activeElement.matches('input,select,textarea') && document.activeElement.id, // a pressed button gets the focus itself: that is nothing
+ 
   [...document.querySelectorAll('dialog')].map(d => d.open), [...document.querySelectorAll('details')].map(d => d.open),
   [...document.querySelectorAll('input,select,textarea')].map(x => x.type === 'checkbox' || x.type === 'radio' ? x.checked : x.value)]);
 
@@ -90,6 +93,13 @@ const picture = () => JSON.stringify([document.body.innerHTML, location.href, sc
     if (!(await goTo(way))) return { fault: 'could not get there again' };
     const b = (await p.evaluate(listButtons)).find(x => x.id === id);
     if (!b) return { fault: 'was gone when the page was opened again' };
+    // Wait until the page is still: a page of a document drawn late must not count as the button's work.
+    for (let last = '', n = 0; n < 20; n++) {
+      const next = await p.evaluate(picture);
+      if (next === last) break;
+      last = next;
+      await p.waitForTimeout(150);
+    }
     S.errs.length = S.calls.length = S.dialogs.length = S.blocked.length = elsewhere = 0;
     const before = await p.evaluate(picture);
     const windows = await p.evaluate(() => document.querySelectorAll('dialog[open]').length);
@@ -103,7 +113,7 @@ const picture = () => JSON.stringify([document.body.innerHTML, location.href, sc
     // In a window the form is still empty: the server may say what is missing, but not stumble.
     const refused = S.calls.find(x => x.ok === false && (!b.id.startsWith('#') || /Error:|undefined|not defined|not a function|cannot read|null/i.test(x.error)));
     const now = await p.evaluate(() => ({ sideways: document.documentElement.scrollWidth - innerWidth, answered: window.answered, windows: document.querySelectorAll('dialog[open]').length }));
-    const nothing = !b.pressed && !elsewhere && !S.calls.length && !S.dialogs.length && !S.blocked.length && !now.answered && (await p.evaluate(picture)) === before;
+    const nothing = !b.pressed && !b.app && !elsewhere && !S.calls.length && !S.dialogs.length && !S.blocked.length && !now.answered && (await p.evaluate(picture)) === before;
     return { opened: now.windows > windows,
       fault: S.errs[0] || (refused ? 'the server refused ' + refused.fn + ': ' + refused.error : '') || (now.sideways > 1 ? 'the page moves sideways' : '') || (nothing ? 'does nothing' : '') };
   }
