@@ -76,6 +76,23 @@ function renderLetterTrail(steps, opts) {
 // Assign or Reassign, and Reply. open, own, ownButtons, start, bar and withLetters are set below, once the page has loaded.
 window.LetterActions = {
   own: () => [], ownButtons: () => [], bar: () => {}, withLetters: docs => docs,
+  /**
+   * Draws a list again and leaves every box ("View action history", "Enclosures") and every long
+   * text the person opened as it was. Used by the document lists of both pages too.
+   */
+  keepOpen: function(list, draw) {
+    const boxKey = d => {
+      const card = d.closest('article');
+      const h = card && (card.dataset.doc ? { textContent: card.dataset.doc } : card.querySelector('h3'));
+      const sum = d.querySelector('summary');
+      return (h ? h.textContent : '') + '|' + (sum ? sum.textContent.split('(')[0].trim() : d.className.replace('shown', '').trim() + d.textContent);
+    };
+    const boxes = new Map(Array.from(list.querySelectorAll('details')).map(d => [boxKey(d), d.open]));
+    const texts = new Set(Array.from(list.querySelectorAll('.shown')).map(boxKey));
+    draw();
+    list.querySelectorAll('details').forEach(d => { const open = boxes.get(boxKey(d)); if (open !== undefined) d.open = open; });
+    if (texts.size) list.querySelectorAll('h3,.desc,.facts dd').forEach(t => { if (texts.has(boxKey(t))) t.classList.add('shown'); });
+  },
   start: v => { LetterActions.first = v; },   // asked for before the script below has run
   // The lines of one document: the person's own work on it first, then who else has it.
   html: (d, list) => {
@@ -100,7 +117,9 @@ document.addEventListener('DOMContentLoaded', function() {
   let docsByLabel = {};
   const $ = id => document.getElementById(id);
   const e = v => esc(v);
-  const today = () => new Date().toISOString().slice(0, 10);
+  // The Indian date (5 h 30 min ahead of world time), as on the server, at any hour and on any device.
+  const addDays = n => new Date(Date.now() + 19800000 + n * 86400000).toISOString().slice(0, 10);
+  const today = () => addDays(0);
   const PRIORITIES = ['Most Immediate', 'Immediate', 'Urgent', 'Time-bound', 'Ordinary'];
   const rank = i => { const n = PRIORITIES.indexOf(i.priority); return n < 0 ? PRIORITIES.length : n; };
   // Suggested time for action (HP Office Manual 11.4 and 11.6: draft in 2 days, 1 if urgent;
@@ -113,7 +132,6 @@ document.addEventListener('DOMContentLoaded', function() {
     'Time-bound': 'Time-bound: choose the date by which it must be done.',
     'Ordinary': 'Ordinary: about 2 days to draft and 3 days to issue after approval (Office Manual).'
   };
-  const addDays = n => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
   const prioOptions = sel => (data.priorities || PRIORITIES).map(x => `<option${x === (sel || 'Ordinary') ? ' selected' : ''}>${e(x)}</option>`).join('');
 
   const inRegisters = () => !$('ltRegList').closest('section').hidden;
@@ -134,23 +152,23 @@ document.addEventListener('DOMContentLoaded', function() {
 
   let loading = false;
   // quiet: a re-read because something changed elsewhere (StaffFresh). It keeps the open
-  // "View action history" boxes open and never interrupts a dialog or a form being filled in.
-  function load(after, quiet) {
+  // boxes the person opened open and never interrupts a dialog or a form being filled in.
+  // failed: told what went wrong, by a button that is waiting for the letters (whenLoaded).
+  function load(after, quiet, failed) {
     loading = true;
     staffRun().withSuccessHandler(d => {
       loading = false;
       if (quiet && busy()) return;   // the person started something meanwhile: the next check reads again
-      const open = quiet ? openBoxes() : null;
       if (!data) msg('');   // an earlier try may have failed
       data = d;
-      render();
+      if (quiet) { LetterActions.keepOpen($('ltList'), () => LetterActions.keepOpen($('ltRegList'), render)); } else render();
       showOnDocuments();
-      if (open) reopenBoxes(open);
       if (after) after();
     })
       .withFailureHandler(err => {
         loading = false;
         if (quiet) return;
+        if (failed) failed(errText(err));
         if (data) return;   // the letters read before stay
         const text = 'Your letters could not be read: ' + errText(err);
         $('ltMsg').textContent = text;   // on the first page, whichever button is pressed
@@ -165,19 +183,6 @@ document.addEventListener('DOMContentLoaded', function() {
     return $('ltDialog').open ||
       !!(a && a.closest && a.closest('.lt-wrap') && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
   }
-  const boxKey = d => {
-    const card = d.closest('article');
-    const h = card && card.querySelector('h3');
-    const sum = d.querySelector('summary');
-    return (h ? h.textContent : '') + '|' + (sum ? sum.textContent.split('(')[0].trim() : '');
-  };
-  function openBoxes() {
-    return new Set(Array.from(document.querySelectorAll('#ltList details[open],#ltRegList details[open]')).map(boxKey));
-  }
-  function reopenBoxes(keys) {
-    document.querySelectorAll('#ltList details,#ltRegList details').forEach(d => { if (keys.has(boxKey(d))) d.open = true; });
-  }
-
   // Letters sent to me, and changes others make, appear by themselves (StaffFresh above).
   StaffFresh.watch(stamp => {
     if (loading || busy() || (data && stamp === String(data.stamp || ''))) return;
@@ -574,8 +579,20 @@ document.addEventListener('DOMContentLoaded', function() {
     });
   }
 
+  // The letters may still be on their way, or did not come (weak internet): the window says so.
+  function whenLoaded(fn) {
+    if (data) { fn(); return; }
+    const buttons = again => `<div class="lt-acts">${again ? '<button class="btn" type="button" id="ltAgain">Try again</button>' : ''}<button class="btn secondary" type="button" data-lt="cancel">Close</button></div>`;
+    openDialog(`<h2>One moment</h2><p id="ltWait">Getting your letters…</p>${buttons(false)}`);
+    const wait = $('ltWait');
+    const waiting = () => wait.isConnected && $('ltDialog').open;   // not closed by the person meanwhile
+    load(() => { if (waiting()) { closeDialog(); fn(); } }, false, text => {
+      if (!waiting()) return;
+      openDialog(`<h2>Your letters could not be loaded</h2><p>${e(text)}</p>${buttons(true)}`);
+      $('ltAgain').addEventListener('click', () => whenLoaded(fn));
+    });
+  }
   // For the document lists (Manage documents, Staff area). done(message) runs after saving.
-  const whenLoaded = fn => { if (data) fn(); else load(fn); };
   LetterActions.open = (what, d, list, done) => whenLoaded(() => {
       if (what === 'assign') assignDialog(d, done);
       else if (what === 'reassign') reassignDialog(d.title, (list || []).filter(x => x.canReassign), done);
@@ -867,7 +884,7 @@ document.addEventListener('DOMContentLoaded', function() {
       <p class="lt-meta">${e(i.title)}${i.due ? ' · due ' + e(i.due) : ''}</p>
       ${i.unassigns ? `<p class="lt-box">This letter is with <strong>${e(i.unassigns)}</strong>. When you send your reply it is unassigned from them, and they are told by email.</p>` : ''}
       ${i.staysWith ? `<p class="lt-box">This letter stays with <strong>${e(i.staysWith)}</strong>${isSchoolHead() ? '' : ': the action is already reported and waits for review, or someone else assigned it'}.</p>` : ''}
-      ${i.docUrl ? `<p><a class="btn secondary" href="${e(i.docUrl)}" target="_blank" rel="noopener">📄 Open the letter</a> <span class="lt-meta">opens in a new tab, this form stays here</span></p>` : ''}
+      ${i.docUrl ? `<p><a class="btn secondary" href="${e(i.docUrl)}" target="_blank" rel="noopener">📄 Open the letter</a> <span class="lt-meta">this form stays here</span></p>` : ''}
       ${i.status === 'Returned' && i.reviewComment ? `<p class="lt-box"><strong>Returned:</strong> ${e(i.reviewComment)}</p>` : ''}
       <form id="ltActForm" class="lt-form">
         ${wayHtml(ways)}
@@ -1571,7 +1588,7 @@ The Principal, GSSS Tissa"></textarea></label>
 
   // The "✍ New letter" item in the page's top menu.
   window.openNewLetter = function() {
-    if (data) newLetterDialog(); else load(newLetterDialog);
+    whenLoaded(newLetterDialog);
   };
 
   document.addEventListener('click', ev => {
