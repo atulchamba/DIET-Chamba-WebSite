@@ -982,6 +982,22 @@ document.addEventListener('DOMContentLoaded', function() {
     });
   }
 
+  // An address written on one line, as its parts: "The Principal", "GSSS Tissa", "District Chamba".
+  // Himachal Pradesh stays with its place. The same rules as addressLines_ in Letters.gs.
+  function addressLines(line) {
+    const parts = String(line || '').split(/,(?!\d)(?![^()]*\))/).map(function(x) { return x.trim(); }).filter(Boolean);
+    const state = /^(himachal pradesh|h\.?\s?p\.?|हिमाचल प्रदेश)([\s–-]*\d{6})?\.?$/i;
+    const out = [];
+    for (let n = 0; n < parts.length; n++) {
+      if (n && state.test(parts[n])) {
+        if (n + 1 < parts.length) { out.push(parts[n] + ', ' + parts[n + 1]); n++; continue; }
+        if (out.length > 1) { out[out.length - 1] += ', ' + parts[n]; continue; }
+      }
+      out.push(parts[n]);
+    }
+    return out;
+  }
+
   /* ---------- The list of recipients for "Send to" and "Copy to" ---------- */
   // Everyone a letter can be sent or copied to, in the order they are printed: the sheet
   // "Addressees" (most senior first), with its BPO and BEEO rows opened out block by block.
@@ -1225,7 +1241,7 @@ The Principal, GSSS Tissa"></textarea></label>
             <label>Letter no. <span class="lt-meta" id="aiPrefix"></span><input id="aiRef" maxlength="100" placeholder="rest of the number, e.g. 2026-27/123"></label>
             <label>Dated<input id="aiDated" type="date" value="${today()}"></label>
             <label>Priority mark (top right)<select id="aiPrio">${prioOptions(i.priority)}</select></label>
-            <label class="lt-full">To<textarea id="aiDTo" rows="3" maxlength="4000"></textarea></label>
+            <label class="lt-full">To<textarea id="aiDTo" rows="4" maxlength="4000"></textarea></label>
             <label class="lt-full">Subject<input id="aiSubject" maxlength="500"></label>
             <label class="lt-full">Ref. (below the subject; optional)<input id="aiRefLine" maxlength="400" placeholder="e.g. Your letter No. EDN-H(5)2/2026 dated 12-12-2026."></label>
             <label class="lt-full">Letter<textarea id="aiBody" rows="12" maxlength="12000"></textarea></label>
@@ -1291,8 +1307,10 @@ The Principal, GSSS Tissa"></textarea></label>
       .concat($('aiCopyOther').value.split('\n').map(x => x.trim()).filter(Boolean)).join('\n');
     // "Numbered list" ticked under Send to: "1. ...", "2. ..." when there is more than one line.
     const unnumbered = text => text.split('\n').map(x => x.trim().replace(/^\d+\.\s+/, '')).filter(Boolean);
+    // One addressee written on one line: the address goes on several lines, one part on each.
     const toText = text => {
       const lines = unnumbered(text);
+      if (lines.length === 1) return addressLines(lines[0]).join(',\n');
       return whoPick.numbered() && !typedTo() && lines.length > 1 ? lines.map((x, n) => (n + 1) + '. ' + x).join('\n') : text;
     };
     const recipients = () => {
@@ -1363,7 +1381,9 @@ The Principal, GSSS Tissa"></textarea></label>
     $('aiAgain').addEventListener('click', draft);
     // The PDF is made on the server; "View PDF" shows it before it is sent.
     // A PDF already made for exactly these words is reused when the letter is sent.
-    const pdfPayload = () => ({ itemId: i.id, kind: $('aiKind').value, to: $('aiDTo').value, subject: $('aiSubject').value,
+    // toOne: all lines of "To" are the address of one addressee (for the "Addressed to" in the lists).
+    const pdfPayload = () => ({ itemId: i.id, kind: $('aiKind').value, to: $('aiDTo').value,
+      toOne: (typedTo() || unnumbered(recipients()).length === 1) && !/^\s*\d+\.\s/m.test($('aiDTo').value) ? '1' : '', subject: $('aiSubject').value,
       body: $('aiBody').value, signature: $('aiSign').value, copyTo: $('aiDCopy').value,
       copyPlain: copyPick.numbered() ? '' : '1', enclosures: $('aiEncl').value, sender: $('aiSender').value, language: $('aiLang').value, referenceNumber: $('aiRef').value, dated: $('aiDated').value,
       priority: $('aiPrio').value, refLine: $('aiRefLine').value, earlier: $('aiEarlier').value,
