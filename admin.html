@@ -2707,7 +2707,7 @@ document.addEventListener('DOMContentLoaded', function() {
       if (known.has(x.id)) return;
       const due = new Date(x.due || '');
       out.push({ id: x.id, docId: d.id, title: d.title, reference: d.referenceNumber, category: d.category, sender: d.sender, serial: d.serial,
-        docUrl: d.viewUrl, assigneeName: x.coordinator, status: x.status, due: x.due, overdue: x.overdue, canReassign: x.canReassign, toIssue: x.toIssue,
+        docUrl: d.viewUrl, assigneeName: x.coordinator, status: x.status, awaits: x.awaits, due: x.due, overdue: x.overdue, canReassign: x.canReassign, toIssue: x.toIssue,
         dueIso: isNaN(due) ? '' : due.getFullYear() + '-' + String(due.getMonth() + 1).padStart(2, '0') + '-' + String(due.getDate()).padStart(2, '0'),
         uploadedBy: d.uploadedBy, uploaderEmail: d.uploaderEmail, uploadedAt: d.uploadedAt, history: [] });
     }));
@@ -2983,13 +2983,14 @@ document.addEventListener('DOMContentLoaded', function() {
     (keepsRegisters() && ((data.register || []).find(x => x.docId === docId) || {}).unsigned) || null;
 
   // "Pending with Smt. X · due 3 Jan 2027 · Overdue": where the letter stands, on every card.
+  // A letter whose reply waits for its signed copy is still pending, for the head of the office too (user, 27 Dec 2026).
   function statusLine(i) {
     const s = statusOf(i);
     const who = i.mine ? 'you' : i.assigneeName || i.assigneeEmail;
     const name = `<strong>${e(who)}</strong>`;
     const by = unissued(i).map(d => d.issueBy).filter(Boolean)[0];
     const lateIssue = unissued(i).some(d => d.late);
-    const text = s === 'pending' ? (i.awaits ? 'Reply made by ' : i.status === 'Returned' ? 'Returned to ' : 'Pending with ') + name + (i.awaits ? ' · signed copy awaited' : '') + (i.due ? ' · due ' + e(i.due) : '')
+    const text = s === 'pending' ? (!i.awaits && i.status === 'Returned' ? 'Returned to ' : 'Pending with ') + name + (i.awaits ? ' · signed copy awaited' : '') + (i.due ? ' · due ' + e(i.due) : '')
       : s === 'issue' ? (isDone(i) ? 'To issue · approved' : 'To issue') + (by ? ' · issue by ' + e(by) : '')
       : s === 'done' ? (i.status === 'Unassigned' ? 'Done · taken back from ' + name : i.isNew ? 'Done · letter by ' + name : 'Done · action by ' + name)
       : i.status === 'Not my subject' ? 'To reassign · not the subject of ' + name

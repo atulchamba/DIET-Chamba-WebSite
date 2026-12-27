@@ -567,6 +567,59 @@ job('Reply, question by question, with AI', 'coord', ['recordReply', 'getUnsigne
   const lines = W.as('despatch@example.com', 'getMyLetters', []).register.filter(x => x.itemId === item().id);
   must(lines.length === 1 && lines[0].issued && /88$/.test(lines[0].no), 'The register is wrong after closing: ' + JSON.stringify(lines));
 });
+job('Reply made, signed copy awaited: Pending for the head of the office', 'owner dpo principal bpo head', [], async (p, c, who) => {
+  const O = 'owner@example.com', pdf = fs.readFileSync(LETTER).toString('base64'), file = { data: pdf, fileName: 'l.pdf', mimeType: 'application/pdf' };
+  // The letter, its head and who has it for action: in DIET, in a block office or in a school.
+  let writer = 'coord', by = O, name = 'Co Ordinator', key = 'Co Ordinator', id = W.ids.priv;
+  if (who === 'bpo') {
+    W.as(O, 'addPerson', ['blockclerk@example.com', 'BPOs', 'Block Clerk', 'Tissa', { designation: 'Clerk', mobile: '9811198199' }]);
+    writer = 'blockclerk'; by = 'bpo@example.com'; name = 'Block Clerk'; key = 'blockclerk@example.com';
+  }
+  if (who === 'head') { writer = 'teacher'; by = 'head@example.com'; name = 'School Teacher'; key = 'teacher@example.com'; }
+  const title = 'Letter for a signed reply';
+  W.as(by, by === O ? 'saveDocument' : 'saveOfficeDocument', [Object.assign({ office: 1, title: title, category: W.run('getCategories_')[0], visibility: by === O ? 'All users' : 'Private', status: 'Published',
+    issueDate: W.d(-3), sender: 'The Director', addressedTo: 'Office' }, by === O ? {} : { privacy: { who: 'staff' } }, file)]);
+  const docs = () => W.run('documentsById_');
+  id = Object.values(docs()).find(d => d.title === title).id;
+  W.as(by, 'assignLetter', [{ documentId: id, coordinator: key, dueDate: W.d(5) }]);
+  const item = () => W.as(writer + '@example.com', 'getMyLetters', []).items.find(x => x.docId === id);
+  const all = ['owner', 'dpo', 'principal', 'bpo', 'beeo', 'head', 'nohead', 'staff'];
+  const sees = () => all.filter(x => JSON.stringify([W.as(x + '@example.com', 'getMyLetters', []), W.as(x + '@example.com', 'getMembersPageData', [])]).includes(title)).join();
+  const before = sees();
+  // The page lets only DIET write its replies here (its letterheads); the status is the same for every office.
+  const made = W.as(writer + '@example.com', 'makeLetterPdf', [{ itemId: by === O ? item().id : '', kind: 'Reply to the sender', to: 'The Director', subject: 'The signed reply 55', body: 'Sir,\n\nSent.', signature: 'Principal',
+    sender: 'Principal, DIET Chamba', language: 'English', dated: W.d(0), priority: 'Ordinary' }]);
+  const reply = W.as(writer + '@example.com', 'recordReply', [{ itemId: item().id, note: 'Reply written.', source: made.source, sourceSig: made.sourceSig, key: 'k1', addressedTo: 'The Director', answers: '{}' }]).docId;
+  must(sees() === before, 'Someone sees a letter that they could not see before: ' + before + ' | ' + sees());
+  const lines = async view => {
+    if (!(await p.locator(`#ltBar [data-ltview=${view}]`).count())) return '';   // no letter has this status
+    await p.click(`#ltBar [data-ltview=${view}]`);
+    const cards = p.locator('#ltList article', { hasText: title });
+    const count = Number((await p.innerText(`#ltBar [data-ltview=${view}]`)).match(/\((\d+)\)/)[1]);
+    must(count === await p.locator('#ltList article').count(), 'The number on ' + view + ' is wrong.');
+    return (await cards.locator('.lt-status').allInnerTexts()).join(' / ');
+  };
+  const open = async () => { await p.reload(); await documents(p); };
+  await open();
+  const text = await lines('pending');
+  must(text.startsWith('Pending with ' + name + ' · signed copy awaited · due'), 'It is not shown as pending: ' + text);
+  must(!(await lines('review')) && !(await lines('done')), 'It is also under another button.');
+  // Past its due date: overdue, like every pending letter.
+  const sh = W.run('lettersSheet_'), row = W.run('readLetterItems_').find(x => String(x.r[0]) === item().id).row;
+  sh.getRange(row, sh.getDataRange().getValues()[0].indexOf('Due Date') + 1).setValue(new Date(Date.now() - 3 * 864e5));
+  await open();
+  must(/Pending with .* · Overdue$/.test(await lines('pending')), 'It is not overdue.');
+  if (who === 'owner' || who === 'dpo') {
+    await menu(p, 'Registers');
+    await press(p, /^Overdue/);
+    must(/signed copy awaited/.test(await p.locator('#ltRegList article', { hasText: title }).first().innerText()), 'Registers and reports do not show it as overdue.');
+    await menu(p, 'Documents and letters');
+  }
+  // The signed copy and the number are here: no longer pending.
+  W.as(writer + '@example.com', 'uploadSignedLetter', [{ documentId: reply, file: file, despatchNo: '955', issuedOn: '2026-12-01' }]);
+  await open();
+  must(!(await lines('pending')) && /review/i.test(await lines('review')), 'It is still pending after the signed copy.');
+});
 job('Reply from me: no letterhead, no number', 'coord', ['recordReply', 'uploadSignedLetter'], async p => {
   const item = await replyOpen(p);
   await replyWritten(p, 'From me (Co Ordinator, Lecturer');
@@ -594,6 +647,8 @@ job('Reply of the office, printed: one item, taken back, given to someone else',
   await paper(p, 'print');
   const id = unsigned().pop(), mine = () => W.as('owner@example.com', 'getMyLetters', []).items.filter(x => x.docId === doc && x.mine);
   must(mine().length === 1 && mine()[0].awaits === id, 'The reply of the office has no item.');
+  const other = W.as('principal@example.com', 'getMembersPageData', []);
+  must(/"awaits":true/.test(JSON.stringify(other)), 'The other head of the office does not see that the letter is pending.');
   await p.fill('#aiSubject', 'Second version');
   await paper(p, 'print');
   must(mine().length === 1 && unsigned().length === 1, 'Printing again starts another reply.');
