@@ -1906,6 +1906,53 @@ job('A signed reply to a letter can be assigned by the office at once', 'owner',
   must(has('bpo', id) && !has('bpo', id).waiting, 'The BPO does not get the reply.');
   W.as('bpo@example.com', 'assignLetter', [{ documentId: id, coordinator: 'bpostaff@example.com', dueDate: W.d(3) }]);
 });
+job('A BPO who is not marked as Office Head replies with AI to a reply of DIET', 'bpo', ['getMyLetters'], async p => {
+  const O = 'owner@example.com';
+  W.as(O, 'setOfficeHead', ['bpo@example.com', false]);
+  const item = W.as('coord@example.com', 'getMyLetters', []).items.find(x => x.canAct && !x.isNew), title = 'Regarding water supply complaint';
+  const made = W.as('coord@example.com', 'makeLetterPdf', [{ itemId: item.id, kind: W.run('getMyLetters').kinds[0], to: TO_BPO, subject: title, body: 'Sir,\n\nAs asked.', signature: 'Principal', sender: 'Principal, DIET Chamba', language: 'English', dated: W.d(0) }]);
+  const id = W.as('coord@example.com', 'recordReply', [{ itemId: item.id, note: 'Replied', source: made.source, sourceSig: made.sourceSig, addressedTo: TO_BPO, key: 'w1', answers: '{}' }]).docId;
+  signs(id, '4646');
+  await p.reload();
+  await documents(p);
+  const card = p.locator('article:visible', { hasText: title }).first();
+  must(/\d+\.\d+/.test(await card.innerText()), 'The check itself is wrong: the letter is not numbered under another one.');
+  await card.locator('button', { hasText: /^\W*Reply$/ }).click();
+  await press(p, 'Write it with AI', WIN);
+  must(/Block Project Officer, Tissa/.test(await p.innerText('#nlBody .first-list')), 'The reply is not from the block office.');
+});
+job('A page that was left open takes the newest version, but not while something is being written', 'coord', [], async (p, c) => {
+  const old = () => p.evaluate(() => window.leftOpen === true);
+  const back = () => p.evaluate(() => { const n = Date.now; Date.now = () => n() + 120000; document.dispatchEvent(new Event('visibilitychange')); });
+  await p.evaluate(() => { window.leftOpen = true; });
+  await p.waitForTimeout(3200);   // its first look, 3 seconds after it was opened
+  await back();
+  await p.waitForTimeout(1200);
+  must(await old(), 'The page is loaded again although it is the newest.');
+  c.S.page = html => html.replace(/(name="page-version" content=")\w+/, '$1newerpage1');
+  await menu(p, 'New letter');
+  await press(p, 'Write it with AI', WIN);
+  await back();
+  await p.waitForTimeout(1200);
+  must(await old(), 'The page is loaded again while a letter is being written.');
+  await press(p, /^✕$/, WIN);
+  if (await p.locator('dialog[open] button:visible', { hasText: /^Close/ }).count()) await press(p, /^Close/, 'dialog[open]');
+  await back();
+  await p.waitForFunction(() => window.leftOpen !== true && document.querySelector('meta[name="page-version"]').content === 'newerpage1', null, { timeout: 8000 });
+  // The browser gives the old page again all the same: it is not loaded again and again.
+  await p.waitForTimeout(3200);
+  await p.evaluate(() => { window.leftOpen = true; });
+  c.S.page = html => html.replace(/(name="page-version" content=")\w+/, '$1newerpage2');
+  await back();
+  await p.waitForFunction(() => window.leftOpen !== true);   // a still newer one
+  await p.waitForTimeout(3200);
+  await p.evaluate(() => { window.leftOpen = true; });
+  c.S.page = html => html.replace(/(name="page-version" content=")\w+/, '$1newerpage1');
+  await back();
+  await p.waitForTimeout(1200);
+  await p.waitForTimeout(1200);
+  must(await old(), 'The page is loaded again and again.');
+});
 job('Two charges on the page: each letter says for which office it came', 'head', ['assignLetter'], async p => {
   twoCharges();
   W.as('owner@example.com', 'setBlockCharge', ['head@example.com', true]);

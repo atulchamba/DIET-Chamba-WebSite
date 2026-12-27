@@ -42,6 +42,7 @@ exports.context = async (b, W, o = {}) => {
         S.errs.push('404 ' + u.pathname);
         return r.fulfill({ status: 404, body: 'x' });
       }
+      if (S.page && /\.html$/.test(p)) return r.fulfill({ body: S.page(fs.readFileSync(p, 'utf8')), contentType: 'text/html' });   // another version of the page
       return r.fulfill({ body: fs.readFileSync(p), contentType: MT[p.split('.').pop()] || 'application/octet-stream' });
     }
     if (u.host === 'accounts.google.com') {
