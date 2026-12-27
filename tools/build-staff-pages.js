@@ -12,10 +12,11 @@
  */
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 
 const ROOT = path.join(__dirname, '..');
 const SRC = path.join(ROOT, 'apps-script');
-const VERSION = '3';   // change with ?v= in sw.js when staff-api.js changes
+const VERSION = '4';   // change with ?v= in sw.js when staff-api.js changes
 const PAGES = [
   { from: 'Admin.html', to: 'admin.html', page: 'admin' },
   { from: 'Members.html', to: 'staff-area.html', page: 'members' }
@@ -29,7 +30,7 @@ const CSP = [
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self'",
   "img-src 'self' data: blob: https:",
-  "connect-src https://script.google.com https://script.googleusercontent.com",
+  "connect-src 'self' https://script.google.com https://script.googleusercontent.com",
   "frame-src 'self' https://drive.google.com https://docs.google.com blob:",   // 'self': the preview in Edit website
   "form-action 'self' https://script.google.com",
   "base-uri 'none'",
@@ -85,7 +86,9 @@ function build(p) {
 
   const left = html.match(/<\?[\s\S]*?\?>/);
   if (left) throw new Error(where + ': template part left over: ' + left[0].slice(0, 80));
-  return html;
+  // Its version, by which an open page notices that a newer one is live (staff-api.js).
+  const version = crypto.createHash('sha256').update(html).digest('hex').slice(0, 12);
+  return replaceOnce(html, '  <meta name="robots" content="noindex">\n', '  <meta name="robots" content="noindex">\n  <meta name="page-version" content="' + version + '">\n', where);
 }
 
 const check = process.argv.includes('--check');

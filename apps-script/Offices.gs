@@ -76,7 +76,7 @@ function officePeople_() {
   return out;
 }
 
-function officeForget_() { OFFICE_PEOPLE_MEMO_ = null; HEADS_MEMO_ = null; }
+function officeForget_() { OFFICE_PEOPLE_MEMO_ = null; HEADS_MEMO_ = null; ASSIGNERS_ = {}; CHARGES_ = {}; }
 
 /** The Office Head with this email { email, name, office }, or null. */
 function officeHead_(email) {
@@ -148,6 +148,7 @@ function groupHeads_() {
     const head = office && officeHasHead_(office) ? !!(ofOffice[p.email] || {}).head
       : p.designation ? isHeadDesignation_(p.group, p.designation) : p.source === DIRECTORY_SOURCE;
     if (head) out[p.group].heads.push(p.email);
+    if (secondCharge_(p)) { out.BPOs.all++; out.BPOs.heads.push(p.email); }   // also the Block Project Officer (Charges.gs)
   });
   HEADS_MEMO_ = out;
   return out;
@@ -480,6 +481,9 @@ function peopleWithHeads_() {
     const h = officeHead_(p.email);
     p.headOf = h ? officeName_(h.office) : '';
     p.canHead = !p.role && (p.group === DIET_GROUP || p.group === 'BPOs' || p.group === 'BEEOs' || DIRECTORY_SCHOOL_GROUPS.indexOf(p.group) !== -1);
+    const second = secondCharge_(p);
+    p.chargeOf = second ? second.slice(4) : '';   // also the Block Project Officer of this block (Charges.gs)
+    p.canCharge = !p.role && !!schoolHead_(p.email);
     p.checkOffice = looksLikeOtherOffice_(p);
     return p;
   });

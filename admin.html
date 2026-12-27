@@ -3,14 +3,15 @@
 <head>
   <!-- Made by tools/build-staff-pages.js from apps-script/Admin.html. Do not edit: edit that file and run the tool. -->
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https:; connect-src https://script.google.com https://script.googleusercontent.com; frame-src 'self' https://drive.google.com https://docs.google.com blob:; form-action 'self' https://script.google.com; base-uri 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; frame-src 'self' https://drive.google.com https://docs.google.com blob:; form-action 'self' https://script.google.com; base-uri 'none'; object-src 'none'">
   <meta name="robots" content="noindex">
+  <meta name="page-version" content="2ab7dec3d2bd">
   <meta name="theme-color" content="#173b5f">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
   <title>DIET Chamba | Administration</title>
   <script>window.STAFF_PAGE = "admin";</script>
-  <script src="staff-api.js?v=3"></script>
+  <script src="staff-api.js?v=4"></script>
   <base target="_top">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
@@ -782,7 +783,16 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
 .ls-files input{width:100%;font-size:16px}
 .ls-chosen,.ls-again{margin:0 0 var(--s-4);padding:var(--s-3) var(--s-4);border:1px solid var(--success-200);border-radius:var(--r-lg);background:var(--success-50)}
 .ls-again{border-color:var(--warning-200);background:var(--warning-50)}
+.ls-wait{margin-top:var(--s-4);white-space:pre-line}
 .ls-more{margin-top:var(--s-4)}
+.lt-table table{width:100%;border-collapse:collapse;table-layout:fixed;background:#fff;color:#000;font-size:.72rem}
+.lt-table :is(th,td){border:1px solid #000;padding:3px;height:1.6em;text-align:center;overflow-wrap:anywhere;hyphens:auto;white-space:normal}
+.lt-table th{color:#000;font-size:.68rem;letter-spacing:0;text-transform:none;vertical-align:middle}
+.lt-table.many :is(th,td){padding:3px 1px;font-size:.6rem}
+@media (max-width:560px){.lt-table.many :is(th,td){font-size:.52rem}}
+.lt-acts + .lt-meta{margin-top:14px}
+.lh-pic{display:block;width:100%;height:auto;border:1px solid var(--n-200)}
+.lh-plain{padding:var(--s-3) var(--s-4);background:#fff;color:#000;font-weight:700;border-bottom:3px solid #000}
 .ls-more summary{padding:var(--s-2) 0;cursor:pointer;font-weight:600}
 .ls-two{display:grid;grid-template-columns:1fr 1fr;gap:var(--s-3)}
 .ls-two button{min-height:46px;border:1px solid var(--n-300);border-radius:var(--r-lg);background:var(--n-0);color:var(--n-900);font:inherit;font-weight:600;cursor:pointer}
@@ -1441,6 +1451,7 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
     // The Back button of the phone returns here from the other pages (on the website; Google's own
     // pages do not allow it). An open window stays: what is written in it is not lost.
     const canGoBack = !!window.STAFF_WEB;
+    let first = false;   // this screen is the one that shows
     document.addEventListener('close', event => {   // the list of letters closed without choosing one
       if (canGoBack && event.target.id === 'ltDialog' && !panel.hidden && history.state && history.state.page) history.back();
     }, true);
@@ -1460,7 +1471,12 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
       /** The page shows this screen (true) or another part of the menu. */
       shown(on) {
         if (!canGoBack) return;
+        const fromFirst = first;
+        first = on;
         if (!on && !history.state) history.pushState({ page: true }, '');
+        // Chosen in More, opened over this screen: the step that More made becomes the one of the page.
+        // Else closing More goes a step back, which leads here again (user, 27 Dec 2026).
+        else if (!on && fromFirst && history.state.more) history.replaceState({ page: true }, '');
         else if (on && history.state && history.state.page) history.back();
       },
       waiting(todo, late, review, issue) {
@@ -2855,9 +2871,10 @@ document.addEventListener('DOMContentLoaded', function() {
 
   // Not assigned: a document that this person can assign, which nobody has or had. A letter waiting for
   // approval, or written in action on another, is not one of these.
-  let taken = null;
+  let taken = null, takenOf = null;   // takenOf: the letters that it was made from
   function freeTest() {
-    if (!taken || !memo) { taken = new Set(); counted().forEach(i => { taken.add(i.docId); (i.history || []).forEach(st => (st.letters || []).forEach(l => taken.add(l.id))); }); }
+    const now = counted();
+    if (takenOf !== now) { takenOf = now; taken = new Set(); now.forEach(i => { taken.add(i.docId); (i.history || []).forEach(st => (st.letters || []).forEach(l => taken.add(l.id))); }); }
     const has = taken;
     return d => !d.waiting && !d.cardHtml && !has.has(d.id);
   }
@@ -3080,7 +3097,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const fact = (label, value) => value ? `<div><dt>${label}</dt><dd>${e(value)}</dd></div>` : '';
     return `<article class="doc lt-card${i.overdue ? ' lt-late' : ''}">
       ${doc ? Saved.button(doc) : ''}${typeof CardKit !== 'undefined' ? CardKit.serialHtml(i) : ''}
-      <div class="tags">${pills(i)}${doc ? `<span class="tag vis">${doc.isPublic ? 'All users' : 'Private'}</span>` : ''}${i.isNew ? '<span class="tag">New letter</span>' : ''}${i.category ? `<span class="tag">${e(i.category)}</span>` : ''}${doc && i.intervention ? `<span class="tag soft">${e(i.intervention)}</span>` : ''}</div>
+      <div class="tags">${i.charge ? `<span class="tag live">For ${e(i.charge)}</span>` : ''}${pills(i)}${doc ? `<span class="tag vis">${doc.isPublic ? 'All users' : 'Private'}</span>` : ''}${i.isNew ? '<span class="tag">New letter</span>' : ''}${i.category ? `<span class="tag">${e(i.category)}</span>` : ''}${doc && i.intervention ? `<span class="tag soft">${e(i.intervention)}</span>` : ''}</div>
       ${[i].concat(others || []).map(statusLine).join('')}${missingLine([i].concat(others || []).find(x => x.missing))}
       ${savedFor(i) && !look ? `<p class="lt-meta">Your reply was saved on ${e(savedFor(i).at)}. It is not printed yet, and only you can see it.</p>` : ''}${awaited(i) && !look ? savedNote(i.awaits) : ''}
       <h3>${e(i.title)}</h3>
@@ -3202,9 +3219,13 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 
   /* ---------- Assign / Reassign (also from the document lists) ---------- */
-  const assignPeople = () => (data.assign && data.assign.people) || [];
+  // A head with two charges (Charges.gs): a letter of the second one has the id "<document>@<office>", and its own people.
+  let letterId = '';   // the letter that the window is about
+  const assigner = () => (data.assign && letterId.includes('@') && data.assign.second) || data.assign;
+  const assignPeople = () => (assigner() && assigner().people) || [];
   const isSchoolHead = () => !!data.assign && data.assign.mode === 'school';   // a school's, or a BPO or BEEO office's
-  const officeWord = () => (data.assign && data.assign.word) || 'school';
+  const officeWord = () => (assigner() && assigner().word) || 'school';
+  const forCharge = x => x && x.charge ? `<p class="lt-meta">Received for <strong>${e(x.charge)}</strong></p>` : '';
   const peopleOptions = () => '<option value="">Choose…</option>' + assignPeople().map(c =>
     `<option value="${e(c.value)}">${e(c.name)}${c.designation ? ' (' + e(c.designation) + ')' : ''}${(c.interventions || []).length ? ' – ' + e(c.interventions.join(', ')) : ''}</option>`).join('');
   // The head of a school adds its staff (SchoolStaff.gs): opens that page, else null.
@@ -3224,13 +3245,14 @@ document.addEventListener('DOMContentLoaded', function() {
 
   // d: a document of one of the lists { id, title, coordinator, uploadedAtIso, uploadedBy }.
   function assignDialog(d, done) {
+    letterId = d.id;
     const school = isSchoolHead();
     if (school && !assignPeople().length) {
-      openDialog(`<h2>Assign this letter</h2><p class="lt-meta">${e(d.title)}</p>${noPeopleHtml()}
+      openDialog(`<h2>Assign this letter</h2><p class="lt-meta">${e(d.title)}</p>${forCharge(d)}${noPeopleHtml()}
         <div class="lt-acts">${addStaff() ? '<button class="btn" type="button" data-lt="addstaff">Add staff</button>' : ''}<button class="btn secondary" type="button" data-lt="cancel">Close</button></div>`);
       return;
     }
-    openDialog(`<h2>Assign this letter</h2><p class="lt-meta">${e(d.title)}</p>${noPeopleHtml()}
+    openDialog(`<h2>Assign this letter</h2><p class="lt-meta">${e(d.title)}</p>${forCharge(d)}${noPeopleHtml()}
       <form id="ltAsgForm" class="lt-form">
         <label class="lt-full">${school ? 'Assign to (your ' + officeWord() + ')' : 'Coordinator'} *<select id="ltAsgWho" required>${peopleOptions()}</select></label>
         <label>Priority<select id="ltAsgPrio">${prioOptions('Ordinary')}</select></label>
@@ -3263,12 +3285,13 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 
   // list: the letter's items that may be reassigned (one per person it is with).
-  function reassignDialog(title, list, done) {
+  function reassignDialog(d, list, done) {
+    letterId = d.id;
     const full = list.map(x => byId(x.id) || x);
     const last = full.length === 1 && full[0].status === 'Not my subject'
       ? (full[0].history || []).filter(h => /^Receipt check/.test(h.what)).pop() : null;
     const nameOf = x => x.assigneeName || x.coordinator || x.assigneeEmail;
-    openDialog(`<h2>Reassign this letter</h2><p class="lt-meta">${e(title)}</p>
+    openDialog(`<h2>Reassign this letter</h2><p class="lt-meta">${e(d.title)}</p>${forCharge(d)}
       ${last ? `<p class="lt-box"><strong>${e(nameOf(full[0]))}:</strong> not my subject. ${e(last.note)}</p>` : ''}${noPeopleHtml()}
       <form id="ltRemForm" class="lt-form">
         <label class="lt-full">Now with<select id="ltRemItem">${full.map(x => `<option value="${e(x.id)}">${e(nameOf(x))}${x.due ? ' (due ' + e(x.due) + ')' : ''}</option>`).join('')}</select></label>
@@ -3312,13 +3335,13 @@ document.addEventListener('DOMContentLoaded', function() {
     const names = rows => rows.map(x => x.coordinator).join(', ');
     const others = (list || []).filter(x => !mine || x.id !== mine.id);
     const freed = x => x.canReassign && !isSchoolHead();
-    return Object.assign({ fromList: true, unassigns: names(others.filter(freed)), staysWith: names(others.filter(x => !freed(x))) }, mine || { id: 'doc:' + d.id, isReply: true, isSchool: isSchoolHead(), ownOffice: !!d.ownOffice, title: d.title, serial: d.serial, sender: d.sender || '',
+    return Object.assign({ fromList: true, unassigns: names(others.filter(freed)), staysWith: names(others.filter(x => !freed(x))) }, mine || { id: 'doc:' + d.id, isReply: true, isSchool: isSchoolHead(), ownOffice: !!d.ownOffice, charge: d.charge || '', title: d.title, serial: d.serial, sender: d.sender || '',
       reference: d.referenceNumber || '', dated: String(d.issueDateIso || '').split('-').reverse().join('-'), docUrl: d.viewUrl || '' });
   }
   // For the document lists (Manage documents, Staff area). done(message) runs after saving.
   LetterActions.open = (what, d, list, done) => whenLoaded(() => {
       if (what === 'assign') assignDialog(d, done);
-      else if (what === 'reassign') reassignDialog(d.title, (list || []).filter(x => x.canReassign), done);
+      else if (what === 'reassign') reassignDialog(d, (list || []).filter(x => x.canReassign), done);
       else {
         actDialog(replyItem(d, list), done);
       }
@@ -3334,8 +3357,8 @@ document.addEventListener('DOMContentLoaded', function() {
     counted().forEach(i => (i.history || []).forEach(st => (st.letters || []).forEach(l => known.add(l.id))));   // written in action on another
     const when = d => Date.parse(d.uploadedAtIso || d.issueDateIso || '') || 0;
     const rest = data.assign ? LetterPage.docs().filter(d => !d.waiting && !known.has(d.id)).sort((a, b) => when(b) - when(a)) : [];
-    return mine.map(i => ({ item: i.id, doc: i.docId, waits: true, title: i.title, serial: i.serial, ref: i.reference, from: i.sender, line: statusLine(i) }))
-      .concat(rest.map(d => ({ doc: d.id, title: d.title, serial: d.serial, ref: d.referenceNumber, from: d.sender, line: LetterActions.html(d) })));
+    return mine.map(i => ({ item: i.id, doc: i.docId, waits: true, title: i.title, serial: i.serial, ref: i.reference, from: i.sender, line: forCharge(i) + statusLine(i) }))
+      .concat(rest.map(d => ({ doc: d.id, title: d.title, serial: d.serial, ref: d.referenceNumber, from: d.sender, line: forCharge(d) + LetterActions.html(d) })));
   }
   function replyDialog() {
     const all = replyList();
@@ -3460,26 +3483,28 @@ document.addEventListener('DOMContentLoaded', function() {
 
   // Said before every Print and Download of a letter made here (user, 27 Dec 2026).
   // Until then it stays pending with the writer, for the head of the office too (user, 27 Dec 2026), who is named.
-  const signText = own => {
-    const heads = data.myHeads || [], what = own ? 'the signed copy is uploaded' : 'the signed copy is uploaded along with its despatch number';
+  // upload: a letter that was not written here; its despatch number is not compulsory.
+  const signText = (own, upload) => {
+    const heads = data.myHeads || [], what = own || upload ? 'the signed copy is uploaded' : 'the signed copy is uploaded along with its despatch number';
     return 'IMPORTANT: ' + (heads.length ? 'the head of your office (' + heads.join('; ') + ') will see this letter as' : 'this letter will be shown as') +
-      ' pending with you until ' + what + '.\n\n' + signHow(own);
+      ' pending with you until ' + what + '.\n\n' + signHow(own, upload);
   };
-  const signHow = own => 'It cannot be opened here later; only an Administrator can see it, as an unsigned copy. You alone can still change it with “Edit letter” in To do. To see it in future, get it signed, then press “Upload signed letter” in To do' +
-    (own ? '.' : ' and give the signed copy and its despatch number.');
+  const signHow = (own, upload) => 'It cannot be opened here later; only an Administrator can see it, as an unsigned copy. You alone can still change it with “Edit letter” in To do. To see it in future, get it signed, then press “Upload signed letter” in To do' +
+    (upload ? ' and give the signed copy. If it has a despatch number, you can add it.' : own ? '.' : ' and give the signed copy and its despatch number.');
   function signFirst(own, how, go) {
     DocWindows.ask({ title: 'This letter will not be saved for viewing', text: signText(own), yes: how === 'print' ? 'Print' : 'Download PDF' }, go);
   }
 
-  // "Upload signed letter". d: { docId, title, to, prefix, number, datedIso, own (no number) }. done(res): the server's answer.
+  // "Upload signed letter". d: { docId, title, to, prefix, number, datedIso, own (no number), upload (not written here: a number only if it has one) }. done(res): the server's answer.
   function signDialog(d, done) {
     openDialog(`<h2>✍ Upload signed letter</h2>
       <p class="lt-meta">${e(d.title)}${d.to ? ' · to ' + e(d.to) : ''}</p>
       <form id="ltSignForm" class="lt-form">
         <label class="lt-full">Signed letter (scan or photo) *<input id="ltSignFile" type="file" required accept="${FILE_ACCEPT}"></label>
-        ${d.own ? '' : `<label>Despatch no. *${d.prefix ? ` <span class="lt-meta">(after ${e(d.prefix)})</span>` : ''}<input id="ltSignNo" required maxlength="60" value="${e(d.number)}"></label>
+        ${d.upload ? numberFields('', d.datedIso) : d.own ? '' : `<label>Despatch no. *${d.prefix ? ` <span class="lt-meta">(after ${e(d.prefix)})</span>` : ''}<input id="ltSignNo" required maxlength="60" value="${e(d.number)}"></label>
         <label>Date of issue *<input id="ltSignDay" type="date" required max="${today()}" value="${e(d.datedIso && d.datedIso <= today() ? d.datedIso : today())}"></label>`}
-        <p class="lt-full lt-meta" style="margin:0">After this the signed letter can be opened on the website${d.own ? '' : ', and its number goes in the despatch register'}. It stays private until its privacy is changed.</p>
+        <p class="lt-full lt-meta" style="margin:0">After this the signed letter can be opened on the website${d.own || d.upload || !d.prefix ? '' : ', and its number goes in the despatch register'}. It stays private until its privacy is changed.</p>
+        ${goesHtml(d.goes)}
         <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltSignBtn">Upload</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div>
       </form><p id="ltDlgMsg" class="lt-msg"></p>`);
     $('ltSignForm').addEventListener('submit', async ev => {
@@ -3489,8 +3514,21 @@ document.addEventListener('DOMContentLoaded', function() {
       $('ltSignBtn').disabled = true; dlgMsg('Uploading…', true);
       staffRun().withSuccessHandler(done || saved)
         .withFailureHandler(err => { $('ltSignBtn').disabled = false; dlgMsg(errText(err), false); })
-        .uploadSignedLetter({ documentId: d.docId, file: file, despatchNo: d.own ? '' : $('ltSignNo').value, issuedOn: d.own ? '' : $('ltSignDay').value });
+        .uploadSignedLetter({ documentId: d.docId, file: file, despatchNo: $('ltSignNo') ? $('ltSignNo').value : '', issuedOn: $('ltSignDay') ? $('ltSignDay').value : '' });
     });
+  }
+  // Which offices find the signed letter on the website, and who does not (Received.gs).
+  function goesHtml(g) {
+    if (!g || !(g.offices.length || g.others.length)) return '';
+    return `<div class="lt-full lt-box" id="ltGoes">${g.offices.length ? `<p><strong>These offices get it on the website at once:</strong> ${e(g.offices.join(', '))}</p>` : ''}
+      ${g.empty.length ? `<p>⚠ Their head is not in the Staff list yet, so nobody can open it there: ${e(g.empty.join(', '))}</p>` : ''}
+      ${g.others.length ? `<p>Not on the website, send it to them yourself: ${e(g.others.join('; '))}</p>` : ''}</div>`;
+  }
+  // The number and date of a letter that was not written here: the number is not compulsory (user, 27 Dec 2026).
+  function numberFields(no, day) {
+    const like = letterSenders().map(x => x.prefix).filter(Boolean)[0];
+    return `<label>Despatch no., if it has one<input id="ltSignNo" maxlength="60" value="${e(no)}"${like ? ` placeholder="e.g. ${e(like)}125"` : ''}><span class="lt-meta">Write it in full, as on the letter.</span></label>
+      <label>Date of the letter *<input id="ltSignDay" type="date" required max="${today()}" value="${e(day && day <= today() ? day : today())}"></label>`;
   }
 
   // "Upload final letter": the signed letter as sent, after its issue was recorded.
@@ -4248,6 +4286,9 @@ document.addEventListener('DOMContentLoaded', function() {
   //           linkedChanged(docs) } and, for letterSteps, the answers. The dialog's own Send button sends the letter.
   // Whom a new letter can be from: the two posts, and the person themselves ("From me"), who signs then.
   const letterSenders = () => (data.aiSenders || []).concat(data.aiMe || []);
+  // A reply of a block office or school is from the office that has the letter: a person can have two (Charges.gs).
+  const sendersFor = i => i && i.isSchool
+    ? [i.from || (data.aiSenders || []).find(x => x.office && (!i.charge || x.charge === i.charge))].concat(data.aiMe).filter(Boolean) : letterSenders();
   function aiPanel(i, aiFiles, opts) {
     opts = opts || {};
     const fresh = !!opts.fresh;
@@ -4255,7 +4296,7 @@ document.addEventListener('DOMContentLoaded', function() {
     p.hidden = false;
     const kinds = fresh ? (data.newKinds || []) : opts.steps ? (data.kinds || []) : (data.aiKinds || []);
     const blocks = data.blocks || [];
-    const senders = opts.steps ? letterSenders() : data.aiSenders || [];
+    const senders = !opts.steps ? data.aiSenders || [] : sendersFor(i);
     p.innerHTML = `<fieldset class="lt-box" style="border:1px solid var(--info-200);margin:0;background:var(--info-50)">
       <legend><strong>Tell the AI about the letter</strong></legend>
       <div class="lt-form">
@@ -4300,6 +4341,7 @@ The Principal, GSSS Tissa"></textarea></label>
             <label class="lt-full">Subject<input id="aiSubject" maxlength="500"></label>
             <label class="lt-full">Ref. (below the subject; optional)<input id="aiRefLine" maxlength="400" placeholder="e.g. Your letter No. EDN-H(5)2/2026 dated 12-12-2026."></label>
             <label class="lt-full">Letter<textarea id="aiBody" rows="12" maxlength="12000"></textarea></label>
+            <div class="lt-full" id="aiTable" hidden></div>
             <label class="lt-full">Signature<textarea id="aiSign" rows="3" maxlength="500"></textarea></label>
             <label>Signing officer's name (printed in brackets above the designation)<input id="aiSignName" maxlength="100"></label>
             <label>Phone (printed below the designation)<input id="aiSignPhone" maxlength="60" inputmode="tel"></label>
@@ -4405,7 +4447,7 @@ The Principal, GSSS Tissa"></textarea></label>
     ['aiSignName', 'aiSignPhone'].forEach(id => $(id).addEventListener('input', saveSigner));   // “Write it again” keeps them
     $('aiSender').addEventListener('change', () => {
       const snd = senderOf();
-      if (snd && !$('aiDraft').hidden) { $('aiSign').value = snd.signature; $('aiPrefix').textContent = '(' + snd.prefix + '…)'; fillSigner(); }
+      if (snd && !$('aiDraft').hidden) { $('aiSign').value = snd.signature; $('aiPrefix').textContent = snd.prefix ? '(' + snd.prefix + '…)' : ''; fillSigner(); }
     });
     $('aiKind').addEventListener('change', field);
     $('aiAllBlocks').addEventListener('change', () => { $('aiBlocks').hidden = $('aiAllBlocks').checked; });
@@ -4424,7 +4466,8 @@ The Principal, GSSS Tissa"></textarea></label>
       if (fresh || !i.reference || ($('aiRefLine').value && $('aiRefLine').value !== ownRef)) return;
       const reply = toSenderOnly();
       $('aiRefLine').value = ownRef = (reply ? 'Your letter No. ' : 'Letter No. ') + i.reference + (i.dated ? ' dated ' + i.dated : '') +
-        (reply || !i.sender ? '' : ' of the ' + i.sender.replace(/^the\s+/i, '')) + '.';
+        (reply || !i.sender ? '' : ' of the ' + i.sender.trim().replace(/^the\s+/i, ''));
+        if (!/\.$/.test(ownRef)) $('aiRefLine').value = ownRef += '.';
     };
     const draft = () => {
       if ($('aiDraftBtn').disabled) return;
@@ -4442,12 +4485,12 @@ The Principal, GSSS Tissa"></textarea></label>
         $('aiPdfLink').hidden = true;   // it opened the letter as it was before
         // Numbered only when the AI kept one line for each recipient; otherwise the chosen lines are used.
         $('aiDTo').value = toText(whoPick.numbered() && unnumbered(d.to).length !== unnumbered(to).length ? to : d.to);
-        $('aiSubject').value = d.subject; $('aiBody').value = d.body; $('aiSign').value = d.signature;
+        $('aiSubject').value = d.subject; $('aiBody').value = d.body; $('aiSign').value = d.signature; showTable();
         $('aiDCopy').value = d.copyTo || copyTo();
         $('aiEncl').value = enclosureLines().join('\n');
         const snd = senderOf();
         $('aiSign').value = d.signature || (snd ? snd.signature : '');
-        $('aiPrefix').textContent = snd ? '(' + snd.prefix + '…)' : '';
+        $('aiPrefix').textContent = snd && snd.prefix ? '(' + snd.prefix + '…)' : '';
         fillSigner();
         putRef();
         if (opts.onDraft) opts.onDraft();
@@ -4460,6 +4503,40 @@ The Principal, GSSS Tissa"></textarea></label>
           language: $('aiLang').value, replyBy: $('aiByField').hidden ? '' : $('aiBy').value, copyTo: copyTo(), enclose: $('aiEnclose').checked && !fresh,
           enclosures: enclosureLines().join('\n') });
     };
+    // The tables in the letter: lines that start with "|" (LetterTable.gs). Shown as they are printed, with rows added or taken away.
+    const TABLE = /(?:^[ \t]*\|.*(?:\n|$))+/gm;
+    const cellsOf = l => l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(x => x.trim());
+    function showTable() {
+      const found = $('aiBody').value.match(TABLE) || [];
+      $('aiTable').hidden = !found.length;
+      $('aiTable').innerHTML = found.map((t, n) => {
+        const rows = t.trim().split('\n').map(cellsOf).filter(r => !r.every(c => /^:?-{2,}:?$/.test(c)));
+        if (!rows.length) return '';
+        return `<div class="lt-meta">${found.length > 1 ? 'Table ' + (n + 1) + ', as printed in the letter' : 'The lines with | are printed as this table'}:</div>
+        <div class="lt-table${rows[0].length > 5 ? ' many' : ''}"><table><thead><tr>${rows[0].map(c => `<th>${e(c)}</th>`).join('')}</tr></thead><tbody>${rows.slice(1, 5).map(r => `<tr>${rows[0].map((c, k) => `<td>${e(r[k] || '')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+        <div class="lt-acts"><span>${rows.length - 1} ${rows.length === 2 ? 'row' : 'rows'}${rows.length > 5 ? ', the first 4 are shown' : ''}</span><button type="button" class="btn secondary small" data-table="${n}" data-row="1">Add a row</button>
+        <button type="button" class="btn secondary small" data-table="${n}" data-row="5">Add 5 rows</button>
+        ${rows.length > 2 ? `<button type="button" class="btn secondary small" data-table="${n}" data-row="-1">Remove the last row</button>` : ''}</div>`;
+      }).join('');
+    }
+    $('aiTable').addEventListener('click', ev => {
+      const b = ev.target.closest('[data-row]');
+      if (!b) return;
+      const n = Number(b.dataset.row);
+      let at = 0;
+      $('aiBody').value = $('aiBody').value.replace(TABLE, t => {
+        if (at++ !== Number(b.dataset.table)) return t;
+        const lines = t.trim().split('\n'), end = t.match(/\s*$/)[0];
+        if (n < 0) lines.pop();
+        for (let k = 0; k < n; k++) {
+          const last = cellsOf(lines[lines.length - 1]);
+          lines.push('| ' + cellsOf(lines[0]).map((x, c) => c ? '' : /^\d+\.?$/.test(last[0]) ? String(parseInt(last[0], 10) + 1) : '').join(' | ') + ' |');
+        }
+        return lines.join('\n') + end;
+      });
+      $('aiBody').dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    $('aiBody').addEventListener('input', showTable);
     $('aiDraftBtn').addEventListener('click', draft);
     $('aiAgain').addEventListener('click', draft);
     // The PDF is made on the server; "View PDF" shows it before it is sent.
@@ -4484,7 +4561,7 @@ The Principal, GSSS Tissa"></textarea></label>
     };
     const makePdf = (busyBtn, done, failed) => {
       const payload = pdfPayload();
-      const key = JSON.stringify(payload);
+      const key = JSON.stringify(payload) + letterheads;
       if (busyBtn) busyBtn.disabled = true;
       aiMsg('Making the PDF… (fitting it to the pages can take up to half a minute)', true);
       // Closed and pressed again while it is being made: the same PDF is waited for.
@@ -4573,6 +4650,7 @@ The Principal, GSSS Tissa"></textarea></label>
       putCopy: () => { $('aiDCopy').value = copyTo(); },
       summary: () => $('aiKind').value + ': ' + $('aiSubject').value,
       own: () => !!(senderOf() || {}).plain,
+      showTable: showTable,
       subject: () => $('aiSubject').value,
       priority: () => $('aiPrio').value,
       pdf: () => new Promise((resolve, reject) => makePdf(null, resolve, reject)),
@@ -4629,16 +4707,79 @@ The Principal, GSSS Tissa"></textarea></label>
 
   /* ---------- New letter: written fresh, not in action on a letter ---------- */
   /* ---------- The questions of a new letter, one at a time ---------- */
-  // o: { reviewers, saving(): the letter is being saved, ai(): the AI part, makeAi(events) }.
+  // o: { saving(): the letter is being saved, ai(): the AI part, makeAi(events) }.
   // Returns { way(): 'ai' or 'upload', back(): goes to the question before (false on the first) }.
   const KIND_HINTS = { 'Letter to an office': ['🏢', 'For example the Directorate or the Deputy Commissioner'],
     'Letter to block / school officials': ['🏫', 'BEEOs, BPOs, DEOs, principals, heads'],
     'Request for information / data': ['📊', 'You need figures or a report by a date'] };
+
+  // The heading of the letters of a block office or school (Letterhead.gs): its head can upload the office's own
+  // letterhead in its place (user, 27 Dec 2026). from: one of data.aiSenders.
+  let letterheads = 0;   // counts the changes: a PDF made before one is not used again
+  function letterheadBox(from) {
+    const d = document.createElement('details');
+    d.className = 'ls-more';
+    d.innerHTML = `<summary>See the letterhead, or upload your own</summary><p class="lt-meta" role="status">Loading…</p><div class="lh-box"></div>`;
+    const box = d.querySelector('.lh-box'), msg = d.querySelector('[role=status]');
+    const say = (t, bad) => { msg.textContent = t; msg.className = bad ? 'lt-msg bad' : 'lt-meta'; };
+    let now = null, busy = false;
+    const show = res => {
+      now = res; busy = false;
+      say(res.data ? 'Your own letterhead.' : 'This plain heading is used until you upload your own letterhead.');
+      box.innerHTML = `${res.data ? `<img class="lh-pic" alt="The letterhead" src="data:image/png;base64,${res.data}">` : `<div class="lh-pic lh-plain">${res.heading.map(e).join('<br>')}</div>`}
+        <div class="lt-acts"><button type="button" class="btn secondary" data-lh="own">Upload my own letterhead</button>
+          ${res.data ? '<button type="button" class="btn secondary" data-lh="back">Use the plain heading</button>' : ''}</div>
+        <p class="lt-meta">A photo or picture (JPG or PNG) of the heading only, cut out from the page.</p>
+        <input type="file" accept="image/png,image/jpeg,image/webp" hidden>`;
+    };
+    const failed = err => { busy = false; say(errText(err), true); };
+    const changed = res => { letterheads++; show(res); };
+    d.addEventListener('toggle', () => {
+      if (!d.open || now || busy) return;
+      busy = true;
+      staffRun().withSuccessHandler(show).withFailureHandler(failed).getOfficeLetterhead(from.office);
+    });
+    box.addEventListener('click', ev => {
+      const b = ev.target.closest('[data-lh]');
+      if (!b || busy) return;
+      if (b.dataset.lh === 'own') { box.querySelector('input').click(); return; }
+      busy = true; say('Changing…');
+      staffRun().withSuccessHandler(changed).withFailureHandler(failed).removeOfficeLetterhead(from.office);
+    });
+    box.addEventListener('change', async ev => {
+      const file = ev.target.files[0];
+      if (!file || busy) return;
+      busy = true; say('Uploading…');
+      try {
+        const png = await letterheadPicture(file);
+        staffRun().withSuccessHandler(changed).withFailureHandler(failed).saveOfficeLetterhead({ office: from.office, data: png });
+      } catch (err) { failed(err); }
+      ev.target.value = '';
+    });
+    return d;
+  }
+  /** The picture as a PNG on white, at most 1800 wide. */
+  async function letterheadPicture(file) {
+    const pic = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => { throw new Error('This picture could not be opened. Please choose a JPG or PNG picture.'); });
+    if (pic.width < 700) throw new Error('This picture is too small and would print unclear. Choose one that is at least 700 dots wide.');
+    if (pic.height > pic.width * 0.4 || pic.height < pic.width * 0.05) throw new Error('Choose a picture of the heading only, not of the whole page: it must be much wider than it is high.');
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.min(1800, pic.width);
+    canvas.height = Math.round(pic.height * canvas.width / pic.width);
+    const g = canvas.getContext('2d');
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, canvas.width, canvas.height);
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(pic, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/png').split(',')[1];
+  }
+
   function letterSteps(o) {
     const LAST_FROM = 'ltLastFrom';
     const body = $('nlBody'), fields = $('nlFields');
     const field = id => $(id).closest('label');
     const reply = o.reply || null;   // the letter that is answered
+    const letterSenders = () => sendersFor(reply);
     const ways = o.ways || (data.canUseAi ? ['ai', 'upload'] : ['upload']);
     let way = ways.length > 1 ? '' : ways[0];
     let at = way ? 'file' : 'way';
@@ -4650,7 +4791,7 @@ The Principal, GSSS Tissa"></textarea></label>
 
     const order = () => reply ? ['way'].concat(reply.overdue ? ['late'] : [],
       { ai: ['from', 'to', 'copy', 'original', 'attach', 'say', 'check'], upload: ['file', 'about', 'attach', 'done'], none: ['report', 'attach', 'done'] }[way || ways[0]])
-      : (data.canUseAi ? ['way'] : []).concat(way === 'upload' ? ['file', 'kind', 'about', 'attach', 'review']
+      : (data.canUseAi ? ['way'] : []).concat(way === 'upload' ? ['file', 'kind', 'about', 'attach', 'signed']
       : ['from', 'to', 'copy', 'attach', 'say', 'check']);
     const go = step => { at = step; dlgMsg('', true); draw(); $('ltDialog').scrollTop = 0; body.querySelector('h3').focus({ preventScroll: true }); };
     // The two lists open at once, without a question in between (user, 27 Dec 2026). The question is
@@ -4712,7 +4853,7 @@ The Principal, GSSS Tissa"></textarea></label>
       if (name) $('nlNext').textContent = name;
       if (press) onNext = press;
     };
-    // The Principal or the DPO signs the letters in their name, on paper; only an uploaded letter is
+    // The Principal or the DPO signs the letters in their name, on paper; only an uploaded reply is
     // sent for approval (user, 27 Dec 2026).
     const signers = () => (letterSenders().find(x => x.name === $('aiSender').value) || {}).people || [];
     const linkBox = $('ltLinkText').closest('.lt-full');
@@ -4759,6 +4900,7 @@ The Principal, GSSS Tissa"></textarea></label>
             try { localStorage.setItem(LAST_FROM, x.value); } catch (err) {}
             next();
           } })));
+        letterSenders().filter(x => x.canChange).slice(0, 1).forEach(x => body.appendChild(letterheadBox(x)));
       },
       to() {
         const n = (data.blocks || []).length;
@@ -4844,7 +4986,8 @@ The Principal, GSSS Tissa"></textarea></label>
         if (stale) {
           body.insertAdjacentHTML('beforeend', '<p class="ls-again">You changed an answer. The letter below is still the old one. To have it written again, press Change beside “Your words”.</p>');
         }
-        form([field('aiSubject'), field('aiBody'), $('aiPdfLink')]);
+        form([field('aiSubject'), field('aiBody'), $('aiTable'), $('aiPdfLink')]);
+        o.ai().showTable();
         const some = signers();
         body.insertAdjacentHTML('beforeend', `<p class="ls-label" id="nlGoesTo">Next: print or download the PDF${plain() ? ' and sign it' : some.length === 1 ? ' and get it signed by ' + e(some[0].name) + ', ' + e(some[0].designation) : ' and get it signed'}.</p>`);
         const parts = ['aiDTo', 'aiRefLine', 'aiSign', 'aiEncl', 'aiDCopy', 'aiEarlier'];
@@ -4868,7 +5011,8 @@ The Principal, GSSS Tissa"></textarea></label>
           return;
         }
         ask('What is written on the letter?');
-        form([field('nlSubject'), field('nlTo'), field('nlRef')]);
+        form([field('nlSubject'), field('nlTo'), $('nlToPick'), field('nlCopy'), $('nlCopyPick')]);
+        body.insertAdjacentHTML('beforeend', '<p class="lt-meta">The BPOs, BEEOs and schools that you choose from the list get the signed letter on the website.</p>');
         more('More: priority, category', false, [$('nlPriorityBox'), field('nlCategory')]);
         showNext(true, 'Next', () => {
           if ($('nlSubject').value.trim() && $('nlTo').value.trim()) next();
@@ -4898,14 +5042,14 @@ The Principal, GSSS Tissa"></textarea></label>
         body.insertAdjacentHTML('beforeend', `<p class="lt-meta">📎 Attachments: ${e(attachText())}</p>`);
         more('More: verbal orders', false, [field('ltOrders')]);
       },
-      review() {
-        ask('Who should approve the letter?', 'They approve it, or return it to you with a comment. It goes out only after that.');
-        const some = o.reviewers;
-        if (some.length === 1) $('nlReviewer').value = some[0].email;
-        answers(some.map(r => ({ icon: '👤', name: r.name, hint: r.role, on: $('nlReviewer').value === r.email,
-          tap: () => { if (o.saving()) return; $('nlReviewer').value = r.email; go('review'); } })));
-        if (!some.length) dlgMsg('Nobody can approve letters yet. Please tell the Administrator.', false);
-        more('Add a note for them', !!$('nlNote').value, [field('nlNote')]);
+      // Nobody approves an uploaded letter here: like a letter written here, it waits for its signed copy (user, 27 Dec 2026).
+      signed() {
+        ask('Is this letter signed?', $('nlFile').files.length ? $('nlFile').files[0].name : '');
+        const put = yes => { if (o.saving()) return; given.signed = yes; go('signed'); };
+        answers([{ icon: '✅', name: 'Yes, it is signed', hint: 'It is uploaded now', on: given.signed === true, tap: () => put(true) },
+          { icon: '⏳', name: 'No, not signed yet', hint: 'It waits in To do for its signed copy', on: given.signed === false, tap: () => put(false) }]);
+        if (given.signed) form([$('nlNumber')]);
+        if (given.signed === false) body.insertAdjacentHTML('beforeend', `<p class="ls-again ls-wait">${e(signText(false, true))}</p>`);
       }
     };
 
@@ -4923,8 +5067,8 @@ The Principal, GSSS Tissa"></textarea></label>
       if (n === 1) body.insertAdjacentHTML('beforeend', `<p class="ls-other"><button type="button" class="linkbtn" data-lt="${reply ? 'replyform' : 'newform'}">Use the form on one page</button></p>`);
       $('nlFoot').hidden = n === 1 && $('nlNext').hidden;
       $('nlBack').hidden = n === 1;
-      $('nlSend').hidden = at !== (reply ? 'done' : 'review') || !(reply || $('nlReviewer').value);
-      $('nlSend').textContent = way === 'none' ? 'Send report for review' : 'Send for review/signature';
+      $('nlSend').hidden = reply ? at !== 'done' : at !== 'signed' || given.signed === undefined;
+      $('nlSend').textContent = !reply ? given.signed ? 'Upload signed letter' : 'Keep in To do' : way === 'none' ? 'Send report for review' : 'Send for review/signature';
     }
     // Apply in one of the two lists. Schools: the blocks are asked on the same screen first.
     function picked(which) {
@@ -4950,7 +5094,9 @@ The Principal, GSSS Tissa"></textarea></label>
     });
     const makeAi = () => o.makeAi({ onDraft: () => { stale = changing = false; go('check'); }, onBusy: busyNow, onPicked: picked, onCancel: () => { if (changing) next(); } });
     draw();
-    return { way: () => way, back: back, redraw: step => { if (at === step) go(step); },
+    return { way: () => way, signed: () => given.signed, back: back,
+      // An uploaded letter that waits for its signed copy, opened again from its first question.
+      reopenFile: () => { way = 'upload'; given.kind = given.attach = true; go('file'); }, redraw: step => { if (at === step) go(step); },
       // A letter written before, opened again at its check screen. fill() puts its answers into the fields.
       reopen: fill => { way = 'ai'; given.from = given.copy = given.original = given.attach = true; makeAi(); fill(); go('check'); } };
   }
@@ -4961,24 +5107,24 @@ The Principal, GSSS Tissa"></textarea></label>
   let steps = null;   // of the new letter that is open
   // old: a letter that waits for its signed copy, to be edited (getUnsignedLetter).
   function newLetterSteps(old) {
-    const reviewers = data.reviewers || [];
     const cats = data.categories || [];
     openDialog(`<div id="nlSteps" class="ls-head"></div>
       <div class="ls-body" id="nlBody"></div>
       <p id="ltDlgMsg" class="lt-msg" role="status"></p>
       <div class="ls-foot" id="nlFoot"><button type="button" class="btn secondary" id="nlBack">← Back</button>
-        <button type="button" class="btn" id="nlNext">Next</button><button type="button" class="btn" id="nlSend">Send for review/signature</button></div>
+        <button type="button" class="btn" id="nlNext">Next</button><button type="button" class="btn" id="nlSend">Keep in To do</button></div>
       <div id="nlFields" hidden>
         <div id="ltAiPanel" hidden></div>
         <label class="lt-full">PDF, Word or photo<input id="nlFile" type="file" accept="${FILE_ACCEPT}"></label>
         <label class="lt-full">Subject *<input id="nlSubject" maxlength="400"></label>
         <label class="lt-full">Addressed to *<input id="nlTo" maxlength="300"></label>
+        <button type="button" class="btn secondary small" id="nlToPick">👥 Choose from the list</button>
+        <label class="lt-full">Copy to (optional)<input id="nlCopy" maxlength="1000"></label>
+        <button type="button" class="btn secondary small" id="nlCopyPick">👥 Choose from the list</button>
         <select id="nlKind">${(data.newKinds || []).concat(['Other']).map(k => `<option>${e(k)}</option>`).join('')}</select>
-        <label>Reference number (optional)<input id="nlRef" maxlength="100"></label>
-        <select id="nlReviewer"><option value="">Choose…</option>${reviewers.map(r => `<option value="${e(r.email)}">${e(r.name)}</option>`).join('')}</select>
         <label id="nlPriorityBox">Priority<select id="nlPriority">${prioOptions('Ordinary')}</select></label>
         <label>Category<select id="nlCategory">${cats.map(c => `<option${/^miscellaneous$/i.test(c) ? ' selected' : ''}>${e(c)}</option>`).join('')}</select></label>
-        <label class="lt-full">Note for the reviewer<textarea id="nlNote" rows="2" maxlength="2000"></textarea></label>
+        <div id="nlNumber" class="lt-full lt-form">${numberFields('', '')}</div>
         <label class="lt-full">Enclosure files (annexures, lists, sheets)<input id="nlEncl" type="file" multiple accept="${FILE_ACCEPT}"></label>
         ${linkerHtml()}
       </div>`);
@@ -4989,7 +5135,6 @@ The Principal, GSSS Tissa"></textarea></label>
       more: () => ({ category: $('nlCategory').value }), answers: () => ({ category: $('nlCategory').value }) });
     $('nlBody').addEventListener('input', () => { delete $('ltDialogBody').dataset.kept; });
     steps = letterSteps({
-      reviewers: reviewers,
       attach: attach,
       linker: linker,
       attached: () => { if (ai) ai.linkedChanged(linker.docs()); },
@@ -4999,9 +5144,60 @@ The Principal, GSSS Tissa"></textarea></label>
       makeAi: on => { ai = aiPanel({ id: '', sender: '', title: '', reference: '', priority: 'Ordinary' }, [],
         Object.assign({ fresh: true, steps: true, linked: linker.docs, attached: attach.names, say: dlgMsg }, on)); }
     });
-    const sending = bindSend(steps.way, () => ai, linker, attach);
-    if (!old) return;
+    // A letter that is not written here: its offices, chosen from the same list and written in the field.
+    [['nlTo', 'Select Addressee (To) Recipients'], ['nlCopy', 'Forward a copy of letter for information to']].forEach(([id, title]) => {
+      const pick = recipientPicker($('ltDialogBody'), { title: title, apply: 'Add selected recipients', onApply: changed => {
+        if (!changed) return;
+        $(id).value = pick.lines(k => (k.block ? 'All ' : '') + (k.label || k.name)).join('; ');
+        delete $('ltDialogBody').dataset.kept;
+      } });
+      $(id + 'Pick').addEventListener('click', pick.open);
+    });
+    const sending = bindKeep(old && old.upload ? old : null, steps, linker, attach);
+    if (!old || old.upload) return;
     paper.reopen(was => { $('nlCategory').value = was.category; });
+  }
+
+  // The last button of “Upload my own letter”: the signed letter is uploaded, or the letter is kept in To do until
+  // its signed copy is here. old: such a letter, opened with “Edit letter” (its file in old.file). Returns { saving() }.
+  function bindKeep(old, steps, linker, attach) {
+    const key = old ? old.key : Date.now().toString(36) + Math.random().toString(36).slice(2);
+    let busy = false, sent = [];   // sent: { file, title, id }, enclosures that are on the website already
+    const TYPED = ['nlKind', 'nlSubject', 'nlTo', 'nlCopy', 'nlPriority', 'nlCategory', 'ltLinkText'];
+    if (old) {
+      const was = JSON.parse(old.answers);
+      TYPED.forEach(id => { $(id).value = was[id] || ''; });
+      const box = new DataTransfer();   // the only way to put a file back into its field
+      box.items.add(old.file);
+      $('nlFile').files = box.files;
+      old.file = $('nlFile').files[0];
+      sent = attach.restore(old.enclosures);
+      steps.reopenFile();
+      $('ltDialogBody').dataset.kept = '1';   // nothing is changed yet
+    }
+    $('nlFile').addEventListener('change', () => { delete $('ltDialogBody').dataset.kept; });
+    $('nlSend').addEventListener('click', async () => {
+      const file = $('nlFile').files[0], signed = steps.signed() === true;
+      if (busy) return;
+      if (!file) { dlgMsg('Choose the letter\'s file.', false); return; }
+      if (signed && !$('ltSignDay').value) { dlgMsg('Enter the date of the letter.', false); return; }
+      const failed = err => { busy = false; $('nlSend').disabled = false; dlgMsg(errText(err), false); };
+      busy = true; $('nlSend').disabled = true;
+      try {
+        const linked = await linker.get();
+        const files = attach.files(), at = y => sent.find(x => x.file === y.file);
+        const answers = { upload: true };
+        TYPED.forEach(id => { answers[id] = $(id).value; });
+        dlgMsg(signed ? 'Uploading the signed letter…' : 'Saving the letter…', true);
+        staffRun().withSuccessHandler(res => addEnclosures(res.docId, files.filter(y => !at(y)), notes => { if (!signed) view = 'todo'; saved({ message: [res.message].concat(notes).join(' ') }); }))
+          .withFailureHandler(failed)
+          .recordOwnLetter({ key: key, file: old && file === old.file ? null : await readFile(file), kind: $('nlKind').value, subject: $('nlSubject').value.trim(),
+            addressedTo: $('nlTo').value.trim(), priority: $('nlPriority').value, category: $('nlCategory').value, linkedIds: linked.map(d => d.id),
+            enclosures: files.filter(at).map(y => ({ id: at(y).id, title: y.title })), answers: JSON.stringify(answers),
+            signed: signed, despatchNo: signed ? $('ltSignNo').value : '', issuedOn: signed ? $('ltSignDay').value : '' });
+      } catch (err) { failed(err); }
+    });
+    return { saving: () => busy };
   }
 
   // A letter made with the questions is signed on paper: the first Print or Download PDF records it, and one
@@ -5090,6 +5286,10 @@ The Principal, GSSS Tissa"></textarea></label>
         const f = await ask('getSavedFile', old.key, x.id);
         x.file = new File([Uint8Array.from(atob(f.data), c => c.charCodeAt(0))], f.name, { type: f.mimeType });
       }
+      if (old.upload) {   // a letter that was not written here: its file goes back into its field
+        const f = await ask('getOwnLetterFile', docId);
+        old.file = new File([Uint8Array.from(atob(f.data), c => c.charCodeAt(0))], f.name, { type: f.mimeType });
+      }
       if (!here()) return;
       if (!JSON.parse(old.answers).reply) { newLetterSteps(old); return; }
       const mine = x => x.mine && x.canAct;
@@ -5108,7 +5308,7 @@ The Principal, GSSS Tissa"></textarea></label>
   // is approved; no email goes to them from here (user, 27 Dec 2026).
   // old: a reply that waits for its signed copy, to be edited (getUnsignedLetter).
   function replySteps(i, done, old) {
-    const ways = (data.canUseAi && !i.isSchool ? ['ai'] : []).concat(['upload', 'none']);
+    const ways = (data.canUseAi && sendersFor(i).length ? ['ai'] : []).concat(['upload', 'none']);
     const notes = (i.status === 'Returned' && i.reviewComment ? `<p class="ls-again"><strong>Returned:</strong> ${e(i.reviewComment)}</p>` : '') +
       (i.unassigns ? `<p class="ls-again">This letter is with <strong>${e(i.unassigns)}</strong>. When you send, print or download your reply, it is unassigned from them, and they are told by email.</p>` : '') +
       (i.staysWith ? `<p class="ls-again">This letter stays with <strong>${e(i.staysWith)}</strong>${isSchoolHead() ? '' : ': the action is already reported and waits for review, or someone else assigned it'}.</p>` : '');
@@ -5245,7 +5445,7 @@ The Principal, GSSS Tissa"></textarea></label>
     next();
   }
 
-  // "Send for review" of a new letter, for the questions and for the form. way(): 'ai' or 'upload';
+  // "Send for review" of a new letter in the form on one page. way(): 'ai' or 'upload';
   // getAi(): the AI part. Returns { saving() }.
   function bindSend(way, getAi, linker, attach) {
     let busy = false;
@@ -5328,12 +5528,12 @@ The Principal, GSSS Tissa"></textarea></label>
     if (!i) return;
     msg('');
     if (b.dataset.lt === 'reply' || b.dataset.lt === 'assign') { const f = LetterPage.find(i.docId); if (f) LetterActions.open(b.dataset.lt, f.d, f.list); return; }
-    if (b.dataset.lt === 'enclose') { DocWindows.addEnclosure(i.docId, b); return; }
+    if (b.dataset.lt === 'enclose') { DocWindows.addEnclosure(i.docId.split('@')[0], b); return; }
     if (b.dataset.lt === 'act') actDialog(i);
     else if (b.dataset.lt === 'close' || b.dataset.lt === 'return') reviewDialog(i, b.dataset.lt);
     else if (b.dataset.lt === 'issue') issueDialog(i, b.dataset.doc);
     else if (b.dataset.lt === 'problem') problemDialog(i);
-    else if (b.dataset.lt === 'remark') reassignDialog(i.title, [i]);
+    else if (b.dataset.lt === 'remark') reassignDialog({ id: i.docId, title: i.title, charge: i.charge }, [i]);
     else if (b.dataset.lt === 'diaryno') diaryNoDialog(i);
   });
 
@@ -7557,7 +7757,8 @@ const DocWindows = (function() {
         <input id="pdUdise" inputmode="numeric" maxlength="11">
       </div>
     </div>
-    <div class="formactions"><button type="button" class="btn gray" id="pdHead" hidden></button></div>
+    <div class="formactions"><button type="button" class="btn gray" id="pdHead" hidden></button>
+      <button type="button" class="btn gray" id="pdCharge" hidden></button></div>
     <p class="note">The name is shown as "Uploaded by" on their documents. A new email gets the same access at once and the old email can no longer sign in; documents they already uploaded keep the old email.</p>
     <div class="dialogactions">
       <button type="button" class="btn gray" id="pdCancel">Cancel</button>
@@ -8079,7 +8280,7 @@ var ListTools = (function() {
       const blocks = state.blocks || [];
       const q = (document.getElementById('peopleFilter').value || '').trim().toLowerCase();
       const all = state.signIns || [];
-      const people = all.filter(p => !q || [p.name, p.email, p.role, p.group || (p.role ? '' : 'no sign-in'), p.block, p.designation, p.mobile, p.school, p.udise, p.headOf ? 'office head ' + p.headOf : '', p.checkOffice ? 'another office' : '', p.source === 'Interventions' ? 'coordinator' : p.source]
+      const people = all.filter(p => !q || [p.name, p.email, p.role, p.group || (p.role ? '' : 'no sign-in'), p.block, p.designation, p.mobile, p.school, p.udise, p.headOf ? 'office head ' + p.headOf : '', p.chargeOf ? 'also block project officer ' + p.chargeOf : '', p.checkOffice ? 'another office' : '', p.source === 'Interventions' ? 'coordinator' : p.source]
         .join(' ').toLowerCase().includes(q));
       document.getElementById('peopleCount').textContent = all.length;
       document.getElementById('memberRows').innerHTML = people.map(m =>
@@ -8090,7 +8291,7 @@ var ListTools = (function() {
           <td data-label="Access">${!m.role && !m.group ? '<span class="note">No sign-in</span>' : ''}${m.role ? `<strong>${esc(m.role)}</strong>${m.group ? '<br>' : ''}` : ''}${m.group
             ? `<select class="grpSelect" data-email="${esc(m.email)}" aria-label="Group">
                 ${groups.map(g => `<option${g === m.group ? ' selected' : ''}>${esc(g)}</option>`).join('')}
-              </select>` : ''}${m.headOf ? `<div class="note wrapnote">Office Head: ${esc(m.headOf)}</div>` : ''}${m.checkOffice ? '<div class="note wrapnote">⚠ Looks like another office. Should they be in DIET?</div>' : ''}</td>
+              </select>` : ''}${m.headOf ? `<div class="note wrapnote">Office Head: ${esc(m.headOf)}</div>` : ''}${m.chargeOf ? `<div class="note wrapnote">Also Block Project Officer: ${esc(m.chargeOf)}</div>` : ''}${m.checkOffice ? '<div class="note wrapnote">⚠ Looks like another office. Should they be in DIET?</div>' : ''}</td>
           <td data-label="Block">${blockCell(m, blocks)}</td>
           <td data-label="" class="cellactions"><div class="rowactions">
             <button type="button" class="btn gray" data-action="name-staff" data-email="${esc(m.email)}">Edit details</button>
@@ -8440,7 +8641,26 @@ var ListTools = (function() {
       head.hidden = !pdEditing.canHead;
       head.disabled = false;
       head.textContent = pdEditing.headOf ? 'End Office Head' : 'Make Office Head';
+      // The Principal at the block headquarters is also the Block Project Officer (Charges.gs).
+      const charge = document.getElementById('pdCharge');
+      charge.hidden = !pdEditing.canCharge && !pdEditing.chargeOf;
+      charge.disabled = false;
+      charge.textContent = pdEditing.chargeOf ? 'End Block Project Officer charge' : 'Also make Block Project Officer';
       document.getElementById('personDialog').showModal();
+    }
+    function toggleBlockCharge() {
+      const p = pdEditing, on = !p.chargeOf, who = p.name || p.email;
+      DocWindows.ask({ title: on ? 'Also make this person the Block Project Officer?' : 'End the Block Project Officer charge?', name: who, yes: on ? 'Give the charge' : 'End the charge', text: on
+        ? 'Block: ' + (p.block || 'none chosen yet') + '. They stay the head of their school, and also get the letters written to the BPO office of this block and the documents shared with BPOs. They can assign the letters of both offices to the BPO staff and to the teachers of their school.'
+        : 'They stay the head of their school. The letters of the BPO office are no longer shown to them.' }, () => {
+      const button = document.getElementById('pdCharge');
+      button.disabled = true;
+      staffRun().withSuccessHandler(result => {
+        document.getElementById('personDialog').close();
+        showOk(result.message);
+        init();
+      }).withFailureHandler(error => { button.disabled = false; showError(error); }).setBlockCharge(p.email, on);
+      });
     }
     // Office Head: sees and publishes their own office's documents (Offices.gs).
     function toggleOfficeHead() {
@@ -8904,6 +9124,7 @@ var ListTools = (function() {
     document.getElementById('ivDlgCancel').addEventListener('click', () => document.getElementById('ivDialog').close());
     document.getElementById('pdSave').addEventListener('click', savePersonDialog);
     document.getElementById('pdHead').addEventListener('click', toggleOfficeHead);
+    document.getElementById('pdCharge').addEventListener('click', toggleBlockCharge);
     document.getElementById('pdCancel').addEventListener('click', () => document.getElementById('personDialog').close());
 
     document.getElementById('errorOk').addEventListener('click', () => document.getElementById('errorDialog').close());

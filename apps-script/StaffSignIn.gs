@@ -72,14 +72,14 @@ function staffApi_() {
     reviewLetterAction: reviewLetterAction,
     draftLetterWithAi: draftLetterWithAi, makeLetterPdf: makeLetterPdf, addAddressee: addAddressee,
     addEnclosure: addEnclosure, lookupDocumentsBySerial: lookupDocumentsBySerial, createNewLetter: createNewLetter,
-    recordLetterIssue: recordLetterIssue, uploadFinalLetter: uploadFinalLetter, recordNewLetter: recordNewLetter, recordReply: recordReply, getUnsignedLetter: getUnsignedLetter, getUnsignedCopy: getUnsignedCopy, saveLetterForLater: saveLetterForLater, addSavedFile: addSavedFile, getSavedLetter: getSavedLetter, getSavedFile: getSavedFile, deleteSavedLetter: deleteSavedLetter, uploadSignedLetter: uploadSignedLetter, letterDraftForStamp: letterDraftForStamp, reportReceiptProblem: reportReceiptProblem, remarkLetter: remarkLetter, reassignLetter: reassignLetter,
+    recordLetterIssue: recordLetterIssue, uploadFinalLetter: uploadFinalLetter, recordNewLetter: recordNewLetter, recordOwnLetter: recordOwnLetter, getOwnLetterFile: getOwnLetterFile, recordReply: recordReply, getUnsignedLetter: getUnsignedLetter, getUnsignedCopy: getUnsignedCopy, saveLetterForLater: saveLetterForLater, addSavedFile: addSavedFile, getSavedLetter: getSavedLetter, getOfficeLetterhead: getOfficeLetterhead, saveOfficeLetterhead: saveOfficeLetterhead, removeOfficeLetterhead: removeOfficeLetterhead, getSavedFile: getSavedFile, deleteSavedLetter: deleteSavedLetter, uploadSignedLetter: uploadSignedLetter, letterDraftForStamp: letterDraftForStamp, reportReceiptProblem: reportReceiptProblem, remarkLetter: remarkLetter, reassignLetter: reassignLetter,
     setDiaryNumber: setDiaryNumber,
     letterEmailData: letterEmailData, emailLetter: emailLetter,
     connectOfficeMail: connectOfficeMail, testOfficeMail: testOfficeMail, disconnectOfficeMail: disconnectOfficeMail,
     addPerson: addPerson, removePerson: removePerson, checkAccess: checkAccess,
     changePersonEmail: changePersonEmail,
     addSchoolStaff: addSchoolStaff, setSchoolInterventions: setSchoolInterventions, removeSchoolStaff: removeSchoolStaff,
-    setOfficeHead: setOfficeHead, saveOfficeDocument: saveOfficeDocument, setOfficeDocument: setOfficeDocument,
+    setOfficeHead: setOfficeHead, setBlockCharge: setBlockCharge, saveOfficeDocument: saveOfficeDocument, setOfficeDocument: setOfficeDocument,
     getSiteForEdit: getSiteForEdit, getSiteVersion: getSiteVersion, saveSite: saveSite, saveSitePhoto: saveSitePhoto, getSitePhoto: getSitePhoto,
     openDocument: openDocument,   // View: the file itself, for those who may open it (Viewer.gs)
     changeStamp: changeStamp   // asked every 30 seconds by the staff pages (Fresh.gs)

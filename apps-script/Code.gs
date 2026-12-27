@@ -925,6 +925,7 @@ function deleteDocument(id) {
       }
     }
 
+    try { forgetReceived_(gone); } catch (e) { console.warn('Letters received not changed: ' + e.message); }
     try { forgetUnsigned_(gone); } catch (e) { console.warn('Letters to sign not changed: ' + e.message); }
 
     let restricted = false;
@@ -987,7 +988,7 @@ function addAuthorisedStaffImpl_(email, role, name) {
       databaseFile.addEditor(email);
       if (existing) {
         staff.getRange(existing.row, PC.role).setNumberFormat('@').setValue(role);
-        staff.getRange(existing.row, PC.head).setValue('');   // a role takes the place of Office Head
+        [PC.head, PC.charge].forEach(function(col) { staff.getRange(existing.row, col).setValue(''); });   // a role takes the place of both
         if (name) staff.getRange(existing.row, PC.name).setNumberFormat('@').setValue(name);
       } else {
         appendTextRow_(staff, [email, role, new Date(), name]);
@@ -2726,6 +2727,15 @@ function getMembersPageData_() {
       rows.push([d.id, d.title, d.category, d.referenceNumber, d.issueDateIso, d.description, d.fileName, d.fileId, '']);
     });
 
+  // Letters written to the person's office, from when their signed copy is here (Received.gs).
+  const ownOffice = (chargesOf_(email)[0] || {}).office;
+  const shown = Object.assign({}, seen);   // without the office of a second charge (Charges.gs)
+  allDocuments.filter(d => d.fileId && !seen[d.id] && !(isAllUsers_(d.visibility) && d.status === 'Published') && receivedBy_(email, d)).forEach(function(d) {
+    seen[d.id] = true;
+    if (receivedBy_(email, d, ownOffice)) shown[d.id] = true;
+    rows.push([d.id, d.title, d.category, d.referenceNumber, d.issueDateIso, '', d.fileName, d.fileId, '']);
+  });
+
   if (!myGroups.length && !access.role && !access.letters && !coordinatorDocs.length) {
     throw new Error('Your Google account (' + email + ') is not registered for the Users’ area. Please contact the website administrator.');
   }
@@ -2803,6 +2813,9 @@ function getMembersPageData_() {
   documents.forEach(function(d) {
     if ((byId[d.id] || {}).waiting) d.waiting = true;
     if ((byId[d.id] || {}).unsigned) d.unsigned = byId[d.id].unsigned;
+    const got = byId[d.id] && !byId[d.id].enclosureOf && !isHeadOf_(email, byId[d.id].office) && receivedBy_(email, byId[d.id], ownOffice);
+    if (got) asReceived_(d, byId[d.id], got);
+    else if (byId[d.id] && receivedBy_(email, byId[d.id])) d.toCharge = true;   // only the office of their second charge (splitCharges_)
   });
   const visible = {};
   documents.forEach(function(d) { visible[d.id] = true; });
@@ -2813,6 +2826,9 @@ function getMembersPageData_() {
     const cats = Array.from(new Set(documents.map(d => d.category).filter(Boolean))).sort();
     return { stamp: stamp, email: email, me: signedInDetails_(email), groups: [], categories: cats, documents: documents, canEditDirectory: false, lettersOnly: true };
   }
+
+  // A head with two charges: the letters of each office by themselves (Charges.gs).
+  documents = splitCharges_(email, documents, byId, shown);
 
   // Assign, Reassign and Reply on each document, for the DIET Principal, school heads and managers.
   const canAssign = attachAssignments_(documents);
@@ -4406,6 +4422,12 @@ function refreshAccessList_() {
     // Also under the old name, so that the version before this one keeps working if it is put back.
     if (entry && m.group === DIET_GROUP) entry.g.push(OLD_DIET_GROUP);
     if (entry && m.group === 'DEOs' && m.block) entry.b = m.block;
+  });
+  // The head of a school who is also the Block Project Officer has the documents of both groups (Charges.gs).
+  officeForget_();
+  getPeople_().filter(secondCharge_).forEach(function(p) {
+    const entry = add(p.email);
+    if (entry && entry.g.indexOf('BPOs') === -1) entry.g.push('BPOs');
   });
   // Coordinators, block officers and schools with an unfinished letter may sign in to act on it.
   letterAssignees_().forEach(function(email) {

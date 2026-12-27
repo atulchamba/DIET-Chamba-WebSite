@@ -33,7 +33,15 @@
   }
 
   /** Sends one request to the Apps Script and returns its answer (or throws a plain message). */
+  let waiting = 0;   // requests on their way: the page is not loaded again meanwhile (newestPage)
   function api(request) {
+    waiting++;
+    const done = function() { waiting--; };
+    const answer = ask(request);
+    answer.then(done, done);
+    return answer;
+  }
+  function ask(request) {
     return fetch(API_URL, {
       method: 'POST',
       // text/plain keeps this a "simple" request: no CORS preflight, which Apps Script can't answer.
@@ -127,6 +135,46 @@
       }
     });
   }
+
+  /*
+   * The newest page (27 Dec 2026). A phone may use its own copy of the page for 10 minutes, and an app that comes
+   * back from the background shows the page as it was, so a change that was put live did not appear. The page
+   * asks the website which version is the newest, and loads itself again when nothing is open, typed or being sent.
+   */
+  (function newestPage() {
+    const mine = (document.querySelector('meta[name="page-version"]') || {}).content;
+    if (!mine) return;
+    const SEEN = 'dietStaffNewest';   // the versions this window had or was loaded again for: never twice, and never back
+    const seen = function() { try { return JSON.parse(sessionStorage.getItem(SEEN) || '[]'); } catch (e) { return []; } };
+    const note = function(v) { sessionStorage.setItem(SEEN, JSON.stringify(seen().filter(function(x) { return x !== v; }).concat(v).slice(-20))); };
+    try { note(mine); } catch (e) { return; }
+    const typed = new Set();
+    document.addEventListener('input', function(ev) { typed.add(ev.target); }, true);
+    const shown = function(el) { return el.isConnected && el.getClientRects().length > 0; };
+    const busy = function() {
+      return waiting > 0 || !!document.querySelector('dialog[open]') ||
+        Array.from(document.querySelectorAll('[contenteditable="true"]')).some(shown) ||
+        Array.from(typed).some(function(el) { return shown(el) && (el.type === 'checkbox' || el.type === 'radio' || !!el.value); });
+    };
+    let newer = '', asked = 0;
+    const load = function() {
+      if (!newer || document.hidden || busy()) return;
+      note(newer);
+      location.reload();
+    };
+    const look = function() {
+      if (document.hidden || newer || Date.now() - asked < 60000) { load(); return; }
+      asked = Date.now();
+      // 'no-cache': the browser asks whether its copy is still the newest; unchanged, nothing is downloaded.
+      fetch(PAGES[window.STAFF_PAGE] || PAGES.members, { cache: 'no-cache' }).then(function(res) { return res.ok ? res.text() : ''; }).then(function(html) {
+        const now = (html.slice(0, 5000).match(/<meta name="page-version" content="(\w+)">/) || [])[1];
+        if (now && seen().indexOf(now) === -1) { newer = now; load(); }
+      }).catch(function() { /* no internet: asked again later */ });
+    };
+    setTimeout(look, 3000);
+    document.addEventListener('visibilitychange', function() { if (!document.hidden) setTimeout(look, 300); });
+    setInterval(function() { if (newer || Date.now() - asked > 10 * 60000) look(); }, 15000);
+  })();
 
   window.google = window.google || {};
   window.google.script = {

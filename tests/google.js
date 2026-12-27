@@ -558,13 +558,13 @@ function World(owner) {
         const t = decodeURIComponent(u.split('id_token=')[1]);
         return response(200, Buffer.from(t.split('.')[1], 'base64url').toString());
       }
-      if (/generativelanguage/.test(u))
-        return response(
-          200,
-          JSON.stringify({
-            candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(W.gemini(JSON.parse(o.payload))) }] } }],
-          }),
-        );
+      if (/generativelanguage/.test(u)) {
+        // { http: 503 } fails with that code; a text is sent as it is, e.g. an answer that is cut off.
+        const says = W.gemini(JSON.parse(o.payload));
+        if (says && says.http) return response(says.http, '{"error":{"message":"simulated"}}');
+        const text = typeof says === 'string' ? says : JSON.stringify(says);
+        return response(200, JSON.stringify({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: text }] } }] }));
+      }
       if (/\/s\/AKfymailhelper/.test(u)) {
         // The mail helper of the office Gmail account (apps-script-mailer/): notes the emails, sends none.
         const q = JSON.parse(o.payload);

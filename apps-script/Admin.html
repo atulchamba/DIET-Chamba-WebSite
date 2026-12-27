@@ -285,7 +285,8 @@
         <input id="pdUdise" inputmode="numeric" maxlength="11">
       </div>
     </div>
-    <div class="formactions"><button type="button" class="btn gray" id="pdHead" hidden></button></div>
+    <div class="formactions"><button type="button" class="btn gray" id="pdHead" hidden></button>
+      <button type="button" class="btn gray" id="pdCharge" hidden></button></div>
     <p class="note">The name is shown as "Uploaded by" on their documents. A new email gets the same access at once and the old email can no longer sign in; documents they already uploaded keep the old email.</p>
     <div class="dialogactions">
       <button type="button" class="btn gray" id="pdCancel">Cancel</button>
@@ -807,7 +808,7 @@ var ListTools = (function() {
       const blocks = state.blocks || [];
       const q = (document.getElementById('peopleFilter').value || '').trim().toLowerCase();
       const all = state.signIns || [];
-      const people = all.filter(p => !q || [p.name, p.email, p.role, p.group || (p.role ? '' : 'no sign-in'), p.block, p.designation, p.mobile, p.school, p.udise, p.headOf ? 'office head ' + p.headOf : '', p.checkOffice ? 'another office' : '', p.source === 'Interventions' ? 'coordinator' : p.source]
+      const people = all.filter(p => !q || [p.name, p.email, p.role, p.group || (p.role ? '' : 'no sign-in'), p.block, p.designation, p.mobile, p.school, p.udise, p.headOf ? 'office head ' + p.headOf : '', p.chargeOf ? 'also block project officer ' + p.chargeOf : '', p.checkOffice ? 'another office' : '', p.source === 'Interventions' ? 'coordinator' : p.source]
         .join(' ').toLowerCase().includes(q));
       document.getElementById('peopleCount').textContent = all.length;
       document.getElementById('memberRows').innerHTML = people.map(m =>
@@ -818,7 +819,7 @@ var ListTools = (function() {
           <td data-label="Access">${!m.role && !m.group ? '<span class="note">No sign-in</span>' : ''}${m.role ? `<strong>${esc(m.role)}</strong>${m.group ? '<br>' : ''}` : ''}${m.group
             ? `<select class="grpSelect" data-email="${esc(m.email)}" aria-label="Group">
                 ${groups.map(g => `<option${g === m.group ? ' selected' : ''}>${esc(g)}</option>`).join('')}
-              </select>` : ''}${m.headOf ? `<div class="note wrapnote">Office Head: ${esc(m.headOf)}</div>` : ''}${m.checkOffice ? '<div class="note wrapnote">⚠ Looks like another office. Should they be in DIET?</div>' : ''}</td>
+              </select>` : ''}${m.headOf ? `<div class="note wrapnote">Office Head: ${esc(m.headOf)}</div>` : ''}${m.chargeOf ? `<div class="note wrapnote">Also Block Project Officer: ${esc(m.chargeOf)}</div>` : ''}${m.checkOffice ? '<div class="note wrapnote">⚠ Looks like another office. Should they be in DIET?</div>' : ''}</td>
           <td data-label="Block">${blockCell(m, blocks)}</td>
           <td data-label="" class="cellactions"><div class="rowactions">
             <button type="button" class="btn gray" data-action="name-staff" data-email="${esc(m.email)}">Edit details</button>
@@ -1168,7 +1169,26 @@ var ListTools = (function() {
       head.hidden = !pdEditing.canHead;
       head.disabled = false;
       head.textContent = pdEditing.headOf ? 'End Office Head' : 'Make Office Head';
+      // The Principal at the block headquarters is also the Block Project Officer (Charges.gs).
+      const charge = document.getElementById('pdCharge');
+      charge.hidden = !pdEditing.canCharge && !pdEditing.chargeOf;
+      charge.disabled = false;
+      charge.textContent = pdEditing.chargeOf ? 'End Block Project Officer charge' : 'Also make Block Project Officer';
       document.getElementById('personDialog').showModal();
+    }
+    function toggleBlockCharge() {
+      const p = pdEditing, on = !p.chargeOf, who = p.name || p.email;
+      DocWindows.ask({ title: on ? 'Also make this person the Block Project Officer?' : 'End the Block Project Officer charge?', name: who, yes: on ? 'Give the charge' : 'End the charge', text: on
+        ? 'Block: ' + (p.block || 'none chosen yet') + '. They stay the head of their school, and also get the letters written to the BPO office of this block and the documents shared with BPOs. They can assign the letters of both offices to the BPO staff and to the teachers of their school.'
+        : 'They stay the head of their school. The letters of the BPO office are no longer shown to them.' }, () => {
+      const button = document.getElementById('pdCharge');
+      button.disabled = true;
+      staffRun().withSuccessHandler(result => {
+        document.getElementById('personDialog').close();
+        showOk(result.message);
+        init();
+      }).withFailureHandler(error => { button.disabled = false; showError(error); }).setBlockCharge(p.email, on);
+      });
     }
     // Office Head: sees and publishes their own office's documents (Offices.gs).
     function toggleOfficeHead() {
@@ -1632,6 +1652,7 @@ var ListTools = (function() {
     document.getElementById('ivDlgCancel').addEventListener('click', () => document.getElementById('ivDialog').close());
     document.getElementById('pdSave').addEventListener('click', savePersonDialog);
     document.getElementById('pdHead').addEventListener('click', toggleOfficeHead);
+    document.getElementById('pdCharge').addEventListener('click', toggleBlockCharge);
     document.getElementById('pdCancel').addEventListener('click', () => document.getElementById('personDialog').close());
 
     document.getElementById('errorOk').addEventListener('click', () => document.getElementById('errorDialog').close());

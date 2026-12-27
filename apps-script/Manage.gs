@@ -290,8 +290,9 @@ function documentRightsFor_(me, documents) {
 function manageForMembers_(email, documents, listed) {
   const me = documentUser_(email);
   if (me.role) return {};
+  const second = chargesOf_(email)[1];   // Charges.gs
   const can = documentRightsFor_(me, documents);
-  if (!Object.keys(can).length) return {};
+  if (!Object.keys(can).length && !(me.head && Object.keys(receivedLetters_()).length) && !second) return {};   // a head also has the trails of received letters
   const docs = {};
   documents.forEach(function(d) { docs[d.id] = d; });
   const auth = encodeURIComponent(me.email);
@@ -313,6 +314,11 @@ function manageForMembers_(email, documents, listed) {
   const out = { can: can, likes: getLikesSummary_(me.email) };
   if (me.head) out.trails = officeTrails_(me.head, docs, me.email);
   else out.lists = { categories: getCategories_(), interventions: getInterventions_().map(function(x) { return { name: x.name }; }) };
+  if (second) {
+    const theirs = officeTrails_({ email: me.email, office: second.office }, docs, me.email);
+    out.trails = out.trails || {};
+    Object.keys(theirs).forEach(function(id) { out.trails[docKey_(me.email, id, second.office)] = theirs[id]; });
+  }
   return out;
 }
 
@@ -326,8 +332,9 @@ function officeTrails_(head, docs, viewerEmail) {
   const see = function(id) { return !!docs[id] && officeOrOpen_(head, docs[id]); };
   readLetterItems_().forEach(function(x) {
     const id = String(x.r[LC['Document ID']]);
-    if (!docs[id] || docs[id].office !== head.office) return;
     const ours = itemOffice_(x.r) === head.office;
+    // Of a letter that the office received (Received.gs): its own work on it only.
+    if (!docs[id] || (docs[id].office !== head.office && !(ours && receivedBy_(head.email, docs[id])))) return;
     const steps = trailSteps_(x.r, docs, viewerEmail).map(function(st) {
       st.letters = st.letters.filter(function(l) { return see(l.id); });
       st.files = (st.files || []).filter(function(f) { return see(f.doc); });

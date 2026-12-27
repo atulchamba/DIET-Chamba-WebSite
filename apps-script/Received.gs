@@ -1,0 +1,312 @@
+/**
+ * DIET Chamba WebSite - signed letters reach the offices they are written to (user, 27 Dec 2026)
+ *
+ * As soon as the signed copy of a letter is uploaded (with its despatch number, where it has one), the
+ * block offices and schools it is addressed or copied to have it in "Documents and letters", as if they
+ * had received and uploaded it themselves. Nobody uploads it again: the head of the office assigns it
+ * to their own staff with the usual Assign. The letter stays ONE document of the office that sent it:
+ *  - each office has its own status of it, since every item belongs to the office that assigned it
+ *    (itemOffice_, Assign.gs);
+ *  - an office gets the signed copy and its enclosures, not the writer's notes, the action history at
+ *    DIET or the copies before the signature;
+ *  - it cannot change, publish or share the letter.
+ *
+ * Who gets it is read from the letter's own "To" and "Copy to" (officesIn_). The sheet "Letters
+ * Received" keeps it, one row for each letter, as office keys (Offices.gs) or a whole group:
+ *   BPO:Tissa   BEEO:Tissa   DEO:Tissa   SCHOOL:<udise>   GSSS:Tissa (all of the block)   GSSS:* (all)
+ * So somebody who is entered in Staff later finds the letters that came to their office before.
+ */
+
+const RECEIVED = {
+  SHEET: 'Letters Received',
+  HEADERS: ['Document ID', 'Delivered At', 'Delivered By', 'Offices'],
+  // How the offices of a block are written: as in the lists of recipients (BLOCK_OFFICES, LettersUi.html), or shorter.
+  BLOCK: [
+    { key: 'BPO', words: /\bBPO(s?)\b|\bBlock (?:Project|Programme?) Officer(s?)\b/i },
+    { key: 'BEEO', words: /\bBEEO(s?)\b|\bBlock (?:Elementary |Primary )?Education Officer(s?)\b/i },
+    { key: 'DEO', words: /\bDEO(s?)\b|\bDeputy Education Officer(s?)\b/i }
+  ],
+  SCHOOLS: [
+    { key: 'GSSS', words: /\bGSSS\b|Senior Secondary School/i },
+    { key: 'GHS', words: /\bGHS\b|Government High School/i },
+    { key: 'GMS', words: /\bGMS\b|Government Middle School/i },
+    { key: 'GPS', words: /\bGPS\b|Government Primary School/i }
+  ],
+  MANY: /\b(principals|head\s?masters|head\s?mistresses|head\s?teachers|heads|schools)\b/i
+};
+
+/* ---------------- whom a letter is for ---------------- */
+
+/** One recipient on each line of "To" and "Copy to"; an address that goes over several lines (they end with a comma) is one. */
+function recipientLines_(text) {
+  const out = [];
+  let open = false;
+  String(text || '').split(/[\n;]/).forEach(function(line) {
+    line = line.trim().replace(/^\d+\.\s+/, '');
+    if (!line) return;
+    if (open) out[out.length - 1] += ' ' + line; else out.push(line);
+    open = /,$/.test(line);
+  });
+  return out.map(function(x) { return x.replace(/\s+for n\/a(?: please)?\.?$/i, '').replace(/[\s,.]+$/, ''); }).filter(Boolean);
+}
+
+/** The office keys that one recipient stands for; [] when it is no block office or school of the website. */
+function officesOfLine_(line, schools) {
+  const blocks = getBlocks_();
+  const text = line.replace(/\bthrough\b.*$/i, '').replace(/\bDistrict\s+Chamba\b|\bChamba\s+District\b|\bDIET,?\s+Chamba\b/gi, ' ');
+  if (/\b(except|excluding|other than|but not)\b/i.test(text)) return [];   // better nobody than a wrong office
+  const named = blocks.filter(function(b) { return new RegExp('(^|[^a-z])' + b + '($|[^a-z])', 'i').test(text); });
+  const all = /\ball\b/i.test(text);
+  const keys = [];
+  RECEIVED.BLOCK.forEach(function(o) {
+    const m = text.match(o.words);
+    if (!m) return;
+    (named.length ? named : all || m[1] || m[2] ? blocks : []).forEach(function(b) { keys.push(o.key + ':' + b); });
+  });
+  if (keys.length) return keys;
+
+  if (RECEIVED.MANY.test(text) && (all || named.length)) {
+    const kinds = RECEIVED.SCHOOLS.filter(function(s) { return s.words.test(text); });
+    (kinds.length ? kinds : /\bschools\b/i.test(text) ? RECEIVED.SCHOOLS : []).forEach(function(s) {
+      (named.length ? named : ['*']).forEach(function(b) { keys.push(s.key + ':' + b); });
+    });
+    return keys;
+  }
+  // One school, by its UDISE code or its name as in Staff; not when two schools have that name.
+  const code = text.match(/\b\d{11}\b/);
+  if (code) return schools.some(function(s) { return s.udise === code[0]; }) ? ['SCHOOL:' + code[0]] : [];
+  const parts = line.split(',').map(plainName_);
+  const hits = {};
+  schools.forEach(function(s) { if (s.name && parts.some(function(p) { return (' ' + p).endsWith(' ' + s.name); })) hits[s.udise] = true; });
+  const found = Object.keys(hits);
+  return found.length === 1 ? ['SCHOOL:' + found[0]] : [];
+}
+
+function plainName_(v) { return String(v || '').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim(); }
+
+/** The schools with somebody in Staff: [{ udise, name }]. */
+function schoolsInStaff_() {
+  const seen = {};
+  return getPeople_().filter(function(p) { return !p.role && DIRECTORY_SCHOOL_GROUPS.indexOf(p.group) !== -1 && udiseKey_(p.udise); })
+    .map(function(p) { return { udise: udiseKey_(p.udise), name: plainName_(p.school) }; })
+    .filter(function(s) { const k = s.udise + s.name; return !seen[k] && (seen[k] = true); });
+}
+
+/** texts: "To", "Copy to". Returns { keys, others: the recipients who are not offices of the website }. */
+function officesIn_(texts) {
+  const schools = schoolsInStaff_();
+  const out = { keys: [], others: [] };
+  texts.forEach(function(text) {
+    const lines = recipientLines_(text);
+    let found = lines.map(function(line) { return officesOfLine_(line, schools); });
+    // One address written over several lines without commas.
+    if (lines.length > 1 && !found.some(function(k) { return k.length; })) {
+      const whole = officesOfLine_(lines.join(', '), schools);
+      if (whole.length) found = [whole];
+    }
+    found.forEach(function(keys, n) {
+      if (!keys.length) out.others.push(lines[n]);
+      keys.forEach(function(k) { if (out.keys.indexOf(k) === -1) out.keys.push(k); });
+    });
+  });
+  return out;
+}
+
+/**
+ * "To" and "Copy to" of a letter that waits for its signed copy (unsignedLetters_), as they are printed.
+ * In a Hindi letter the AI writes the names in Hindi: there the choice in the two lists counts.
+ */
+function recipientsOf_(letter, addressedTo) {
+  let was = {};
+  try { was = JSON.parse(letter.answers || '{}'); } catch (e) { was = {}; }
+  if (letter.file) return [was.nlTo || addressedTo, was.nlCopy || ''];
+  let p = null;
+  try { p = JSON.parse(letter.source).p; } catch (e) { p = null; }
+  if (!p) return [addressedTo];
+  if (p.language !== 'Hindi' || !was.ai) return [p.to, p.copyTo];
+  const v = was.ai.v || {};
+  const blocks = v.aiAllBlocks ? [] : was.ai.blocks || [];
+  const chosen = function(state) { return Object.keys(((state || {}).chosen || {}).sel || {}); };
+  const words = function(name) {   // a group of schools has its blocks beside it
+    return !RECEIVED.MANY.test(name) ? name : blocks.length ? name + ' (' + blocks.join(', ') + ')' : 'All ' + name;
+  };
+  return [chosen(was.ai.who).map(words).concat(v.aiAlso || '').join('\n'), chosen(was.ai.copy).map(words).concat(v.aiCopyOther || '').join('\n')];
+}
+
+/** Office keys in words: ["All BPOs", "BEEO Tissa", "all GSSS of Tissa block", "GSSS Tissa"]. */
+function officeKeysText_(keys) {
+  const blocks = getBlocks_();
+  const by = {};
+  keys.forEach(function(k) { const n = k.indexOf(':'); (by[k.slice(0, n)] = by[k.slice(0, n)] || []).push(k.slice(n + 1)); });
+  return Object.keys(by).reduce(function(out, kind) {
+    if (kind === 'SCHOOL') return out.concat(by[kind].map(function(u) { return officeName_('SCHOOL:' + u); }));
+    if (DIRECTORY_SCHOOL_GROUPS.indexOf(kind) !== -1) {
+      return out.concat(by[kind].indexOf('*') !== -1 ? 'all ' + kind : 'all ' + kind + ' of ' + by[kind].join(', ') + (by[kind].length === 1 ? ' block' : ' blocks'));
+    }
+    return out.concat(by[kind].length > 1 && by[kind].length === blocks.length ? 'All ' + kind + 's' : by[kind].map(function(b) { return kind + ' ' + b; }));
+  }, []);
+}
+
+/** The block offices among keys that nobody can open the letter for yet: no head (or DEO) of theirs is in Staff. */
+function emptyOffices_(keys) {
+  const there = {};
+  getPeople_().forEach(function(p) {
+    if (p.role) return;
+    if (secondCharge_(p)) there[p.charge] = true;
+    if (p.group === 'DEOs') { const b = blockName_(p.block); if (b) there['DEO:' + b] = true; return; }
+    if (p.group !== 'BPOs' && p.group !== 'BEEOs') return;
+    const office = officeKeyOf_(p);
+    if (office && (officeHasHead_(office) || headsBlockOffice_(p))) there[office] = true;
+  });
+  return keys.filter(function(k) { return /^(BPO|BEEO|DEO):/.test(k) && !there[k]; });
+}
+
+function blockName_(v) {
+  return getBlocks_().find(function(b) { return b.toLowerCase() === String(v || '').trim().toLowerCase(); }) || '';
+}
+
+/**
+ * In a BPO or BEEO office without an Office Head: the person whose designation says so, or who is alone
+ * there without a designation. p: a person of getPeople_.
+ */
+function headsBlockOffice_(p) {
+  if (p.designation) return isHeadDesignation_(p.group, p.designation);
+  return officeStaff_(officeKeyOf_(p)).length === 1 && !chargeHolder_(officeKeyOf_(p));
+}
+
+/** For the window "Upload signed letter": { offices, empty, others }, each a list of names. */
+function goesToForClient_(letter, addressedTo) {
+  try {
+    const x = officesIn_(recipientsOf_(letter, addressedTo));
+    return { offices: officeKeysText_(x.keys), empty: officeKeysText_(emptyOffices_(x.keys)), others: x.others };
+  } catch (e) {
+    console.warn('Recipients not read: ' + e.message);
+    return { offices: [], empty: [], others: [] };
+  }
+}
+
+/* ---------------- giving it to them ---------------- */
+
+/**
+ * The signed copy of a letter is on the website: its offices get it. texts: its "To" and "Copy to".
+ * Returns a sentence for the message, or ''. Never throws: the signed copy is saved already.
+ */
+function deliverLetter_(actor, docId, texts) {
+  try {
+    const x = officesIn_(texts);
+    if (!x.keys.length) return '';
+    withScriptLock_(function() {
+      const sh = ensureSheet_(db_(), RECEIVED.SHEET, RECEIVED.HEADERS);
+      const ids = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues() : [];
+      if (ids.some(function(r) { return String(r[0]) === String(docId); })) return;   // it has them already
+      appendTextRow_(sh, [docId, new Date(), actor, x.keys.join(', ')]);
+      audit_(actor, 'LETTER_DELIVERED', docId, x.keys.join(', '));
+    });
+    RECEIVED_MEMO_ = null;
+    const empty = officeKeysText_(emptyOffices_(x.keys));
+    return ' It is now in the letters of: ' + officeKeysText_(x.keys).join(', ') + '.' +
+      (empty.length ? ' Nobody can open it yet for ' + empty.join(', ') + ': their head is not in the Staff list. They will find it there once they are added.' : '');
+  } catch (e) {
+    console.error('Letter not delivered: ' + e.message);
+    return ' WARNING: the letter could not be given to the offices it is written to (' + e.message + '). Please tell the Administrator.';
+  }
+}
+
+/** The same for a letter that was approved here and then issued (Despatch.gs), once its final signed copy is in. */
+function deliverIssued_(actor, docId, addressedTo) {
+  const src = letterSourceFor_(docId);
+  const p = src && src.p && src.p.language !== 'Hindi' ? src.p : null;
+  return deliverLetter_(actor, docId, p ? [p.to, p.copyTo] : [addressedTo]);
+}
+
+/** Documents were deleted (ids: { id: true }). Holding the lock. */
+function forgetReceived_(ids) {
+  const sh = db_().getSheetByName(RECEIVED.SHEET);
+  if (!sh || sh.getLastRow() < 2) return;
+  const rows = sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues();
+  for (let i = rows.length - 1; i >= 0; i--) if (ids[String(rows[i][0])]) sh.deleteRow(i + 2);
+  RECEIVED_MEMO_ = null;
+}
+
+/* ---------------- who has it ---------------- */
+
+let RECEIVED_MEMO_ = null;
+/** { docId: { at, keys: { key: true } } } */
+function receivedLetters_() {
+  if (RECEIVED_MEMO_) return RECEIVED_MEMO_;
+  let rows = snapRows_(RECEIVED.SHEET, RECEIVED.HEADERS.length);
+  if (!rows) {
+    const sh = db_().getSheetByName(RECEIVED.SHEET);
+    rows = sh && sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, RECEIVED.HEADERS.length).getValues() : [];
+  }
+  const out = {};
+  rows.forEach(function(r) {
+    if (!r[0]) return;
+    const keys = {};
+    String(r[3]).split(',').forEach(function(k) { if (k.trim()) keys[k.trim()] = true; });
+    out[String(r[0])] = { at: toDate_(r[1]), keys: keys };
+  });
+  return RECEIVED_MEMO_ = out;
+}
+
+let RECEIVES_FOR_MEMO_ = {};
+/** The keys whose letters this person receives in their own office: the head of a block office or school, and a DEO; [] for everyone else. */
+function receivesFor_(email) {
+  email = normaliseEmail_(email);
+  if (Object.prototype.hasOwnProperty.call(RECEIVES_FOR_MEMO_, email)) return RECEIVES_FOR_MEMO_[email];
+  let keys = [];
+  const p = email && getPeople_().find(function(x) { return x.email === email; });
+  if (p && !p.role && p.group === 'DEOs') {
+    const block = blockName_(p.block);
+    if (block) keys = ['DEO:' + block];
+  } else if (p && !p.role) {
+    const by = assignerFor_(email);
+    if (by && by.mode === 'school') {
+      keys = [by.office];
+      const block = blockName_(p.block);
+      if (by.udise) keys = keys.concat(p.group + ':*', block ? p.group + ':' + block : []);
+    }
+  }
+  return RECEIVES_FOR_MEMO_[email] = keys;
+}
+
+/**
+ * The delivery of document d (or of the letter it encloses) to this person's office: { at }, or null.
+ * office: only to this one of a person's two offices (Charges.gs).
+ */
+function receivedBy_(email, d, office) {
+  const got = d && receivedLetters_()[d.enclosureOf || d.id];
+  if (!got) return null;
+  const charges = chargesOf_(email);
+  const second = charges.length > 1 ? charges[1].office : '';
+  const own = office === undefined || !second || office !== second;
+  return (own && receivesFor_(email).some(function(k) { return got.keys[k]; })) ||
+    (second && (office === undefined || office === second) && got.keys[second]) ? got : null;
+}
+
+/** Puts on d, an entry of the documents list, how the office has the received letter full. Returns d. */
+function asReceived_(d, full, got) {
+  const tz = Session.getScriptTimeZone();
+  const copy = receivedCopy_(full);
+  d.received = got.at ? Utilities.formatDate(got.at, tz, 'dd MMM yyyy') : 'yes';
+  d.sender = copy.sender;
+  d.description = copy.description;
+  delete d.waiting;   // for the office that sent it, perhaps; it is signed and out
+  if (got.at) {   // it stands in the list by the day it came
+    d.uploadedAt = Utilities.formatDate(got.at, tz, 'dd MMM yyyy HH:mm');
+    d.uploadedAtIso = Utilities.formatDate(got.at, tz, 'yyyy-MM-dd');
+  }
+  return d;
+}
+
+/** The letter as the receiving office sees it: from the office that sent it, without what is written for DIET's own use. */
+function receivedCopy_(d) {
+  const line = despatchByDoc_()[d.enclosureOf || d.id];
+  const office = line && LETTERS.SENDERS.find(function(x) { return x.prefix.replace(/-+$/, '') === String(line.r[DC['Office']]); });
+  return Object.assign({}, d, { description: '', sender: office ? office.name : d.sender });
+}
+
+/** True for an item of an office that received the letter: its people see the letter as received too. */
+function onReceived_(r) {
+  return isSchoolItem_(r) && !!receivedLetters_()[String(r[LC['Document ID']])];
+}

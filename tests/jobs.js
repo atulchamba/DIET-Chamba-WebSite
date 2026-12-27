@@ -393,7 +393,8 @@ job('New letter, question by question, with AI', 'owner coord', ['draftLetterWit
   await signedCopy(p, id, '2026/77');
 });
 /** "Upload signed letter" in To do. */
-const signedCopy = async (p, id, number) => {
+// block: a letter of a block office, with a number of its own that is not in the register of DIET.
+const signedCopy = async (p, id, number, block) => {
   await press(p, /^To do/);
   await p.click(`#ltList [data-lt=sign][data-doc="${id}"]`);
   await p.setInputFiles('#ltSignFile', LETTER);
@@ -406,7 +407,7 @@ const signedCopy = async (p, id, number) => {
   const writer = doc.uploadedBy;
   must(W.as(writer, 'openDocument', [doc.fileId]).data, 'The signed letter does not open.');
   const line = W.run('despatchByDoc_')[id];
-  must(number ? line && line.r.includes(number) && doc.referenceNumber.endsWith(number) : !line, 'The despatch register is wrong.');
+  must(block ? !line && doc.referenceNumber === number : number ? line && line.r.includes(number) && doc.referenceNumber.endsWith(number) : !line, 'The despatch register is wrong.');
   let said = '';
   try { W.as(writer, 'getUnsignedLetter', [id]); } catch (err) { said = err.message; }
   must(/signed copy of this letter is already here/.test(said), 'It can still be edited.');
@@ -536,10 +537,10 @@ job('A printed new letter is pending for the head of the office', 'dpo owner bpo
   must(heads.includes(headName) && !W.as((who === 'owner' ? 'dpo' : who) + '@example.com', 'getMyLetters', []).myHeads.length, 'The head is not named: ' + heads);
   const all = ['owner', 'dpo', 'principal', 'bpo', 'beeo', 'head', 'nohead', 'staff'];
   const sees = t => all.filter(x => JSON.stringify([W.as(x + '@example.com', 'getMyLetters', []), W.as(x + '@example.com', 'getMembersPageData', [])]).includes(t)).join();
-  const pdf = W.as(w, 'makeLetterPdf', [{ kind: W.run('getMyLetters').newKinds[0], to: 'All BEEOs', subject: title, body: 'Sir,\n\nPlease.', signature: 'Principal', sender: 'Principal, DIET Chamba', language: 'English', dated: W.d(0) }]);
+  const pdf = W.as(w, 'makeLetterPdf', [{ kind: W.run('getMyLetters').newKinds[0], to: 'All BEEOs', subject: title, body: 'Sir,\n\nPlease.', signature: 'Principal', sender: W.as(w, 'getMyLetters', []).aiSenders[0].name, language: 'English', dated: W.d(0) }]);
   const id = W.as(w, 'recordNewLetter', [{ source: pdf.source, sourceSig: pdf.sourceSig, addressedTo: 'All BEEOs', key: 'k1', answers: '{}' }]).docId;
-  // As before: its own office's head, DIET's role holders, and the DPO in the despatch register.
-  must(sees(title) === { owner: 'owner,dpo', dpo: 'owner,dpo', bpo: 'owner,dpo,bpo', head: 'owner,dpo,head' }[who], 'It is seen by: ' + sees(title));
+  // As before: its own office's head, DIET's role holders, and the DPO in the despatch register, where letters of other offices are not.
+  must(sees(title) === { owner: 'owner,dpo', dpo: 'owner,dpo', bpo: 'owner,bpo', head: 'owner,head' }[who], 'It is seen by: ' + sees(title));
   await p.reload();
   await documents(p);
   await p.click('#ltBar [data-ltview=pending]');
@@ -637,17 +638,18 @@ job('New letter: from me, on plain paper', 'coord', ['recordNewLetter', 'uploadS
   const mine = who => (W.as(who, 'getMyLetters', []).aiMe || {}).signature || '';
   must(/faithfully/.test(mine('teacher@example.com')) && !/District Institute/.test(mine('teacher@example.com')), 'A teacher signs for DIET: ' + mine('teacher@example.com'));
 });
-job('New letter, question by question, from a file', 'coord deo', ['createNewLetter'], async (p, c) => {
+/** "Upload my own letter", as far as its last question. */
+const ownWritten = async (p, title) => {
   await menu(p, 'New letter');
   await press(p, 'Upload my own', WIN);
   await asks(p, '2 of 6 Choose your letter');
   await p.setInputFiles('#nlFile', LETTER);
-  must((await p.locator('#nlSend').textContent()) === 'Send for review/signature', 'The button has the old name.');
   await asks(p, '3 of 6 What kind of letter is it?');
   await press(p, 'Letter to an office', WIN);
   await press(p, 'Next', WIN);
   must(/Write the subject/.test(await p.innerText('#ltDlgMsg')), 'It goes on without a subject.');
-  await fill(p, WIN);
+  await p.fill('#nlSubject', title);
+  await p.fill('#nlTo', 'The Director, Shimla');
   await p.keyboard.press('Escape');
   await p.waitForFunction(() => document.querySelector('#ltAsk').open);
   await p.click('#ltAskKeep');
@@ -655,9 +657,87 @@ job('New letter, question by question, from a file', 'coord deo', ['createNewLet
   await asks(p, '5 of 6 Any attachments or annexures?');
   await p.setInputFiles('#nlEncl', LETTER);
   await press(p, 'Next', WIN);
-  await asks(p, '6 of 6 Who should approve the letter?');
-  await p.locator('#nlBody .first-list button').first().click();
-  await press(p, 'Send for review', WIN);
+  await asks(p, '6 of 6 Is this letter signed?');
+  must(!(await p.isVisible('#nlSend')) && !(await p.locator('#nlReviewer').count()), 'It can go on without an answer, or asks who approves.');
+};
+const shut = p => p.waitForFunction(() => !document.querySelector('#ltDialog').open);
+const ownFiles = () => W.run('toSignRows_').map(r => r[9]).filter(x => /^\{"file"/.test(x)).map(x => JSON.parse(x).file.id);
+const trashed = id => { try { return W.run('DriveApp').getFileById(id).isTrashed(); } catch (err) { return true; } };
+const titled = title => Object.values(W.run('documentsById_')).filter(d => d.title === title && !d.enclosureOf);
+job('New letter, question by question, from a file not signed yet', 'coord deo owner', ['recordOwnLetter', 'getOwnLetterFile', 'uploadSignedLetter'], async (p, c, who) => {
+  await p.setViewportSize({ width: 320, height: 640 });
+  const items = W.run('readLetterItems_').length;
+  await ownWritten(p, 'Own letter');
+  await press(p, 'No, not signed yet', WIN);
+  must(/^IMPORTANT: .* pending with you until the signed copy is uploaded\./.test(await p.innerText('.ls-wait')), 'It does not say that the letter stays pending: ' + await p.innerText('.ls-wait'));
+  await asks(p, '6 of 6 Is this letter signed?');
+  await press(p, 'Keep in To do', WIN);
+  await shut(p);
+  const doc = titled('Own letter')[0], id = doc.id;
+  must(unsigned().includes(id) && W.run('readLetterItems_').length === items, 'It does not wait for its signed copy, or somebody has to approve it.');
+  must(!W.run('despatchByDoc_')[id], 'It is in the despatch register without a number.');
+  closed(id);
+  const file = ownFiles().pop();
+  must(!JSON.stringify(W.as(who + '@example.com', 'getMyLetters', [])).includes(file), 'The page gets the place of its file.');
+  // Changed: the file and the answers are back; the file is not sent again.
+  const edit = async () => {
+    await press(p, /^To do/);
+    await p.click(`#ltList [data-lt=editletter][data-doc="${id}"]`);
+    await p.waitForFunction(() => /Choose your letter/.test((document.querySelector('#nlBody') || {}).innerText));
+  };
+  await edit();
+  must(await p.evaluate(() => document.querySelector('#nlFile').files.length) === 1, 'Its file is not there.');
+  await press(p, /^✕$/, WIN);   // nothing is changed: it closes without a question
+  await shut(p);
+  await edit();
+  await press(p, 'Next', WIN);
+  await press(p, 'Letter to an office', WIN);
+  must(await p.inputValue('#nlTo') === 'The Director, Shimla', 'The answers are gone.');
+  await p.fill('#nlSubject', 'Own letter, changed');
+  await press(p, 'Next', WIN);
+  must(await p.locator('.ls-files li').count() === 1, 'Its attachment is gone.');
+  await press(p, 'Next', WIN);
+  await press(p, 'No, not signed yet', WIN);
+  await press(p, 'Keep in To do', WIN);
+  await shut(p);
+  must(titled('Own letter, changed')[0].id === id && !titled('Own letter').length && ownFiles().pop() === file && !trashed(file), 'The change made a second letter, or its file is lost.');
+  must(Object.values(W.run('documentsById_')).filter(d => d.enclosureOf === id).length === 1, 'The attachment is there twice, or gone.');
+  // Its signed copy, without a despatch number.
+  await press(p, /^To do/);
+  await p.click(`#ltList [data-lt=sign][data-doc="${id}"]`);
+  await p.setInputFiles('#ltSignFile', LETTER);
+  must(!(await p.evaluate(() => document.querySelector('#ltSignNo').required)), 'The despatch number is compulsory.');
+  await press(p, 'Upload', WIN);
+  await shut(p);
+  must(!unsigned().includes(id) && !W.run('despatchByDoc_')[id] && trashed(file), 'It still waits, or its unsigned file is kept.');
+  must(W.as(doc.uploadedBy, 'openDocument', [W.run('documentsById_')[id].fileId]).data, 'The signed letter does not open.');
+});
+job('New letter, question by question, from a signed file', 'coord owner', ['recordOwnLetter'], async (p, c, who) => {
+  const send = async (title, number) => {
+    await ownWritten(p, title);
+    await press(p, 'Yes, it is signed', WIN);
+    if (number) await p.fill('#ltSignNo', number);
+    await press(p, 'Upload signed letter', WIN);
+  };
+  await send('Signed letter');
+  await shut(p);
+  const doc = titled('Signed letter')[0];
+  must(doc.status === 'Published' && !doc.referenceNumber && !unsigned().length && !W.run('despatchByDoc_')[doc.id], 'The signed letter is not saved as one.');
+  must(W.as(who + '@example.com', 'openDocument', [doc.fileId]).data, 'It does not open.');
+  must(Object.values(W.run('documentsById_')).some(d => d.enclosureOf === doc.id), 'Its attachment is missing.');
+  // A number of the DIET goes in the despatch register, and is not taken twice.
+  await send('Numbered letter', 'EDN-CHM-DIET-7001');
+  await shut(p);
+  const line = W.run('despatchByDoc_')[titled('Numbered letter')[0].id];
+  must(line && line.r.includes('7001') && line.r.includes('EDN-CHM-DIET-7001') && line.r.includes('EDN-CHM-DIET'), 'It is not in the despatch register.');
+  const put = no => W.as(who + '@example.com', 'recordOwnLetter', [{ key: 'same', kind: 'Other', subject: 'Same number', addressedTo: 'The Director, Shimla', answers: '{}', signed: true, despatchNo: no, issuedOn: '2026-12-01',
+    file: { data: fs.readFileSync(LETTER).toString('base64'), fileName: 'signed.pdf', mimeType: 'application/pdf' } }]);
+  let said = '';
+  try { put('EDN-CHM-DIET-7001'); } catch (err) { said = err.message; }
+  must(/already recorded/.test(said) && !titled('Same number').length, 'It is kept although its number is taken: ' + said);
+  put('ABC/12');   // of another office: only with the letter
+  const other = titled('Same number')[0];
+  must(other.referenceNumber === 'ABC/12' && !W.run('despatchByDoc_')[other.id] && ownFiles().every(trashed), 'The number of another office is not kept with the letter only.');
 });
 job('Reply of a coordinator with a letter, form', 'coord teacher letteronly', ['submitLetterAction'], async p => {
   await press(p, /^To do/);
@@ -747,6 +827,193 @@ job('Reply, question by question, with AI', 'coord', ['recordReply', 'getUnsigne
   const lines = W.as('despatch@example.com', 'getMyLetters', []).register.filter(x => x.itemId === item().id);
   must(lines.length === 1 && lines[0].issued && /88$/.test(lines[0].no), 'The register is wrong after closing: ' + JSON.stringify(lines));
 });
+job('A table asked for in the words for the AI, in Reply and in a new letter', 'coord', ['draftLetterWithAi'], async p => {
+  const words = "Also add a table in the letter to collect name father's name email address mobile number and WhatsApp number of the heads of all the schools in their respective blocks";
+  const names = ['Name of Head of School', "Father's Name", 'Email Address', 'Mobile Number', 'WhatsApp Number'];
+  const line = cells => '| ' + cells.join(' | ') + ' |';
+  const text = t => 'Sir/Madam,\n\n1. Submit the data in the format below:\n\n' + t + '\n\n2. It is urgent.';
+  const drawn = text([line(names), line(names.map(() => ':---')), line(names.map(() => ''))].join('\n'));   // what the AI really sent, 27 Dec 2026
+  const answer = W.gemini, asked = [];
+  let says = [];
+  W.gemini = q => { asked.push(q); return says.length > 1 ? says.shift() : says[0]; };
+  const pay = { itemId: '', kind: 'Letter to an office', to: 'All BEEOs', points: words, sender: 'District Project Officer (SS)', language: 'English' };
+  const body = (...a) => { says = a; asked.length = 0; return W.as('coord@example.com', 'draftLetterWithAi', [pay]).body; };
+  const fails = (...a) => { try { body(...a); return ''; } catch (err) { return err.message; } };
+  const rows = b => b.split('\n').filter(l => /^\|/.test(l));
+  const xml = b => W.run('letterDocxParts_', [W.run('letterLayout_', [Object.assign({ subject: 'S', signature: 'x', body: b }, pay)]).o, { line: 1, gap: 6 }, '']).find(x => x.name === 'word/document.xml').text;
+  try {
+    const all = ['Sr. No.', 'Name of School'].concat(names);
+    let b = body({ subject: 'S', body: text('[TABLE 1]'), tables: [{ columns: all }] });
+    must(asked[0].generationConfig.responseSchema && JSON.stringify(asked[0]).includes('WhatsApp number of the heads'), 'The words or the shape are not sent to the AI.');
+    must(rows(b).length === 11 && rows(b)[0] === line(all) && /^\| 10 \|/.test(rows(b)[10]) && !b.includes('[TABLE 1]') && b.indexOf('below') < b.indexOf('|') && b.indexOf('urgent') > b.lastIndexOf('|'), 'The table is not in its place: ' + b);
+    const count = (x, tag) => (x.match(new RegExp('<w:' + tag + '[ >/]', 'g')) || []).length;
+    const x = xml(b), plain = xml('Sir,\n\nB.');
+    must(count(x, 'tr') === 11 + count(plain, 'tr') && count(x, 'tblHeader') === 1 && !/<w:t[^>]*>[^<]*\|/.test(x), 'It is not printed as a table.');
+    // Drawn in the text with one empty row: numbered, ten rows. A letter saved with such a table prints it as well.
+    b = body({ subject: 'S', body: drawn });
+    must(rows(b).length === 11 && rows(b)[0] === line(['Sr. No.'].concat(names)) && !/---/.test(b), 'A table drawn in the text is wrong: ' + b);
+    must(!/---|<w:t[^>]*>[^<]*\|/.test(xml(drawn)) && count(xml(drawn), 'tr') === 2 + count(plain, 'tr'), 'An older letter prints the signs.');
+    // Rows with words stay as they are; the number of rows asked for; no table, no change.
+    b = body({ subject: 'S', body: 'Sir,\n\nX.', tables: [{ columns: ['Sr. No.', 'Name'], rows: [['1', 'A|B'], ['2', 'C']] }] });
+    must(rows(b).join('\n') === '| Sr. No. | Name |\n| 1 | A B |\n| 2 | C |', 'The rows of the AI are changed: ' + b);
+    must(rows(body({ subject: 'S', body: text('[TABLE 1]'), tables: [{ columns: all, emptyRows: 25 }] })).length === 26, 'The number of rows is not kept.');
+    must(body({ subject: 'S', body: 'Sir,\n\nX.' }) === 'Sir,\n\nX.', 'A letter without a table is changed.');
+    // Any other tables: one with its details, one to fill in, in the text or beside it.
+    const staff = ['Sr. No.', 'Name of Block', 'Date of Training', 'Venue'], filled = [['1', 'Tissa', '05-01-2027', 'BRC Tissa'], ['2', 'Pangi', '06-01-2027', 'BRC Killar']];
+    const two = 'Sir,\n\n1. The training is as below:\n[TABLE 1]\n2. Send the names of the teachers:\n\n[TABLE 2]\n\n3. It is urgent.';
+    const both = [{ columns: staff, rows: filled }, { columns: ['Sr. No.', 'Name of Teacher', 'Subject'], emptyRows: 15 }];
+    b = body({ subject: 'S', body: two, tables: both });
+    must(rows(b).length === 3 + 16 && rows(b)[1] === line(filled[0]) && rows(b)[18] === line(['15', '', '']) && /below:\n\n\|[^]*\|\n\n2\. Send[^]*\|\n\n3\. It/.test(b), 'Two tables are wrong: ' + b);
+    must(count(xml(b), 'tr') === 19 + count(plain, 'tr') && count(xml(b), 'tblHeader') === 2, 'Two tables are not printed.');
+    b = body({ subject: 'S', body: two.replace('[TABLE 1]', [line(['Class', 'Strength']), '|---|---|', line(['6th', '40'])].join('\n')).replace('[TABLE 2]', [line(['Name', 'Subject']), '|---|---|', line(['', ''])].join('\n')) });
+    must(rows(b).slice(0, 3).join() === [line(['Class', 'Strength']), line(['6th', '40']), line(['Sr. No.', 'Name', 'Subject'])].join() && rows(b).length === 13, 'Two tables drawn in the text are wrong: ' + b);
+    must(rows(body({ subject: 'S', body: drawn, tables: [{ columns: all.filter(c => c !== 'Name of School') }] })).length === 11, 'The same table comes twice.');
+    must(rows(body({ subject: 'S', body: drawn, tables: [{ columns: staff, rows: filled }] })).length === 14, 'A table drawn beside another one is lost.');
+    // An answer that is cut off is asked for again; then a message in plain words, and the reason in the audit log.
+    must(rows(body('{"subject":"S","body":"Sir', { subject: 'S', body: text('[TABLE 1]'), tables: [{ columns: all }] })).length === 11 && asked.length === 2, 'It does not ask again.');
+    must(rows(body({ http: 400 }, { subject: 'S', body: text('[TABLE 1]'), tables: [{ columns: all }] })).length === 11 && !asked[1].generationConfig.responseSchema, 'It does not go on without the shape.');
+    must(/asked twice.*still here/.test(fails('{"subject":"S","body":"Sir')), 'The message is wrong for a cut answer.');
+    must(/free limit.*HTTP 429/.test(fails({ http: 429 })), 'The message is wrong for the limit: ' + fails({ http: 429 }));
+
+    const shown = async () => {
+      must(await p.locator('#aiTable th').count() === rows(await p.inputValue('#aiBody'))[0].split('|').length - 2, 'The table is not shown.');
+      must(await p.evaluate(() => { const d = document.querySelector('#ltDialog'); return d.scrollWidth <= d.clientWidth; }), 'The table moves sideways.');
+      const n = async () => rows(await p.inputValue('#aiBody')).length;
+      await press(p, 'Add a row', WIN);
+      must(await n() === 12 && /^\| 11 \|/.test(rows(await p.inputValue('#aiBody'))[11]), 'No row is added.');
+      await press(p, 'Add 5 rows', WIN);
+      await press(p, 'Remove the last row', WIN);
+      must(await n() === 16 && /\n\n2\. It is urgent\.$/.test(await p.inputValue('#aiBody')), 'The rows are wrong, or the text after them.');
+    };
+    says = [{ subject: 'Data of the heads', body: drawn }];
+    await p.setViewportSize({ width: 320, height: 640 });
+    await replyOpen(p);
+    await replyWritten(p, 'Principal, DIET', true);
+    await shown();
+    await p.reload();
+    says = [{ subject: 'Data of the heads', body: text('[TABLE 1]'), tables: [{ columns: all }] }];
+    await letterForm(p);
+    await press(p, 'Write it with AI', WIN);
+    await p.fill('#aiPoints', words);
+    await press(p, 'Send to', WIN);
+    await p.locator('.lt-pick[open] .lt-tick:visible').first().check();
+    await press(p, 'Add selected recipients', PICK);
+    await press(p, 'Write the letter', WIN);
+    await p.waitForFunction(() => !document.querySelector('#aiDraft').hidden);
+    await shown();
+    // Two tables, one with details: each has its own buttons.
+    says = [{ subject: 'Training', body: two, tables: both }];
+    await press(p, /^Write (it|the letter) again|^Write the letter/, WIN);
+    await p.waitForFunction(() => document.querySelectorAll('#aiTable table').length === 2);
+    await p.locator('#aiTable [data-table="1"][data-row="1"]').click();
+    const now = rows(await p.inputValue('#aiBody'));
+    must(now.length === 20 && now[1] === line(filled[0]) && now[19] === line(['16', '', '']), 'The row goes to the wrong table.');
+    await press(p, 'View PDF', WIN);
+    must((await viewed(p)).pages > 0, 'The PDF does not open.');
+  } finally { W.gemini = answer; }
+});
+job('Reply with AI from a block office or a school, with its own heading', 'bpo beeo head', ['draftLetterWithAi', 'recordReply', 'getOfficeLetterhead', 'saveOfficeLetterhead', 'removeOfficeLetterhead'], async (p, c, who) => {
+  const O = 'owner@example.com', title = 'Letter for the block and the school';
+  const name = { bpo: 'Block Project Officer, Tissa', beeo: 'Block Elementary Education Officer, Tissa', head: 'Principal, GSSS Tissa' }[who];
+  const office = { bpo: 'BPO:Tissa', beeo: 'BEEO:Tissa', head: 'SCHOOL:02010100101' }[who];
+  W.as(O, 'saveDocument', [{ title: title, category: W.run('getCategories_')[0], data: fs.readFileSync(LETTER).toString('base64'), fileName: 'l.pdf', mimeType: 'application/pdf',
+    visibility: 'All users', status: 'Published', issueDate: W.d(-3), sender: 'The Director', addressedTo: 'All' }]);
+  const id = Object.values(W.run('documentsById_')).find(d => d.title === title).id;
+  const pay = (sender, more) => Object.assign({ itemId: 'doc:' + id, kind: 'Reply to the sender', to: 'The Director', subject: 'S', body: 'Sir,\n\nB.', signature: 'x', sender: sender, language: 'English', points: 'x' }, more);
+  const NEW = { itemId: '', kind: 'Letter to an office' };
+  const refused = (one, sender, more) => ['makeLetterPdf', 'draftLetterWithAi'].every(fn => {
+    try { W.as(one + '@example.com', fn, [pay(sender, more)]); return false; } catch (err) { return /not of your office/.test(err.message); }
+  });
+  must([{}, NEW].every(x => ['Principal, DIET Chamba', 'District Project Officer (SS)', 'Block Project Officer, Pangi', ''].every(n => refused(who, n, x))), 'It can use the letterhead of another office.');
+  must(refused('coord', name, NEW), 'DIET can use the heading of another office.');
+
+  let asked = '';
+  const answer = W.gemini;
+  W.gemini = (...a) => { asked = JSON.stringify(a); return answer ? answer(...a) : undefined; };
+  const print = () => {
+    const L = W.run('letterLayout_', [pay(name, { signature: '', office: office })]).o;
+    const parts = W.run('letterDocxParts_', [L, { line: 1, gap: 6 }, L.sender.fileId ? W.run('letterheadData_', [L.sender]) : '']);
+    return { words: parts.find(x => x.name === 'word/document.xml').text, picture: (parts.find(x => /letterhead\.png/.test(x.name)) || {}).base64 };
+  };
+  const heading = { bpo: ['Office of the Block Project Officer (Samagra Shiksha),', 'Education Block Tissa,'], beeo: ['Office of the Block Elementary Education Officer,', 'Education Block Tissa,'],
+    head: ['Office of the Principal,', 'Government Senior Secondary School Tissa,', 'Education Block Tissa,'] }[who].concat('District Chamba, Himachal Pradesh.');
+  const plain = x => !x.picture && heading.every(l => x.words.includes('>' + l + '<')) && x.words.includes('w:left="1440"') && /<w:pBdr>/.test(x.words) && !/DIET/.test(x.words);
+  must(plain(print()), 'The letter has not the heading of the office.');
+  try {
+    await p.reload();
+    await documents(p);
+    await p.locator('article:visible', { hasText: title }).first().locator('button', { hasText: /^\W*Reply$/ }).click();
+    await press(p, 'Write it with AI', WIN);
+    await asks(p, '2 of 8 Who is the reply from?');
+    const from = await p.innerText('#nlBody .first-list');
+    must(from.includes(name) && /From me/.test(from) && await p.locator('#nlBody .first-list button').count() === 2, 'It asks the wrong names: ' + from);
+    // A letterhead of their own, and back.
+    const picture = (w, h) => p.evaluate(([w, h]) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
+      g.fillStyle = '#c00'; g.fillRect(0, 0, w, h); return c.toDataURL('image/jpeg').split(',')[1]; }, [w, h]);
+    const upload = async (w, h, says) => {
+      const file = { name: 'x.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(await picture(w, h), 'base64') };
+      const [chooser] = await Promise.all([p.waitForEvent('filechooser'), press(p, 'Upload my own letterhead', WIN)]);
+      await chooser.setFiles(file);
+      await p.waitForFunction(t => document.querySelector('#nlBody [role=status]').textContent.includes(t), says);
+    };
+    await p.click('#nlBody .ls-more summary');
+    await p.waitForSelector('.lh-plain');
+    await upload(900, 1200, 'heading only');
+    must(plain(print()), 'A picture of a whole page became the letterhead.');
+    await upload(900, 150, 'Your own letterhead');
+    const own = print();
+    must(own.picture && !/Office of the/.test(own.words) && own.words.includes('cy="' + Math.round(10466 * 635 / 6) + '"'), 'Their own letterhead is not on the letter.');
+    must(await p.evaluate(() => { const d = document.querySelector('#ltDialog'); return d.scrollWidth <= d.clientWidth; }), 'The letterhead moves sideways.');
+    await press(p, 'Use the plain heading', WIN);
+    await p.waitForSelector('.lh-plain');
+    must(plain(print()), 'The plain heading does not come back.');
+
+    await press(p, name, WIN);
+    await press(p, 'Add selected recipients', PICK);
+    await press(p, 'None', PICK);
+    await press(p, /^\W*No$/, WIN);
+    await press(p, 'None', WIN);
+    await p.fill('#aiPoints', 'The information is sent with this letter.');
+    await press(p, 'Write the letter', WIN);
+    await p.waitForSelector('#nlBody .ls-answers');
+    await asks(p, '8 of 8 Check the reply');
+    must(asked.includes('official letters for ' + heading.join(' ').replace('Office', 'the office').replace(' Himachal Pradesh.', ' Himachal Pradesh, India.')), 'The AI is told to write for another office.');
+    must((await p.inputValue('#aiSign')).includes('Tissa') && await p.inputValue('[data-of=aiSignName]') === { bpo: 'Block Programme', beeo: 'Block Elementary', head: 'School Head' }[who], 'The signature is wrong.');
+    await paper(p, 'download');
+  } finally { W.gemini = answer; }
+  const reply = unsigned().pop(), item = () => W.as(who + '@example.com', 'getMyLetters', []).items.find(x => x.docId === id && x.mine);
+  must(item().awaits === reply && item().status === 'Assigned' && !W.run('despatchByDoc_')[reply], 'The reply does not wait for its signed copy, or stands in the register of DIET.');
+  must(W.as(O, 'getUnsignedCopy', [reply]).data, 'The Administrator cannot open the unsigned copy.');
+  await press(p, /^✕$/, WIN);
+  await signedCopy(p, reply, 'TISSA/17', true);
+  must(item().status === 'Action taken' && W.run('documentsById_')[reply].referenceNumber === 'TISSA/17', 'The signed reply is not reported with its number: ' + item().status);
+  const boss = W.as(O, 'getMyLetters', []).items.find(x => x.id === item().id);
+  must(boss.canReview, 'DIET cannot close it.');
+  W.as(O, 'reviewLetterAction', [boss.id, 'close', '', '']);
+  must(!W.run('despatchByDoc_')[reply], 'Closing it puts it in the register of DIET.');
+});
+job('The heading of a reply is that of the office that has the letter', 'owner', [], async () => {
+  const png = 'iVBORw0KGgo' + 'A'.repeat(200);
+  const no = (who, fn, ...a) => { try { W.as(who + '@example.com', fn, a); return false; } catch (err) { return true; } };
+  const names = who => W.as(who + '@example.com', 'getMyLetters', []).aiSenders.map(x => x.name).join('; ');
+  must(['owner', 'beeo', 'teacher', 'nohead'].every(x => no(x, 'getOfficeLetterhead', 'SCHOOL:02010100101')) && !no('head', 'getOfficeLetterhead', 'SCHOOL:02010100101'), 'Someone else can change the letterhead.');
+  must(no('head', 'saveOfficeLetterhead', { office: 'SCHOOL:02010100101', data: png }) && no('head', 'saveOfficeLetterhead', { office: 'BPO:Tissa', data: png }), 'Any file, or the letterhead of another office, can be saved.');
+  must(names('teacher') === 'Principal, GSSS Tissa' && names('nohead') === 'Head Teacher, GPS Nakrod' && names('dpo').includes('DIET Chamba'), 'The names are wrong: ' + names('nohead'));
+  // The Principal who is also the BPO: a letter to the block office gets its heading, a letter to the school the school's.
+  twoCharges();
+  W.as('owner@example.com', 'setBlockCharge', ['head@example.com', true]);
+  must(names('head') === 'Principal, GSSS Tissa; Block Project Officer, Tissa', 'The two offices are not offered: ' + names('head'));
+  const both = letterFor('To both 53', { to: TO_BPO, copyTo: TO_SCHOOL });
+  signs(both, '5353');
+  const make = (who, itemId, sender) => JSON.parse(W.as(who + '@example.com', 'makeLetterPdf', [{ itemId: itemId, kind: 'Reply to the sender', to: 'The DPO', subject: 'S', body: 'Sir,\n\nB.', sender: sender, language: 'English' }]).source).p.office;
+  const block = 'doc:' + both + '@BPO:Tissa', school = 'doc:' + both;
+  must(make('head', block, 'Block Project Officer, Tissa') === 'BPO:Tissa' && make('head', school, 'Principal, GSSS Tissa') === 'SCHOOL:02010100101', 'The heading is not that of the office.');
+  must(no('head', 'makeLetterPdf', { itemId: block, kind: 'Reply to the sender', to: 'x', subject: 'S', body: 'B', sender: 'Principal, GSSS Tissa', language: 'English' }), 'A letter of the block office can be answered as the school.');
+  // Staff of the block office who have a letter of the school.
+  W.as('head@example.com', 'assignLetter', [{ documentId: both, coordinator: 'bpostaff@example.com', dueDate: W.d(5) }]);
+  const it = W.as('bpostaff@example.com', 'getMyLetters', []).items.find(x => x.mine && x.docId === both);
+  must(it.from.name === 'Principal, GSSS Tissa' && !it.from.canChange && make('bpostaff', it.id, it.from.name) === 'SCHOOL:02010100101', 'The staff of the block office cannot answer for the school.');
+});
 job('Reply made, signed copy awaited: Pending for the head of the office', 'owner dpo principal bpo head', [], async (p, c, who) => {
   const O = 'owner@example.com', pdf = fs.readFileSync(LETTER).toString('base64'), file = { data: pdf, fileName: 'l.pdf', mimeType: 'application/pdf' };
   // The letter, its head and who has it for action: in DIET, in a block office or in a school.
@@ -766,9 +1033,8 @@ job('Reply made, signed copy awaited: Pending for the head of the office', 'owne
   const all = ['owner', 'dpo', 'principal', 'bpo', 'beeo', 'head', 'nohead', 'staff'];
   const sees = () => all.filter(x => JSON.stringify([W.as(x + '@example.com', 'getMyLetters', []), W.as(x + '@example.com', 'getMembersPageData', [])]).includes(title)).join();
   const before = sees();
-  // The page lets only DIET write its replies here (its letterheads); the status is the same for every office.
-  const made = W.as(writer + '@example.com', 'makeLetterPdf', [{ itemId: by === O ? item().id : '', kind: 'Reply to the sender', to: 'The Director', subject: 'The signed reply 55', body: 'Sir,\n\nSent.', signature: 'Principal',
-    sender: 'Principal, DIET Chamba', language: 'English', dated: W.d(0), priority: 'Ordinary' }]);
+  const made = W.as(writer + '@example.com', 'makeLetterPdf', [{ itemId: item().id, kind: 'Reply to the sender', to: 'The Director', subject: 'The signed reply 55', body: 'Sir,\n\nSent.', signature: 'Principal',
+    sender: (item().from || { name: 'Principal, DIET Chamba' }).name, language: 'English', dated: W.d(0), priority: 'Ordinary' }]);
   const reply = W.as(writer + '@example.com', 'recordReply', [{ itemId: item().id, note: 'Reply written.', source: made.source, sourceSig: made.sourceSig, key: 'k1', addressedTo: 'The Director', answers: '{}' }]).docId;
   must(sees() === before, 'Someone sees a letter that they could not see before: ' + before + ' | ' + sees());
   const lines = async view => {
@@ -1535,6 +1801,356 @@ job('Pages of the public website', 'visitor', [], async (p, c) => {
     must((await p.innerText('main')).trim().length > 20, 'The page ' + page + ' is empty.');
     must(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'The page ' + page + ' moves sideways.');
   }
+});
+
+/* ---------- signed letters reach the offices they are written to (Received.gs) ---------- */
+/** A letter of the coordinator, printed and waiting for its signed copy; x: more or other parts of it. */
+const letterFor = (title, x) => {
+  const made = W.as('coord@example.com', 'makeLetterPdf', [Object.assign({ kind: W.run('getMyLetters').newKinds[1], subject: title, body: 'Sir,\n\nPlease send it.', signature: 'Principal',
+    sender: 'Principal, DIET Chamba', language: 'English', dated: W.d(0) }, x)]);
+  const id = W.as('coord@example.com', 'recordNewLetter', [{ source: made.source, sourceSig: made.sourceSig, addressedTo: 'The offices', key: title, answers: '{}' }]).docId;
+  W.as('coord@example.com', 'addEnclosure', [Object.assign({ parentId: id, title: 'Annexure of ' + title }, file())]);
+  return id;
+};
+const file = () => ({ data: fs.readFileSync(LETTER).toString('base64'), fileName: 'signed.pdf', mimeType: 'application/pdf' });
+const signs = (id, no) => W.as('coord@example.com', 'uploadSignedLetter', [{ documentId: id, file: file(), despatchNo: no, issuedOn: W.d(0) }]).message;
+const OFFICE_LETTER = { to: 'All Block Project Officers (BPOs), Samagra Shiksha, District Chamba', copyTo: 'The Director of School Education, Himachal Pradesh, Shimla\nThe Block Elementary Education Officer, Tissa, District Chamba for n/a please\nThe Principal, GSSS Tissa, District Chamba' };
+/** Pictures for the user: node jobs.js received, with PICS=<folder>. */
+const shot = async (p, one, name) => {
+  if (!process.env.PICS) return;
+  if (one) await one.scrollIntoViewIfNeeded();
+  await p.waitForTimeout(300);
+  await p.screenshot({ path: path.join(process.env.PICS, name + '.png') });
+};
+const has = (who, id) => W.as(who + '@example.com', 'getMembersPageData', []).documents.find(d => d.id === id);
+const no = (who, fn, ...a) => { try { W.as(who + '@example.com', fn, a); } catch (err) { return err.message; } return ''; };
+
+job('Whom a letter is written to', 'owner', [], async () => {
+  const of = (...texts) => W.run('officesIn_', [texts]);
+  const is = (text, want) => { const got = of(text).keys.join(' '); must(got === want, '“' + text + '” goes to: ' + (got || 'nobody')); };
+  is('The Block Project Officer, Samagra Shiksha, Tissa, District Chamba', 'BPO:Tissa');
+  is('The Block Project Officer,\nSamagra Shiksha,\nTissa,\nDistrict Chamba', 'BPO:Tissa');
+  is('1. The Block Elementary Education Officer, Chamba, District Chamba\n2. The Block Elementary Education Officer, Tissa, District Chamba for n/a please', 'BEEO:Chamba BEEO:Tissa');
+  is('BPO Tissa; BEEO Salooni', 'BPO:Tissa BEEO:Salooni');
+  is('Principals, Government Senior Secondary Schools (GSSS) (Tissa block, Salooni block), District Chamba', 'GSSS:Salooni GSSS:Tissa');
+  is('All Heads of all schools, District Chamba', 'GSSS:* GHS:* GMS:* GPS:*');
+  is('The Principal, GSSS Tissa, District Chamba', 'SCHOOL:02010100101');
+  is('Deputy Education Officers (DEOs) (Tissa block), District Chamba', 'DEO:Tissa');
+  ['The Principal, DIET Chamba at Saru, District Chamba', 'The Deputy Commissioner, District Chamba, Himachal Pradesh', 'The Block Project Officer, District Chamba',
+    'The Principal, GSSS Upper Tissa', 'All BPOs except Tissa', 'The Deputy Director of School Education (Elementary), District Chamba'].forEach(t => is(t, ''));
+  must(of('All BEEOs').keys.length === 15 && of(OFFICE_LETTER.to).keys.length === 15, '“All” is not every block.');
+  must(of(OFFICE_LETTER.to, OFFICE_LETTER.copyTo).others.join() === 'The Director of School Education, Himachal Pradesh, Shimla', 'It does not say who is not on the website.');
+});
+job('A signed letter reaches its offices, each with its own status', 'owner', [], async () => {
+  W.as('owner@example.com', 'addPerson', ['bpostaff@example.com', 'BPOs', 'Block Coordinator', 'Tissa', { designation: 'Block Resource Coordinator', mobile: '9822222201' }]);
+  W.as('owner@example.com', 'addPerson', ['otherbpo@example.com', 'BPOs', 'Other Block', 'Salooni', { designation: 'BPO', mobile: '9822222202' }]);
+  W.as('owner@example.com', 'addPerson', ['otherbeeo@example.com', 'BEEOs', 'Other Elementary', 'Salooni', { designation: 'BEEO', mobile: '9822222203' }]);
+  const id = letterFor('Letter for the offices 41', OFFICE_LETTER);
+  const doc = () => W.run('documentsById_')[id];
+  const everyone = ['bpo', 'otherbpo', 'beeo', 'head'], nobody = ['otherbeeo', 'nohead', 'teacher', 'deo', 'bpostaff', 'staff'];
+  everyone.forEach(w => must(!has(w, id) && no(w, 'openDocument', doc().fileId) && no(w, 'assignLetter', { documentId: id, coordinator: 'bpostaff@example.com', dueDate: W.d(3) }), w + ' has the letter before it is signed.'));
+  const before = doc().fileId;
+  const said = signs(id, '4141');
+  must(/in the letters of: All BPOs, BEEO Tissa, GSSS Tissa/.test(said) && /BPO Banikhet/.test(said) && !/yet for[^.]*(Tissa|Salooni)/.test(said), 'The message is: ' + said);
+  const enclosure = Object.values(W.run('documentsById_')).find(d => d.enclosureOf === id);
+  everyone.forEach(w => {
+    const d = has(w, id);
+    must(d && d.received && !d.description && d.sender === 'Principal, DIET Chamba' && d.referenceNumber.endsWith('4141'), w + ' does not get the letter.');
+    must((d.enclosures || []).length === 1 && !(d.assigned || []).length, w + ' does not get its enclosure, or it is assigned already.');
+    must(W.as(w + '@example.com', 'openDocument', [doc().fileId]).canSave && W.as(w + '@example.com', 'openDocument', [enclosure.fileId]).data, w + ' cannot open it.');
+    must(no(w, 'openDocument', before), w + ' can open the page before the signature.');
+    must(no(w, 'deleteDocument', id) && no(w, 'updateDocumentMetadata', id, { title: 'x' }), w + ' can change the letter.');
+    must(!(W.as(w + '@example.com', 'getMembersPageData', []).manage.can || {})[id], w + ' has Edit on it.');
+  });
+  nobody.forEach(w => must(!has(w, id) && no(w, 'openDocument', doc().fileId), w + ' gets the letter.'));
+
+  // Each office assigns it to its own people; the others and DIET do not see that as their status.
+  W.as('bpo@example.com', 'assignLetter', [{ documentId: id, coordinator: 'bpostaff@example.com', dueDate: W.d(3), note: 'For the block' }]);
+  W.as('head@example.com', 'assignLetter', [{ documentId: id, coordinator: 'teacher@example.com', dueDate: W.d(3), note: 'For the school' }]);
+  must(has('bpo', id).assigned[0].coordinator === 'Block Coordinator' && has('head', id).assigned[0].coordinator === 'School Teacher', 'An office does not see whom it assigned the letter to.');
+  ['otherbpo', 'beeo', 'dpo'].forEach(w => must(has(w, id) && !(has(w, id).assigned || []).length && !JSON.stringify(has(w, id)).includes('Block Coordinator'), w + ' sees the work of another office.'));
+  must(W.as('owner@example.com', 'getAdminData', []).letterTrails.trails[id].every(x => !x.assigned), 'At DIET it looks assigned.');
+  must(no('bpo', 'assignLetter', { documentId: id, coordinator: 'teacher@example.com', dueDate: W.d(3) }), 'A BPO can assign it to a school.');
+  const item = W.as('bpostaff@example.com', 'getMyLetters', []).items.find(x => x.docId === id);
+  must(item && item.canAct && !item.description && W.as('bpostaff@example.com', 'openDocument', [doc().fileId]).data, 'The block coordinator cannot act on it.');
+  must(!has('teacher', id) || !JSON.stringify(has('teacher', id)).includes('Block Coordinator'), 'The teacher sees the work of the block office.');
+  W.as('bpostaff@example.com', 'submitLetterAction', [{ itemId: item.id, note: 'Sent the list 77', files: [], noFile: true }]);
+  must(JSON.stringify(W.as('bpo@example.com', 'getMembersPageData', []).manage.trails[id]).includes('Sent the list 77'), 'The BPO does not see the action history of the own office.');
+  ['otherbpo', 'beeo', 'head'].forEach(w => must(!JSON.stringify([W.as(w + '@example.com', 'getMembersPageData', []), W.as(w + '@example.com', 'getMyLetters', [])]).includes('Sent the list 77'), w + ' sees the report of another office.'));
+
+  // Somebody who is entered later finds it; a letter that is deleted is gone everywhere.
+  W.as('owner@example.com', 'addPerson', ['latebpo@example.com', 'BPOs', 'Late Block', 'Pangi', { designation: 'Block Project Officer', mobile: '9822222204' }]);
+  must(has('latebpo', id), 'A BPO who is added later does not find the letter.');
+  W.as('owner@example.com', 'deleteDocument', [id]);
+  must(!has('bpo', id) && W.rows('Letters Received').every(r => r['Document ID'] !== id), 'The deleted letter is still there.');
+});
+job('A signed letter in Hindi, one approved here, and a reply', 'owner', [], async () => {
+  // In a Hindi letter the names are in Hindi: the choice in the lists counts.
+  const made = W.as('coord@example.com', 'makeLetterPdf', [{ kind: W.run('getMyLetters').newKinds[1], to: 'खण्ड परियोजना अधिकारी, तीसा', subject: 'हिन्दी पत्र', body: 'महोदय', signature: 'Principal', sender: 'Principal, DIET Chamba', language: 'Hindi', dated: W.d(0) }]);
+  const ai = { v: { aiAllBlocks: false }, blocks: ['Tissa'], who: { chosen: { sel: { 'The Block Project Officer, Samagra Shiksha, Tissa, District Chamba': {} } }, typed: [] },
+    copy: { chosen: { sel: { 'Principals, Government Senior Secondary Schools (GSSS)': {} } }, typed: [] } };
+  const hindi = W.as('coord@example.com', 'recordNewLetter', [{ source: made.source, sourceSig: made.sourceSig, addressedTo: 'BPO Tissa', key: 'h1', answers: JSON.stringify({ ai: ai }) }]).docId;
+  signs(hindi, '4242');
+  must(has('bpo', hindi) && has('head', hindi) && !has('beeo', hindi), 'The Hindi letter does not reach its offices.');
+  // The form on one page: approved here, then issued. Only the signed copy goes out, not the soft copy.
+  const id = W.as('coord@example.com', 'createNewLetter', [{ kind: W.run('getMyLetters').newKinds[1], subject: 'Approved here 43', addressedTo: 'BPO Tissa', note: 'A note for the reviewer', reviewer: 'owner@example.com', file: file() }]).docId;
+  const item = W.as('owner@example.com', 'getMyLetters', []).items.find(x => x.docId === id);
+  W.as('owner@example.com', 'reviewLetterAction', [item.id, 'close', '', '']);
+  W.as('coord@example.com', 'recordLetterIssue', [{ documentId: id, despatchNo: '4343', issuedOn: W.d(0), mode: 'Email', referenceNumber: 'EDN-CHM-DIET-4343', stampedCopy: { data: file().data } }]);
+  must(!has('bpo', id), 'It goes out before the signed copy is here.');
+  const soft = W.run('documentsById_')[id].fileId;
+  W.as('coord@example.com', 'uploadFinalLetter', [{ documentId: id, file: file() }]);
+  const d = has('bpo', id);
+  must(d && !JSON.stringify(d).includes('reviewer') && !JSON.stringify(d).includes(soft) && no('bpo', 'openDocument', soft), 'The office gets the soft copy or the note, or not the letter.');
+  must(W.as('bpo@example.com', 'openDocument', [W.run('documentsById_')[id].fileId]).data, 'The office cannot open the signed copy.');
+});
+job('Received letter: Not assigned, then assigned by the head of the office', 'bpo', ['assignLetter'], async p => {
+  W.as('owner@example.com', 'addPerson', ['bpostaff@example.com', 'BPOs', 'Block Coordinator', 'Tissa', { designation: 'Block Resource Coordinator', mobile: '9822222201' }]);
+  const id = letterFor('Number of students, school by school', OFFICE_LETTER);
+  signs(id, '4141');
+  await p.reload();
+  await documents(p);
+  await press(p, /^Not assigned/);
+  const one = p.locator(`#docs article[data-doc="${id}"]`);
+  must(/Received/i.test(await one.innerText()) && /Not assigned/.test(await one.innerText()) && !/Uploaded by/.test(await one.innerText()), 'The card is: ' + await one.innerText());
+  must(await names(one) === 'Assign, Reply, View', 'Its buttons are: ' + await names(one));
+  await shot(p, one, 'received-bpo-phone');
+  await one.getByRole('button', { name: 'Assign' }).click();
+  await p.selectOption('#ltAsgWho', { label: 'Block Coordinator (Block Resource Coordinator)' });
+  await shot(p, null, 'assign-bpo-phone');
+  await press(p, /^Assign$/, WIN);
+  await p.waitForFunction(() => !document.querySelector('#ltDialog').open);
+  await press(p, 'Done', 'dialog[open]');   // “Also send on WhatsApp”
+  await press(p, /^Pending with staff/);
+  must(/Pending with Block Coordinator/.test(await p.innerText('#ltList')), 'It is not pending with the block coordinator.');
+});
+job('Every part of More opens from the first screen, and Back returns to it', 'owner dpo head coord', [], async p => {
+  const more = p.locator('.tabbar button', { hasText: 'More' });
+  const shown = () => p.evaluate(() => [...new Set([...document.querySelectorAll('#tabs [data-tab]')].map(x => x.dataset.tab))].filter(id => document.getElementById(id).getClientRects().length).join());
+  await p.locator('.tabbar .homebtn').click();
+  await p.waitForTimeout(150);
+  await more.click();
+  const items = await p.locator('#tabs button.menuitem[data-tab]:not([data-newletter]):visible').evaluateAll(all => all.map(x => [x.dataset.tab, x.querySelector('.menulabel').textContent]));
+  must(items.length, 'There is nothing in More.');
+  await more.click();
+  for (const [tab, label] of items.concat(items[0] ? [items[0]] : [])) {
+    await p.waitForTimeout(150);
+    must(await shown() === 'firstPanel', 'Before “' + label + '” the first screen is not there, but ' + await shown());
+    await more.click();
+    await p.locator('#tabs button.menuitem:visible', { hasText: label }).first().click();
+    await p.waitForTimeout(300);   // the browser goes back a little later
+    must(await shown() === tab, '“' + label + '” in More opens ' + await shown());
+    await p.goBack();
+  }
+  // From one part to another, by More.
+  if (items.length > 1) for (const [tab, label] of items.slice(0, 2)) {
+    await more.click();
+    await p.locator('#tabs button.menuitem:visible', { hasText: label }).first().click();
+    await p.waitForTimeout(300);
+    must(await shown() === tab, '“' + label + '” opens ' + await shown() + ' from another part.');
+  }
+});
+// The Principal of the school at the block headquarters is also the Block Project Officer (Charges.gs).
+const twoCharges = () => {
+  W.as('owner@example.com', 'removeMember', ['bpo@example.com']);
+  W.as('owner@example.com', 'addPerson', ['bpostaff@example.com', 'BPOs', 'Block Coordinator', 'Tissa', { designation: 'Block Resource Coordinator', mobile: '9822222201' }]);
+};
+const TO_BPO = 'The Block Project Officer, Samagra Shiksha, Tissa, District Chamba';
+const TO_SCHOOL = 'The Principal, GSSS Tissa, District Chamba';
+job('One person with two charges: the letters of each office apart', 'owner', [], async () => {
+  twoCharges();
+  const early = letterFor('Before the charge 50', { to: TO_BPO });
+  must(/yet for BPO Tissa/.test(signs(early, '5050')) && !has('head', early), 'The school head has the BPO’s letter without the charge.');
+  must(no('head', 'setBlockCharge', 'head@example.com', true) && no('owner', 'setBlockCharge', 'teacher@example.com', true), 'The charge can be given by, or to, the wrong person.');
+  W.as('owner@example.com', 'setBlockCharge', ['head@example.com', true]);
+  const block = letterFor('To the block only 51', { to: TO_BPO }), school = letterFor('To the school only 52', { to: TO_SCHOOL }), both = letterFor('To both 53', { to: TO_BPO, copyTo: TO_SCHOOL });
+  must(!/yet for/.test(signs(block, '5151')), 'It says that nobody can open the BPO’s letter.');
+  signs(school, '5252'); signs(both, '5353');
+  const at = id => id + '@BPO:Tissa';
+  const mine = () => W.as('head@example.com', 'getMembersPageData', []).documents;
+  const row = id => mine().find(d => d.id === id);
+  must(row(at(early)) && row(at(block)) && !row(block) && row(school) && !row(at(school)) && row(both) && row(at(both)), 'The letters are: ' + mine().filter(d => d.received).map(d => d.title + ' ' + d.id));
+  must(row(at(both)).charge === 'BPO office, Tissa' && row(both).charge === 'GSSS Tissa', 'They do not say for which office they came.');
+  must(!has('teacher', block) && !has('bpostaff', block) && !has('teacher', both) && !has('bpostaff', both), 'The staff get the letter before it is assigned to them.');
+
+  // The staff of the block office and the teachers of the school work for both charges; other schools do not.
+  const people = W.as('head@example.com', 'getMyLetters', []).assign;
+  must(people.people.map(x => x.name).sort().join() === 'Block Coordinator,School Teacher' && people.second.people.map(x => x.name).sort().join() === 'Block Coordinator,School Teacher', 'The people to assign to are: ' + JSON.stringify(people));
+  const give = (id, who) => W.as('head@example.com', 'assignLetter', [{ documentId: id, coordinator: who + '@example.com', dueDate: W.d(3), note: '' }]);
+  must(no('head', 'assignLetter', { documentId: at(both), coordinator: 'nohead@example.com', dueDate: W.d(3) }), 'Somebody of another school can get a letter of the block office.');
+  must(no('nohead', 'assignLetter', { documentId: at(both), coordinator: 'bpostaff@example.com', dueDate: W.d(3) }), 'Somebody without the charge can assign for the block office.');
+  give(at(both), 'bpostaff');
+  must(row(at(both)).assigned.length === 1 && !(row(both).assigned || []).length, 'Assigned for one office, the letter looks assigned for the other.');
+  give(both, 'teacher');
+  give(school, 'bpostaff');
+  must(row(both).assigned[0].coordinator === 'School Teacher' && row(at(both)).assigned[0].coordinator === 'Block Coordinator' && row(school).assigned[0].coordinator === 'Block Coordinator', 'The status of the two offices is mixed up.');
+  const items = () => W.as('head@example.com', 'getMyLetters', []).items;
+  must(items().filter(x => x.title.includes('To both 53')).map(x => x.docId + '|' + x.charge).sort().join() === [both + '|GSSS Tissa', at(both) + '|BPO office, Tissa'].sort().join(), 'The letters of To do are not kept apart.');
+
+  // The work of one office is not in the history of the other; closing one leaves the other open.
+  const job1 = W.as('bpostaff@example.com', 'getMyLetters', []).items.find(x => x.docId === both);
+  W.as('bpostaff@example.com', 'submitLetterAction', [{ itemId: job1.id, note: 'Block work 77', noFile: true }]);
+  const trails = () => W.as('head@example.com', 'getMembersPageData', []).manage.trails;
+  must(JSON.stringify(trails()[at(both)]).includes('Block work 77') && !JSON.stringify(trails()[both] || '').includes('Block work 77'), 'The histories are mixed up.');
+  W.as('head@example.com', 'reviewLetterAction', [job1.id, 'close', '', '']);
+  must(row(at(both)).finished && !row(at(both)).assigned && row(both).assigned && !row(both).finished, 'Closed for one office, the letter is not still open for the other.');
+
+  // Reassigned and answered in the charge that it came for.
+  give(at(block), 'bpostaff');
+  W.as('head@example.com', 'reassignLetter', [{ itemId: row(at(block)).assigned[0].id, coordinator: 'teacher@example.com', dueDate: W.d(4) }]);
+  must(row(at(block)).assigned[0].coordinator === 'School Teacher', 'A letter of the block office cannot go to a teacher of the school.');
+  const file1 = W.run('documentsById_')[block].fileId;
+  must(W.as('teacher@example.com', 'openDocument', [file1]).data && no('bpostaff', 'openDocument', file1), 'The teacher cannot open it, or the earlier person still can.');
+  W.as('head@example.com', 'reassignLetter', [{ itemId: row(both).assigned[0].id, coordinator: 'bpostaff@example.com', dueDate: W.d(4) }]);
+  W.as('head@example.com', 'submitLetterAction', [{ itemId: 'doc:' + at(early), note: 'Reply of the BPO', files: [Object.assign({ kind: 'Reply to the sender', addressedTo: 'Principal, DIET' }, file())] }]);
+  const reply = items().find(x => x.docId === at(early));
+  must(reply && reply.charge === 'BPO office, Tissa' && Object.values(W.run('documentsById_')).slice(-1)[0].office === 'DIET', 'The reply of the BPO is filed under the school.');
+
+  // The Staff list still has one row; the charge ends with the school, the block, or by hand.
+  must(W.run('getPeople_').filter(x => x.email === 'head@example.com').length === 1, 'The person has two rows.');
+  must(W.run('accessFor_', ['head@example.com']).groups.sort().join() === 'BPOs,GSSS', 'They do not have the documents of both groups.');
+  W.as('owner@example.com', 'setBlockCharge', ['head@example.com', false]);
+  must(!row(at(block)) && !row(block) && row(school) && !row(school).charge && no('head', 'assignLetter', { documentId: at(early), coordinator: 'bpostaff@example.com', dueDate: W.d(3) }), 'The charge has ended, but its letters are still there.');
+  must(W.run('accessFor_', ['head@example.com']).groups.join() === 'GSSS', 'They still have the documents of the BPOs.');
+});
+job('A signed reply to a letter can be assigned by the office at once', 'owner', [], async () => {
+  const item = W.as('coord@example.com', 'getMyLetters', []).items.find(x => x.canAct && !x.isNew);
+  const p = { kind: W.run('getMyLetters').newKinds[1], to: 'BPO Tissa', subject: 'Reply for the block', body: 'As asked.', signature: 'Principal', sender: 'Principal, DIET Chamba', dated: W.d(0) };
+  const made = W.as('coord@example.com', 'makeLetterPdf', [p]);
+  const id = W.as('coord@example.com', 'recordReply', [{ itemId: item.id, note: 'Replied', source: made.source, sourceSig: made.sourceSig, addressedTo: 'BPO Tissa', key: 'r1', answers: '{}' }]).docId;
+  signs(id, '4545');
+  must(W.run('waitingLetters_')[id], 'The check itself is wrong: the reply is not under review.');
+  W.as('owner@example.com', 'addPerson', ['bpostaff@example.com', 'BPOs', 'Block Coordinator', 'Tissa', { designation: 'Block Resource Coordinator', mobile: '9822222201' }]);
+  must(has('bpo', id) && !has('bpo', id).waiting, 'The BPO does not get the reply.');
+  W.as('bpo@example.com', 'assignLetter', [{ documentId: id, coordinator: 'bpostaff@example.com', dueDate: W.d(3) }]);
+});
+job('A BPO who is not marked as Office Head replies with AI to a reply of DIET', 'bpo', ['getMyLetters'], async p => {
+  const O = 'owner@example.com';
+  W.as(O, 'setOfficeHead', ['bpo@example.com', false]);
+  const item = W.as('coord@example.com', 'getMyLetters', []).items.find(x => x.canAct && !x.isNew), title = 'Regarding water supply complaint';
+  const made = W.as('coord@example.com', 'makeLetterPdf', [{ itemId: item.id, kind: W.run('getMyLetters').kinds[0], to: TO_BPO, subject: title, body: 'Sir,\n\nAs asked.', signature: 'Principal', sender: 'Principal, DIET Chamba', language: 'English', dated: W.d(0) }]);
+  const id = W.as('coord@example.com', 'recordReply', [{ itemId: item.id, note: 'Replied', source: made.source, sourceSig: made.sourceSig, addressedTo: TO_BPO, key: 'w1', answers: '{}' }]).docId;
+  signs(id, '4646');
+  await p.reload();
+  await documents(p);
+  const card = p.locator('article:visible', { hasText: title }).first();
+  must(/\d+\.\d+/.test(await card.innerText()), 'The check itself is wrong: the letter is not numbered under another one.');
+  await card.locator('button', { hasText: /^\W*Reply$/ }).click();
+  await press(p, 'Write it with AI', WIN);
+  must(/Block Project Officer, Tissa/.test(await p.innerText('#nlBody .first-list')), 'The reply is not from the block office.');
+});
+job('A page that was left open takes the newest version, but not while something is being written', 'coord', [], async (p, c) => {
+  const old = () => p.evaluate(() => window.leftOpen === true);
+  const back = () => p.evaluate(() => { const n = Date.now; Date.now = () => n() + 120000; document.dispatchEvent(new Event('visibilitychange')); });
+  await p.evaluate(() => { window.leftOpen = true; });
+  await p.waitForTimeout(3200);   // its first look, 3 seconds after it was opened
+  await back();
+  await p.waitForTimeout(1200);
+  must(await old(), 'The page is loaded again although it is the newest.');
+  c.S.page = html => html.replace(/(name="page-version" content=")\w+/, '$1newerpage1');
+  await menu(p, 'New letter');
+  await press(p, 'Write it with AI', WIN);
+  await back();
+  await p.waitForTimeout(1200);
+  must(await old(), 'The page is loaded again while a letter is being written.');
+  await press(p, /^✕$/, WIN);
+  if (await p.locator('dialog[open] button:visible', { hasText: /^Close/ }).count()) await press(p, /^Close/, 'dialog[open]');
+  await back();
+  await p.waitForFunction(() => window.leftOpen !== true && document.querySelector('meta[name="page-version"]').content === 'newerpage1', null, { timeout: 8000 });
+  // The browser gives the old page again all the same: it is not loaded again and again.
+  await p.waitForTimeout(3200);
+  await p.evaluate(() => { window.leftOpen = true; });
+  c.S.page = html => html.replace(/(name="page-version" content=")\w+/, '$1newerpage2');
+  await back();
+  await p.waitForFunction(() => window.leftOpen !== true);   // a still newer one
+  await p.waitForTimeout(3200);
+  await p.evaluate(() => { window.leftOpen = true; });
+  c.S.page = html => html.replace(/(name="page-version" content=")\w+/, '$1newerpage1');
+  await back();
+  await p.waitForTimeout(1200);
+  await p.waitForTimeout(1200);
+  must(await old(), 'The page is loaded again and again.');
+});
+job('Two charges on the page: each letter says for which office it came', 'head', ['assignLetter'], async p => {
+  twoCharges();
+  W.as('owner@example.com', 'setBlockCharge', ['head@example.com', true]);
+  const id = letterFor('Number of students, school by school', { to: TO_BPO, copyTo: TO_SCHOOL });
+  signs(id, '4141');
+  await p.reload();
+  await documents(p);
+  await press(p, /^Not assigned/);
+  const block = p.locator(`#docs article[data-doc="${id}@BPO:Tissa"]`), school = p.locator(`#docs article[data-doc="${id}"]`);
+  must(/Received for BPO office, Tissa/i.test(await block.innerText()) && /Received for GSSS Tissa/i.test(await school.innerText()), 'The cards do not name the office.');
+  await shot(p, block, 'two-charges-list');
+  await block.getByRole('button', { name: 'Assign' }).click();
+  must(/Received for BPO office, Tissa/.test(await p.innerText('#ltDialog')) && /School Teacher/.test(await p.innerText('#ltAsgWho')), 'The window is for the wrong office.');
+  await p.selectOption('#ltAsgWho', { label: 'Block Coordinator (Block Resource Coordinator)' });
+  await shot(p, null, 'two-charges-assign');
+  await press(p, /^Assign$/, WIN);
+  await press(p, 'Done', 'dialog[open]');
+  await press(p, /^Not assigned/);
+  await block.waitFor({ state: 'detached' });
+  must(await school.count() === 1 && await block.count() === 0, 'The letter of the school is not the one that is left.');
+  await press(p, /^Pending with staff/);
+  must(/For BPO office, Tissa/i.test(await p.innerText('#ltList')), 'The pending letter does not say for which office it came.');
+  await shot(p, null, 'two-charges-pending');
+  await p.locator('#ltList article', { hasText: 'BPO office, Tissa' }).getByRole('button', { name: 'Reassign' }).click();
+  must(/School Teacher/.test(await p.innerText('#ltRemCoord')), 'It cannot be reassigned to a teacher.');
+});
+job('The Administrator gives the head of a school the block project office too', 'owner', ['setBlockCharge'], async p => {
+  twoCharges();
+  await p.reload();
+  await menu(p, 'Staff');
+  const row = p.locator('#memberRows tr', { hasText: 'School Head' });
+  await row.getByRole('button', { name: 'Edit details' }).click();
+  await p.click('#pdCharge');
+  await p.locator('#askYes', { hasText: 'Give the charge' }).waitFor();
+  must(/Block: Tissa/.test(await p.locator('dialog[open]', { has: p.locator('#askYes') }).innerText()), 'It does not name the block.');
+  await shot(p, null, 'two-charges-give');
+  await press(p, 'Give the charge', WIN);
+  await p.waitForFunction(() => /Also Block Project Officer: Tissa/.test(document.querySelector('#memberRows').innerText));
+  await shot(p, row, 'two-charges-staff');
+  await p.locator('#memberRows tr', { hasText: 'School Teacher' }).getByRole('button', { name: 'Edit details' }).click();
+  must(await p.locator('#pdCharge').isHidden(), 'A teacher can be given the charge.');
+});
+job('Upload signed letter tells which offices get it', 'coord', ['uploadSignedLetter'], async p => {
+  const id = letterFor('Number of students, school by school', { to: 'The Block Project Officer, Samagra Shiksha, Tissa, District Chamba\nThe Block Project Officer, Samagra Shiksha, Pangi, District Chamba', copyTo: OFFICE_LETTER.copyTo });
+  await p.reload();
+  await documents(p);
+  await press(p, /^To do/);
+  await p.click(`#ltList [data-lt=sign][data-doc="${id}"]`);
+  const says = await p.innerText('#ltGoes');
+  must(/at once:.*BPO Tissa, BPO Pangi, BEEO Tissa, GSSS Tissa/.test(says) && /nobody can open it there: BPO Pangi/.test(says) && /yourself: The Director/.test(says), 'It says: ' + says);
+  await p.setInputFiles('#ltSignFile', LETTER);
+  await p.fill('#ltSignNo', '4141');
+  await shot(p, null, 'upload-signed-phone');
+  await press(p, 'Upload', WIN);
+  await p.waitForFunction(() => !document.querySelector('#ltDialog').open);
+  must(has('bpo', id), 'The BPO does not get it.');
+});
+job('Upload my own letter: its offices are chosen from the list', 'coord', ['recordOwnLetter'], async p => {
+  await menu(p, 'New letter');
+  await press(p, 'Upload my own', WIN);
+  await p.setInputFiles('#nlFile', LETTER);
+  await press(p, 'Letter to an office', WIN);
+  await p.fill('#nlSubject', 'My own letter 44');
+  await p.click('#nlToPick');
+  await p.locator(PICK + ' .lt-pickrow', { hasText: 'BPO Tissa' }).locator('.lt-tick').check();
+  await press(p, 'Add selected recipients', PICK);
+  await p.click('#nlCopyPick');
+  await press(p, 'All BEEOs', PICK);
+  await p.locator(PICK + ' .lt-pickrow', { hasText: '(GSSS)' }).locator('.lt-tick').check();
+  await press(p, 'Add selected recipients', PICK);
+  must(await p.inputValue('#nlTo') === 'BPO Tissa' && /^All BEEOs; All Principals/.test(await p.inputValue('#nlCopy')), 'The fields say: ' + await p.inputValue('#nlTo') + ' | ' + await p.inputValue('#nlCopy'));
+  await shot(p, null, 'own-letter-phone');
+  await press(p, 'Next', WIN);
+  await press(p, 'None', WIN);
+  await press(p, 'Yes, it is signed', WIN);
+  await press(p, 'Upload signed letter', WIN);
+  await p.waitForFunction(() => !document.querySelector('#ltDialog').open);
+  const id = Object.values(W.run('documentsById_')).find(d => d.title === 'My own letter 44').id;
+  ['bpo', 'beeo', 'head'].forEach(w => must(has(w, id), w + ' does not get it.'));
+  must(!has('nohead', id), 'A primary school gets it.');
 });
 
 /* ---------- doing them ---------- */

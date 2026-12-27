@@ -81,8 +81,11 @@ function fileAccess_(me, fileId) {
   const access = accessFor_(me.email);
   const known = !!access.role || access.groups.length > 0 || !!access.letters;   // registered for the Users' area
   // Only files of the register, or linked in the person's own lists: the owner's Drive holds others.
+  // An office that received the letter gets its signed copy, not the copies before it (Received.gs).
+  const received = doc && !me.role && !isHeadOf_(me.email, doc.office) && normaliseEmail_(doc.uploadedBy) !== me.email && receivedBy_(me.email, doc);
+  if (received && fileId !== doc.fileId) return null;
   if (!(doc && known && (me.role || canOpenLetter_(me, doc))) && !linkedForUser_(me, fileId)) return null;
-  const canSave = !!me.role || (!!doc && (!isStaffOnly_(doc.visibility) && doc.status === 'Published' ||
+  const canSave = !!me.role || !!received || (!!doc && (!isStaffOnly_(doc.visibility) && doc.status === 'Published' ||
     normaliseEmail_(doc.uploadedBy) === me.email || issuesLetter_(me, doc.id)));
   return { canSave: canSave, title: doc ? doc.title : '' };
 }
