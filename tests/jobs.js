@@ -365,7 +365,7 @@ job('Add a person', 'owner', ['addPerson'], async p => {
   await press(p, /^Add/);
 });
 // Edit has every option of the upload form (user, 27 Dec 2026).
-const EDIT_JOBS = { dpo: 'DPO office letter', head: 'School notice for all', uploader: 'Uploader sends a draft' };
+const EDIT_JOBS = { dpo: 'DPO private letter', head: 'School notice for all', uploader: 'Uploader sends a draft' };
 const openEdit = async (p, who) => {
   await (await card(p, EDIT_JOBS[who] || 'Draft of a publisher')).getByRole('button', { name: /^Edit/ }).first().click();
   await p.locator('#editDialog[open]').waitFor();
@@ -412,8 +412,15 @@ job('Edit: publish, choose who sees it, send on, enclose and ask for a category'
   must(W.rows('Category Requests').some(r => r['Document ID'] === id), 'The category was not asked for.');
   must(W.mails.length > mails, 'No email.');
 });
+job('A letter with a reply keeps its file', 'owner publisher dpo', [], async (p, c, who) => {
+  await (await card(p, who === 'dpo' ? 'DPO office letter' : 'Private to DIET staff')).getByRole('button', { name: /^Edit/ }).first().click();
+  await p.locator('#editDialog[open]').waitFor();
+  must(!(await p.locator('#editFile').isVisible()), 'Replace file is still offered.');
+  must(/A reply to this letter has already been written/.test(await p.innerText('#editFileNote')), 'Edit does not say why.');
+  must(await p.locator('#editTitle').isEditable(), 'The other details cannot be changed.');
+});
 job('Replace the file of a document', 'owner dpo head uploader', ['updateDocumentMetadata', 'openDocument'], async (p, c, who) => {
-  const id = { dpo: W.ids.dpo, head: W.ids.school, uploader: W.ids.up }[who] || W.ids.draft;
+  const id = { dpo: W.ids.dpop, head: W.ids.school, uploader: W.ids.up }[who] || W.ids.draft;
   const before = row(id);
   await openEdit(p, who);
   await p.locator('#editFile').setInputFiles({ name: 'right scan.pdf', mimeType: 'application/pdf', buffer: require('fs').readFileSync(LETTER) });

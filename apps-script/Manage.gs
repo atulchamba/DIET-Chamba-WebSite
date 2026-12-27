@@ -143,21 +143,40 @@ function oldFiles_() {
   });
 }
 
-/** Why this person cannot replace the file of a document { id, status, waiting }, or ''. stops: deleteStops_(), for an uploader. */
-function replaceStop_(may, d, stops) {
+/** Letters that have a reply, by document id: one written in action on them, or attached to the report by its number. */
+function repliedLetters_() {
+  const out = {};
+  readLetterItems_().forEach(function(x) {
+    if (historyOf_(x.r).some(function(step) {
+      return step.ids.length || (/^Action taken/.test(step.h.what) && (step.h.linked || []).length);
+    })) out[String(x.r[LC['Document ID']])] = true;
+  });
+  return out;
+}
+
+/**
+ * Why this person cannot replace the file of a document { id, status, waiting, enclosureOf }, or ''.
+ * replied: repliedLetters_(); stops: deleteStops_(), for an uploader.
+ */
+function replaceStop_(may, d, replied, stops) {
   if (d.waiting) return 'This letter is waiting for approval, so its file cannot be replaced here.';
   if (despatchByDoc_()[d.id]) return 'This letter is in the despatch register. Its final copy is added with "Record issue" or "Upload final letter".';
+  // For everyone, Administrators too (user, 27 Dec 2026): the reply answers the file as it was.
+  if (replied[d.id] || replied[d.enclosureOf]) {
+    return 'A reply to this letter has already been written, so its file cannot be replaced: the reply would then belong to a different letter. Upload the right file as a new document.';
+  }
   if (may.publish) return '';
   // What was approved, published or acted on cannot be exchanged by its uploader alone.
   if (d.status === 'Published') return 'This document is published. Ask a Publisher, an Administrator or your Office Head to replace its file.';
-  return stops().stop[d.id] ? 'This letter already has action or a reply. Ask a Publisher, an Administrator or your Office Head to replace its file.' : '';
+  return stops().stop[d.id] ? 'This letter already has action. Ask a Publisher, an Administrator or your Office Head to replace its file.' : '';
 }
 
 /** updateDocumentMetadata (Code.gs): throws unless this person may replace the file of row r. data: all rows. */
 function checkReplace_(may, r, data) {
   const id = String(r[0]);
+  const letter = String(r[ENCLOSURE_COL - 1] || '');
   const waiting = waitingLetters_();
-  const why = replaceStop_(may, { id: id, status: String(r[10]), waiting: waiting[id] || waiting[String(r[ENCLOSURE_COL - 1] || '')] },
+  const why = replaceStop_(may, { id: id, status: String(r[10]), waiting: waiting[id] || waiting[letter], enclosureOf: letter }, repliedLetters_(),
     function() { return deleteStops_(stopRows_(data)); });
   if (why) throw new Error(why);
 }
@@ -177,6 +196,8 @@ function replaceDocumentFile_(actor, id, up, nameBase) {
     withScriptLock_(function() {
       const found = documentRow_(id);
       if (!found) throw new Error('Document not found.');
+      const replied = repliedLetters_();   // a reply can have come in while the new file was being saved
+      if (replied[id] || replied[String(found.r[ENCLOSURE_COL - 1] || '')]) throw new Error('a reply to this letter has just been written');
       old = String(found.r[8] || '');
       appendTextRow_(ensureSheet_(db_(), FILE_HISTORY.SHEET, FILE_HISTORY.HEADERS), [id, old, String(found.r[6] || ''), new Date(), actor]);
       const set = documentCellSetter_(found);
@@ -224,6 +245,7 @@ function stopRows_(data) {
 function documentRightsFor_(me, documents) {
   const out = {};
   let stops = null;
+  const replied = repliedLetters_();
   const earlier = {};
   oldFiles_().forEach(function(f) { (earlier[f.doc] = earlier[f.doc] || []).push(f); });
   documents.forEach(function(d) {
@@ -231,7 +253,7 @@ function documentRightsFor_(me, documents) {
     if (!may.edit) return;
     const admin = me.role === 'Administrator';
     const can = { edit: true, publish: may.publish, remove: admin || may.own };
-    const noReplace = replaceStop_(may, d, function() { return stops = stops || deleteStops_(documents); });
+    const noReplace = replaceStop_(may, d, replied, function() { return stops = stops || deleteStops_(documents); });
     if (noReplace) can.noReplace = noReplace;
     if (earlier[d.id]) {
       can.old = earlier[d.id].map(function(f) {
