@@ -622,6 +622,8 @@ var ListTools = (function() {
       docs: () => canAssign ? allDocs : [],
       redraw: () => { if (firstLoadDone) setScope(scope); },
       changed: () => load(true),
+      buttons: id => manageButtons(id),
+      addEnclosure: id => managed(id) ? addEnclosureButton(managedDoc(id)) : '',
       addStaff: () => SchoolStaff.forAssign(),
       find: id => { const d = canAssign && allDocs.find(x => x.id === id); return d ? { d: d, list: d.assigned } : null; }
     };
@@ -720,6 +722,7 @@ var ListTools = (function() {
           renderLetterTrail(it.steps, { buttons: l => manageButtons(l.id, true, true) })).join('') + '</details>';
     }
     function docsSay(text, ok) {
+      if (document.getElementById('docsView').hidden || document.getElementById('docsPanel').hidden) { LetterActions.say(text, ok); return; }
       const el = document.getElementById('docsMsg');
       el.textContent = text; el.className = 'msg ' + (ok ? 'ok' : 'bad');
       el.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -730,10 +733,11 @@ var ListTools = (function() {
       categories: () => ((office || manage.lists || {}).categories) || [],
       likes: () => manage.likes || (manage.likes = { counts: {}, mine: {} }),
       coordinator: () => !!office && office.isDiet,
-      done(message) { docsSay(message, true); load(true); },
+      done(message) { docsSay(message, true); load(true); LetterActions.reload(); },
       showError: error => docsSay(error && error.message ? error.message : String(error), false)
     });
-    document.getElementById('docs').addEventListener('click', ev => {
+    // On the documents and on the cards of the letter lists.
+    ['docs', 'ltList', 'ltRegList'].forEach(list => document.getElementById(list).addEventListener('click', ev => {
       const b = ev.target.closest('button[data-office]');
       const can = b && managed(b.dataset.id);
       if (!can) return;
@@ -744,7 +748,7 @@ var ListTools = (function() {
       if (!officeDocs[b.dataset.id]) return;
       if (b.dataset.office === 'status') DocWindows.publish(managedDoc(b.dataset.id), b);
       else DocWindows.privacy(managedDoc(b.dataset.id));
-    });
+    }));
     // "Upload document": the same form as in Administration (UploadUi.html), for the head's own office.
     const uploadSays = (text, ok) => {
       const el = document.getElementById('ofMsg');
