@@ -601,7 +601,7 @@ var ListTools = (function() {
       LetterActions.keepOpen(list, () => { list.innerHTML = docs.length ? docs.map(d => d.cardHtml ? d.cardHtml() : `
         <article class="doc" data-doc="${esc(d.id)}">
           ${Saved.button(d)}${CardKit.serialHtml(d)}
-          <div class="tags">${officeTags(d)}<span class="tag vis">${d.isPublic || (officeDocs[d.id] || {}).visibility === 'All users' ? 'All users' : 'Private'}</span>${d.category ? `<span class="tag">${esc(d.category)}</span>` : ''}${d.intervention ? `<span class="tag soft">${esc(d.intervention)}</span>` : ''}</div>
+          <div class="tags">${d.received ? `<span class="tag live">Received${d.charge ? ' for ' + esc(d.charge) : ''}</span>` : ''}${officeTags(d)}<span class="tag vis">${d.isPublic || (officeDocs[d.id] || {}).visibility === 'All users' ? 'All users' : 'Private'}</span>${d.category ? `<span class="tag">${esc(d.category)}</span>` : ''}${d.intervention ? `<span class="tag soft">${esc(d.intervention)}</span>` : ''}</div>
           ${LetterActions.html(d)}
           <h3>${esc(d.title)}</h3>
           <dl class="facts">${fact('Office', d.office)}${fact('Dated:', d.issueDate)}${fact('Ref. no.', d.referenceNumber)}${fact('From', d.sender)}${fact('To', d.addressedTo)}${fact('For', officeFor(d.id))}${fact('Shown', (officeDocs[d.id] || {}).period)}${fact('File', managed(d.id) && managed(d.id).more.fileName)}</dl>
@@ -614,7 +614,7 @@ var ListTools = (function() {
             ${manageButtons(d.id)}
             ${LetterActions.ownButtons(d).join('')}${canAssign ? LetterActions.buttons(d, d.assigned).join('') : ''}
           </div>
-          ${CardKit.uploaderHtml(d.uploadedBy, d.uploaderEmail, d.uploadedAt)}
+          ${d.received ? `<p class="uploader">Received${d.sender ? ' from ' + esc(d.sender) : ''} · ${esc(d.uploadedAt)}</p>` : CardKit.uploaderHtml(d.uploadedBy, d.uploaderEmail, d.uploadedAt)}
         </article>`).join('') :
         (Saved.emptyText(scopedDocs()) ? `<div class="empty">${Saved.emptyText(scopedDocs())}</div>` : LetterActions.empty() ? `<div class="empty">${LetterActions.empty()}</div>` : scope === 'office' && !scopedDocs().length ? '<div class="empty">Your office has no documents yet. Press Upload document in the menu (on a phone, Upload below).</div>'
           : scope === 'restricted' && !scopedDocs().length ? '<div class="empty">There are no Private documents for you yet. Press All to see the ones for all users.</div>' : '<div class="empty">No documents to show. Try another keyword, category or date, or check back later.</div>'); });

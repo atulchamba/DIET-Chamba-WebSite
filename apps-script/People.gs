@@ -6,6 +6,7 @@
  *   H Designation | I Mobile | J School | K UDISE   (contact details, user 20 Dec 2026)
  *   L Office Head Of   (written only by setOfficeHead, Offices.gs)
  *   M School Interventions   (looked after for the person's own school only, SchoolStaff.gs)
+ *   N Second Charge   (a school head who is also the Block Project Officer: BPO:<block>, Charges.gs)
  *  - Role: Uploader, Publisher or Administrator (a "manager"), or blank.
  *  - Group: DIET (called Staff before), DEOs, BPOs, BEEOs, GSSS, GHS, GMS or GPS, or blank.
  *  - Source: "Interventions" (a coordinator, kept in step with the Interventions sheet),
@@ -17,9 +18,9 @@
  * "Members (old)". Until then everything reads the Members sheet as before.
  */
 
-const PEOPLE_HEADERS = ['Email', 'Role', 'Added At', 'Name', 'Group', 'Source', 'Block', 'Designation', 'Mobile', 'School', 'UDISE', 'Office Head Of', 'School Interventions'];
+const PEOPLE_HEADERS = ['Email', 'Role', 'Added At', 'Name', 'Group', 'Source', 'Block', 'Designation', 'Mobile', 'School', 'UDISE', 'Office Head Of', 'School Interventions', 'Second Charge'];
 const PC = { email: 1, role: 2, added: 3, name: 4, group: 5, source: 6, block: 7,
-  designation: 8, mobile: 9, school: 10, udise: 11, head: 12, interventions: 13 };   // Staff sheet columns
+  designation: 8, mobile: 9, school: 10, udise: 11, head: 12, interventions: 13, charge: 14 };   // Staff sheet columns
 const STAFF_MERGED_PROP = 'STAFF_MERGED';
 const OLD_MEMBERS_NAME = 'Members (old)';
 
@@ -125,7 +126,8 @@ function memberMap_() {
         designation: String(r[7] == null ? '' : r[7]).trim(), mobile: String(r[8] == null ? '' : r[8]).trim(),
         school: String(r[9] == null ? '' : r[9]).trim(), udise: String(r[10] == null ? '' : r[10]).trim(),
         headOf: String(r[11] == null ? '' : r[11]).trim(),
-        interventions: splitInterventions_(r[12])
+        interventions: splitInterventions_(r[12]),
+        charge: String(r[13] == null ? '' : r[13]).trim()
       };
     });
     return out;
@@ -145,9 +147,9 @@ function memberMap_() {
 /** Writes a person's group, source and block (merged Staff sheet). */
 function setMemberCells_(sh, row, group, source, block) {
   const range = sh.getRange(row, PC.group, 1, 3);
-  // Moved to another group by an administrator, or out of it: no longer an Office Head, and no school's interventions.
+  // Moved to another group by an administrator, or out of it: no longer an Office Head, no school's interventions, no second charge.
   if (groupName_(range.getValues()[0][0]) !== String(group || '')) {
-    [PC.head, PC.interventions].forEach(function(col) { if (sh.getMaxColumns() >= col) sh.getRange(row, col).setValue(''); });
+    [PC.head, PC.interventions, PC.charge].forEach(function(col) { if (sh.getMaxColumns() >= col) sh.getRange(row, col).setValue(''); });
   }
   range.setNumberFormat('@');
   range.setValues([[group || '', source || '', block || '']]);
@@ -207,7 +209,7 @@ function getPeople_() {
       return { email: e, name: name, role: m.role, group: m.group,
         block: m.block || k.block || '', source: m.source,
         designation: m.designation || k.designation || '', mobile: m.mobile || k.mobile || '',
-        school: m.school || k.school || '', udise: m.udise || k.udise || '', interventions: m.interventions || [] };
+        school: m.school || k.school || '', udise: m.udise || k.udise || '', interventions: m.interventions || [], charge: m.charge || '' };
     })
     .sort(function(a, b) {
       const rank = function(p) { return p.role ? APP.ROLES.length - APP.ROLES.indexOf(p.role) : p.group ? 10 : 20; };
@@ -226,10 +228,11 @@ function signedInDetails_(email) {
   const p = getPeople_().find(function(x) { return x.email === e; });
   if (!p) return { name: peopleNames_()[e] || '', designation: '', office: '', role: '', head: false };
   const key = officeKeyOf_(p);
+  const second = secondCharge_(p);
   return {
     name: p.name,
     designation: p.designation,
-    office: key.indexOf('SCHOOL:') === 0 && p.school ? p.school
+    office: key.indexOf('SCHOOL:') === 0 && p.school ? p.school + (second ? ' and ' + officeName_(second) : '')
       : key ? officeName_(key)
       : p.school || (p.block ? 'Block ' + p.block : ''),
     role: p.role,

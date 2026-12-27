@@ -304,16 +304,16 @@ let ASSIGN_FROM_UPLOAD_ = null;
 
 function assignLetter(payload) {
   const ctx = letterUser_();
-  const by = requireAssigner_(ctx);   // who may assign, and to whom (Assign.gs)
+  payload = payload || {};
+  const by = assignerOn_(ctx, payload.documentId);   // who may assign, and to whom (Assign.gs), in which of two charges (Charges.gs)
   const school = by.mode === 'school';
   const fromUpload = ASSIGN_FROM_UPLOAD_ || {};
   ASSIGN_FROM_UPLOAD_ = null;
-  payload = payload || {};
   const docs = documentsById_();
-  const doc = docs[String(payload.documentId || '')];
+  const doc = docs[docOfKey_(payload.documentId)];
   if (!doc) throw new Error('That document no longer exists.');
   if (!canOpenLetter_(ctx, doc)) throw new Error('You can only assign letters that you can open yourself.');
-  checkApproved_(doc.id, doc.enclosureOf);
+  if (!receivedBy_(ctx.email, doc, by.office)) checkApproved_(doc.id, doc.enclosureOf);   // a signed letter that came to them is out already
   const due = parseDueDate_(payload.dueDate);
 
   const person = findAssignee_(by, ctx, String(payload.coordinator || '').trim() || (school ? '' : doc.coordinator));
@@ -510,7 +510,8 @@ function splitIds_(value) {
 
 function itemForClient_(r, docs, me) {
   const tz = Session.getScriptTimeZone();
-  const doc = docs[String(r[LC['Document ID']])] || {};
+  const received = onReceived_(r);
+  const doc = received ? receivedCopy_(docs[String(r[LC['Document ID']])] || {}) : docs[String(r[LC['Document ID']])] || {};
   const due = toDate_(r[LC['Due Date']]);
   let history = [];
   try { history = JSON.parse(String(r[LC['History']] || '[]')); } catch (e) { history = []; }
@@ -522,14 +523,15 @@ function itemForClient_(r, docs, me) {
   const sender = normaliseEmail_(r[LC['Assigned By']]);
   return {
     id: String(r[LC['ID']]),
-    docId: String(r[LC['Document ID']]),
+    docId: docKey_(me.email, r[LC['Document ID']], itemOffice_(r)),
+    charge: chargesOf_(me.email).length > 1 && isSchoolItem_(r) ? officeName_(itemOffice_(r)) : '',   // two charges: for which office
     title: doc.title || '(document removed)',
     reference: doc.referenceNumber || '',
     dated: doc.issueDateIso ? doc.issueDateIso.split('-').reverse().join('-') : '',
     category: doc.category || '',
     sender: doc.sender || '',
     priority: letterPriority_(r[LC['Priority']]),
-    diary: String(r[LC['Assignee Type']]) === LETTERS.NEW_LETTER_TYPE ? null : diaryForDoc_(r[LC['Document ID']]),
+    diary: received || String(r[LC['Assignee Type']]) === LETTERS.NEW_LETTER_TYPE ? null : diaryForDoc_(r[LC['Document ID']]),
     receiptIssue: isDoneStatus_(r[LC['Status']]) ? '' : String(r[LC['Receipt Issue']] || ''),
     missing: enclosureAsk_(r, docs),   // the enclosure asked for, and from whom
     uploadedBy: doc.uploadedBy === 'Drive inbox' ? 'Drive inbox' : (doc.uploadedByName || ''),
@@ -715,7 +717,8 @@ function letterTrailsForAdmin_(docs, viewerEmail) {
       if (docs[original]) splitIds_(r[LC['Reply Document ID']]).forEach(function(id) { uploads[id] = original; });
       (trails[original] = trails[original] || []).push({
         id: String(r[LC['ID']]),
-        assigned: isAssignment_(r),
+        // Given to someone by an office that received the letter: that is not DIET's own work on it.
+        assigned: isAssignment_(r) && !(docs[original] && docs[original].office === OFFICE.DIET && isSchoolItem_(r)),
         canReassign: canReassign_(r, me),
         coordinator: String(r[LC['Assignee Name']] || r[LC['Assignee Email']]),
         status: String(r[LC['Status']] || ''),
@@ -733,14 +736,18 @@ function letterTrailsForAdmin_(docs, viewerEmail) {
 /**
  * For the Staff area: the action history of each listed document, with
  * only the letters this reader may see (canSee(doc)) and no notes or email addresses.
+ * office: only for a second charge (Charges.gs); else the reader's own.
  * Returns { trails: { originalId: [steps] }, uploads: { letterId: originalId } }.
  */
-function readerTrails_(docs, canSee, viewerEmail) {
+function readerTrails_(docs, canSee, viewerEmail, office) {
   const trails = {};
   const uploads = {};
+  const mine = office || (assignerFor_(viewerEmail) || {}).office;
   try {
     readLetterItems_().forEach(function(x) {
       const original = String(x.r[LC['Document ID']]);
+      // A letter that came to the reader's office: what other offices did on it is not theirs to see.
+      if (itemOffice_(x.r) !== mine && receivedBy_(viewerEmail, docs[original])) return;
       trailSteps_(x.r, docs, viewerEmail).forEach(function(st) {
         const letters = st.letters.filter(function(l) { return docs[l.id] && canSee(docs[l.id]); })
           .map(function(l) { uploads[l.id] = original; return { id: l.id, no: l.no, title: l.title, to: l.to, url: l.url }; })
@@ -765,7 +772,8 @@ function attachReaderTrails_(list, docs, canSee, viewerEmail) {
   const inList = {};
   list.forEach(function(d) { inList[d.id] = true; });
   list.forEach(function(d) { if (t.trails[d.id]) d.trail = t.trails[d.id]; });
-  return list.filter(function(d) { return !(t.uploads[d.id] && inList[t.uploads[d.id]]); });
+  // A reply that the reader's office received is a letter of its own there.
+  return list.filter(function(d) { return d.received || d.toCharge || !(t.uploads[d.id] && inList[t.uploads[d.id]]); });
 }
 
 /* ------------------------------------------------------------------ */
@@ -816,6 +824,8 @@ function submitLetterAction(payload) {
 
   const doc = documentsById_()[String(r[LC['Document ID']])] || {};
   const who = String(r[LC['Assignee Name']] || assignee);
+  // Written in a second charge (Charges.gs): not the school's document. As for every block office without documents of its own, DIET's.
+  const second = docKey_(me.email, '', itemOffice_(r)) ? OFFICE.DIET : '';
   const ids = [];
   const fileIds = [];
   files.forEach(function(f) {
@@ -823,7 +833,7 @@ function submitLetterAction(payload) {
       title: f.kind + ': ' + (doc.title || 'letter'),
       description: note + '\nIn action on: ' + (doc.title || '') + (doc.referenceNumber ? ' (' + doc.referenceNumber + ')' : ''),
       category: doc.category, intervention: doc.intervention, sender: who,
-      addressedTo: clean_(f.addressedTo, 300), referenceNumber: clean_(f.referenceNumber, 100), actor: me.email
+      addressedTo: clean_(f.addressedTo, 300), referenceNumber: clean_(f.referenceNumber, 100), actor: me.email, office: second
     });
     ids.push(saved.id);
     fileIds.push(saved.fileId);
@@ -831,7 +841,7 @@ function submitLetterAction(payload) {
   attachments.forEach(function(f) {
     const saved = saveLetterFile_(f, {
       title: clean_(f.title, 300) || 'Attachment', description: 'Attached to the action taken report on: ' + (doc.title || ''),
-      category: doc.category, intervention: doc.intervention, sender: who, addressedTo: '', referenceNumber: '', actor: me.email
+      category: doc.category, intervention: doc.intervention, sender: who, addressedTo: '', referenceNumber: '', actor: me.email, office: second
     });
     linkedIds.push(saved.id);
     fileIds.push(saved.fileId);
@@ -1890,6 +1900,7 @@ function canSeeDoc_(me, d) {
   if (!d) return false;
   if (me.isManager || normaliseEmail_(d.uploadedBy) === me.email) return true;
   if (officeCanSee_(me.email, d)) return true;   // its Office Head, or staff it is shown to (Offices.gs)
+  if (receivedBy_(me.email, d)) return true;   // written to their office, and signed (Received.gs)
   if (d.status !== 'Published') return false;
   if (isAllUsers_(d.visibility)) return true;
   if (!isStaffOnly_(d.visibility)) return false;

@@ -64,6 +64,12 @@ function findAssigner_(email) {
     return { mode: 'office', any: true, udise: '', office: OFFICE.DIET };
   }
   if (role === 'Publisher') return { mode: 'office', any: false, udise: '', office: OFFICE.DIET };
+  // A BPO or BEEO office without an Office Head, like a school without one: letters reach it too (Received.gs).
+  if (m && (m.group === 'BPOs' || m.group === 'BEEOs')) {
+    const p = getPeople_().find(function(x) { return x.email === email; });
+    const key = officeKeyOf_(p);
+    return key && !officeHasHead_(key) && headsBlockOffice_(p) ? { mode: 'school', any: false, udise: '', office: key } : null;
+  }
   if (!m || DIRECTORY_SCHOOL_GROUPS.indexOf(m.group) === -1) return null;
   if (designation && !isHeadDesignation_(m.group, designation) &&
     (!ASSIGN.SCHOOL_HEAD.test(designation) || ASSIGN.NOT_HEAD.test(designation))) return null;
@@ -84,8 +90,13 @@ function assigneesFor_(by, me) {
     return getCoordinators_().filter(function(c) { return isValidEmail_(normaliseEmail_(c.email)); })
       .map(function(c) { return { value: c.name, name: c.name, designation: c.designation, email: normaliseEmail_(c.email) }; });
   }
+  // The staff of the block office work for both charges of its head (user, 27 Dec 2026): the school's letters go to them too.
+  const second = by.udise ? (chargesOf_(me.email)[1] || {}).office : '';
   return getPeople_().filter(function(p) {
-    return (by.udise ? udiseKey_(p.udise) === by.udise : officeKeyOf_(p) === by.office) && p.email !== me.email && isValidEmail_(p.email);
+    const office = officeKeyOf_(p);
+    return (by.udise ? udiseKey_(p.udise) === by.udise : office === by.office) || (second && office === second);
+  }).filter(function(p) {
+    return p.email !== me.email && isValidEmail_(p.email);
   }).map(function(p) { return { value: p.email, name: p.name || p.email, designation: p.designation, email: p.email, interventions: p.interventions }; });
 }
 
@@ -142,17 +153,20 @@ function canStillReassign_(r) {
 /** Before action is reported: whoever assigned it, an Administrator or the DIET Principal. */
 function canReassign_(r, me) {
   if (!canStillReassign_(r)) return false;
-  const by = assignerFor_(me.email);
-  if (!by || by.office !== itemOffice_(r)) return false;
+  const by = chargeOfItem_(me.email, r);
+  if (!by) return false;
   return by.any || normaliseEmail_(r[LC['Assigned By']]) === me.email;
 }
 
-/** For the page: { mode, people: [{ value, name, designation, interventions }] }, or null. */
+/** For the page: { mode, word, people: [{ value, name, designation, interventions }], second: the same for a second charge }, or null. */
 function assignForClient_(me) {
-  const by = assignerFor_(me.email);
-  return by ? { mode: by.mode, word: by.mode === 'school' && !by.udise ? 'office' : 'school', people: assigneesFor_(by, me).map(function(p) {
-    return { value: p.value, name: p.name, designation: p.designation, interventions: p.interventions || [] };
-  }) } : null;
+  const all = chargesOf_(me.email).map(function(by) {
+    return { mode: by.mode, word: by.mode === 'school' && !by.udise ? 'office' : 'school', people: assigneesFor_(by, me).map(function(p) {
+      return { value: p.value, name: p.name, designation: p.designation, interventions: p.interventions || [] };
+    }) };
+  });
+  if (all.length > 1) all[0].second = all[1];
+  return all[0] || null;
 }
 
 /**
@@ -163,17 +177,17 @@ function assignForClient_(me) {
 function attachAssignments_(documents) {
   try {
     const me = letterUser_();
-    const by = assignerFor_(me.email);
-    if (!by) return false;
+    if (!assignerFor_(me.email)) return false;
     const byDoc = {};
     readLetterItems_().forEach(function(x) {
       const r = x.r;
       const done = isDoneStatus_(r[LC['Status']]);
       // Also a reply of the office itself, while its signed copy is awaited: the letter is not done (user, 27 Dec 2026).
       const awaits = !!awaitedReply_(r);
-      if (!(done || awaits || isAssignment_(r)) || by.office !== itemOffice_(r)) return;
+      const by = chargeOfItem_(me.email, r);
+      if (!(done || awaits || isAssignment_(r)) || !by) return;
       if (by.mode === 'school' && !by.any && normaliseEmail_(r[LC['Assigned By']]) !== me.email) return;
-      const id = String(r[LC['Document ID']]);
+      const id = docKey_(me.email, r[LC['Document ID']], by.office);
       const lists = byDoc[id] = byDoc[id] || { assigned: [], finished: [] };
       lists[done ? 'finished' : 'assigned'].push({ id: String(r[LC['ID']]),
         coordinator: String(r[LC['Assignee Name']] || r[LC['Assignee Email']]), status: String(r[LC['Status']]), awaits: awaits,
@@ -201,8 +215,9 @@ function attachAssignments_(documents) {
  */
 function reassignLetter(payload) {
   const me = letterUser_();
-  const by = requireAssigner_(me);
   payload = payload || {};
+  const item = readLetterItems_().find(function(x) { return String(x.r[LC['ID']]) === String(payload.itemId); });
+  const by = (item && chargeOfItem_(me.email, item.r)) || requireAssigner_(me);
   const note = clean_(payload.note, 1000);
   const person = findAssignee_(by, me, payload.coordinator);
   const due = payload.dueDate ? parseDueDate_(payload.dueDate) : null;
@@ -284,12 +299,13 @@ function isReplyId_(itemId) { return String(itemId || '').indexOf(ASSIGN.REPLY_I
  * Administrator who uploaded the letter, else to the first Administrator.
  */
 function replyItem_(me, itemId) {
-  const by = requireAssigner_(me);
-  const doc = documentsById_()[String(itemId).slice(ASSIGN.REPLY_ID.length)];
+  const key = String(itemId).slice(ASSIGN.REPLY_ID.length);
+  const by = assignerOn_(me, key);
+  const doc = documentsById_()[docOfKey_(key)];
   if (!doc) throw new Error('That document no longer exists.');
   if (!canOpenLetter_(me, doc)) throw new Error('You can only reply to letters that you can open yourself.');
   const mine = readLetterItems_().find(function(x) {
-    return String(x.r[LC['Document ID']]) === doc.id && normaliseEmail_(x.r[LC['Assignee Email']]) === me.email &&
+    return docKey_(me.email, x.r[LC['Document ID']], itemOffice_(x.r)) === key && normaliseEmail_(x.r[LC['Assignee Email']]) === me.email &&
       isOpenStatus_(x.r[LC['Status']]);
   });
   if (mine) return mine;
