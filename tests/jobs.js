@@ -153,6 +153,8 @@ job('New letter with AI', 'owner coord', ['draftLetterWithAi'], async p => {
   await press(p, 'Write the letter', WIN);
   await p.waitForFunction(() => !document.querySelector('#aiDraft').hidden);
   must((await p.inputValue('#aiSubject')) !== '', 'The draft has no subject.');
+  await press(p, 'View PDF', WIN);
+  must((await viewed(p)).pages > 0, 'The PDF does not open.');
 });
 /** The question on the screen of "Write new letter", as "3 of 8 Who is ...?". */
 const question = p => p.evaluate(() => document.querySelector('.ls-count').textContent + ' ' + document.querySelector('#nlBody h3').textContent);
@@ -165,21 +167,21 @@ const written = p => p.waitForFunction(() => /Check the letter/.test(document.qu
 job('New letter, question by question, with AI', 'owner coord', ['draftLetterWithAi', 'draftLetterWithAi', 'makeLetterPdf', 'createNewLetter'], async p => {
   await p.setViewportSize({ width: 320, height: 640 });
   await menu(p, 'New letter');
-  await asks(p, '1 of 8 How do you want to make the letter?');
+  await asks(p, '1 of 7 How do you want to make the letter?');
   await press(p, 'Write it with AI', WIN);
-  await asks(p, '2 of 8 Who is the letter from?');
+  await asks(p, '2 of 7 Who is the letter from?');
   await press(p, 'District Project Officer', WIN);
-  await asks(p, '3 of 8 What kind of letter is it?');
+  await asks(p, '3 of 7 What kind of letter is it?');
   await press(p, 'Request for information', WIN);
-  await asks(p, '4 of 9 Who is it to?');
+  await asks(p, '4 of 8 Who is it to?');
   await press(p, 'All BEEOs', WIN);
-  await asks(p, '5 of 9 By which date do you need the information?');
+  await asks(p, '5 of 8 By which date do you need the information?');
   await press(p, 'In 7 days', WIN);
-  await asks(p, '6 of 9 Forward a copy of letter for information to');
+  await asks(p, '6 of 8 Forward a copy of letter for information to');
   await press(p, 'Choose from the list', WIN);
   await p.locator('.lt-pick[open] .lt-tick:visible').first().check();
   await press(p, 'Apply', '.lt-pick[open]');
-  await asks(p, '7 of 9 What should the letter say?');
+  await asks(p, '7 of 8 What should the letter say?');
   await press(p, 'Write the letter', WIN);
   must(/simple words/.test(await p.innerText('#ltDlgMsg')), 'It does not say that the words are missing.');
   await p.fill('#aiPoints', 'All BEEOs to send the number of students.');
@@ -187,32 +189,91 @@ job('New letter, question by question, with AI', 'owner coord', ['draftLetterWit
   await press(p, 'Back', WIN);
   must(/Chosen:/.test(await p.innerText('#nlBody')), 'The copy is forgotten.');
   await p.evaluate(() => document.querySelector('#ltDialog').requestClose());
-  await asks(p, '5 of 9 By which date do you need the information?');
+  await asks(p, '5 of 8 By which date do you need the information?');
   must(/In 7 days/.test(await p.innerText('#nlBody [aria-pressed=true]')), 'The date is forgotten.');
   await p.evaluate(() => window.letterBack());
-  await asks(p, '4 of 9 Who is it to?');
+  await asks(p, '4 of 8 Who is it to?');
   for (let n = 0; n < 3; n++) await press(p, 'Next', WIN);
   must((await p.inputValue('#aiPoints')) !== '', 'The words are gone.');
   await press(p, 'Write the letter', WIN);
   await written(p);
-  await asks(p, '8 of 9 Check the letter');
+  await asks(p, '8 of 8 Check the letter');
+  // One press: the PDF is made and opens; the phone's Back closes it, and the letter is still there.
+  await press(p, 'View PDF', WIN);
+  const pdf = await viewed(p);
+  must(pdf.pages > 0 && pdf.save && !pdf.says, 'The PDF does not open: ' + pdf.says);
+  await p.evaluate(() => window.letterBack());
+  must(!(await viewer(p)).open, 'Back does not close the PDF.');
+  await asks(p, '8 of 8 Check the letter');
   // A changed answer: straight back; other recipients are put in, another kind needs the AI again.
   await p.click('[data-change=to]');
   await press(p, 'All BPOs', WIN);
   must(/Project Officer/.test(await p.evaluate(() => document.querySelector('#aiDTo').value)) && !(await p.locator('.ls-again').count()), 'The letter does not go to the BPOs.');
   await p.click('[data-change=kind]');
   await press(p, 'Letter to block', WIN);
-  await asks(p, '7 of 8 Check the letter');
+  await asks(p, '7 of 7 Check the letter');
   await press(p, 'Write it again', '.ls-again');
   await written(p);
-  await press(p, 'Next', WIN);
-  await asks(p, '8 of 8 Who should approve the letter?');
-  must(!(await p.isVisible('#nlSend')), 'It can be sent to nobody.');
-  await p.locator('#nlBody .first-list button').first().click();
+  must(/goes to Dee Pee Oh, District Project Officer, for approval/.test(await p.innerText('#nlGoesTo')), 'It does not say that the DPO approves.');
   await press(p, 'Send for review', WIN);
   await p.waitForFunction(() => !document.querySelector('#ltDialog').open);
   const sent = Object.values(W.run('documentsById_')).pop();
   must(sent && /BPO|Project Officer/i.test(JSON.stringify(sent)), 'The saved letter is not to the BPOs.');
+  const item = W.as('dpo@example.com', 'getMyLetters', []).items.find(x => x.docId === sent.id);
+  must(item && item.canReview, 'The letter does not wait for the DPO.');
+});
+/** Up to "Check the letter", in the name of this post. */
+const writtenFrom = async (p, post) => {
+  await menu(p, 'New letter');
+  await press(p, 'Write it with AI', WIN);
+  await press(p, post, WIN);
+  await press(p, 'Letter to block', WIN);
+  await press(p, 'All BEEOs', WIN);
+  await press(p, 'None', WIN);
+  await p.fill('#aiPoints', 'All BEEOs to send the number of students.');
+  await press(p, 'Write the letter', WIN);
+  await written(p);
+};
+job('New letter: the Principal approves what is in their name', 'coord', ['createNewLetter'], async p => {
+  await writtenFrom(p, 'Principal, DIET');
+  must(/goes to Prin Cipal, Officiating Principal/.test(await p.innerText('#nlGoesTo')), 'It does not say who approves.');
+  await press(p, 'Send for review', WIN);
+  await p.waitForFunction(() => !document.querySelector('#ltDialog').open);
+  const sent = Object.values(W.run('documentsById_')).pop();
+  const item = W.as('principal@example.com', 'getMyLetters', []).items.find(x => x.docId === sent.id);
+  must(item && item.canReview, 'The letter does not wait for the Principal.');
+  must(!W.as('dpo@example.com', 'getMyLetters', []).items.some(x => x.docId === sent.id && x.canReview), 'It waits for the DPO too.');
+  W.as('principal@example.com', 'reviewLetterAction', [item.id, 'close', '', '']);
+});
+job('New letter: written by the Principal, approved by them', 'principal', ['createNewLetter', 'reviewLetterAction'], async p => {
+  await writtenFrom(p, 'Principal, DIET');
+  must(/for you to approve/.test(await p.innerText('#nlGoesTo')), 'It does not say that they approve it themselves.');
+  await press(p, 'Send for review', WIN);
+  await p.waitForFunction(() => !document.querySelector('#ltDialog').open);
+  await press(p, /^To review/);
+  await press(p, /^.{0,3}Close/);
+  await press(p, 'Close', WIN);
+});
+job('New letter: asks who approves when a post has several people, or nobody', 'coord', ['createNewLetter'], async p => {
+  const person = (email, designation) => W.as('owner@example.com', 'addPerson', [email, 'DIET', email.split('@')[0], '', { designation: designation, mobile: '9822222222' }]);
+  const names = () => p.locator('#nlBody .first-list strong').allInnerTexts();
+  const again = async () => {
+    await p.reload();
+    await documents(p);
+    await writtenFrom(p, 'District Project Officer');
+    await press(p, 'Next', WIN);
+    await asks(p, '8 of 8 Who should approve the letter?');
+  };
+  person('dpo2@example.com', 'Deputy Director-cum-District Project Officer');
+  await again();
+  must((await names()).length === 2, 'It offers ' + (await names()));
+  must(!(await p.isVisible('#nlSend')), 'It can be sent to nobody.');
+  W.as('owner@example.com', 'removePerson', ['dpo2@example.com']);
+  W.as('owner@example.com', 'removePerson', ['dpo@example.com']);
+  await again();
+  must((await names()).includes('Admin Two'), 'It offers ' + (await names()));
+  await press(p, 'Admin Two', WIN);
+  await press(p, 'Send for review', WIN);
 });
 job('New letter, question by question, from a file', 'coord deo', ['createNewLetter'], async (p, c) => {
   await menu(p, 'New letter');

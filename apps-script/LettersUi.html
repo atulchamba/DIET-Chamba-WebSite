@@ -980,7 +980,7 @@ document.addEventListener('DOMContentLoaded', function() {
   });
   // Where the phone's Back button leaves the page instead of closing the window (FirstUi.html).
   window.letterBack = () => {
-    const top = document.querySelector('.lt-pick[open]') || ($('ltAsk').open && $('ltAsk'));
+    const top = document.querySelector('#docViewer[open]') || document.querySelector('.lt-pick[open]') || ($('ltAsk').open && $('ltAsk'));
     escaped = false;
     if (top) top.close();
     else if ($('ltDialog').open) stepBack();
@@ -1663,7 +1663,12 @@ The Principal, GSSS Tissa"></textarea></label>
       }).withFailureHandler(err => { if (busyBtn) busyBtn.disabled = false; aiMsg(errText(err), false); if (failed) failed(err); })
         .makeLetterPdf(payload);
     };
-    $('aiViewBtn').addEventListener('click', () => makePdf($('aiViewBtn'), file => {
+    // Pressed once: the PDF is made and opens (user, 27 Dec 2026). A window of the browser opened after
+    // the wait would be blocked on phones, so it opens in the website's own viewer.
+    $('aiViewBtn').addEventListener('click', () => window.DocViewer ? window.DocViewer.show($('aiSubject').value.trim() || 'Letter',
+      'Making the PDF… This can take up to half a minute.', () => new Promise((done, failed) => makePdf($('aiViewBtn'),
+        file => done({ data: file.data, name: file.fileName, mimeType: file.mimeType }), err => failed(new Error(errText(err))))))
+    : makePdf($('aiViewBtn'), file => {
       $('aiPdfLink').hidden = false;
       $('aiPdfLink').innerHTML = '📄 ' + viewLinks(file) + ' — if it needs a change, correct the text above and press “View PDF” again.';
     }));
@@ -1751,7 +1756,7 @@ The Principal, GSSS Tissa"></textarea></label>
     const given = {};       // questions answered by a tap
 
     const order = () => (data.canUseAi ? ['way'] : []).concat(way === 'upload' ? ['file', 'kind', 'about', 'review']
-      : ['from', 'kind', 'to'].concat(way && $('aiKind').value === REQUEST ? ['by'] : [], ['copy', 'say', 'check', 'review']));
+      : ['from', 'kind', 'to'].concat(way && $('aiKind').value === REQUEST ? ['by'] : [], ['copy', 'say', 'check'], asksWho() ? ['review'] : []));
     const go = step => { at = step; dlgMsg('', true); draw(); $('ltDialog').scrollTop = 0; body.querySelector('h3').focus({ preventScroll: true }); };
     const next = () => {
       if (!changing) { const all = order(); go(all[all.indexOf(at) + 1]); return; }
@@ -1808,7 +1813,20 @@ The Principal, GSSS Tissa"></textarea></label>
       if (press) onNext = press;
     };
     const dayName = iso => iso ? new Date(iso + 'T00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+    // The Principal or the DPO approves the letters in their name (user, 27 Dec 2026). The writer is
+    // asked only when Staff has nobody, or several, with that post; an uploaded letter always asks.
+    const signers = () => ((data.aiSenders || []).find(x => !$('aiSender') || x.name === $('aiSender').value) || {}).people || [];
+    const asksWho = () => way === 'upload' || signers().length !== 1;
+    const approver = () => {
+      const some = way === 'ai' ? signers() : [];
+      return some.length ? some.map(p => ({ email: p.email, name: p.name, role: p.designation })) : o.reviewers;
+    };
     const linkBox = $('ltLinkText').closest('.lt-full');
+
+    const postHolder = name => {
+      const some = ((data.aiSenders || []).find(x => x.name === name) || {}).people || [];
+      return some.length === 1 ? some[0].name + ' approves the letter' : '';
+    };
 
     const QUESTIONS = {
       way() {
@@ -1838,7 +1856,7 @@ The Principal, GSSS Tissa"></textarea></label>
         let last = '';
         try { last = localStorage.getItem(LAST_FROM) || ''; } catch (err) {}
         ask('Who is the letter from?', 'This decides the letterhead and the signature.');
-        answers(Array.from($('aiSender').options).map(x => ({ icon: '🖋️', name: x.value, tag: !given.from && last === x.value ? 'Last time' : '',
+        answers(Array.from($('aiSender').options).map(x => ({ icon: '🖋️', name: x.value, hint: postHolder(x.value), tag: !given.from && last === x.value ? 'Last time' : '',
           on: (given.from ? $('aiSender').value : last) === x.value,
           tap: () => {
             $('aiSender').value = x.value;
@@ -1896,7 +1914,7 @@ The Principal, GSSS Tissa"></textarea></label>
           .map(a => `<div><span>${a[1]}</span><strong>${e(a[2])}</strong><button type="button" data-change="${a[0]}" aria-label="Change: ${a[1]}">Change</button></div>`).join('') + '</div>');
         body.querySelector('.ls-answers').addEventListener('click', ev => {
           const b = ev.target.closest('[data-change]');
-          if (!b || writing) return;
+          if (!b || writing || o.saving()) return;
           before = { who: o.ai().recipients(), copy: o.ai().copyTo(), points: $('aiPoints').value, lang: $('aiLang').value };
           changing = true;
           go(b.dataset.change);
@@ -1907,9 +1925,15 @@ The Principal, GSSS Tissa"></textarea></label>
           body.querySelector('.ls-again button').addEventListener('click', () => o.ai().draft());
         }
         form([field('aiSubject'), field('aiBody'), $('aiActs'), $('aiPdfLink')]);
+        if (!asksWho()) {
+          const who = signers()[0];
+          body.insertAdjacentHTML('beforeend', `<p class="ls-label" id="nlGoesTo">${who.email === data.email
+            ? 'The letter waits under “To review” for you to approve it.' : `The letter goes to ${e(who.name)}, ${e(who.designation)}, for approval.`}</p>`);
+          more('Add a note for them', !!$('nlNote').value, [field('nlNote')]);
+        }
         more('More: letter no., date, priority, enclosures, signature', false, ['aiRef', 'aiDated', 'aiPrio', 'aiDTo', 'aiRefLine', 'aiSign', 'aiSignName', 'aiSignPhone',
           'aiEncl', 'aiDCopy', 'aiEarlier', 'nlCategory', 'nlEncl'].map(field).concat([linkBox]));
-        showNext(true, 'Next', next);
+        showNext(asksWho(), 'Next', next);
       },
       file() {
         ask('Choose your letter', 'PDF, Word or a clear photo.');
@@ -1927,14 +1951,22 @@ The Principal, GSSS Tissa"></textarea></label>
       },
       review() {
         ask('Who should approve the letter?', 'They approve it, or return it to you with a comment. It goes out only after that.');
-        if (o.reviewers.length === 1) $('nlReviewer').value = o.reviewers[0].email;
-        answers(o.reviewers.map(r => ({ icon: '👤', name: r.name, hint: r.role, on: $('nlReviewer').value === r.email,
+        const some = approver();
+        offer(some);
+        if (some.length === 1) $('nlReviewer').value = some[0].email;
+        answers(some.map(r => ({ icon: '👤', name: r.name, hint: r.role, on: $('nlReviewer').value === r.email,
           tap: () => { if (o.saving()) return; $('nlReviewer').value = r.email; go('review'); } })));
-        if (!o.reviewers.length) dlgMsg('Nobody can approve letters yet. Please tell the Administrator.', false);
+        if (!some.length) dlgMsg('Nobody can approve letters yet. Please tell the Administrator.', false);
         more('Add a note for them', !!$('nlNote').value, [field('nlNote')]);
       }
     };
 
+    // The people the letter can go to now; one chosen before stays chosen.
+    function offer(some) {
+      const was = $('nlReviewer').value;
+      $('nlReviewer').innerHTML = '<option value=""></option>' + some.map(p => `<option value="${e(p.email)}">${e(p.name)}</option>`).join('');
+      if (some.some(p => p.email === was)) $('nlReviewer').value = was;
+    }
     function draw() {
       body.querySelectorAll('.lt-form').forEach(f => fields.append(...f.childNodes));   // what was typed stays
       showNext(false);
@@ -1945,7 +1977,8 @@ The Principal, GSSS Tissa"></textarea></label>
       if (n === 1) body.insertAdjacentHTML('beforeend', '<p class="ls-other"><button type="button" class="linkbtn" data-lt="newform">Use the form on one page</button></p>');
       $('nlFoot').hidden = n === 1 && $('nlNext').hidden;
       $('nlBack').hidden = n === 1;
-      $('nlSend').hidden = at !== 'review' || !$('nlReviewer').value;
+      if (at === 'check' && !asksWho()) { offer(approver()); $('nlReviewer').value = signers()[0].email; }
+      $('nlSend').hidden = n < all.length || !$('nlReviewer').value;
     }
     // Apply in one of the two lists. Schools: the blocks are asked on the same screen first.
     function picked(which) {
