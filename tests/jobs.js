@@ -1753,11 +1753,11 @@ job('One person with two charges: the letters of each office apart', 'owner', []
   must(row(at(both)).charge === 'BPO office, Tissa' && row(both).charge === 'GSSS Tissa', 'They do not say for which office they came.');
   must(!has('teacher', block) && !has('bpostaff', block) && !has('teacher', both) && !has('bpostaff', both), 'The staff get the letter before it is assigned to them.');
 
-  // The staff of the block office work for both charges; the teachers for the school.
+  // The staff of the block office and the teachers of the school work for both charges; other schools do not.
   const people = W.as('head@example.com', 'getMyLetters', []).assign;
-  must(people.people.map(x => x.name).sort().join() === 'Block Coordinator,School Teacher' && people.second.people.map(x => x.name).join() === 'Block Coordinator', 'The people to assign to are: ' + JSON.stringify(people));
+  must(people.people.map(x => x.name).sort().join() === 'Block Coordinator,School Teacher' && people.second.people.map(x => x.name).sort().join() === 'Block Coordinator,School Teacher', 'The people to assign to are: ' + JSON.stringify(people));
   const give = (id, who) => W.as('head@example.com', 'assignLetter', [{ documentId: id, coordinator: who + '@example.com', dueDate: W.d(3), note: '' }]);
-  must(no('head', 'assignLetter', { documentId: at(both), coordinator: 'teacher@example.com', dueDate: W.d(3) }), 'A teacher can get a letter of the block office.');
+  must(no('head', 'assignLetter', { documentId: at(both), coordinator: 'nohead@example.com', dueDate: W.d(3) }), 'Somebody of another school can get a letter of the block office.');
   must(no('nohead', 'assignLetter', { documentId: at(both), coordinator: 'bpostaff@example.com', dueDate: W.d(3) }), 'Somebody without the charge can assign for the block office.');
   give(at(both), 'bpostaff');
   must(row(at(both)).assigned.length === 1 && !(row(both).assigned || []).length, 'Assigned for one office, the letter looks assigned for the other.');
@@ -1777,7 +1777,10 @@ job('One person with two charges: the letters of each office apart', 'owner', []
 
   // Reassigned and answered in the charge that it came for.
   give(at(block), 'bpostaff');
-  must(no('head', 'reassignLetter', { itemId: row(at(block)).assigned[0].id, coordinator: 'teacher@example.com', dueDate: W.d(4) }), 'A letter of the block office can be reassigned to a teacher.');
+  W.as('head@example.com', 'reassignLetter', [{ itemId: row(at(block)).assigned[0].id, coordinator: 'teacher@example.com', dueDate: W.d(4) }]);
+  must(row(at(block)).assigned[0].coordinator === 'School Teacher', 'A letter of the block office cannot go to a teacher of the school.');
+  const file1 = W.run('documentsById_')[block].fileId;
+  must(W.as('teacher@example.com', 'openDocument', [file1]).data && no('bpostaff', 'openDocument', file1), 'The teacher cannot open it, or the earlier person still can.');
   W.as('head@example.com', 'reassignLetter', [{ itemId: row(both).assigned[0].id, coordinator: 'bpostaff@example.com', dueDate: W.d(4) }]);
   W.as('head@example.com', 'submitLetterAction', [{ itemId: 'doc:' + at(early), note: 'Reply of the BPO', files: [Object.assign({ kind: 'Reply to the sender', addressedTo: 'Principal, DIET' }, file())] }]);
   const reply = items().find(x => x.docId === at(early));
@@ -1813,7 +1816,7 @@ job('Two charges on the page: each letter says for which office it came', 'head'
   must(/Received for BPO office, Tissa/i.test(await block.innerText()) && /Received for GSSS Tissa/i.test(await school.innerText()), 'The cards do not name the office.');
   await shot(p, block, 'two-charges-list');
   await block.getByRole('button', { name: 'Assign' }).click();
-  must(/Received for BPO office, Tissa/.test(await p.innerText('#ltDialog')) && !/School Teacher/.test(await p.innerText('#ltAsgWho')), 'The window is for the wrong office.');
+  must(/Received for BPO office, Tissa/.test(await p.innerText('#ltDialog')) && /School Teacher/.test(await p.innerText('#ltAsgWho')), 'The window is for the wrong office.');
   await p.selectOption('#ltAsgWho', { label: 'Block Coordinator (Block Resource Coordinator)' });
   await shot(p, null, 'two-charges-assign');
   await press(p, /^Assign$/, WIN);
@@ -1825,7 +1828,7 @@ job('Two charges on the page: each letter says for which office it came', 'head'
   must(/For BPO office, Tissa/i.test(await p.innerText('#ltList')), 'The pending letter does not say for which office it came.');
   await shot(p, null, 'two-charges-pending');
   await p.locator('#ltList article', { hasText: 'BPO office, Tissa' }).getByRole('button', { name: 'Reassign' }).click();
-  must(!/School Teacher/.test(await p.innerText('#ltRemCoord')), 'It can be reassigned to a teacher.');
+  must(/School Teacher/.test(await p.innerText('#ltRemCoord')), 'It cannot be reassigned to a teacher.');
 });
 job('The Administrator gives the head of a school the block project office too', 'owner', ['setBlockCharge'], async p => {
   twoCharges();

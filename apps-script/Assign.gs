@@ -90,11 +90,11 @@ function assigneesFor_(by, me) {
     return getCoordinators_().filter(function(c) { return isValidEmail_(normaliseEmail_(c.email)); })
       .map(function(c) { return { value: c.name, name: c.name, designation: c.designation, email: normaliseEmail_(c.email) }; });
   }
-  // The staff of the block office work for both charges of its head (user, 27 Dec 2026): the school's letters go to them too.
-  const second = by.udise ? (chargesOf_(me.email)[1] || {}).office : '';
+  // With two charges (Charges.gs) the staff of the block office and of its head's own school work for both (user, 27 Dec 2026).
+  const charges = chargesOf_(me.email);
+  const offices = charges.length > 1 && charges.some(function(c) { return c.office === by.office; }) ? charges : [by];
   return getPeople_().filter(function(p) {
-    const office = officeKeyOf_(p);
-    return (by.udise ? udiseKey_(p.udise) === by.udise : office === by.office) || (second && office === second);
+    return offices.some(function(o) { return o.udise ? udiseKey_(p.udise) === o.udise : officeKeyOf_(p) === o.office; });
   }).filter(function(p) {
     return p.email !== me.email && isValidEmail_(p.email);
   }).map(function(p) { return { value: p.email, name: p.name || p.email, designation: p.designation, email: p.email, interventions: p.interventions }; });
