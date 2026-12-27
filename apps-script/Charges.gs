@@ -12,11 +12,11 @@
  *    block office, reply to and close. Everything of the school stays as it was;
  *  - the documents shared with the group BPOs, and with "BPOs heads".
  *
- * The staff of the block office work for both charges: letters of the school can be assigned to them too
- * (assigneesFor_). The teachers are offered only for the letters of the school.
+ * The staff of the block office and the teachers of that school work for both charges: a letter of either
+ * office can be assigned to any of them (assigneesFor_).
  *
- * The letters are never mixed: one that came to both offices is there twice, each with its own people
- * and status. On the page the one of the second charge has the id "<document id>@BPO:<block>"
+ * The letters are never mixed: one that came to both offices is there twice, each with its own status.
+ * On the page the one of the second charge has the id "<document id>@BPO:<block>"
  * (docKey_); the server takes the office from it (assignerOn_).
  */
 

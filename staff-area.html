@@ -3410,7 +3410,7 @@ document.addEventListener('DOMContentLoaded', function() {
   const peopleOptions = () => '<option value="">Choose…</option>' + assignPeople().map(c =>
     `<option value="${e(c.value)}">${e(c.name)}${c.designation ? ' (' + e(c.designation) + ')' : ''}${(c.interventions || []).length ? ' – ' + e(c.interventions.join(', ')) : ''}</option>`).join('');
   // The head of a school adds its staff (SchoolStaff.gs): opens that page, else null.
-  const addStaff = () => LetterPage.addStaff && officeWord() === 'school' ? LetterPage.addStaff() : null;
+  const addStaff = () => LetterPage.addStaff ? LetterPage.addStaff() : null;
   const noPeopleHtml = () => assignPeople().length ? '' : `<p class="lt-msg bad">${isSchoolHead()
     ? 'No other staff of your ' + officeWord() + ' are in the list yet. ' +
       (addStaff() ? 'Add them first.' : 'Please ask the DIET Administrator to add them.')
