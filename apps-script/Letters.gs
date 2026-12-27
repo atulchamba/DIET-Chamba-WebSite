@@ -407,10 +407,14 @@ function getMyLetters_() {
   const docs = documentsById_();
   DESPATCH_BY_DOC_ = null;
   DIARY_BY_DOC_ = null;
-  const items = readLetterItems_().map(function(x) { return x.r; }).filter(function(r) {
-    return me.isManager || normaliseEmail_(r[LC['Assignee Email']]) === me.email ||
-      normaliseEmail_(r[LC['Assigned By']]) === me.email;
-  });
+  const isMine = function(r) {
+    return me.isManager || normaliseEmail_(r[LC['Assignee Email']]) === me.email || normaliseEmail_(r[LC['Assigned By']]) === me.email;
+  };
+  const looks = !me.isManager && isHeadOf_(me.email, OFFICE.DIET);   // the DPO: Registers and reports, for looking only
+  const items = readLetterItems_().map(function(x) { return x.r; }).filter(function(r) { return isMine(r) || (looks && !isSchoolItem_(r)); });
+  const look = looks ? lookOnly_(me, docs) : null;
+  const registers = me.isManager || looks || isDiaryClerk_(me.email);
+  const register = registers ? despatchRegisterForClient_(docs, me) : [];
   return {
     stamp: stamp,
     email: me.email,
@@ -425,16 +429,20 @@ function getMyLetters_() {
     diaryModes: DIARY.MODES,
     receiptProblems: DIARY.PROBLEMS,
     isClerk: isDiaryClerk_(me.email),
+    looks: looks,
     despatchClerks: clerks_().despatch,   // for "Email the Dispatch Clerk" in Report ATR
-    diary: me.isManager || isDiaryClerk_(me.email) ? diaryRegisterForClient_() : [],
+    diary: registers ? diaryRegisterForClient_() : [],
     despatchModes: DESPATCH.MODES,
-    register: me.isManager || isDiaryClerk_(me.email) ? despatchRegisterForClient_(docs, me) : [],
+    register: looks && !isDiaryClerk_(me.email) ? register.map(look) : register,
     reviewers: letterReviewers_(),
     categories: getCategories_(),
     blocks: getBlocks_(),
     canUseAi: !!PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY'),
     maxFiles: LETTERS.MAX_FILES,
-    items: items.map(function(r) { return itemForClient_(r, docs, me); }),
+    items: items.map(function(r) {
+      const item = itemForClient_(r, docs, me);
+      return isMine(r) ? item : Object.assign(look(item), { canAct: false, canReview: false, canRemark: false, canReassign: false });
+    }),
     assign: assignForClient_(me),         // Assign / Reassign / Reply from the document lists (Assign.gs)
     coordinators: me.isManager ? getCoordinators_().filter(function(c) { return c.email; })
       .map(function(c) { return { name: c.name, designation: c.designation }; }) : [],
@@ -443,6 +451,33 @@ function getMyLetters_() {
       .map(function(d) { return { id: d.id, title: d.title, coordinator: d.coordinator, reference: d.referenceNumber, issueDate: d.issueDate,
         uploadedIso: d.uploadedAtIso || '', fromInbox: d.uploadedBy === 'Drive inbox' }; }) : []
   };
+}
+
+/**
+ * For the head of the DIET office (the DPO; user, 27 Dec 2026): Registers and reports show every
+ * letter of the DIET office, for looking only. Another office's documents, such as a school's private
+ * letter, are named but cannot be opened, as everywhere else. Returns a function that copies an entry
+ * without the links to them.
+ */
+function lookOnly_(me, docs) {
+  const head = officeHead_(me.email);
+  const issued = despatchByDoc_();
+  const may = {};   // the files the head may open
+  Object.keys(docs).forEach(function(id) {
+    if (!officeOrOpen_(head, docs[id])) return;
+    may[docs[id].fileId] = true;
+    const x = issued[id];
+    if (x) [x.r[DC['Soft Copy File ID']], x.r[DC['Signed File ID']]].forEach(function(f) { may[String(f)] = true; });
+  });
+  const closed = function(link) { const m = /\/file\/d\/([\w-]+)/.exec(String(link || '')); return !!m && !may[m[1]]; };
+  const copy = function(x) {
+    if (Array.isArray(x)) return x.filter(function(y) { return !y || !closed(y.url); }).map(copy);
+    if (!x || typeof x !== 'object') return x;
+    const out = {};
+    Object.keys(x).forEach(function(k) { out[k] = LINK_KEYS_[k] && closed(x[k]) ? '' : copy(x[k]); });
+    return out;
+  };
+  return copy;
 }
 
 /** True for documents uploaded as a coordinator's reply/letters (not new letters to track). */

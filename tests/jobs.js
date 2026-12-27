@@ -347,7 +347,27 @@ job('Assign at 1:15 at night', 'owner', ['assignLetter'], async p => {
   await press(p, /^Assign$/, WIN);
 });
 
-job('Lists fit the computer screen', 'deo diary owner', [], async (p, c, who) => {
+job('Registers and reports: the DPO looks', 'dpo', [], async (p, c) => {
+  await menu(p, 'Registers');
+  const list = p.locator('#ltRegList');
+  must(!/With Co Ordinator[^]*With Letter Only/.test(await list.locator('article').first().innerText()), 'A card names the people of other letters.');
+  for (const [chip, text] of [[/^All letters/, 'Letter Only'], [/^Overdue/, ''], [/^By coordinator/, 'Co Ordinator'], [/^Diary/, 'Date sheet'], [/^Despatch/, '']]) {
+    await press(p, chip);
+    const now = await list.innerText();
+    must(now.includes(text), 'No "' + text + '" under ' + chip);
+    must(!/School private letter/.test(now), 'A letter of a school is shown under ' + chip);
+    must(!(await list.locator('button:visible', { hasText: /diary no|Record issue|final letter|Reassign|Reply|Report ATR|Close|Return/ }).count()), 'It is not for looking only: ' + chip);
+  }
+});
+job('Letter lists: each card shows its own letter only', 'owner', [], async p => {
+  await press(p, /^Assigned by me/);
+  const cards = await p.locator('#ltList article').allInnerTexts();
+  must(cards.length > 2 && !cards.some(t => /📌/.test(t)), 'A card names the people of other letters.');
+});
+job('Registers and reports: not for others', 'head coord teacher staff', [], async p => {
+  must(await p.evaluate(() => document.querySelector('#tabs [data-registers]').hidden), 'The menu is shown.');
+});
+job('Lists fit the computer screen', 'deo diary dpo owner', [], async (p, c, who) => {
   await menu(p, who === 'deo' ? 'DEO directory' : 'Registers');
   if (who !== 'deo') await press(p, /^Diary/);
   for (const width of [980, 1180, 1280, 1366]) {
