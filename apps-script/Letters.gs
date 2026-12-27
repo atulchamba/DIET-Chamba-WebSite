@@ -434,6 +434,7 @@ function getMyLetters_() {
     isClerk: isDiaryClerk_(me.email),
     looks: looks,
     despatchClerks: clerks_().despatch,   // for "Email the Dispatch Clerk" in Reply
+    unsignedCopies: unsignedCopiesForClient_(docs, me),   // Administrators only (ToSign.gs)
     toSign: toSignForClient_(docs, me),   // letters printed or downloaded, whose signed copy is awaited (ToSign.gs)
     diary: registers ? diaryRegisterForClient_() : [],
     despatchModes: DESPATCH.MODES,
@@ -551,10 +552,11 @@ function itemForClient_(r, docs, me) {
     due: fmt(r[LC['Due Date']]),
     status: String(r[LC['Status']] || ''),
     overdue: isOverdue_(r),
+    awaits: ((awaitedReply_(r) || {}).docs || [])[0] || '',   // the reply whose signed copy is awaited (ToSign.gs)
     note: String(r[LC['Action Note']] || ''),
     actionAt: fmt(r[LC['Action At']]),
     letters: splitIds_(r[LC['Reply Document ID']]).map(function(id) { return docs[id]; }).filter(Boolean)
-      .map(function(d) { return { title: d.title, to: d.addressedTo, url: link(d.fileId), status: d.status, visibility: d.visibility, no: letterNumbers_(docs)[d.id] || '' }; }),
+      .map(function(d) { return { title: d.title, to: d.addressedTo, url: unsignedLetters_()[d.id] ? '' : link(d.fileId), status: d.status, visibility: d.visibility, no: letterNumbers_(docs)[d.id] || '' }; }),
     // Approved letters with their despatch numbers: still to issue, or issued (Despatch.gs).
     despatch: despatchForItem_(r, docs, me),
     reviewComment: String(r[LC['Review Comment']] || ''),
@@ -638,6 +640,7 @@ function letterNumbers_(docs) {
 function trailSteps_(r, docs, viewerEmail) {
   const tz = Session.getScriptTimeZone();
   const numbers = letterNumbers_(docs);
+  const unsigned = unsignedLetters_();   // no letter to open yet (ToSign.gs)
   let round = 0;
   return historyOf_(r).map(function(step) {
     const h = step.h;
@@ -670,7 +673,7 @@ function trailSteps_(r, docs, viewerEmail) {
           by: d.uploadedByName || d.uploadedBy || '',
           serial: d.serial || 0,
           no: numbers[d.id] || '',
-          url: d.fileId ? 'https://drive.google.com/file/d/' + encodeURIComponent(d.fileId) + '/view' +
+          url: d.fileId && !unsigned[d.id] ? 'https://drive.google.com/file/d/' + encodeURIComponent(d.fileId) + '/view' +
             (viewerEmail ? '?authuser=' + encodeURIComponent(viewerEmail) : '') : '' };
       })
     };
@@ -782,6 +785,10 @@ function submitLetterAction(payload) {
   if (!note) throw new Error('Write briefly what action was taken.');
   const files = (payload.files || []).filter(function(f) { return f && f.data; });
   if (files.length > LETTERS.MAX_FILES) throw new Error('Attach at most ' + LETTERS.MAX_FILES + ' files at a time.');
+  // Attachments of an action taken report without a letter: kept like documents attached by number, so
+  // that they get no despatch number.
+  const attachments = (payload.attachments || []).filter(function(f) { return f && f.data; });
+  if (attachments.length > LETTERS.MAX_FILES) throw new Error('Attach at most ' + LETTERS.MAX_FILES + ' files at a time.');
   const linkedIds = checkLinkedIds_(me, payload.linkedIds);
   if (!files.length && !linkedIds.length && !payload.noFile) {
     throw new Error('Attach the letter(s) you wrote, or tick "No letter to attach".');
@@ -818,6 +825,14 @@ function submitLetterAction(payload) {
       addressedTo: clean_(f.addressedTo, 300), referenceNumber: clean_(f.referenceNumber, 100), actor: me.email
     });
     ids.push(saved.id);
+    fileIds.push(saved.fileId);
+  });
+  attachments.forEach(function(f) {
+    const saved = saveLetterFile_(f, {
+      title: clean_(f.title, 300) || 'Attachment', description: 'Attached to the action taken report on: ' + (doc.title || ''),
+      category: doc.category, intervention: doc.intervention, sender: who, addressedTo: '', referenceNumber: '', actor: me.email
+    });
+    linkedIds.push(saved.id);
     fileIds.push(saved.fileId);
   });
   const share = fileIds.map(function(id) { return shareFileIdWith_(id, [sender]); }).join('');
@@ -881,7 +896,7 @@ function submitLetterAction(payload) {
     }
   }
   const unassigned = payload.reply === true || isReplyId_(payload.itemId) ? unassignForReply_(me, r) : '';
-  return { message: (own ? 'Saved. It is in "To review": press Close there to approve it.'
+  return { docIds: ids, message: (own ? 'Saved. It is in "To review": press Close there to approve it.'
     : 'Action reported. ' + sender + ' has been told and will review it.') +
     (files.length ? ' Your letter(s) are saved as private drafts linked to this letter.' : '') + unassigned + despatchNote + share };
 }
@@ -1189,7 +1204,8 @@ function draftLetterWithAi(payload) {
   const kind = String(payload.kind || '');
   const fresh = !payload.itemId;   // a new letter, not written in action on a letter
   // The questions of Write new letter do not ask for the kind (user, 27 Dec 2026): the AI says which it is.
-  const anyKind = fresh && !kind;
+  const anyKind = !kind;
+  const anyOf = fresh ? LETTERS.NEW_KINDS : LETTERS.LETTER_KINDS.slice(0, 4);   // a reply asked question by question: not “Other”
   if (!anyKind && (fresh ? LETTERS.NEW_KINDS : LETTERS.AI_KINDS).indexOf(kind) === -1) throw new Error('Choose what kind of letter to write.');
   const points = clean_(payload.points, 3000);
   if (!points) throw new Error('Write in simple words what the letter should say.');
@@ -1204,11 +1220,11 @@ function draftLetterWithAi(payload) {
   const r = fresh ? null : openItemFor_(me, payload.itemId).r;
   const doc = fresh ? {} : documentsById_()[String(r[LC['Document ID']])] || {};
   const name = fresh ? (peopleNames_()[me.email] || me.email) : String(r[LC['Assignee Name']] || me.email);
-  const own = fresh && OWN_LETTER.test(String(payload.sender)) ? ownSender_(me.email) : null;   // in their own name
+  const own = OWN_LETTER.test(String(payload.sender)) ? ownSender_(me.email) : null;   // in their own name
   const person = own || findCoordinator_(name) || {};
   const tz = Session.getScriptTimeZone();
 
-  const task = anyKind ? 'the formal letter that the points ask for, to the recipients named below: giving information, giving DIRECTIONS (say clearly what they must do), ' +
+  const task = anyKind ? 'the formal letter that the points ask for' + (fresh ? '' : ', in action on the original letter') + ', to the recipients named below: giving information, giving DIRECTIONS (say clearly what they must do), ' +
     'or ASKING for information or data' + (replyBy ? '. The answer is needed by ' + Utilities.formatDate(new Date(replyBy + 'T12:00:00'), tz, 'dd-MM-yyyy') : '') + '.'
   : fresh ? {
     'Letter to an office': 'a formal letter to the office(s) named below about the matter in the points.',
@@ -1242,7 +1258,7 @@ function draftLetterWithAi(payload) {
     '- subject: the subject line (without the word "Subject").',
     '- body: the letter body: first the salutation alone on its line ("Sir/Madam," or "महोदय/महोदया,"), then the paragraphs, separated by a blank line. No letterhead, no address block, no "Yours faithfully" and no signature (they are added separately).',
     '- to: the address block, one line per line, based on: ' + to + ' (keep each recipient on its own line; each line ends with a comma).',
-    anyKind ? '- kind: what kind of letter it is, exactly one of: ' + LETTERS.NEW_KINDS.join(' | ') + '.' : '',
+    anyKind ? '- kind: what kind of letter it is, exactly one of: ' + anyOf.join(' | ') + '.' : '',
     '',
     fresh ? '' : 'Original letter: ' + JSON.stringify({
       subject: doc.title || '', referenceNumber: doc.referenceNumber || '', dated: doc.issueDate || '',
@@ -1284,7 +1300,7 @@ function draftLetterWithAi(payload) {
     signature: '',
     copyTo: copyTo,
     referenceNumber: '',
-    kind: kind || (LETTERS.NEW_KINDS.indexOf(String(out.kind)) !== -1 ? String(out.kind) : LETTERS.NEW_KINDS[0]),
+    kind: kind || (anyOf.indexOf(String(out.kind)) !== -1 ? String(out.kind) : 'Letter to an office'),
     model: gem.model
   };
 }
@@ -1551,8 +1567,8 @@ function endWith_(line, mark) {
 }
 
 /** The letter as a Word (.docx) file: A4, narrow margins, spacing as in fit. */
-function letterDocx_(o, fit) {
-  const parts = letterDocxParts_(o, fit, o.sender.plain ? '' : letterheadData_(o.sender));
+function letterDocx_(o, fit, mark) {
+  const parts = letterDocxParts_(o, fit, o.sender.plain ? '' : letterheadData_(o.sender), mark);
   return Utilities.zip(parts.map(function(x) {
     return x.base64
       ? Utilities.newBlob(Utilities.base64Decode(x.base64), 'image/png', x.name)
@@ -1567,8 +1583,9 @@ function letterDocx_(o, fit) {
  * endorsement ("Copy forwarded for information to") signed again.
  * Page: A4, 0.4 inch margin at the top, 0.5 inch elsewhere. fit: { line, gap (points) }.
  * logo: the letterhead PNG in base64, or '' (then the office name is printed as text).
+ * mark: optional words in red in the top and bottom margins of every page. They move nothing in the letter.
  */
-function letterDocxParts_(o, fit, logo) {
+function letterDocxParts_(o, fit, logo, mark) {
   const sender = o.sender;
   const TW = 20;                                   // twips per point
   const pageW = 11906, pageH = 16838, top = 576, side = 720, bottom = 720;
@@ -1722,8 +1739,8 @@ function letterDocxParts_(o, fit, logo) {
     'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ' +
     'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"';
   const document = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ' + W + '><w:body>' + out.join('') +
-    '<w:sectPr><w:pgSz w:w="' + pageW + '" w:h="' + pageH + '"/><w:pgMar w:top="' + top + '" w:right="' + side +
-    '" w:bottom="' + bottom + '" w:left="' + side + '" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr></w:body></w:document>';
+    '<w:sectPr>' + (mark ? '<w:headerReference w:type="default" r:id="rIdMarkTop"/><w:footerReference w:type="default" r:id="rIdMarkEnd"/>' : '') + '<w:pgSz w:w="' + pageW + '" w:h="' + pageH + '"/><w:pgMar w:top="' + top + '" w:right="' + side +
+    '" w:bottom="' + bottom + '" w:left="' + side + '" w:header="' + (mark ? 200 : 0) + '" w:footer="' + (mark ? 200 : 0) + '" w:gutter="0"/></w:sectPr></w:body></w:document>';
   const styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
     '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/>' +
     '<w:sz w:val="24"/><w:szCs w:val="24"/><w:lang w:val="en-IN" w:bidi="hi-IN"/></w:rPr></w:rPrDefault>' +
@@ -1733,6 +1750,8 @@ function letterDocxParts_(o, fit, logo) {
     { name: '[Content_Types].xml', text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
       '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' +
       '<Default Extension="png" ContentType="image/png"/>' +
+      (mark ? '<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>' +
+        '<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>' : '') +
       '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
       '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>' },
     { name: '_rels/.rels', text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
@@ -1740,10 +1759,16 @@ function letterDocxParts_(o, fit, logo) {
     { name: 'word/_rels/document.xml.rels', text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
       '<Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
       (logo ? '<Relationship Id="rIdLogo" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/letterhead.png"/>' : '') +
+      (mark ? '<Relationship Id="rIdMarkTop" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>' +
+        '<Relationship Id="rIdMarkEnd" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>' : '') +
       '</Relationships>' },
     { name: 'word/document.xml', text: document },
     { name: 'word/styles.xml', text: styles }
   ];
+  if (mark) [['header1', 'hdr'], ['footer1', 'ftr']].forEach(function(f) {
+    parts.push({ name: 'word/' + f[0] + '.xml', text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:' + f[1] + ' ' + W + '>' +
+      para(run(mark, { b: 1, arial: 1, color: 'C00000' }), { jc: 'center', line: 240 }) + '</w:' + f[1] + '>' });
+  });
   if (logo) parts.push({ name: 'word/media/letterhead.png', base64: logo });
   return parts;
 }
@@ -1982,6 +2007,7 @@ function ownLetterFile_(me, f) {
 
 /** True for a letter made here on plain paper, in the writer's own name. */
 function isOwnLetter_(docId) {
+  if (ownToSign_(docId)) return true;
   const src = letterSourceIds_()[String(docId)] && letterSourceFor_(docId);
   return !!(src && src.p && OWN_LETTER.test(String(src.p.sender)));
 }

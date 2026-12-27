@@ -39,7 +39,7 @@ function openDocument(fileId, original) {
   let id = String(fileId || '');
   if (!/^[\w-]{10,100}$/.test(id)) throw new Error('This document could not be found.');
   id = withSnapshot_(function() { return presentFile_(letterUser_(), id); });
-  if (withSnapshot_(function() { return unsignedFile_(id); })) throw new Error(UNSIGNED_TEXT);   // for everyone
+  if (withSnapshot_(function() { return unsignedFile_(id); })) throw new Error(UNSIGNED_TEXT);   // for everyone; Administrators have getUnsignedCopy
   const access = withSnapshot_(function() { return fileAccess_(letterUser_(), id); });
   if (!access) throw new Error('You cannot open this document. It may have been made private or unpublished. Reload the page to see the latest list. You are signed in as ' + currentUser_() + '.');
   if (original && !access.canSave) throw new Error('This document is private: it can be read here, but not downloaded.');

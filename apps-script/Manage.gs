@@ -87,6 +87,7 @@ function ownerOfRow_(r) {
  */
 function deleteStops_(docs) {
   const out = { stop: {}, withWhom: {} };
+  const unsigned = unsignedLetters_();   // a reply can be taken back until its signed copy is here
   const ask = ' An Administrator can delete it.';
   const say = function(id, why) { if (id && !out.stop[id]) out.stop[id] = why + ask; };
   readLetterItems_().forEach(function(x) {
@@ -99,7 +100,7 @@ function deleteStops_(docs) {
       (out.withWhom[id] = out.withWhom[id] || []).push(String(x.r[LC['Assignee Name']] || x.r[LC['Assignee Email']]));
     }
     steps.forEach(function(s) {
-      s.ids.forEach(function(reply) { say(String(reply), 'This is part of the action taken on a letter, so it stays in the record.'); });
+      s.ids.forEach(function(reply) { if (!unsigned[reply]) say(String(reply), 'This is part of the action taken on a letter, so it stays in the record.'); });
       (s.h.linked || []).forEach(function(other) { say(String(other), 'This document is attached to another letter, so it stays in the record.'); });
     });
   });

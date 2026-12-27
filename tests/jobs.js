@@ -62,7 +62,8 @@ const viewer = p => p.evaluate(() => ({
   busy: document.querySelector('#dvState').classList.contains('busy'),
   says: document.querySelector('#dvState').innerText,
   pages: document.querySelectorAll('.dv-page').length,
-  save: document.querySelector('#dvSave').checkVisibility()
+  save: document.querySelector('#dvSave').checkVisibility(),
+  print: document.querySelector('#dvPrint').checkVisibility()
 }));
 const viewed = async p => {
   await p.waitForFunction(() => document.querySelector('#docViewer').open && !document.querySelector('#dvState').classList.contains('busy'));
@@ -114,8 +115,11 @@ job('First screen: reply to a letter', 'owner dpo head coord teacher', ['submitL
   await p.click('.rp-row >> nth=0');
   must((await p.innerText(WIN)).includes(title), 'Another letter opened.');
   await press(p, 'Upload my own', WIN);
-  await fill(p, WIN);
-  await p.click('#ltActBtn');
+  await p.setInputFiles('#nlFile', LETTER);
+  await p.fill('#nlTo', 'The Director, Shimla');
+  await press(p, 'Next', WIN);
+  await press(p, 'None', WIN);
+  await press(p, 'Send for review', WIN);
   await p.waitForFunction(() => !document.querySelector('#ltDialog').open);
   must(await p.locator('.lt-msg.ok:visible').count(), 'Nothing says that it is sent.');
 });
@@ -208,13 +212,19 @@ const paper = async (p, how) => {
   await p.waitForFunction(() => /^Recorded/.test(document.querySelector('#dvNote').textContent));
   await p.click('#dvBack');
 };
-/** Nobody can open this letter: not its writer, not an Administrator. */
+/** Nobody can open this letter, not even its writer; an Administrator has the unsigned copy. */
 const closed = id => {
   const file = W.run('documentsById_')[id].fileId;
   for (const who of ['coord', 'owner', 'dpo', 'principal']) {
     let said = '';
     try { W.as(who + '@example.com', 'openDocument', [file]); } catch (err) { said = err.message; }
     must(/signed copy has not been uploaded/.test(said), who + ' can open the unsigned letter: ' + said);
+    // “Unsigned copies”: Administrators only.
+    const admin = who === 'owner';
+    must(W.as(who + '@example.com', 'getMyLetters', []).unsignedCopies.some(x => x.docId === id) === admin, who + (admin ? ' does not get' : ' gets') + ' the list of unsigned copies.');
+    let copy = null;
+    try { copy = W.as(who + '@example.com', 'getUnsignedCopy', [id]); } catch (err) { said = err.message; }
+    must(admin ? copy && copy.data && copy.canSave === false : !copy && /Only an Administrator/.test(said), who + (admin ? ' cannot open' : ' can open') + ' the unsigned copy: ' + said);
   }
 };
 /** The question on the screen of "Write new letter", as "3 of 8 Who is ...?". */
@@ -398,7 +408,40 @@ const signedCopy = async (p, id, number) => {
   let said = '';
   try { W.as(writer, 'getUnsignedLetter', [id]); } catch (err) { said = err.message; }
   must(/signed copy of this letter is already here/.test(said), 'It can still be edited.');
+  must(!W.as('owner@example.com', 'getMyLetters', []).unsignedCopies.some(x => x.docId === id), 'It is still in “Unsigned copies”.');
+  const kept = W.run('db_').getSheetByName('Letters To Sign').getDataRange().getValues().find(r => r[0] === id);
+  must(!kept[8] && !kept[9], 'The words of the letter are still kept.');
 };
+job('Unsigned copies: Administrators read a letter before it is signed', 'owner', ['getUnsignedCopy'], async p => {
+  const sheet = () => W.run('db_').getSheetByName('Letters To Sign');
+  const make = title => {
+    const pdf = W.as('coord@example.com', 'makeLetterPdf', [{ kind: W.run('getMyLetters').newKinds[0], to: 'All BEEOs', subject: title, body: 'Sir,\n\nPlease send it.', signature: 'Principal', sender: W.run('getMyLetters').aiSenders[0].name, dated: '2026-01-05' }]);
+    return W.as('coord@example.com', 'recordNewLetter', [{ source: pdf.source, sourceSig: pdf.sourceSig, addressedTo: 'All BEEOs', key: title, answers: '{}' }]).docId;
+  };
+  const letter = make('Copy A'), other = make('Copy B');
+  await p.reload();
+  await documents(p);
+  // Beside each letter in the list, and all of them together in Registers and reports.
+  await p.locator(`[data-lt=unsignedcopy][data-doc="${letter}"]:visible`).first().click();
+  let pdf = await viewed(p);
+  must(pdf.pages > 0 && !pdf.save && !pdf.print, 'The unsigned copy does not open, or can be printed or downloaded.');
+  await p.evaluate(() => window.letterBack());
+  await menu(p, 'Registers and reports');
+  await press(p, /^Unsigned copies \(2\)$/);
+  must(await p.locator('#ltRegList article').count() === 2, 'Not both are in the list.');
+  await p.click(`#ltRegList [data-lt=unsignedcopy][data-doc="${other}"]`);
+  pdf = await viewed(p);
+  must(pdf.pages > 0 && /^Unsigned copy: Copy B/.test(await p.innerText('#dvTitle')), 'The other one does not open.');
+  // The mark is in the letter itself.
+  const layout = W.run('letterLayout_', [JSON.parse(sheet().getRange(2, 10).getValue()).p]);
+  const words = mark => W.run('letterDocxParts_', [layout.o, { line: 1, gap: 10 }, '', mark]).map(x => x.text).join('');
+  must((words('UNSIGNED COPY').match(/UNSIGNED COPY/g) || []).length === 2 && !/UNSIGNED/.test(words()), 'The pages are not marked.');
+  // Made before its words were kept: it says what to do.
+  sheet().getRange(2, 10).setValue('');
+  let said = '';
+  try { W.as('owner@example.com', 'getUnsignedCopy', [letter]); } catch (err) { said = err.message; }
+  must(/Edit letter/.test(said), 'It does not say why it cannot be opened: ' + said);
+});
 /** Up to "Check the letter", in the name of this post. */
 const writtenFrom = async (p, post) => {
   await menu(p, 'New letter');
@@ -476,19 +519,263 @@ job('New letter, question by question, from a file', 'coord deo', ['createNewLet
   await p.locator('#nlBody .first-list button').first().click();
   await press(p, 'Send for review', WIN);
 });
-job('Reply of a coordinator with a letter', 'coord teacher letteronly', ['submitLetterAction'], async p => {
+job('Reply of a coordinator with a letter, form', 'coord teacher letteronly', ['submitLetterAction'], async p => {
   await press(p, /^To do/);
   await press(p, /^Reply$/);
+  await press(p, 'Use the form', WIN);
   await press(p, 'Upload my own', WIN);
   await fill(p, WIN);
   await press(p, 'Send for review', WIN);
 });
-job('Reply of a coordinator without a letter', 'coord teacher', ['submitLetterAction'], async p => {
+job('Reply of a coordinator without a letter, form', 'coord teacher', ['submitLetterAction'], async p => {
   await press(p, /^To do/);
   await press(p, /^Reply$/);
-  await press(p, 'No letter needed', WIN);
+  await press(p, 'Use the form', WIN);
+  await press(p, 'Write action taken report', WIN);
   await fill(p, WIN);
   await press(p, 'Send for review', WIN);
+});
+/** Reply, question by question, as far as "Check the reply"; from: the answer to "Who is the reply from?". */
+const replyWritten = async (p, from, copy) => {
+  await asks(p, '1 of 8 How do you want to reply?');
+  await press(p, 'Write it with AI', WIN);
+  await asks(p, '2 of 8 Who is the reply from?');
+  await press(p, from, WIN);
+  must(await p.locator(PICK + ' [data-group=sender] .lt-tick').isChecked(), 'The sender of the letter is not chosen.');
+  await press(p, 'Add selected recipients', PICK);
+  await press(p, 'None', PICK);
+  await asks(p, '5 of 8 Send a copy of the original letter with the reply?');
+  await press(p, copy ? 'Yes, send a copy' : /^\W*No$/, WIN);
+  await asks(p, '6 of 8 Any attachments or annexures?');
+  if (copy) await p.setInputFiles('#nlEncl', LETTER);
+  await press(p, copy ? 'Next' : 'None', WIN);
+  await asks(p, '7 of 8 What should the reply say?');
+  await p.fill('#aiPoints', 'The information is sent with this letter.');
+  await press(p, 'Write the letter', WIN);
+  await p.waitForSelector('#nlBody .ls-answers');
+  await asks(p, '8 of 8 Check the reply');
+};
+/** Has a letter with a sender given to the coordinator, and opens its reply. */
+const replyOpen = async p => {
+  const id = W.ids.all;
+  W.as('owner@example.com', 'assignLetter', [{ documentId: id, coordinator: 'Co Ordinator', dueDate: W.d(5) }]);
+  await p.reload();
+  await documents(p);
+  await press(p, /^To do/);
+  await p.locator('article:visible', { hasText: 'Date sheet of the annual' }).first().locator('button', { hasText: /^Reply$/ }).click();
+  return () => W.as('coord@example.com', 'getMyLetters', []).items.find(x => x.docId === id && x.assigneeEmail !== 'letteronly@example.com');
+};
+job('Reply, question by question, with AI', 'coord', ['recordReply', 'getUnsignedLetter', 'uploadSignedLetter'], async p => {
+  const item = await replyOpen(p);
+  await replyWritten(p, 'Principal, DIET', true);
+  must(/^Copy of the letter No\. .*\nletter$/.test(await p.evaluate(() => document.querySelector('#aiEncl').value)), 'The copy of the original letter is not among the enclosures.');
+  must(/^Your letter No\. /.test(await p.evaluate(() => document.querySelector('#aiRefLine').value)), 'The number of the letter is not mentioned.');
+  must(!/dispatch number|for approval/i.test(await p.innerText('#nlBody')), 'It speaks of the Dispatch Clerk or the approval.');
+  await paper(p, 'print');
+  const docs = () => W.run('documentsById_'), id = unsigned().pop(), many = Object.keys(docs()).length;
+  // The letter stays with the person; whoever assigned it sees that a reply was made.
+  const seen = () => W.as('owner@example.com', 'getMyLetters', []).items.find(x => x.id === item().id);
+  closed(id);
+  must(item().status === 'Assigned' && item().canAct && item().awaits === id, 'The letter does not stay with the person who replied: ' + item().status);
+  must(seen().history.pop().what === 'Reply made, signed copy awaited' && !seen().canReview, 'The assigner does not see the reply in the history.');
+  must(!JSON.stringify(seen()).includes(docs()[id].fileId), 'The assigner gets a link to the unsigned reply.');
+  must(String(docs()[id].serial).startsWith(docs()[item().docId].serial + '.'), 'The reply is not numbered under its letter: ' + docs()[id].serial);
+  await press(p, /^✕$/, WIN);
+  await p.waitForFunction(() => !document.querySelector('#ltDialog').open);
+  // To do: one card, without Reply; Edit letter brings everything back.
+  await press(p, /^To do/);
+  const card = p.locator('#ltList article:visible', { hasText: 'Date sheet of the annual' }).filter({ hasText: 'signed copy awaited' });
+  must(await card.count() === 1 && await p.locator(`#ltList [data-lt=sign][data-doc="${id}"]`).count() === 1, 'The reply is not on one card in To do.');
+  must(!(await card.locator('button', { hasText: /^Reply$/ }).count()), 'A second reply can be made.');
+  await card.locator('[data-lt=editletter]').click();
+  await p.waitForSelector('#nlBody .ls-answers');
+  await asks(p, '8 of 8 Check the reply');
+  must(/Goes with the reply/.test(await p.innerText('.ls-answers')) && /letter/.test(await p.innerText('.ls-answers')), 'The answers are lost.');
+  await p.fill('#aiSubject', 'Date sheet, corrected');
+  await p.click('[data-change=attach]');
+  await p.locator('.ls-files button').first().click();
+  await press(p, 'None', WIN);
+  await paper(p, 'download');
+  must(unsigned().filter(x => x === id).length === 1 && Object.keys(docs()).length === many - 1, 'The changed reply does not take the place of the one before.');
+  must(docs()[id].title === 'Date sheet, corrected' && seen().history.filter(h => /^Reply made/.test(h.what)).length === 1, 'The history has the reply twice.');
+  must(/Date sheet, corrected/.test(seen().history.pop().note), 'What was done still has the old subject.');
+  await press(p, /^✕$/, WIN);
+  await signedCopy(p, id, '2026/88');
+  must(seen().status === 'Action taken' && seen().canReview && seen().letters[0].url, 'The signed reply does not go to the assigner: ' + seen().status);
+  must(W.as('owner@example.com', 'openDocument', [docs()[id].fileId]).data, 'The assigner cannot open the signed reply.');
+  W.as('owner@example.com', 'reviewLetterAction', [item().id, 'close', '', '']);
+  const lines = W.as('despatch@example.com', 'getMyLetters', []).register.filter(x => x.itemId === item().id);
+  must(lines.length === 1 && lines[0].issued && /88$/.test(lines[0].no), 'The register is wrong after closing: ' + JSON.stringify(lines));
+});
+job('Reply made, signed copy awaited: Pending for the head of the office', 'owner dpo principal bpo head', [], async (p, c, who) => {
+  const O = 'owner@example.com', pdf = fs.readFileSync(LETTER).toString('base64'), file = { data: pdf, fileName: 'l.pdf', mimeType: 'application/pdf' };
+  // The letter, its head and who has it for action: in DIET, in a block office or in a school.
+  let writer = 'coord', by = O, name = 'Co Ordinator', key = 'Co Ordinator', id = W.ids.priv;
+  if (who === 'bpo') {
+    W.as(O, 'addPerson', ['blockclerk@example.com', 'BPOs', 'Block Clerk', 'Tissa', { designation: 'Clerk', mobile: '9811198199' }]);
+    writer = 'blockclerk'; by = 'bpo@example.com'; name = 'Block Clerk'; key = 'blockclerk@example.com';
+  }
+  if (who === 'head') { writer = 'teacher'; by = 'head@example.com'; name = 'School Teacher'; key = 'teacher@example.com'; }
+  const title = 'Letter for a signed reply';
+  W.as(by, by === O ? 'saveDocument' : 'saveOfficeDocument', [Object.assign({ office: 1, title: title, category: W.run('getCategories_')[0], visibility: by === O ? 'All users' : 'Private', status: 'Published',
+    issueDate: W.d(-3), sender: 'The Director', addressedTo: 'Office' }, by === O ? {} : { privacy: { who: 'staff' } }, file)]);
+  const docs = () => W.run('documentsById_');
+  id = Object.values(docs()).find(d => d.title === title).id;
+  W.as(by, 'assignLetter', [{ documentId: id, coordinator: key, dueDate: W.d(5) }]);
+  const item = () => W.as(writer + '@example.com', 'getMyLetters', []).items.find(x => x.docId === id);
+  const all = ['owner', 'dpo', 'principal', 'bpo', 'beeo', 'head', 'nohead', 'staff'];
+  const sees = () => all.filter(x => JSON.stringify([W.as(x + '@example.com', 'getMyLetters', []), W.as(x + '@example.com', 'getMembersPageData', [])]).includes(title)).join();
+  const before = sees();
+  // The page lets only DIET write its replies here (its letterheads); the status is the same for every office.
+  const made = W.as(writer + '@example.com', 'makeLetterPdf', [{ itemId: by === O ? item().id : '', kind: 'Reply to the sender', to: 'The Director', subject: 'The signed reply 55', body: 'Sir,\n\nSent.', signature: 'Principal',
+    sender: 'Principal, DIET Chamba', language: 'English', dated: W.d(0), priority: 'Ordinary' }]);
+  const reply = W.as(writer + '@example.com', 'recordReply', [{ itemId: item().id, note: 'Reply written.', source: made.source, sourceSig: made.sourceSig, key: 'k1', addressedTo: 'The Director', answers: '{}' }]).docId;
+  must(sees() === before, 'Someone sees a letter that they could not see before: ' + before + ' | ' + sees());
+  const lines = async view => {
+    if (!(await p.locator(`#ltBar [data-ltview=${view}]`).count())) return '';   // no letter has this status
+    await p.click(`#ltBar [data-ltview=${view}]`);
+    const cards = p.locator('#ltList article', { hasText: title });
+    const count = Number((await p.innerText(`#ltBar [data-ltview=${view}]`)).match(/\((\d+)\)/)[1]);
+    must(count === await p.locator('#ltList article').count(), 'The number on ' + view + ' is wrong.');
+    return (await cards.locator('.lt-status').allInnerTexts()).join(' / ');
+  };
+  const open = async () => { await p.reload(); await documents(p); };
+  await open();
+  const text = await lines('pending');
+  must(text.startsWith('Pending with ' + name + ' · signed copy awaited · due'), 'It is not shown as pending: ' + text);
+  must(!(await lines('review')) && !(await lines('done')), 'It is also under another button.');
+  // Past its due date: overdue, like every pending letter.
+  const sh = W.run('lettersSheet_'), row = W.run('readLetterItems_').find(x => String(x.r[0]) === item().id).row;
+  sh.getRange(row, sh.getDataRange().getValues()[0].indexOf('Due Date') + 1).setValue(new Date(Date.now() - 3 * 864e5));
+  await open();
+  must(/Pending with .* · Overdue$/.test(await lines('pending')), 'It is not overdue.');
+  if (who === 'owner' || who === 'dpo') {
+    await menu(p, 'Registers');
+    await press(p, /^Overdue/);
+    must(/signed copy awaited/.test(await p.locator('#ltRegList article', { hasText: title }).first().innerText()), 'Registers and reports do not show it as overdue.');
+    await menu(p, 'Documents and letters');
+  }
+  // The signed copy and the number are here: no longer pending.
+  W.as(writer + '@example.com', 'uploadSignedLetter', [{ documentId: reply, file: file, despatchNo: '955', issuedOn: '2026-12-01' }]);
+  await open();
+  must(!(await lines('pending')) && /review/i.test(await lines('review')), 'It is still pending after the signed copy.');
+});
+job('Reply from me: no letterhead, no number', 'coord', ['recordReply', 'uploadSignedLetter'], async p => {
+  const item = await replyOpen(p);
+  await replyWritten(p, 'From me (Co Ordinator, Lecturer');
+  must(!(await p.locator('[data-of=aiRef]').count()), 'It asks for a number.');
+  await paper(p, 'download');
+  const doc = unsigned().pop();
+  await press(p, /^✕$/, WIN);
+  must(item().status === 'Assigned', 'It does not wait for the signed copy.');
+  await signedCopy(p, doc, '');
+  const id = item().id;
+  must(item().status === 'Action taken', 'The signed reply does not go to the assigner.');
+  W.as('owner@example.com', 'reviewLetterAction', [id, 'close', '', '']);
+  const after = W.as('owner@example.com', 'getMyLetters', []);
+  must(!after.items.find(x => x.id === id).despatch.length && !after.register.some(x => x.itemId === id), 'It waits for a despatch number.');
+});
+job('Reply of the office, printed: one item, taken back, given to someone else', 'owner', ['recordReply'], async p => {
+  W.as('owner@example.com', 'saveDocument', [{ title: 'Letter for the office', category: W.run('getCategories_')[0], data: fs.readFileSync(LETTER).toString('base64'), fileName: 'l.pdf',
+    mimeType: 'application/pdf', visibility: 'Private', status: 'Published', issueDate: W.d(-3), sender: 'The Director', addressedTo: 'Principal' }]);
+  const doc = Object.values(W.run('documentsById_')).find(d => d.title === 'Letter for the office').id;
+  const reply = () => p.locator('article:visible', { hasText: 'Letter for the office' }).first().locator('button', { hasText: /^\W*Reply$/ }).click();
+  await p.reload();
+  await documents(p);
+  await reply();
+  await replyWritten(p, 'Principal, DIET');
+  await paper(p, 'print');
+  const id = unsigned().pop(), mine = () => W.as('owner@example.com', 'getMyLetters', []).items.filter(x => x.docId === doc && x.mine);
+  must(mine().length === 1 && mine()[0].awaits === id, 'The reply of the office has no item.');
+  const other = W.as('principal@example.com', 'getMembersPageData', []);
+  must(/"awaits":true/.test(JSON.stringify(other)), 'The other head of the office does not see that the letter is pending.');
+  await p.fill('#aiSubject', 'Second version');
+  await paper(p, 'print');
+  must(mine().length === 1 && unsigned().length === 1, 'Printing again starts another reply.');
+  await press(p, /^✕$/, WIN);
+  await p.waitForFunction(() => !document.querySelector('#ltDialog').open);
+  // Reply again on the document: it says that a reply is made.
+  await menu(p, 'Documents and letters');
+  await reply();
+  must(/signed copy is awaited/.test(await p.innerText(WIN)) && await p.locator(WIN + ' [data-lt=editletter]').count() === 1, 'A second reply can be started.');
+  await press(p, 'Cancel', WIN);
+  // Given to someone else meanwhile: the signed copy is only added to the history.
+  W.run('withScriptLock_', [() => { const x = W.run('readLetterItems_').find(y => String(y.r[0]) === mine()[0].id), sh = W.run('lettersSheet_');
+    sh.getRange(x.row, sh.getDataRange().getValues()[0].indexOf('Assignee Email') + 1).setValue('coord@example.com'); }]);
+  const file = { data: fs.readFileSync(LETTER).toString('base64'), fileName: 'signed.pdf', mimeType: 'application/pdf' };
+  W.as('owner@example.com', 'uploadSignedLetter', [{ documentId: id, file: file, despatchNo: '901', issuedOn: '2026-12-01' }]);
+  const now = W.run('readLetterItems_').find(x => String(x.r.join()).includes(id));
+  must(now.r.includes('Assigned') && /Signed copy of the reply uploaded/.test(now.r.join()), 'A letter given to someone else is reported as done.');
+});
+job('Reply, question by question, from a file; the answers stay', 'coord teacher owner head', ['submitLetterAction'], async (p, c, who) => {
+  if (/coord|teacher/.test(who)) await press(p, /^To do/);
+  await press(p, /^\W*Reply$/);
+  await press(p, 'Upload my own', WIN);
+  await p.setInputFiles('#nlFile', LETTER);
+  await asks(p, '3 of 5 Who is the letter addressed to?');
+  await p.fill('#nlTo', 'The Director, Shimla');
+  await press(p, 'Next', WIN);
+  await press(p, 'None', WIN);
+  must(/The Director, Shimla/.test(await p.inputValue('#ltActNote')), 'What was done is not filled in.');
+  await p.evaluate(() => window.letterBack());
+  await p.evaluate(() => window.letterBack());
+  must(await p.inputValue('#nlTo') === 'The Director, Shimla', 'The address is forgotten.');
+  await press(p, 'Next', WIN);
+  await p.setInputFiles('#nlEncl', LETTER);
+  await press(p, 'Next', WIN);
+  await press(p, 'Send for review', WIN);
+  await p.waitForFunction(() => !document.querySelector('#ltDialog').open);
+});
+job('Late reply without a letter: asks why', 'coord', ['submitLetterAction'], async p => {
+  const item = await replyOpen(p), sh = W.run('lettersSheet_'), row = W.run('readLetterItems_').find(x => String(x.r[0]) === item().id).row;
+  sh.getRange(row, sh.getDataRange().getValues()[0].indexOf('Due Date') + 1).setValue(new Date(Date.now() - 3 * 864e5));
+  await p.reload();
+  await documents(p);
+  await press(p, /^To do/);
+  await p.locator('article:visible', { hasText: 'Date sheet of the annual' }).first().locator('button', { hasText: /^Reply$/ }).click();
+  await press(p, 'Write action taken report', WIN);
+  await asks(p, '2 of 5 Why is the reply late?');
+  await press(p, 'Next', WIN);
+  must(/reason/.test(await p.innerText('#ltDlgMsg')), 'It goes on without the reason.');
+  await p.fill('#ltDelay', 'The data came late.');
+  await press(p, 'Next', WIN);
+  await asks(p, '3 of 5 Write action taken report');
+  await press(p, 'Next', WIN);
+  must(/what action/.test(await p.innerText('#ltDlgMsg')), 'It goes on without a word.');
+  await p.fill('#ltActNote', 'Sent by email.');
+  await press(p, 'Next', WIN);
+  await p.setInputFiles('#nlEncl', LETTER);
+  await press(p, 'Next', WIN);
+  await asks(p, '5 of 5 Check the report');
+  await press(p, 'Send report for review', WIN);
+  await p.waitForFunction(() => !document.querySelector('#ltDialog').open);
+});
+job('Attachments of a reply and of a report: the right people open them, no despatch number', 'coord', [], async () => {
+  const pdf = fs.readFileSync(LETTER).toString('base64'), file = { data: pdf, fileName: 'list.pdf', mimeType: 'application/pdf' };
+  const docs = () => W.run('documentsById_');
+  const give = title => {
+    W.as('dpo@example.com', 'saveOfficeDocument', [{ office: 1, title: title, category: W.run('getCategories_')[0], data: pdf, fileName: 'l.pdf', mimeType: 'application/pdf',
+      visibility: 'All users', status: 'Published', issueDate: W.d(-3), sender: 'The Director', addressedTo: 'DPO' }]);
+    const id = Object.values(docs()).find(d => d.title === title).id;
+    W.as('dpo@example.com', 'assignLetter', [{ documentId: id, coordinator: 'Co Ordinator', dueDate: W.d(5) }]);
+    return W.as('coord@example.com', 'getMyLetters', []).items.find(x => x.docId === id).id;
+  };
+  const opens = (who, d) => { try { W.as(who, 'openDocument', [d.fileId]); return true; } catch (err) { return false; } };
+  const one = give('Letter for a report');
+  W.as('coord@example.com', 'submitLetterAction', [{ itemId: one, note: 'Done in all blocks.', noFile: true, attachments: [Object.assign({ title: 'List of blocks' }, file)] }]);
+  const list = Object.values(docs()).find(d => d.title === 'List of blocks');
+  must(list && list.visibility === 'Private', 'The attachment is not saved as a private document.');
+  must(opens('dpo@example.com', list) && opens('coord@example.com', list), 'The reviewer or the writer cannot open the attachment of the report.');
+  must(!opens('teacher@example.com', list) && !opens('staff@example.com', list), 'Others can open the attachment of the report.');
+  W.as('dpo@example.com', 'reviewLetterAction', [one, 'close', '', '']);
+  must(!W.run('despatchByDoc_')[list.id], 'The attachment waits for a despatch number.');
+  const two = give('Letter for a reply');
+  const res = W.as('coord@example.com', 'submitLetterAction', [{ itemId: two, note: 'Reply written.', files: [Object.assign({ kind: 'Reply to the sender', addressedTo: 'The Director' }, file)] }]);
+  W.as('coord@example.com', 'addEnclosure', [Object.assign({ parentId: res.docIds[0], title: 'Annexure of the reply' }, file)]);
+  const annex = Object.values(docs()).find(d => d.title === 'Annexure of the reply');
+  must(annex.enclosureOf === res.docIds[0], 'The attachment does not go with the reply.');
+  must(opens('dpo@example.com', annex), 'The reviewer cannot open the attachment of the reply.');
+  must(!opens('teacher@example.com', annex) && !opens('staff@example.com', annex), 'Others can open the attachment of the reply.');
 });
 job('Problem on receipt', 'coord teacher', [], async (p, c) => {
   await press(p, /^To do/);
@@ -622,8 +909,9 @@ job('Assign a letter', 'owner publisher dpo principal head', ['assignLetter'], a
   await p.locator('#ltAsgWho').evaluate(s => (s.selectedIndex = s.options.length - 1));
   await press(p, /^Assign$/, WIN);
 });
-job('Reply to a letter', 'owner dpo principal head', ['submitLetterAction'], async p => {
+job('Reply to a letter, form', 'owner dpo principal head', ['submitLetterAction'], async p => {
   await press(p, /^\W*Reply$/);
+  await press(p, 'Use the form', WIN);
   await press(p, 'Upload my own', WIN);
   await fill(p, WIN);
   await press(p, 'Send reply', WIN);
@@ -994,9 +1282,11 @@ job('One Reply on a letter that is also with the person', 'principal dpo', ['sub
   const one = p.locator('#ltList article', { hasText: 'UTILISATION' });
   must(await one.locator('button', { hasText: /^Reply$/ }).count() === 1, 'Not one Reply in To do.');
   await one.locator('button', { hasText: /^Reply$/ }).click();
-  await press(p, 'No letter needed', WIN);
+  await press(p, 'Write action taken report', WIN);
   await fill(p, WIN);
-  await p.click('#ltActBtn');
+  await press(p, 'Next', WIN);
+  await press(p, 'None', WIN);
+  await press(p, 'Send report for review', WIN);
   await p.waitForFunction(() => !document.querySelector('#ltDialog').open);
   const mine = W.as(who + '@example.com', 'getMyLetters', []).items.filter(i => i.mine && /UTILISATION/.test(i.title));
   must(mine.length === 1 && mine[0].status === 'Action taken', 'The reply did not go to the assigned letter: ' + mine.map(i => i.status));

@@ -169,15 +169,17 @@ function attachAssignments_(documents) {
     readLetterItems_().forEach(function(x) {
       const r = x.r;
       const done = isDoneStatus_(r[LC['Status']]);
-      if (!(done || isAssignment_(r)) || by.office !== itemOffice_(r)) return;
+      // Also a reply of the office itself, while its signed copy is awaited: the letter is not done (user, 27 Dec 2026).
+      const awaits = !!awaitedReply_(r);
+      if (!(done || awaits || isAssignment_(r)) || by.office !== itemOffice_(r)) return;
       if (by.mode === 'school' && !by.any && normaliseEmail_(r[LC['Assigned By']]) !== me.email) return;
       const id = String(r[LC['Document ID']]);
       const lists = byDoc[id] = byDoc[id] || { assigned: [], finished: [] };
       lists[done ? 'finished' : 'assigned'].push({ id: String(r[LC['ID']]),
-        coordinator: String(r[LC['Assignee Name']] || r[LC['Assignee Email']]), status: String(r[LC['Status']]),
+        coordinator: String(r[LC['Assignee Name']] || r[LC['Assignee Email']]), status: String(r[LC['Status']]), awaits: awaits,
         due: formatDay_(toDate_(r[LC['Due Date']])), overdue: isOverdue_(r), canReassign: canReassign_(r, me),
         // Approved, but a letter written on it is not issued yet: only by when, not which letter.
-        toIssue: done ? despatchForItem_(r, {}, me).filter(function(x) { return !x.issued; })
+        toIssue: done ? despatchForItem_(r, {}, me).filter(function(x) { return !x.issued && !x.unsigned; })
           .map(function(x) { return { issueBy: x.issueBy, late: x.late }; }) : [] });
     });
     documents.forEach(function(d) {
