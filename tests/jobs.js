@@ -516,9 +516,41 @@ job('Registers and reports: the DPO looks', 'dpo', [], async (p, c) => {
   }
 });
 job('Letter lists: each card shows its own letter only', 'owner', [], async p => {
-  await press(p, /^Assigned by me/);
-  const cards = await p.locator('#ltList article').allInnerTexts();
-  must(cards.length > 2 && !cards.some(t => /📌/.test(t)), 'A card names the people of other letters.');
+  await press(p, /^Pending with staff/);
+  const cards = await p.locator('#ltList article .lt-status').count();
+  must(cards > 1 && cards === await p.locator('#ltList article').count(), 'A card names the people of other letters.');
+});
+job('The buttons tell the status of every letter', 'owner publisher dpo principal head coord teacher staff', [], async (p, c, who) => {
+  const read = () => p.evaluate(() => Object.fromEntries([...document.querySelectorAll('#ltBar button')].map(b => [b.dataset.ltview, Number(b.textContent.match(/\((\d+)\)$/)[1])])));
+  const n = await read();
+  if (who === 'staff') { must(!('free' in n) && !('pending' in n), 'Someone who has no letters has status buttons.'); return; }
+  must(!/by me/.test(await p.innerText('#ltBar')), 'A button still goes by who assigned the letter.');
+  must(('free' in n) === !/coord|teacher/.test(who), 'Not assigned is for people who assign.');
+  for (const [k, words] of [['pending', /^(Pending with|Returned to) (?!you)/], ['review', /^(To review|Under review|To reassign)/], ['issue', /^To issue/], ['done', /^Done/]]) {
+    if (!(k in n)) continue;
+    await p.click(`#ltBar [data-ltview=${k}]`);
+    const lines = await p.locator('#ltList article').evaluateAll(all => all.map(a => a.querySelector('.lt-status').innerText));
+    must(lines.length === n[k] && lines.every(t => words.test(t)), k + ' (' + n[k] + '): ' + lines);
+  }
+  if ('free' in n) {
+    await p.click('#ltBar [data-ltview=free]');
+    const shown = Number((await p.locator('#count,#manageCount').innerText()).match(/\d+/)[0]);
+    const cards = await p.locator('#docRows article,#docs article').allInnerTexts();
+    must(shown === n.free && cards.every(t => /Not assigned/.test(t)), 'Not assigned (' + n.free + ') shows ' + shown);
+    await p.click('#ltBar [data-ltview=docs]');
+    must(Number((await p.locator('#count,#manageCount').innerText()).match(/\d+/)[0]) === n.docs, 'All documents does not show all again.');
+  }
+});
+job('Assigned by one, seen by the other', 'dpo owner', [], async (p, c, who) => {
+  // The owner's letter for the DPO, and the DPO's for the owner.
+  W.as(who === 'dpo' ? 'owner@example.com' : 'dpo@example.com', 'assignLetter', [{ documentId: W.ids.long, coordinator: 'Letter Only', dueDate: W.d(3), note: '' }]);
+  await p.reload();
+  await p.waitForSelector('#ltBar button');
+  await press(p, /^Pending with staff/);
+  const one = p.locator('#ltList article', { has: p.locator('.lt-status', { hasText: 'Pending with Letter Only' }) }).filter({ hasText: 'UTILISATION' });
+  must(await one.count() === 1, 'The letter is not shown.');
+  await one.getByRole('button', { name: 'Reassign' }).click();
+  must((await p.locator('#ltRemItem').innerText()).includes('Letter Only'), 'Reassign has another letter.');
 });
 job('Registers and reports: not for others', 'head coord teacher staff', [], async p => {
   must(await p.evaluate(() => document.querySelector('#tabs [data-registers]').hidden), 'The menu is shown.');

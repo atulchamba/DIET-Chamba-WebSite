@@ -551,6 +551,7 @@ function itemForClient_(r, docs, me) {
     isNew: String(r[LC['Assignee Type']]) === LETTERS.NEW_LETTER_TYPE,
     enclosures: allEnclosures_(docs, me.email)[String(r[LC['Document ID']])] || [],
     isSchool: isSchoolItem_(r),
+    ownDoc: !!doc.office && doc.office === itemOffice_(r),   // assigned in the office the document belongs to
     mine: assignee === me.email,
     canAct: (assignee === me.email || me.isAdmin) && isOpenStatus_(r[LC['Status']]),
     canReview: (sender === me.email || me.isAdmin) && String(r[LC['Status']]) === LETTERS.WAITING_REVIEW,

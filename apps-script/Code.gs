@@ -481,7 +481,7 @@ function sendLetterOn_(ctx, payload, d, to, blob) {
 
   // Email the document to its coordinator when the person uploading left the box ticked. A
   // Publisher or Administrator also sends it to them for action (user, 21 Dec 2026), so it shows
-  // in the coordinator's To do and the uploader's Assigned by me (Letters.gs).
+  // in the coordinator's To do and the uploader's Pending with staff (Letters.gs).
   let mailNote = '';
   if (payload.emailCoordinator === true && ctx.role !== 'Uploader' && to.name &&
       isValidEmail_(normaliseEmail_(to.email)) && normaliseEmail_(to.email) !== normaliseEmail_(ctx.email)) {

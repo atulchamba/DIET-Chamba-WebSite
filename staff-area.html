@@ -637,12 +637,14 @@ dialog.msgbox p,#errorDialog p{margin:0 0 var(--s-4)}
 .lt-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:var(--s-4)}
 .lt-card.lt-late{border-left:3px solid var(--danger-600)}
 .lt-meta{color:var(--n-500);font-size:var(--fs-sm);margin:3px 0;line-height:1.5}
+.lt-status{margin:var(--s-2) 0;padding:6px var(--s-3);border-left:3px solid currentColor;border-radius:var(--r-sm);font-size:var(--fs-sm);font-weight:600;line-height:1.45;overflow-wrap:anywhere;background:var(--n-100);color:var(--n-700)}
+.lt-status.pending,.lt-status.back{background:var(--warning-50);color:var(--warning-700)}
+.lt-status.review{background:var(--info-50);color:var(--info-700)}
+.lt-status.issue{background:var(--primary-50);color:var(--primary-700)}
+.lt-status.done{background:var(--success-50);color:var(--success-700)}
+.lt-status.late{background:var(--danger-50);color:var(--danger-700)}
 .lt-pill{display:inline-flex;align-items:center;height:22px;padding:0 var(--s-2);border-radius:var(--r-sm);background:var(--primary-50);color:var(--primary-700);font-size:var(--fs-xs);font-weight:600;line-height:1;white-space:nowrap}
 .lt-pill.Assigned,.lt-pill.chk{background:var(--warning-50);color:var(--warning-700)}
-.lt-pill.Returned,.lt-pill.Not{background:var(--danger-50);color:var(--danger-700)}
-.lt-pill.Action{background:var(--info-50);color:var(--info-700)}
-.lt-pill.Closed{background:var(--success-50);color:var(--success-700)}
-.lt-pill.No,.lt-pill.Unassigned{background:var(--n-100);color:var(--n-600)}
 .lt-pill.late{background:var(--fill-danger);color:#fff}
 .lt-pill.chk{box-shadow:inset 0 0 0 1px var(--warning-200)}
 .lt-pill.prio{background:var(--n-0);color:var(--danger-600);box-shadow:inset 0 0 0 1px var(--danger-200);text-transform:uppercase;letter-spacing:.03em}
@@ -1405,7 +1407,7 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
       <div class="field" id="actionDueField" hidden>
         <label for="actionDue">Action due by</label>
         <input type="date" id="actionDue">
-        <span class="note">The letter is also sent to the coordinator for action, so it shows in their To do and your Assigned by me.</span>
+        <span class="note">The letter is also sent to the coordinator for action, so it shows in their To do and your Pending with staff.</span>
       </div>
       <div class="field" id="actionPrioField" hidden>
         <label for="actionPrio">Priority</label>
@@ -2576,9 +2578,9 @@ window.NoInternet = {
 };
 
 // What the document lists show and offer for a letter (Manage documents, Staff area): who it is with,
-// Assign or Reassign, and Reply. open, own, ownButtons, start, bar and withLetters are set below, once the page has loaded.
+// Assign or Reassign, and Reply. open, html, shows, ownButtons, start, bar and withLetters are set below, once the page has loaded.
 window.LetterActions = {
-  own: () => [], ownButtons: () => [], bar: () => {}, retry: () => {}, withLetters: docs => docs,
+  ownButtons: () => [], bar: () => {}, retry: () => {}, withLetters: docs => docs, html: () => '', shows: () => () => true, empty: () => '',
   /**
    * Draws a list again and leaves every box ("View action history", "Enclosures") and every long
    * text the person opened as it was. Used by the document lists of both pages too.
@@ -2597,16 +2599,9 @@ window.LetterActions = {
     if (texts.size) list.querySelectorAll('h3,.desc,.facts dd').forEach(t => { if (texts.has(boxKey(t))) t.classList.add('shown'); });
   },
   start: v => { LetterActions.first = v; },   // asked for before the script below has run
-  // The lines of one document: the person's own work on it first, then who else has it.
-  html: (d, list) => {
-    const own = LetterActions.own(d);
-    return LetterActions.withHtml(own.concat((list || []).filter(x => !own.some(o => o.id === x.id))));
-  },
-  // "With <name> · due ..." lines, and the buttons of one document. Once a letter is with someone
+  // The buttons of one document. Once a letter is with someone
   // there is no Assign, only Reassign (until action is reported). Reply is always there; an office
   // reply takes the letter off the coordinator (user, 25 Dec 2026; unassignForReply_, Assign.gs).
-  withHtml: list => (list || []).map(x => `<div class="lt-meta">📌 With <strong>${esc(x.coordinator)}</strong> · ${esc(x.status)} · due ${esc(x.due)}${
-    x.overdue ? ' · <span style="color:var(--danger-600)">overdue</span>' : ''}</div>`).join(''),
   // A letter still waiting for approval has none of these (user, 27 Dec 2026).
   buttons: (d, list) => d.waiting ? [] : (!(list || []).length ? [['assign', 'Assign']] : list.some(x => x.canReassign) ? [['reassign', 'Reassign']] : [])
     .concat([['reply', 'Reply']])
@@ -2616,7 +2611,7 @@ window.LetterActions = {
 // Runs once the page's own script (staffRun, esc) has loaded.
 document.addEventListener('DOMContentLoaded', function() {
   let data = null;
-  let view = LetterActions.first || 'docs';   // the button pressed on the first page: docs, todo, review, issue, assigned or done
+  let view = LetterActions.first || 'docs';   // the button pressed on the first page: docs, todo, free (Not assigned), pending, review, issue or done
   let reg = '';         // the one pressed in Registers and reports: all, overdue, people, diary or register
   let docsByLabel = {};
   const $ = id => document.getElementById(id);
@@ -2665,6 +2660,7 @@ document.addEventListener('DOMContentLoaded', function() {
       if (quiet && busy()) return;   // the person started something meanwhile: the next check reads again
       if (!data) msg('');   // an earlier try may have failed
       data = d;
+      memo = null;
       if (quiet) { LetterActions.keepOpen($('ltList'), () => LetterActions.keepOpen($('ltRegList'), render)); } else render();
       showOnDocuments();
       if (after) after();
@@ -2695,17 +2691,56 @@ document.addEventListener('DOMContentLoaded', function() {
     load(null, true);
   });
 
-  function byId(id) { return (data.items || []).find(i => i.id === id); }
+  function byId(id) { return (data.items || []).concat(officeItems()).find(i => i.id === id); }
+
+  // The status of a letter is what matters, not who assigned it (user, 27 Dec 2026). Each assigned
+  // letter has one: pending, review, issue or done. A letter nobody has been given is Not assigned.
+  const open = i => i.status === 'Assigned' || i.status === 'Returned';
+  const isDone = i => /^(Closed|Unassigned)$/.test(i.status);
+  const unissued = i => i.toIssue || (i.despatch || []).filter(d => !d.issued);
+  const statusOf = i => open(i) ? 'pending' : unissued(i).length && (i.mine || isDone(i)) ? 'issue' : isDone(i) ? 'done' : 'review';
+  // What another head of the same office assigned, or closed: the page's list says who has it (d.assigned
+  // and d.finished, Assign.gs), and the person has nothing more of it.
+  function officeItems() {
+    const known = new Set((data.items || []).map(i => i.id));
+    const out = [];
+    LetterPage.docs().forEach(d => (d.assigned || []).concat(d.finished || []).forEach(x => {
+      if (known.has(x.id)) return;
+      const due = new Date(x.due || '');
+      out.push({ id: x.id, docId: d.id, title: d.title, reference: d.referenceNumber, category: d.category, sender: d.sender, serial: d.serial,
+        docUrl: d.viewUrl, assigneeName: x.coordinator, status: x.status, due: x.due, overdue: x.overdue, canReassign: x.canReassign, toIssue: x.toIssue,
+        dueIso: isNaN(due) ? '' : due.getFullYear() + '-' + String(due.getMonth() + 1).padStart(2, '0') + '-' + String(due.getDate()).padStart(2, '0'),
+        uploadedBy: d.uploadedBy, uploaderEmail: d.uploaderEmail, uploadedAt: d.uploadedAt, history: [] });
+    }));
+    return out;
+  }
+  // The letters whose status the first page tells: the person's own work, what they assigned, and
+  // every other letter of their office that they may see. A school's own letter goes by its school.
+  // Worked out once for each drawing, which asks for every card.
+  let memo = null;
+  function counted() {
+    if (!memo) { memo = countNow(); queueMicrotask(() => { memo = null; }); }
+    return memo;
+  }
+  function countNow() {
+    const items = (data.items || []).filter(i => i.mine || i.canReview || i.canRemark || i.assignedBy === data.email ||
+      ((!i.isSchool || i.ownDoc) && i.docUrl)).concat(officeItems());
+    // Taken off someone because the office replied: the reply tells the status.
+    const others = new Set(items.filter(i => i.status !== 'Unassigned').map(i => i.docId));
+    return items.filter(i => i.status !== 'Unassigned' || !others.has(i.docId));
+  }
 
   function lists() {
     const items = data.items || [];
-    const open = i => i.status === 'Assigned' || i.status === 'Returned';
+    const now = counted();
+    const at = s => now.filter(i => statusOf(i) === s);
     return {
       todo: items.filter(i => i.mine && open(i)),
-      review: items.filter(i => i.canReview || i.canRemark),
-      assigned: items.filter(i => i.assignedBy === data.email && !i.mine),
-      done: items.filter(i => i.mine && !open(i)),
-      issue: items.filter(i => (i.mine || data.isManager) && (i.despatch || []).some(d => !d.issued)),
+      mineToReview: items.filter(i => i.canReview || i.canRemark),
+      pending: at('pending').filter(i => !i.mine),
+      review: at('review'),
+      issue: at('issue'),
+      done: at('done'),
       all: items,
       overdue: items.filter(i => i.overdue)
     };
@@ -2717,37 +2752,39 @@ document.addEventListener('DOMContentLoaded', function() {
   const sorted = list => list.slice().sort((a, b) => (b.overdue - a.overdue) || (rank(a) - rank(b)) || String(a.dueIso).localeCompare(String(b.dueIso)));
 
   function render() {
-    // All documents is the page's own list; every other button shows letters in its place.
-    $('ltView').hidden = view === 'docs';
-    $('docsView').hidden = view !== 'docs';
-    if (!data) { if (view !== 'docs' && !$('ltList').innerHTML) $('ltList').innerHTML = '<div class="lt-empty">Loading letters…</div>'; return; }
+    // All documents and Not assigned are the page's own list; every other button shows letters in its place.
+    const page = view === 'docs' || view === 'free';
+    $('ltView').hidden = page;
+    $('docsView').hidden = !page;
+    if (!data) { if (!page && !$('ltList').innerHTML) $('ltList').innerHTML = '<div class="lt-empty">Loading letters…</div>'; return; }
     const L = lists();
     const jobs = clerkJobs();
     const todo = L.todo.length + jobs.length;
     const toIssue = L.issue.filter(i => i.mine).length;
-    const pending = todo + L.review.length + toIssue;
+    const review = L.mineToReview.length;
+    const pending = todo + review + toIssue;
     renderBar(L, todo);
 
     // The line on top of All documents: what is waiting, each part a button that shows it.
     const late = L.todo.filter(i => i.overdue).length + jobs.filter(d => d.job === 'despatch' && d.late).length;
     const parts = [];
     if (todo) parts.push(['todo', many(todo, 'letter needs', 'letters need') + ' your action' + (late ? ' (' + late + ' overdue)' : '')]);
-    if (L.review.length) parts.push(['review', many(L.review.length, 'letter waits', 'letters wait') + ' for your review']);
+    if (review) parts.push(['review', many(review, 'letter waits', 'letters wait') + ' for your review']);
     if (toIssue) parts.push(['issue', many(toIssue, 'letter', 'letters') + ' to issue']);
     $('ltWaiting').hidden = view !== 'docs' || !parts.length;
     $('ltWaiting').innerHTML = parts.map(([k, text]) => `<button type="button" data-ltview="${k}">${text}</button>`).join('');
 
     // The count stands at Documents and letters in the menu, and at Home on a phone.
-    setMenuCount(document.querySelector('#tabs [data-home]'), pending, pending ? todo + ' to act on, ' + L.review.length + ' to review, ' + toIssue + ' to issue' : '');
+    setMenuCount(document.querySelector('#tabs [data-home]'), pending, pending ? todo + ' to act on, ' + review + ' to review, ' + toIssue + ' to issue' : '');
 
     if (data.isManager) fillAssignForm();
-    $('ltTrack').hidden = !data.isManager || view !== 'assigned';
-    if (view !== 'docs') {
+    $('ltTrack').hidden = !data.isManager || view !== 'pending';
+    if (!page) {
       const list = sorted(L[view] || []);
       const extra = view === 'todo' ? jobs.map(clerkCard).join('') : '';
       $('ltList').innerHTML = list.length || extra ? extra + list.map(i => card(i)).join('')
-        : '<div class="lt-empty">' + ({ todo: 'Nothing waiting for your action.', review: 'Nothing waiting for your review.',
-          assigned: 'You have not assigned any letters.', done: 'Nothing here yet.', issue: 'Nothing waiting to be issued.' }[view] || 'Nothing here.') + '</div>';
+        : '<div class="lt-empty">' + ({ todo: 'Nothing waiting for your action.', pending: 'No letter is pending with staff.',
+          review: 'Nothing waiting for review.', done: 'Nothing here yet.', issue: 'Nothing waiting to be issued.' }[view] || 'Nothing here.') + '</div>';
     }
     renderRegisters(L);
   }
@@ -2755,9 +2792,11 @@ document.addEventListener('DOMContentLoaded', function() {
   // Only the buttons a person can use. Someone who has never had a letter, and cannot assign one, has none.
   function renderBar(L, todo) {
     const assigns = data.isManager || !!data.assign;
+    const free = data.assign ? LetterPage.docs().filter(freeTest()).length : 0;
     const chips = [['docs', 'All documents', LetterPage.count(), true], ['todo', 'To do', todo, true],
-      ['review', 'To review', L.review.length, assigns], ['issue', 'To issue', L.issue.length, false],
-      ['assigned', 'Assigned by me', L.assigned.length, assigns], ['done', 'Done', L.done.length, L.todo.length > 0]]
+      ['free', 'Not assigned', free, !!data.assign], ['pending', 'Pending with staff', L.pending.length, assigns],
+      ['review', assigns ? 'To review' : 'Under review', L.review.length, assigns],
+      ['issue', 'To issue', L.issue.length, false], ['done', 'Done', L.done.length, L.todo.length > 0]]
       .filter(([k, , n, always]) => always || n || k === view);
     $('ltBar').hidden = chips.length < 3 && !todo && view === 'docs';
     $('ltBar').innerHTML = chips.map(([k, label, n]) => chip('ltview', k, label + ' (' + n + ')', view === k)).join('');
@@ -2786,15 +2825,34 @@ document.addEventListener('DOMContentLoaded', function() {
 
   function setView(v) {
     if (v !== view) msg('');
+    const redraw = v !== view && (v === 'free' || view === 'free');   // the page's list is another one
     view = v;
     render();
+    if (redraw) LetterPage.redraw(true);
   }
+
+  // Not assigned: a document that this person can assign, which nobody has or had. A letter waiting for
+  // approval, or written in action on another, is not one of these.
+  let taken = null;
+  function freeTest() {
+    if (!taken || !memo) { taken = new Set(); counted().forEach(i => { taken.add(i.docId); (i.history || []).forEach(st => (st.letters || []).forEach(l => taken.add(l.id))); }); }
+    const has = taken;
+    return d => !d.waiting && !d.cardHtml && !has.has(d.id);
+  }
+  LetterActions.shows = () => data && data.assign && view === 'free' ? freeTest() : () => true;
+  LetterActions.empty = () => view === 'free' ? 'Every document here has been assigned.' : '';
 
   // The person's own unfinished work on a document of the list: letters with them, and letters whose
   // action they review. The page draws its list again only when this has changed.
   const ownItems = d => ((data && data.items) || []).filter(i => i.docId === d.id && !i.isNew &&
     ((i.mine && !/^(Closed|Unassigned|Not my subject)$/.test(i.status)) || i.canReview));
-  LetterActions.own = d => ownItems(d).map(i => ({ id: i.id, coordinator: i.mine ? 'you' : i.assigneeName || i.assigneeEmail, status: i.status, due: i.due, overdue: i.overdue }));
+  // The status of one document, one line for each person who has it: the person's own first.
+  LetterActions.html = d => {
+    if (!data) return '';
+    const items = counted().filter(i => i.docId === d.id).sort((a, b) => (b.mine || false) - (a.mine || false));
+    if (items.length) return items.map(statusLine).join('');
+    return data.assign && freeTest()(d) ? '<p class="lt-status none">Not assigned</p>' : '';
+  };
   LetterActions.ownButtons = d => ownItems(d).filter(i => i.mine && i.canAct).map(i =>
       `<button type="button" class="btn" data-lt="act" data-id="${e(i.id)}" aria-label="Report ATR: ${e(d.title)}">Report ATR</button>`)
     .concat(ownItems(d).some(i => i.canReview) ? [`<button type="button" class="btn" data-lt="review" data-doc="${e(d.id)}" aria-label="Review: ${e(d.title)}">Review</button>`] : [])
@@ -2808,7 +2866,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const L = lists();
     const listed = new Set(docs.map(d => d.id));
     const byDoc = new Map();   // document id -> the person's items on it, the most pressing first
-    new Set([].concat(sorted(L.todo), L.review, L.issue, L.assigned, L.done)).forEach(i => {
+    new Set([].concat(sorted(L.todo), L.review, L.pending, L.issue, L.done)).forEach(i => {
       if (!i.docUrl || listed.has(i.docId)) return;
       if (!byDoc.has(i.docId)) byDoc.set(i.docId, []);
       byDoc.get(i.docId).push(i);
@@ -2835,7 +2893,7 @@ document.addEventListener('DOMContentLoaded', function() {
   LetterActions.bar = () => { if (data) { const L = lists(); renderBar(L, L.todo.length + clerkJobs().length); } };
   let shown = '[[],[]]';
   function showOnDocuments() {
-    const now = JSON.stringify([data.items.filter(i => i.mine || i.canReview || i.assignedBy === data.email).map(i => [i.id, i.docId, i.status, i.due, i.overdue, i.canAct, i.canReview,
+    const now = JSON.stringify([data.items.map(i => [i.id, i.docId, i.status, i.due, i.overdue, i.canAct, i.canReview,
       i.receiptIssue, (i.history || []).length, (i.despatch || []).filter(d => d.issued).length]), clerkJobs().map(j => [j.job, j.docId])]);
     if (now === shown) return;
     shown = now;
@@ -2865,12 +2923,24 @@ document.addEventListener('DOMContentLoaded', function() {
     </article>`;
   }
 
-  const isDone = i => /^(Closed|Unassigned)$/.test(i.status);
+  // "Pending with Smt. X · due 3 Jan 2027 · Overdue": where the letter stands, on every card.
+  function statusLine(i) {
+    const s = statusOf(i);
+    const who = i.mine ? 'you' : i.assigneeName || i.assigneeEmail;
+    const name = `<strong>${e(who)}</strong>`;
+    const by = unissued(i).map(d => d.issueBy).filter(Boolean)[0];
+    const lateIssue = unissued(i).some(d => d.late);
+    const text = s === 'pending' ? (i.status === 'Returned' ? 'Returned to ' : 'Pending with ') + name + (i.due ? ' · due ' + e(i.due) : '')
+      : s === 'issue' ? (isDone(i) ? 'To issue · approved' : 'To issue') + (by ? ' · issue by ' + e(by) : '')
+      : s === 'done' ? (i.status === 'Unassigned' ? 'Done · taken back from ' + name : i.isNew ? 'Done · letter by ' + name : 'Done · action by ' + name)
+      : i.status === 'Not my subject' ? 'To reassign · not the subject of ' + name
+      : (i.canReview ? 'To review · ' : 'Under review · ') + (i.isNew ? 'new letter by ' : 'action reported by ') + name;
+    const late = i.overdue || (s === 'issue' && lateIssue);
+    return `<p class="lt-status ${late ? 'late' : i.status === 'Returned' || i.status === 'Not my subject' ? 'back' : s}">${text}${late ? ' · <strong>Overdue</strong>' : ''}</p>`;
+  }
 
-  function statusPill(i) {
-    const cls = String(i.status).split(' ')[0];
+  function pills(i) {
     return (i.priority && i.priority !== 'Ordinary' ? `<span class="lt-pill prio">${e(i.priority)}</span>` : '') +
-      `<span class="lt-pill ${e(cls)}">${e(i.status)}</span>` + (i.overdue ? '<span class="lt-pill late">Overdue</span>' : '') +
       (i.receiptIssue ? String(i.receiptIssue).split(/;\s*/).filter(Boolean).map(x => `<span class="lt-pill chk">⚠ ${e(x)}</span>`).join('') : '');
   }
 
@@ -2888,7 +2958,9 @@ document.addEventListener('DOMContentLoaded', function() {
     if (keepsRegisters() && i.diary && !i.diary.no) acts.push(`<button type="button" class="btn secondary" data-lt="diaryno" data-id="${e(i.id)}">Add diary no.</button>`);
     const inList = !i.mine && !i.isNew && !isDone(i) && LetterPage.find(i.docId);
     if (inList) acts.push(`<button type="button" class="btn secondary" data-lt="reply" data-id="${e(i.id)}">Reply</button>`);
-    if (i.canReassign) acts.push(`<button type="button" class="btn${i.canRemark ? '' : ' secondary'}" data-lt="remark" data-id="${e(i.id)}">Reassign</button>`);
+    // DIET's head may reassign every letter of the office; the page's own list says so.
+    const may = i.canReassign || (!look && inList && (inList.list || []).some(x => x.id === i.id && x.canReassign));
+    if (may) acts.push(`<button type="button" class="btn${i.canRemark ? '' : ' secondary'}" data-lt="remark" data-id="${e(i.id)}">Reassign</button>`);
     if (i.canReview) {
       acts.push(...reviewButtons(i, i.title));
     }
@@ -2899,16 +2971,16 @@ document.addEventListener('DOMContentLoaded', function() {
     const fact = (label, value) => value ? `<div><dt>${label}</dt><dd>${e(value)}</dd></div>` : '';
     return `<article class="doc lt-card${i.overdue ? ' lt-late' : ''}">
       ${doc ? Saved.button(doc) : ''}${typeof CardKit !== 'undefined' ? CardKit.serialHtml(i) : ''}
-      <div class="tags">${statusPill(i)}${doc ? `<span class="tag vis">${doc.isPublic ? 'All users' : 'Private'}</span>` : ''}${i.isNew ? '<span class="tag">New letter</span>' : ''}${i.category ? `<span class="tag">${e(i.category)}</span>` : ''}${doc && i.intervention ? `<span class="tag soft">${e(i.intervention)}</span>` : ''}</div>
+      <div class="tags">${pills(i)}${doc ? `<span class="tag vis">${doc.isPublic ? 'All users' : 'Private'}</span>` : ''}${i.isNew ? '<span class="tag">New letter</span>' : ''}${i.category ? `<span class="tag">${e(i.category)}</span>` : ''}${doc && i.intervention ? `<span class="tag soft">${e(i.intervention)}</span>` : ''}</div>
+      ${[i].concat(others || []).map(statusLine).join('')}
       <h3>${e(i.title)}</h3>
       <dl class="facts">${i.isNew
         ? fact('Ref. no.', i.reference) + fact('Written by', i.assigneeName || i.assigneeEmail) + fact('Review by', i.assignedBy) + fact('On', i.assignedAt)
         : fact('Diary No.', i.diary ? (i.diary.no || 'not given') + ' · ' + i.diary.receivedOn + (i.diary.mode ? ' (' + i.diary.mode + ')' : '') : '') +
-          fact('Ref. no.', i.reference) + fact('From', i.sender) + fact('Assigned to', i.assigneeName || i.assigneeEmail) + fact('By', i.assignedBy) + fact('On', i.assignedAt) + fact('Due', i.due)}</dl>
+          fact('Ref. no.', i.reference) + fact('From', i.sender) + fact('Assigned by', i.assignedBy) + fact('On', i.assignedAt)}</dl>
       ${(i.enclosures || []).length ? `<details class="lt-trail"><summary>Enclosures (${i.enclosures.length})</summary><ul class="lt-encl">${i.enclosures.map(x =>
         `<li><strong class="lt-no">${e(x.no)}</strong> <a href="${e(x.url)}" target="_blank" rel="noopener">${e(x.title)}</a> <span class="lt-meta">(${e(x.visibility)})</span></li>`).join('')}</ul></details>` : ''}
       ${i.status === 'Returned' && i.reviewComment ? `<div class="lt-box"><strong>Returned:</strong> ${e(i.reviewComment)}</div>` : ''}
-      ${(others || []).length ? LetterActions.withHtml(others.map(o => ({ coordinator: o.mine ? 'you' : o.assigneeName || o.assigneeEmail, status: o.status, due: o.due, overdue: o.overdue }))) : ''}
       ${despatchHtml(i, look)}
       ${latest && i.status !== 'Returned' && steps.length > 1 ? `<div class="lt-meta">Latest: ${e(latest.what)}, ${e(latest.when)}</div>` : ''}
       ${steps.length ? `<details class="lt-trail"${i.canReview && !doc ? " open" : ""}><summary>View action history (${steps.length} step${steps.length === 1 ? '' : 's'}${lettersCount ? ', ' + lettersCount + ' letter' + (lettersCount === 1 ? '' : 's') : ''})</summary>${renderLetterTrail(steps)}</details>` : ''}
@@ -3292,7 +3364,7 @@ document.addEventListener('DOMContentLoaded', function() {
       $('ltAssignBtn').disabled = false;
       $('ltDocSearch').value = ''; $('ltNote').value = ''; $('ltPriority').value = 'Ordinary'; $('ltPriority').dispatchEvent(new Event('change'));
       $('ltIsDo').checked = false; $('ltRecvOn').value = today(); $('ltDiaryNo').value = '';
-      view = 'assigned'; saved(res);
+      view = 'pending'; saved(res);
     }).withFailureHandler(err => { $('ltAssignBtn').disabled = false; msg(errText(err), false); })
       .assignLetter({ documentId: d.id, coordinator: $('ltCoord').value, dueDate: $('ltDue').value, note: $('ltNote').value,
         priority: $('ltPriority').value, receivedOn: $('ltRecvOn').value, receivedMode: $('ltRecvMode').value, isDo: $('ltIsDo').checked,
@@ -4097,7 +4169,7 @@ The Principal, GSSS Tissa"></textarea></label>
         const notes = [res.message];
         const next = () => {
           const f = files.shift();
-          if (!f) { view = 'done'; saved({ message: notes.join(' ') }); return; }
+          if (!f) { view = 'review'; saved({ message: notes.join(' ') }); return; }
           dlgMsg('Adding enclosure ' + f.name + '…', true);
           readFile(f).then(r => staffRun().withSuccessHandler(x => { notes.push(x.message); next(); })
             .withFailureHandler(err => { notes.push(f.name + ': ' + errText(err)); next(); })
@@ -4179,7 +4251,7 @@ The Principal, GSSS Tissa"></textarea></label>
     <section id="docsPanel">
     <!-- The top of "Documents and letters", the first page after signing in: shared by Admin.html and
      Members.html (included by include_('LettersTop') above the document list). What is waiting for the
-     person, the buttons All documents / To do / To review / To issue / Assigned by me / Done, and the
+     person, the buttons All documents / To do and one for each status of a letter, and the
      letters of the chosen button. The script is in LettersUi.html; the page's own list is #docsView. -->
 <div class="lt-wrap">
   <h2 class="sr-only">Documents and letters</h2>
@@ -5667,8 +5739,8 @@ var ListTools = (function() {
     // "Private" shows the documents ticked for some; "All" adds those for all users; "My office"
     // is an Office Head's own office's, drafts too.
     function scopedDocs() {
-      if (scope === 'office') return allDocs.filter(d => officeDocs[d.id]);
-      const every = LetterActions.withLetters(allDocs);   // with the letters of To do and the other buttons
+      if (scope === 'office') return allDocs.filter(d => officeDocs[d.id]).filter(LetterActions.shows());
+      const every = LetterActions.withLetters(allDocs).filter(LetterActions.shows());   // with the letters of To do and the other buttons
       return scope === 'all' ? every : every.filter(d => !d.isPublic);
     }
     function setScope(next) {
@@ -5760,11 +5832,11 @@ var ListTools = (function() {
         <article class="doc" data-doc="${esc(d.id)}">
           ${Saved.button(d)}${CardKit.serialHtml(d)}
           <div class="tags">${officeTags(d)}<span class="tag vis">${d.isPublic || (officeDocs[d.id] || {}).visibility === 'All users' ? 'All users' : 'Private'}</span>${d.category ? `<span class="tag">${esc(d.category)}</span>` : ''}${d.intervention ? `<span class="tag soft">${esc(d.intervention)}</span>` : ''}</div>
+          ${LetterActions.html(d)}
           <h3>${esc(d.title)}</h3>
           <dl class="facts">${fact('Office', d.office)}${fact('Dated:', d.issueDate)}${fact('Ref. no.', d.referenceNumber)}${fact('From', d.sender)}${fact('To', d.addressedTo)}${fact('For', officeFor(d.id))}${fact('Shown', (officeDocs[d.id] || {}).period)}${fact('File', managed(d.id) && managed(d.id).more.fileName)}</dl>
           ${d.description ? `<p class="desc">${esc(d.description)}</p>` : ''}
           ${coordinatorNote(d)}
-          ${LetterActions.html(d, canAssign ? d.assigned : [])}
           ${CardKit.trailHtml(d)}
           <div class="actions">
             <a class="btn" href="${esc(d.viewUrl)}" target="_blank" rel="noopener noreferrer" aria-label="View ${esc(d.title)}" data-title="${esc(d.title)}">View</a>
@@ -5774,7 +5846,7 @@ var ListTools = (function() {
           </div>
           ${CardKit.uploaderHtml(d.uploadedBy, d.uploaderEmail, d.uploadedAt)}
         </article>`).join('') :
-        (Saved.emptyText(scopedDocs()) ? `<div class="empty">${Saved.emptyText(scopedDocs())}</div>` : scope === 'office' && !scopedDocs().length ? '<div class="empty">Your office has no documents yet. Press Upload document in the menu (on a phone, Upload below).</div>'
+        (Saved.emptyText(scopedDocs()) ? `<div class="empty">${Saved.emptyText(scopedDocs())}</div>` : LetterActions.empty() ? `<div class="empty">${LetterActions.empty()}</div>` : scope === 'office' && !scopedDocs().length ? '<div class="empty">Your office has no documents yet. Press Upload document in the menu (on a phone, Upload below).</div>'
           : scope === 'restricted' && !scopedDocs().length ? '<div class="empty">There are no Private documents for you yet. Press All to see the ones for all users.</div>' : '<div class="empty">No documents to show. Try another keyword, category or date, or check back later.</div>'); });
     }
 
@@ -5794,6 +5866,7 @@ var ListTools = (function() {
     // What the letters (LettersUi.html) need of this page.
     const LetterPage = {
       count: () => LetterActions.withLetters(allDocs).length,
+      docs: () => canAssign ? allDocs : [],
       redraw: () => { if (firstLoadDone) setScope(scope); },
       changed: () => load(true),
       addStaff: () => SchoolStaff.forAssign(),
