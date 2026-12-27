@@ -1591,7 +1591,6 @@ The Principal, GSSS Tissa"></textarea></label>
       // the lines may have been corrected by hand).
       onApply: changed => {
         const copies = copyTo();
-        if (opts.steps && !fresh && changed) $('aiEnclose').checked = !toSenderOnly();
         syncTo();
         if (!$('aiDraft').hidden && changed) {
           $('aiDTo').value = toText(recipients());
@@ -1625,7 +1624,7 @@ The Principal, GSSS Tissa"></textarea></label>
       $('aiToSender').hidden = !toSender;
       $('aiToField').hidden = toSender;
       $('aiByField').hidden = !opts.steps && k !== 'Request for information / data';
-      $('aiEnclose').checked = !fresh && !toSender && !toSenderOnly();   // directions / requests usually go with the original letter
+      $('aiEnclose').checked = !fresh && !toSender && !opts.steps;   // directions / requests usually go with the original letter; the questions ask
       syncTo();
     };
     // "Encl.:" lines: the original letter (when ticked) and the documents attached by number.
@@ -1873,7 +1872,7 @@ The Principal, GSSS Tissa"></textarea></label>
     const given = {};       // questions answered by a tap
 
     const order = () => reply ? ['way'].concat(reply.overdue ? ['late'] : [],
-      { ai: ['from', 'to', 'copy', 'say', 'check'], upload: ['file', 'about', 'done'], none: ['done'] }[way || ways[0]])
+      { ai: ['from', 'to', 'copy', 'original', 'say', 'check'], upload: ['file', 'about', 'done'], none: ['done'] }[way || ways[0]])
       : (data.canUseAi ? ['way'] : []).concat(way === 'upload' ? ['file', 'kind', 'about', 'review']
       : ['from', 'to', 'copy', 'say', 'check'].concat(asksWho() ? ['review'] : []));
     const go = step => { at = step; dlgMsg('', true); draw(); $('ltDialog').scrollTop = 0; body.querySelector('h3').focus({ preventScroll: true }); };
@@ -1886,7 +1885,7 @@ The Principal, GSSS Tissa"></textarea></label>
       if (who !== before.who) o.ai().putWho();
       if (copy !== before.copy) o.ai().putCopy();
       if ((who !== before.who || copy !== before.copy) && $('aiLang').value === 'Hindi') stale = true;   // the AI writes their names in Hindi
-      if ($('aiPoints').value !== before.points || $('aiLang').value !== before.lang || $('aiBy').value !== before.by) stale = true;
+      if ($('aiEnclose').checked !== before.enclose || $('aiPoints').value !== before.points || $('aiLang').value !== before.lang || $('aiBy').value !== before.by) stale = true;
       // The letter no longer fits this answer: on to its words, where “Write the letter” writes it again.
       if (stale && !before.stale && at !== 'say') { go('say'); return; }
       changing = false;
@@ -2008,6 +2007,12 @@ The Principal, GSSS Tissa"></textarea></label>
           { icon: '📋', name: 'Choose from the list', hint: 'Offices, BPOs, BEEOs, schools, or write an address', tap: () => o.ai().copy.open() }]);
         showNext(!!o.ai().copyText(), 'Next', next);
       },
+      original() {   // user, 27 Dec 2026. Nobody gets to see the original on the website by this.
+        ask('Send a copy of the original letter with the reply?', 'It is listed under “Encl.” below the signature, and goes along when the reply is issued.');
+        const put = yes => { $('aiEnclose').checked = yes; given.original = true; next(); };
+        answers([{ icon: '🚫', name: 'No', on: given.original && !$('aiEnclose').checked, tap: () => put(false) },
+          { icon: '📄', name: 'Yes, send a copy', hint: reply.title, on: given.original && $('aiEnclose').checked, tap: () => put(true) }]);
+      },
       say() {
         ask(reply ? 'What should the reply say?' : 'What should the letter say?', 'Simple words are enough, in Hindi or English. AI makes it a formal letter.');
         if (changing) body.insertAdjacentHTML('beforeend', `<p class="ls-again">${stale ? 'Your answer changed, so the letter has to be written again. ' : ''}Writing it again removes corrections made by hand.</p>`);
@@ -2018,8 +2023,7 @@ The Principal, GSSS Tissa"></textarea></label>
         const show = () => body.querySelectorAll('[data-lang]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lang === $('aiLang').value)));
         body.querySelector('.ls-two').addEventListener('click', ev => { const b = ev.target.closest('[data-lang]'); if (b) { $('aiLang').value = b.dataset.lang; show(); } });
         show();
-        if (reply) more('Add a date, or a copy of the letter you are answering', !!$('aiBy').value || $('aiEnclose').checked, [$('aiByField'), $('aiEncloseField')]);
-        else more('Add the date by which you need an answer', !!$('aiBy').value, [$('aiByField')]);
+        more('Add the date by which you need an answer', !!$('aiBy').value, [$('aiByField')]);
         showNext(true, '✨ Write the letter', () => o.ai().draft());
       },
       check() {
@@ -2029,7 +2033,7 @@ The Principal, GSSS Tissa"></textarea></label>
         body.insertAdjacentHTML('beforeend', '<div class="ls-answers">' + [['from', 'From', $('aiSender').value]].concat(plain() ? [] : [
           ['aiRef', 'Despatch no.', 'maxlength="100" placeholder="Given at issue"', prefix()]], [['aiDated', 'Date', 'type="date"'], ['aiPrio', 'Priority'], ['to', 'To', o.ai().whoText()]],
             [['say', 'Your words', words.length > 60 ? words.slice(0, 58) + '…' : words], ['aiSignName', 'Signing officer', 'maxlength="100" placeholder="Not printed"'],
-              ['aiSignPhone', 'Phone', 'maxlength="60" inputmode="tel" placeholder="Not printed"'], ['copy', 'Copy to', o.ai().copyText() || 'None']], reply && reply.overdue ? [['late', 'Why late', $('ltDelay').value.trim()]] : [])
+              ['aiSignPhone', 'Phone', 'maxlength="60" inputmode="tel" placeholder="Not printed"'], ['copy', 'Copy to', o.ai().copyText() || 'None']], reply ? [['original', 'Copy of original', $('aiEnclose').checked ? 'Goes with the reply' : 'No']] : [], reply && reply.overdue ? [['late', 'Why late', $('ltDelay').value.trim()]] : [])
           .map(a => !/^ai/.test(a[0]) ? `<div><span>${a[1]}</span><strong>${e(a[2])}</strong><button type="button" data-change="${a[0]}" aria-label="Change: ${a[1]}">Change</button></div>`
             : `<label><span>${a[1]}</span><span>${a[3] ? `<small>${e(a[3])}</small>` : ''}${a[0] === 'aiPrio' ? `<select data-of="aiPrio">${$('aiPrio').innerHTML}</select>`
               : `<input data-of="${a[0]}" ${a[2]}>`}</span></label>`).join('') + '</div>');
@@ -2041,7 +2045,7 @@ The Principal, GSSS Tissa"></textarea></label>
         body.querySelector('.ls-answers').addEventListener('click', ev => {
           const b = ev.target.closest('[data-change]');
           if (!b || writing || o.saving()) return;
-          before = { who: o.ai().recipients(), copy: o.ai().copyTo(), points: $('aiPoints').value, lang: $('aiLang').value, by: $('aiBy').value, stale: stale };
+          before = { who: o.ai().recipients(), copy: o.ai().copyTo(), enclose: $('aiEnclose').checked, points: $('aiPoints').value, lang: $('aiLang').value, by: $('aiBy').value, stale: stale };
           changing = true;
           go(b.dataset.change);
           openList();

@@ -410,19 +410,21 @@ job('Reply of a coordinator without a letter, form', 'coord teacher', ['submitLe
   await press(p, 'Send for review', WIN);
 });
 /** Reply, question by question, as far as "Check the reply"; from: the answer to "Who is the reply from?". */
-const replyWritten = async (p, from) => {
-  await asks(p, '1 of 6 How do you want to reply?');
+const replyWritten = async (p, from, copy) => {
+  await asks(p, '1 of 7 How do you want to reply?');
   await press(p, 'Write it with AI', WIN);
-  await asks(p, '2 of 6 Who is the reply from?');
+  await asks(p, '2 of 7 Who is the reply from?');
   await press(p, from, WIN);
   must(await p.locator(PICK + ' [data-group=sender] .lt-tick').isChecked(), 'The sender of the letter is not chosen.');
   await press(p, 'Add selected recipients', PICK);
   await press(p, 'None', PICK);
-  await asks(p, '5 of 6 What should the reply say?');
+  await asks(p, '5 of 7 Send a copy of the original letter with the reply?');
+  await press(p, copy ? 'Yes, send a copy' : /^\W*No$/, WIN);
+  await asks(p, '6 of 7 What should the reply say?');
   await p.fill('#aiPoints', 'The information is sent with this letter.');
   await press(p, 'Write the letter', WIN);
   await p.waitForSelector('#nlBody .ls-answers');
-  await asks(p, '6 of 6 Check the reply');
+  await asks(p, '7 of 7 Check the reply');
 };
 /** Has a letter with a sender given to the coordinator, and opens its reply. */
 const replyOpen = async p => {
@@ -436,7 +438,8 @@ const replyOpen = async p => {
 };
 job('Reply, question by question, with AI', 'coord', ['submitLetterAction'], async p => {
   const item = await replyOpen(p);
-  await replyWritten(p, 'Principal, DIET');
+  await replyWritten(p, 'Principal, DIET', true);
+  must(/^Copy of the letter No\. /.test(await p.evaluate(() => document.querySelector('#aiEncl').value)), 'The copy of the original letter is not among the enclosures.');
   must(/^Your letter No\. /.test(await p.evaluate(() => document.querySelector('#aiRefLine').value)), 'The number of the letter is not mentioned.');
   must(/who gave you this letter, for approval/.test(await p.innerText('#nlGoesTo')), 'It does not say who approves.');
   await sendBelowPdf(p, 'Send for review/signature');

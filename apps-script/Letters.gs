@@ -879,7 +879,7 @@ function submitLetterAction(payload) {
     }
   }
   const unassigned = payload.reply === true || isReplyId_(payload.itemId) ? unassignForReply_(me, r) : '';
-  return { message: (own ? 'Saved. It is in "To review": press Close there to approve it.'
+  return { docIds: ids, message: (own ? 'Saved. It is in "To review": press Close there to approve it.'
     : 'Action reported. ' + sender + ' has been told and will review it.') +
     (files.length ? ' Your letter(s) are saved as private drafts linked to this letter.' : '') + unassigned + despatchNote + share };
 }
