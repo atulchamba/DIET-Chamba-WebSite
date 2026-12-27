@@ -434,6 +434,7 @@ function getMyLetters_() {
     isClerk: isDiaryClerk_(me.email),
     looks: looks,
     despatchClerks: clerks_().despatch,   // for "Email the Dispatch Clerk" in Reply
+    toSign: toSignForClient_(docs, me),   // letters printed or downloaded, whose signed copy is awaited (ToSign.gs)
     diary: registers ? diaryRegisterForClient_() : [],
     despatchModes: DESPATCH.MODES,
     register: looks && !isDiaryClerk_(me.email) ? register.map(look) : register,
@@ -549,10 +550,11 @@ function itemForClient_(r, docs, me) {
     due: fmt(r[LC['Due Date']]),
     status: String(r[LC['Status']] || ''),
     overdue: isOverdue_(r),
+    awaits: ((awaitedReply_(r) || {}).docs || [])[0] || '',   // the reply whose signed copy is awaited (ToSign.gs)
     note: String(r[LC['Action Note']] || ''),
     actionAt: fmt(r[LC['Action At']]),
     letters: splitIds_(r[LC['Reply Document ID']]).map(function(id) { return docs[id]; }).filter(Boolean)
-      .map(function(d) { return { title: d.title, to: d.addressedTo, url: link(d.fileId), status: d.status, visibility: d.visibility, no: letterNumbers_(docs)[d.id] || '' }; }),
+      .map(function(d) { return { title: d.title, to: d.addressedTo, url: unsignedLetters_()[d.id] ? '' : link(d.fileId), status: d.status, visibility: d.visibility, no: letterNumbers_(docs)[d.id] || '' }; }),
     // Approved letters with their despatch numbers: still to issue, or issued (Despatch.gs).
     despatch: despatchForItem_(r, docs, me),
     reviewComment: String(r[LC['Review Comment']] || ''),
@@ -636,6 +638,7 @@ function letterNumbers_(docs) {
 function trailSteps_(r, docs, viewerEmail) {
   const tz = Session.getScriptTimeZone();
   const numbers = letterNumbers_(docs);
+  const unsigned = unsignedLetters_();   // no letter to open yet (ToSign.gs)
   let round = 0;
   return historyOf_(r).map(function(step) {
     const h = step.h;
@@ -668,7 +671,7 @@ function trailSteps_(r, docs, viewerEmail) {
           by: d.uploadedByName || d.uploadedBy || '',
           serial: d.serial || 0,
           no: numbers[d.id] || '',
-          url: d.fileId ? 'https://drive.google.com/file/d/' + encodeURIComponent(d.fileId) + '/view' +
+          url: d.fileId && !unsigned[d.id] ? 'https://drive.google.com/file/d/' + encodeURIComponent(d.fileId) + '/view' +
             (viewerEmail ? '?authuser=' + encodeURIComponent(viewerEmail) : '') : '' };
       })
     };
@@ -1518,14 +1521,17 @@ function fitLetterPdf_(o, name) {
   return { blob: tight.blob, fit: last };
 }
 
-/** Word file -> temporary Google Doc (it shows Hindi correctly) -> PDF; the Doc is binned. */
+/** Word file -> temporary Google Doc (it shows Hindi correctly) -> PDF; the Doc is deleted. */
 function letterDocPdf_(docx, name) {
   const temp = Drive.Files.create({ name: name, mimeType: 'application/vnd.google-apps.document' }, docx);
   let pdf;
   try {
     pdf = DriveApp.getFileById(temp.id).getAs('application/pdf');
   } finally {
-    try { DriveApp.getFileById(temp.id).setTrashed(true); } catch (e) { console.warn('Temporary letter not binned: ' + e.message); }
+    // Deleted for good, not binned: an unsigned letter must not be found in Drive (user, 27 Dec 2026).
+    try { Drive.Files.remove(temp.id); } catch (e) {
+      try { DriveApp.getFileById(temp.id).setTrashed(true); } catch (err) { console.warn('Temporary letter not deleted: ' + err.message); }
+    }
   }
   return { blob: pdf, pages: pdfPages_(pdf.getBytes()) };
 }
@@ -1990,6 +1996,7 @@ function ownLetterFile_(me, f) {
 
 /** True for a letter made here on plain paper, in the writer's own name. */
 function isOwnLetter_(docId) {
+  if (ownToSign_(docId)) return true;
   const src = letterSourceIds_()[String(docId)] && letterSourceFor_(docId);
   return !!(src && src.p && OWN_LETTER.test(String(src.p.sender)));
 }

@@ -132,12 +132,12 @@
   /* ---------------- opening ---------------- */
 
   /** then: '' to read it, 'print' or 'save' (the buttons of the Share window). answered: called when the server has answered.
-      made: { get(): Promise of the document, says, used } for a PDF that is only being made now (DocViewer.show). */
+      made: { get(): Promise of the document, says, paper } for a PDF that is only being made now (DocViewer.show). */
   function open(id, title, then, answered, made) {
     const mine = ++turn;
     clear();
-    now = { id: id, zoom: 1, pages: [], used: made && made.used };
-    keepButtons(!!now.used);
+    now = { id: id, zoom: 1, pages: [], paper: made && made.paper };
+    keepButtons(!!now.paper);
     $('dvTitle').textContent = title || 'Document';
     say(made ? made.says : then === 'save' ? 'Getting the document…' : 'Opening the document…', true);
     if (!viewer.open) viewer.showModal();
@@ -149,7 +149,7 @@
       if (answered) answered();
       if (mine !== turn) return null;
       now.doc = doc;
-      if (now.used) $('dvSave').hidden = $('dvGo').hidden = false;   // there even if this phone cannot draw the PDF
+      if (now.paper) $('dvSave').hidden = $('dvGo').hidden = false;   // there even if this phone cannot draw the PDF
       if (!title) $('dvTitle').textContent = doc.title || String(doc.name || 'Document').replace(/\.\w{2,5}$/, '');
       if (doc.reason) { cannotShow(doc, then); return null; }
       if (then === 'save') return save().then(() => { if (mine === turn) viewer.close(); });
@@ -167,7 +167,7 @@
       if (mine !== turn) return;
       clearPages();
       if (err && err.broken && now.doc.canSave) {   // trying again would not help
-        sayWith(err.message + ' You can download it and open it on your device.', 'Download', () => save().catch(showSaveError));
+        sayWith(err.message + ' You can download it and open it on your device.', 'Download', () => first('download', () => save().catch(showSaveError)));
         return;
       }
       sayWith((err && err.message) || 'The document could not be opened.', 'Try again', () => open(id, title, then, null, made));
@@ -390,11 +390,18 @@
     $('dvPaper').replaceChildren();
   });
 
+  /** What must be said before a letter just made is printed or downloaded; go() when the person agrees. */
+  function first(how, go) {
+    const at = now;
+    if (!at.paper || !at.paper.before) { go(); return; }
+    at.paper.before(how, () => { if (now === at) go(); });
+  }
+
   /** Tells the maker of the PDF that it was printed or downloaded; its answer, or why it failed, stands above the buttons. */
   function tell(at, how) {
-    if (!at.used) return;
+    if (!at.paper || !at.paper.used) return;
     const note = text => { if (now === at) $('dvNote').textContent = text || ''; };
-    Promise.resolve(at.used(how, note)).then(note, err => note((err && err.message) || String(err)));
+    Promise.resolve(at.paper.used(how, note)).then(note, err => note((err && err.message) || String(err)));
   }
 
   /** Saves the file as it was uploaded: a Word file as Word, not as the PDF shown. */
@@ -444,13 +451,13 @@
   $('dvBack').addEventListener('click', () => viewer.close());
   $('dvLess').addEventListener('click', () => zoomTo(now.zoom / 1.5 < 1.1 ? 1 : now.zoom / 1.5));
   $('dvMore').addEventListener('click', () => zoomTo(now.zoom * 1.5));
-  $('dvPrint').addEventListener('click', print);
-  $('dvSave').addEventListener('click', () => {
+  $('dvPrint').addEventListener('click', () => first('print', print));
+  $('dvSave').addEventListener('click', () => first('download', () => {
     const button = $('dvSave');
     button.disabled = true;
     save().catch(() => { $('dvCount').textContent = 'Not downloaded'; })
       .finally(() => { button.disabled = false; });
-  });
+  }));
   body.addEventListener('scroll', () => requestAnimationFrame(count), { passive: true });
   let width = 0;
   new ResizeObserver(() => {   // the phone was turned, or the window made wider
@@ -460,10 +467,12 @@
   }).observe(body);
 
   /** Shows a PDF that is not saved yet. get(): Promise of { data (base64), name, mimeType }; says: while it is made.
-      used(how), optional: Print and Download PDF are the big buttons below the PDF, and it is told ('print' or 'download', note(text)) when
-      one was used. The text it returns, or a Promise of it, is shown above the buttons, as is note(text) while it works. */
+      paper, optional, for a letter that is signed on paper: Print and Download PDF are the big buttons below the PDF.
+      { before(how, go): asks or says something first, then calls go(); used(how, note): called when it was printed or
+      downloaded (how: 'print' or 'download'). The text it returns, or a Promise of it, is shown above the buttons,
+      as is note(text) while it works }. */
   window.DocViewer = {
-    show: (title, says, get, used) => open('', title, '', null, { says: says, used: used, get: () => get().then(doc => Object.assign({ canSave: true }, doc)) })
+    show: (title, says, get, paper) => open('', title, '', null, { says: says, paper: paper, get: () => get().then(doc => Object.assign({ canSave: true }, doc)) })
   };
 
   /* ---------------- the links ---------------- */

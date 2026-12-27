@@ -34,7 +34,7 @@ function documentRights_(me, d) {
 /**
  * Letters still waiting for approval, by document id (user, 27 Dec 2026: Publish and Assign only
  * after approval): a new letter sent for review, and the letters written in an action that is not
- * closed yet, returned ones too.
+ * closed yet, returned ones too; and a letter whose signed copy is not here yet (ToSign.gs).
  */
 function waitingLetters_() {
   const out = {};
@@ -43,18 +43,25 @@ function waitingLetters_() {
     if (String(x.r[LC['Assignee Type']]) === LETTERS.NEW_LETTER_TYPE) out[String(x.r[LC['Document ID']])] = true;
     historyOf_(x.r).forEach(function(step) { step.ids.forEach(function(id) { out[String(id)] = true; }); });
   });
+  Object.keys(unsignedLetters_()).forEach(function(id) { out[id] = true; });
   return out;
 }
 
 /** Puts waiting: true on each document that waits for approval; an enclosure waits with its letter. */
 function markWaiting_(documents) {
   const waiting = waitingLetters_();
-  documents.forEach(function(d) { if (waiting[d.id] || waiting[d.enclosureOf]) d.waiting = true; });
+  const unsigned = unsignedLetters_();
+  documents.forEach(function(d) {
+    if (waiting[d.id] || waiting[d.enclosureOf]) d.waiting = true;
+    if (unsigned[d.id]) d.unsigned = true;
+  });
 }
 
 /** Stops a step on a letter that waits for approval. */
 function checkApproved_(id, enclosureOf) {
   const waiting = waitingLetters_();
+  const unsigned = unsignedLetters_();
+  if (unsigned[String(id)] || unsigned[String(enclosureOf || '')]) throw new Error('The signed copy of this letter has not been uploaded yet. It can be published, opened to others or assigned after that.');
   if (waiting[String(id)] || waiting[String(enclosureOf || '')]) {
     throw new Error('This letter is still waiting for approval. It can be published, opened to others or assigned once its review is closed.');
   }
@@ -80,6 +87,7 @@ function ownerOfRow_(r) {
  */
 function deleteStops_(docs) {
   const out = { stop: {}, withWhom: {} };
+  const unsigned = unsignedLetters_();   // a reply can be taken back until its signed copy is here
   const ask = ' An Administrator can delete it.';
   const say = function(id, why) { if (id && !out.stop[id]) out.stop[id] = why + ask; };
   readLetterItems_().forEach(function(x) {
@@ -92,7 +100,7 @@ function deleteStops_(docs) {
       (out.withWhom[id] = out.withWhom[id] || []).push(String(x.r[LC['Assignee Name']] || x.r[LC['Assignee Email']]));
     }
     steps.forEach(function(s) {
-      s.ids.forEach(function(reply) { say(String(reply), 'This is part of the action taken on a letter, so it stays in the record.'); });
+      s.ids.forEach(function(reply) { if (!unsigned[reply]) say(String(reply), 'This is part of the action taken on a letter, so it stays in the record.'); });
       (s.h.linked || []).forEach(function(other) { say(String(other), 'This document is attached to another letter, so it stays in the record.'); });
     });
   });
@@ -159,6 +167,7 @@ function repliedLetters_() {
  * replied: repliedLetters_(); stops: deleteStops_(), for an uploader.
  */
 function replaceStop_(may, d, replied, stops) {
+  if (unsignedLetters_()[d.id]) return 'This letter waits for its signed copy, which is added with “Upload signed letter”.';
   if (d.waiting) return 'This letter is waiting for approval, so its file cannot be replaced here.';
   if (despatchByDoc_()[d.id]) return 'This letter is in the despatch register. Its final copy is added with "Record issue" or "Upload final letter".';
   // For everyone, Administrators too (user, 27 Dec 2026): the reply answers the file as it was.
@@ -291,7 +300,7 @@ function manageForMembers_(email, documents, listed) {
     const c = can[id];
     const diet = d.office === OFFICE.DIET;
     c.more = { id: d.id, fileName: d.fileName, alternateUrl: d.alternateUrl, visibleFromInput: d.visibleFromInput, visibleUntilInput: d.visibleUntilInput,
-      visibility: d.visibility, status: d.status, windowState: d.windowState, enclosureOf: d.enclosureOf, waiting: d.waiting, downloadUrl: d.downloadUrl + '&authuser=' + auth };
+      visibility: d.visibility, status: d.status, windowState: d.windowState, enclosureOf: d.enclosureOf, waiting: d.waiting, unsigned: d.unsigned, downloadUrl: d.downloadUrl + '&authuser=' + auth };
     // Coordinators' contact details go to DIET's heads only, as on the upload form.
     if (me.head && diet) {
       c.more.coordinatorDesignation = d.coordinatorDesignation; c.more.coordinatorPhone = d.coordinatorPhone; c.more.coordinatorEmail = d.coordinatorEmail;

@@ -470,6 +470,7 @@ const DocWindows = (function() {
   // ---- Publish and Unpublish ----
   // Privacy and Publish, or only Unpublish while a letter waits for approval. button(label) makes one.
   function publishButtons(d, button) {
+    if (d.unsigned) return '';   // no letter to show to others yet
     const live = d.status === 'Published';
     return (d.waiting ? '' : button('Privacy')) + (live ? button('Unpublish') : d.waiting ? '' : button('Publish'));
   }
