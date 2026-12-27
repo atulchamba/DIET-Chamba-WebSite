@@ -1201,7 +1201,8 @@ var ListTools = (function() {
 
     function filteredDocs() {
       const reviewOnly = document.getElementById('reviewOnly').checked;
-      return ListTools.apply(Saved.filter(listableDocs()).filter(d => !reviewOnly || d.needsReview), d =>
+      const shows = LetterActions.shows();   // Not assigned: only those
+      return ListTools.apply(Saved.filter(listableDocs()).filter(d => shows(d) && (!reviewOnly || d.needsReview)), d =>
         [d.title, d.category, d.referenceNumber, d.fileName, d.sender, d.addressedTo, d.intervention, d.coordinator,
           d.description, d.issueDate, d.uploadedBy, d.uploadedByName].join(' '));
     }
@@ -1219,7 +1220,8 @@ var ListTools = (function() {
     // What the letters (LettersUi.html) need of this page.
     const LetterPage = {
       count: () => state ? listableDocs().length : 0,
-      redraw: () => { if (state) renderManage(); },
+      docs: () => state && (state.permissions || {}).publish ? listableDocs() : [],
+      redraw: first => { if (first) managePage = 1; if (state) renderManage(); },
       changed: () => init(),
       find: id => {
         const d = state && (state.permissions || {}).publish && (state.documents || []).find(x => x.id === id);
@@ -1264,17 +1266,17 @@ var ListTools = (function() {
         return `<article class="doc" data-doc="${esc(d.id)}">
           ${Saved.button(d)}${CardKit.serialHtml(d)}
           <div class="tags">${docTags(d)}</div>
+          ${LetterActions.html(d)}
           <h3>${esc(d.title)}</h3>
           <dl class="facts">${docFacts(d)}</dl>
           ${d.description ? `<p class="desc">${esc(d.description)}</p>` : ''}
           ${windowNote(d)}${coordinatorNote(d)}
           ${enclosureNote(d)}
-          ${LetterActions.html(d, p.publish ? assignedOf(d) : [])}
           ${letterTrailNote(d)}
           <div class="actions rowactions">${actions.join('')}</div>
           ${uploaderNote(d)}
         </article>`;
-      }).join('') || `<div class="empty">${Saved.emptyText(listableDocs()) || 'No documents found.'}</div>`; });
+      }).join('') || `<div class="empty">${Saved.emptyText(listableDocs()) || LetterActions.empty() || 'No documents found.'}</div>`; });
 
       ListTools.result(document.getElementById('manageCount'), docs.length);
       document.getElementById('pager').hidden = pages < 2;   // one page: nothing to turn (user, 26 Dec 2026)
