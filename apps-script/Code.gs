@@ -459,7 +459,7 @@ function saveDocumentAs_(ctx, payload) {
 
     // Email the document to its coordinator when the person uploading left the box ticked. A
     // Publisher or Administrator also sends it to them for action (user, 21 Dec 2026), so it shows
-    // in the coordinator's To do and the uploader's Assigned by me (Letters.gs).
+    // in the coordinator's To do and the uploader's Pending with staff (Letters.gs).
     let mailNote = '';
     if (payload.emailCoordinator === true && actorRole !== 'Uploader' && coordinatorName &&
         isValidEmail_(normaliseEmail_(coordinatorEmail)) && normaliseEmail_(coordinatorEmail) !== normaliseEmail_(actor)) {

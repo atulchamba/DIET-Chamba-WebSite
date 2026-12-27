@@ -156,7 +156,8 @@ function assignForClient_(me) {
 }
 
 /**
- * Staff area list: puts on each document who has it for action (d.assigned), for people who may
+ * Staff area list: puts on each document who has it for action (d.assigned) and whose action on it is
+ * finished (d.finished), for people who may
  * assign. A school head sees only what they assigned, an Office Head all of their office's. Returns whether this person may assign.
  */
 function attachAssignments_(documents) {
@@ -167,14 +168,23 @@ function attachAssignments_(documents) {
     const byDoc = {};
     readLetterItems_().forEach(function(x) {
       const r = x.r;
-      if (!isAssignment_(r) || by.office !== itemOffice_(r)) return;
+      const done = isDoneStatus_(r[LC['Status']]);
+      if (!(done || isAssignment_(r)) || by.office !== itemOffice_(r)) return;
       if (by.mode === 'school' && !by.any && normaliseEmail_(r[LC['Assigned By']]) !== me.email) return;
       const id = String(r[LC['Document ID']]);
-      (byDoc[id] = byDoc[id] || []).push({ id: String(r[LC['ID']]),
+      const lists = byDoc[id] = byDoc[id] || { assigned: [], finished: [] };
+      lists[done ? 'finished' : 'assigned'].push({ id: String(r[LC['ID']]),
         coordinator: String(r[LC['Assignee Name']] || r[LC['Assignee Email']]), status: String(r[LC['Status']]),
-        due: formatDay_(toDate_(r[LC['Due Date']])), overdue: isOverdue_(r), canReassign: canReassign_(r, me) });
+        due: formatDay_(toDate_(r[LC['Due Date']])), overdue: isOverdue_(r), canReassign: canReassign_(r, me),
+        // Approved, but a letter written on it is not issued yet: only by when, not which letter.
+        toIssue: done ? despatchForItem_(r, {}, me).filter(function(x) { return !x.issued; })
+          .map(function(x) { return { issueBy: x.issueBy, late: x.late }; }) : [] });
     });
-    documents.forEach(function(d) { if (byDoc[d.id]) d.assigned = byDoc[d.id]; });
+    documents.forEach(function(d) {
+      const lists = byDoc[d.id];
+      if (lists && lists.assigned.length) d.assigned = lists.assigned;
+      if (lists && lists.finished.length) d.finished = lists.finished;
+    });
     return true;
   } catch (e) {
     console.warn('Assignments not read: ' + e.message);
