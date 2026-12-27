@@ -1187,7 +1187,8 @@ function draftLetterWithAi(payload) {
   const kind = String(payload.kind || '');
   const fresh = !payload.itemId;   // a new letter, not written in action on a letter
   // The questions of Write new letter do not ask for the kind (user, 27 Dec 2026): the AI says which it is.
-  const anyKind = fresh && !kind;
+  const anyKind = !kind;
+  const anyOf = fresh ? LETTERS.NEW_KINDS : LETTERS.LETTER_KINDS.slice(0, 4);   // a reply asked question by question: not “Other”
   if (!anyKind && (fresh ? LETTERS.NEW_KINDS : LETTERS.AI_KINDS).indexOf(kind) === -1) throw new Error('Choose what kind of letter to write.');
   const points = clean_(payload.points, 3000);
   if (!points) throw new Error('Write in simple words what the letter should say.');
@@ -1206,7 +1207,7 @@ function draftLetterWithAi(payload) {
   const person = own || findCoordinator_(name) || {};
   const tz = Session.getScriptTimeZone();
 
-  const task = anyKind ? 'the formal letter that the points ask for, to the recipients named below: giving information, giving DIRECTIONS (say clearly what they must do), ' +
+  const task = anyKind ? 'the formal letter that the points ask for' + (fresh ? '' : ', in action on the original letter') + ', to the recipients named below: giving information, giving DIRECTIONS (say clearly what they must do), ' +
     'or ASKING for information or data' + (replyBy ? '. The answer is needed by ' + Utilities.formatDate(new Date(replyBy + 'T12:00:00'), tz, 'dd-MM-yyyy') : '') + '.'
   : fresh ? {
     'Letter to an office': 'a formal letter to the office(s) named below about the matter in the points.',
@@ -1240,7 +1241,7 @@ function draftLetterWithAi(payload) {
     '- subject: the subject line (without the word "Subject").',
     '- body: the letter body: first the salutation alone on its line ("Sir/Madam," or "महोदय/महोदया,"), then the paragraphs, separated by a blank line. No letterhead, no address block, no "Yours faithfully" and no signature (they are added separately).',
     '- to: the address block, one line per line, based on: ' + to + ' (keep each recipient on its own line; each line ends with a comma).',
-    anyKind ? '- kind: what kind of letter it is, exactly one of: ' + LETTERS.NEW_KINDS.join(' | ') + '.' : '',
+    anyKind ? '- kind: what kind of letter it is, exactly one of: ' + anyOf.join(' | ') + '.' : '',
     '',
     fresh ? '' : 'Original letter: ' + JSON.stringify({
       subject: doc.title || '', referenceNumber: doc.referenceNumber || '', dated: doc.issueDate || '',
@@ -1282,7 +1283,7 @@ function draftLetterWithAi(payload) {
     signature: '',
     copyTo: copyTo,
     referenceNumber: '',
-    kind: kind || (LETTERS.NEW_KINDS.indexOf(String(out.kind)) !== -1 ? String(out.kind) : LETTERS.NEW_KINDS[0]),
+    kind: kind || (anyOf.indexOf(String(out.kind)) !== -1 ? String(out.kind) : 'Letter to an office'),
     model: gem.model
   };
 }

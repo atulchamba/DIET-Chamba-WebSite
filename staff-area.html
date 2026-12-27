@@ -756,6 +756,10 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
 .ls-count{color:var(--n-600);font-size:var(--fs-sm);font-weight:600}
 .ls-bar{height:6px;margin-top:var(--s-2);border-radius:var(--r-full);background:var(--n-200);overflow:hidden}
 .ls-bar i{display:block;height:100%;border-radius:inherit;background:var(--fill)}
+.ls-about{display:flex;align-items:center;gap:var(--s-3);margin-top:var(--s-2);color:var(--n-600);font-size:var(--fs-sm)}
+.ls-about span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ls-about a{flex:none;padding:var(--s-2) 0;font-weight:600}
+.lt-form .ls-tick{flex-direction:row;align-items:flex-start;gap:var(--s-2);margin-top:var(--s-3);font-weight:400}
 .ls-body{padding:var(--s-5)}
 .ls-body h3{margin:0 0 var(--s-4);padding:0;border:0;color:var(--n-900);font-size:22px;font-weight:650;line-height:1.3;outline:none}
 .ls-hint{margin:-8px 0 var(--s-4);color:var(--n-600)}
@@ -3433,7 +3437,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const names = rows => rows.map(x => x.coordinator).join(', ');
         const others = (list || []).filter(x => !mine || x.id !== mine.id);
         const freed = x => x.canReassign && !isSchoolHead();
-        actDialog(Object.assign({ fromList: true, unassigns: names(others.filter(freed)), staysWith: names(others.filter(x => !freed(x))) }, mine || { id: 'doc:' + d.id, isReply: true, isSchool: isSchoolHead(), ownOffice: !!d.ownOffice, title: d.title, sender: d.sender || '',
+        actDialog(Object.assign({ fromList: true, unassigns: names(others.filter(freed)), staysWith: names(others.filter(x => !freed(x))) }, mine || { id: 'doc:' + d.id, isReply: true, isSchool: isSchoolHead(), ownOffice: !!d.ownOffice, title: d.title, serial: d.serial, sender: d.sender || '',
           reference: d.referenceNumber || '', dated: String(d.issueDateIso || '').split('-').reverse().join('-'), docUrl: d.viewUrl || '' }), done);
       }
   });
@@ -3805,9 +3809,17 @@ document.addEventListener('DOMContentLoaded', function() {
     return { get: () => way, set: set, ask: ask };
   }
 
+  // One question on each screen; the form on one page stays beside it. A new letter that came back is
+  // corrected in the form.
+  let replying = null;   // { i, done } of the reply that is open
   function actDialog(i, done) {
+    replying = { i: i, done: done };
+    if (i.isNew) replyForm(i, done); else replySteps(i, done);
+  }
+  function replyForm(i, done) {
     const ways = (data.canUseAi && !i.isSchool ? ['ai'] : []).concat(['upload', 'none']);
     openDialog(`<h2>${i.isNew ? 'Send the corrected letter' : 'Reply to this letter'}</h2>
+      ${i.isNew ? '' : '<p class="ls-other"><button type="button" class="linkbtn" data-lt="replysteps">One question at a time</button></p>'}
       <p class="lt-meta">${e(i.title)}${i.due ? ' · due ' + e(i.due) : ''}</p>
       ${i.unassigns ? `<p class="lt-box">This letter is with <strong>${e(i.unassigns)}</strong>. When you send your reply it is unassigned from them, and they are told by email.</p>` : ''}
       ${i.staysWith ? `<p class="lt-box">This letter stays with <strong>${e(i.staysWith)}</strong>${isSchoolHead() ? '' : ': the action is already reported and waits for review, or someone else assigned it'}.</p>` : ''}
@@ -3981,8 +3993,10 @@ document.addEventListener('DOMContentLoaded', function() {
       block: 'Schools and other block-level officers', sender: 'Sender of the letter' };
     const CHIPS = [['All BPOs', ['bpo']], ['All BEEOs', ['beeo']], ['All BPOs & BEEOs', ['bpo', 'beeo']], ['District HQ (DPO & DIET)', ['hq']]];
     const typed = [];   // written here: for this letter only, never added to the list everyone sees (user, 27 Dec 2026)
-    const list = () => recipientList().concat(o.extra || [], typed);
+    // first: on top of the list, and chosen until the person takes them out (the sender, for a reply).
+    const list = () => (o.first || []).concat(recipientList(), o.extra || [], typed);
     let saved = { sel: {}, numbered: !!o.numbered, naAll: false };   // sel: { name: { na } }
+    (o.first || []).forEach(k => { saved.sel[k.name] = { na: false }; });
     let now = saved;
     let applied = false;    // since it was opened
     const d = document.createElement('dialog');
@@ -4008,7 +4022,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const draw = () => {
       items = list();
       const off = taken();
-      q('.lt-picklist').innerHTML = Object.keys(TITLES).map(g => {
+      q('.lt-picklist').innerHTML = (o.first ? ['sender'] : []).concat(Object.keys(TITLES).filter(g => !o.first || g !== 'sender')).map(g => {
         const of = items.map((k, n) => ({ k: k, n: n })).filter(x => x.k.group === g);
         return !of.length ? '' : `<section data-group="${g}"><h4>${e(TITLES[g])} (${of.length})</h4><div class="lt-pickrows${g === 'bpo' || g === 'beeo' ? ' two' : ''}">${of.map(x =>
           `<div class="lt-pickrow" data-n="${x.n}"><label><input type="checkbox" class="lt-tick"${off.indexOf(x.k.name) >= 0 ? ' disabled' : ''}> <span>${e(x.k.label)}${off.indexOf(x.k.name) >= 0 ? ' <span class="lt-meta">(in To)</span>' : ''}</span></label>${
@@ -4170,9 +4184,9 @@ document.addEventListener('DOMContentLoaded', function() {
     const fresh = !!opts.fresh;
     const p = $('ltAiPanel');
     p.hidden = false;
-    const kinds = fresh ? (data.newKinds || []) : (data.aiKinds || []);
+    const kinds = fresh ? (data.newKinds || []) : opts.steps ? (data.kinds || []) : (data.aiKinds || []);
     const blocks = data.blocks || [];
-    const senders = opts.steps ? letterSenders() : data.aiSenders || [];
+    const senders = opts.steps && fresh ? letterSenders() : data.aiSenders || [];
     p.innerHTML = `<fieldset class="lt-box" style="border:1px solid var(--info-200);margin:0;background:var(--info-50)">
       <legend><strong>Tell the AI about the letter</strong></legend>
       <div class="lt-form">
@@ -4234,13 +4248,17 @@ The Principal, GSSS Tissa"></textarea></label>
     const aiMsg = opts.say || ((t, ok) => { $('aiMsg').textContent = t; $('aiMsg').className = 'lt-msg lt-full ' + (ok ? 'ok' : 'bad'); });
     const pickHost = opts.steps ? $('ltDialogBody') : p;   // letterSteps keeps the fields out of view, not its lists
     // A reply goes to the sender (typed address); every other letter picks offices from the list.
-    const typedTo = () => !fresh && $('aiKind').value === kinds[0];
+    const typedTo = () => !fresh && !opts.steps && $('aiKind').value === kinds[0];
+    // One question at a time, the sender is on top of the list: a reply when the letter goes to nobody else.
+    const toSenderOnly = () => typedTo() || (!fresh && !!i.sender && recipients() === i.sender);
     // The two pop-up lists. Under each button a short line says what is chosen.
     const whoPick = recipientPicker(pickHost, { title: 'Select Addressee (To) Recipients', apply: 'Add selected recipients', need: opts.steps, onCancel: opts.onCancel,
+      first: opts.steps && !fresh && i.sender ? [{ name: i.sender, label: i.sender, group: 'sender' }] : null,
       // With a draft on the screen, a changed list also replaces its lines (not when nothing changed:
       // the lines may have been corrected by hand).
       onApply: changed => {
         const copies = copyTo();
+        if (opts.steps && !fresh && changed) $('aiEnclose').checked = !toSenderOnly();
         syncTo();
         if (!$('aiDraft').hidden && changed) {
           $('aiDTo').value = toText(recipients());
@@ -4274,7 +4292,7 @@ The Principal, GSSS Tissa"></textarea></label>
       $('aiToSender').hidden = !toSender;
       $('aiToField').hidden = toSender;
       $('aiByField').hidden = !opts.steps && k !== 'Request for information / data';
-      $('aiEnclose').checked = !fresh && !toSender;   // directions / requests usually go with the original letter
+      $('aiEnclose').checked = !fresh && !toSender && !toSenderOnly();   // directions / requests usually go with the original letter
       syncTo();
     };
     // "Encl.:" lines: the original letter (when ticked) and the documents attached by number.
@@ -4331,6 +4349,14 @@ The Principal, GSSS Tissa"></textarea></label>
     p.addEventListener('change', moreSummary);
     field();
     moreSummary();
+    // The original letter's number and date go on the "Ref." line (Office Manual 11.4 (x)).
+    let ownRef = '';   // as filled in here; what was typed by hand stays
+    const putRef = () => {
+      if (fresh || !i.reference || ($('aiRefLine').value && $('aiRefLine').value !== ownRef)) return;
+      const reply = toSenderOnly();
+      $('aiRefLine').value = ownRef = (reply ? 'Your letter No. ' : 'Letter No. ') + i.reference + (i.dated ? ' dated ' + i.dated : '') +
+        (reply || !i.sender ? '' : ' of the ' + i.sender.replace(/^the\s+/i, '')) + '.';
+    };
     const draft = () => {
       if ($('aiDraftBtn').disabled) return;
       const to = recipients();
@@ -4354,18 +4380,14 @@ The Principal, GSSS Tissa"></textarea></label>
         $('aiSign').value = d.signature || (snd ? snd.signature : '');
         $('aiPrefix').textContent = snd ? '(' + snd.prefix + '…)' : '';
         fillSigner();
-        // The original letter's number and date go on the "Ref." line (Office Manual 11.4 (x)).
-        if (!fresh && i.reference && !$('aiRefLine').value) {
-          $('aiRefLine').value = (typedTo() ? 'Your letter No. ' : 'Letter No. ') + i.reference + (i.dated ? ' dated ' + i.dated : '') +
-            (typedTo() || !i.sender ? '' : ' of the ' + i.sender.replace(/^the\s+/i, '')) + '.';
-        }
+        putRef();
         if (opts.onDraft) opts.onDraft();
         if (!opts.steps) $('aiDraft').scrollIntoView({ behavior: 'smooth', block: 'start' });
       }).withFailureHandler(err => {
         if (!p.isConnected) return;
         $('aiDraftBtn').disabled = false; aiMsg(errText(err), false);
         if (opts.onBusy) opts.onBusy(false);
-      }).draftLetterWithAi({ itemId: i.id, kind: opts.steps ? '' : $('aiKind').value, sender: $('aiSender').value, points: $('aiPoints').value, to: to,
+      }).draftLetterWithAi({ itemId: i.id, kind: !opts.steps ? $('aiKind').value : !fresh && toSenderOnly() ? kinds[0] : '', sender: $('aiSender').value, points: $('aiPoints').value, to: to,
           language: $('aiLang').value, replyBy: $('aiByField').hidden ? '' : $('aiBy').value, copyTo: copyTo(), enclose: $('aiEnclose').checked && !fresh,
           enclosures: enclosureLines().join('\n') });
     };
@@ -4444,7 +4466,7 @@ The Principal, GSSS Tissa"></textarea></label>
       recipients: recipients,
       copyTo: copyTo,
       // The draft on the screen gets the recipients as they are chosen now.
-      putWho: () => { $('aiDTo').value = toText(recipients()); },
+      putWho: () => { $('aiDTo').value = toText(recipients()); putRef(); },
       putCopy: () => { $('aiDCopy').value = copyTo(); },
       summary: () => $('aiKind').value + ': ' + $('aiSubject').value,
       own: () => !!(senderOf() || {}).plain,
@@ -4489,7 +4511,10 @@ The Principal, GSSS Tissa"></textarea></label>
     const LAST_FROM = 'ltLastFrom';
     const body = $('nlBody'), fields = $('nlFields');
     const field = id => $(id).closest('label');
-    let way = data.canUseAi ? '' : 'upload';
+    const reply = o.reply || null;   // the letter that is answered
+    const ways = o.ways || (data.canUseAi ? ['ai', 'upload'] : ['upload']);
+    const senders = () => reply ? data.aiSenders || [] : letterSenders();
+    let way = ways.length > 1 ? '' : ways[0];
     let at = way ? 'file' : 'way';
     let changing = false;   // "Change" on the check screen: the answer goes straight back there
     let stale = false;      // an answer that the AI wrote from was changed after that
@@ -4497,7 +4522,9 @@ The Principal, GSSS Tissa"></textarea></label>
     let before = {};        // the recipients when "Change" was pressed
     const given = {};       // questions answered by a tap
 
-    const order = () => (data.canUseAi ? ['way'] : []).concat(way === 'upload' ? ['file', 'kind', 'about', 'review']
+    const order = () => reply ? ['way'].concat(reply.overdue ? ['late'] : [],
+      { ai: ['from', 'to', 'copy', 'say', 'check'], upload: ['file', 'about', 'done'], none: ['done'] }[way || ways[0]])
+      : (data.canUseAi ? ['way'] : []).concat(way === 'upload' ? ['file', 'kind', 'about', 'review']
       : ['from', 'to', 'copy', 'say', 'check'].concat(asksWho() ? ['review'] : []));
     const go = step => { at = step; dlgMsg('', true); draw(); $('ltDialog').scrollTop = 0; body.querySelector('h3').focus({ preventScroll: true }); };
     // The two lists open at once, without a question in between (user, 27 Dec 2026). The question is
@@ -4561,28 +4588,29 @@ The Principal, GSSS Tissa"></textarea></label>
     };
     // The Principal or the DPO approves the letters in their name (user, 27 Dec 2026). The writer is
     // asked only when Staff has nobody, or several, with that post; an uploaded letter always asks.
-    const signers = () => (letterSenders().find(x => !$('aiSender') || x.name === $('aiSender').value) || {}).people || [];
-    const asksWho = () => way === 'upload' || (!plain() && signers().length !== 1);   // “From me”: nobody approves
+    const signers = () => (senders().find(x => !$('aiSender') || x.name === $('aiSender').value) || {}).people || [];
+    const asksWho = () => !reply && (way === 'upload' || (!plain() && signers().length !== 1));   // “From me”: nobody approves
     const approver = () => {
       const some = way === 'ai' ? signers() : [];
       return some.length ? some.map(p => ({ email: p.email, name: p.name, role: p.designation })) : o.reviewers;
     };
     const linkBox = $('ltLinkText').closest('.lt-full');
-    const prefix = () => (letterSenders().find(x => x.name === $('aiSender').value) || {}).prefix || '';
+    const prefix = () => (senders().find(x => x.name === $('aiSender').value) || {}).prefix || '';
 
-    const plain = () => !!$('aiSender') && !!(letterSenders().find(x => x.name === $('aiSender').value) || {}).plain;   // “From me”: no letterhead, no number
+    const plain = () => !!$('aiSender') && !!(senders().find(x => x.name === $('aiSender').value) || {}).plain;   // “From me”: no letterhead, no number
 
     const postHolder = name => {
-      const some = (letterSenders().find(x => x.name === name) || {}).people || [];
-      return (letterSenders().find(x => x.name === name) || {}).plain ? 'Plain paper: no letterhead, no number'
-        : some.length === 1 ? some[0].name + ' approves the letter' : '';
+      const some = (senders().find(x => x.name === name) || {}).people || [];
+      return (senders().find(x => x.name === name) || {}).plain ? 'Plain paper: no letterhead, no number'
+        : some.length !== 1 ? '' : reply ? some[0].name : some[0].name + ' approves the letter';
     };
 
     const QUESTIONS = {
       way() {
-        ask('How do you want to make the letter?');
-        answers(['ai', 'upload'].map(w => ({ icon: WAYS[w][0], name: WAYS[w][1],
-          hint: w === 'ai' ? 'Say it in simple words, Hindi or English' : 'The letter is already written', on: way === w,
+        ask(reply ? 'How do you want to reply?' : 'How do you want to make the letter?');
+        if (reply) body.insertAdjacentHTML('beforeend', o.notes);
+        answers(ways.map(w => ({ icon: WAYS[w][0], name: WAYS[w][1],
+          hint: { ai: 'Say it in simple words, Hindi or English', upload: 'The letter is already written', none: WAYS.none[2] }[w], on: way === w,
           tap: () => {
             way = w;
             if (w === 'ai' && !o.ai()) o.makeAi({ onDraft: () => { stale = changing = false; go('check'); }, onBusy: busyNow, onPicked: picked, onCancel: () => { if (changing) next(); } });
@@ -4598,7 +4626,7 @@ The Principal, GSSS Tissa"></textarea></label>
       from() {
         let last = '';
         try { last = localStorage.getItem(LAST_FROM) || ''; } catch (err) {}
-        ask('Who is the letter from?', 'This decides the letterhead and the signature.');
+        ask(reply ? 'Who is the reply from?' : 'Who is the letter from?', 'This decides the letterhead and the signature.');
         answers(Array.from($('aiSender').options).map(x => ({ icon: '🖋️', name: x.value, hint: postHolder(x.value), tag: !given.from && last === x.value ? 'Last time' : '',
           on: (given.from ? $('aiSender').value : last) === x.value,
           tap: () => {
@@ -4618,7 +4646,8 @@ The Principal, GSSS Tissa"></textarea></label>
         const list = { icon: '📋', name: 'Choose from the list', hint: 'Offices, one block, schools, or write an address', tap: () => o.ai().who.open() };
         ask('Who is it to?');
         chosen(o.ai().whoText());
-        answers(n ? [list].concat(all) : [list]);
+        const sender = reply && reply.sender ? [{ icon: '↩️', name: 'The sender', hint: reply.sender, tap: () => o.ai().who.only(['sender']) }] : [];
+        answers(sender.concat(list, n ? all : []));
         if (!$('aiBlockPick').hidden) form([$('aiBlockPick')]);
         showNext(!!o.ai().recipients(), 'Next', next);
       },
@@ -4630,7 +4659,7 @@ The Principal, GSSS Tissa"></textarea></label>
         showNext(!!o.ai().copyText(), 'Next', next);
       },
       say() {
-        ask('What should the letter say?', 'Simple words are enough, in Hindi or English. AI makes it a formal letter.');
+        ask(reply ? 'What should the reply say?' : 'What should the letter say?', 'Simple words are enough, in Hindi or English. AI makes it a formal letter.');
         if (changing) body.insertAdjacentHTML('beforeend', `<p class="ls-again">${stale ? 'Your answer changed, so the letter has to be written again. ' : ''}Writing it again removes corrections made by hand.</p>`);
         form([field('aiPoints')]);
         body.insertAdjacentHTML('beforeend', `<p class="lt-meta">🎤 To speak instead of typing, tap the microphone on your phone’s keyboard.</p>
@@ -4639,17 +4668,18 @@ The Principal, GSSS Tissa"></textarea></label>
         const show = () => body.querySelectorAll('[data-lang]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lang === $('aiLang').value)));
         body.querySelector('.ls-two').addEventListener('click', ev => { const b = ev.target.closest('[data-lang]'); if (b) { $('aiLang').value = b.dataset.lang; show(); } });
         show();
-        more('Add the date by which you need an answer', !!$('aiBy').value, [$('aiByField')]);
+        if (reply) more('Add a date, or a copy of the letter you are answering', !!$('aiBy').value || $('aiEnclose').checked, [$('aiByField'), $('aiEncloseField')]);
+        else more('Add the date by which you need an answer', !!$('aiBy').value, [$('aiByField')]);
         showNext(true, '✨ Write the letter', () => o.ai().draft());
       },
       check() {
         const words = $('aiPoints').value.trim();
-        ask('Check the letter');
+        ask(reply ? 'Check the reply' : 'Check the letter');
         // In the order of the printed letter: number, date and priority on top, the signature below.
         body.insertAdjacentHTML('beforeend', '<div class="ls-answers">' + [['from', 'From', $('aiSender').value]].concat(plain() ? [] : [
           ['aiRef', 'Despatch no.', 'maxlength="100" placeholder="Given at issue"', prefix()]], [['aiDated', 'Date', 'type="date"'], ['aiPrio', 'Priority'], ['to', 'To', o.ai().whoText()]],
             [['say', 'Your words', words.length > 60 ? words.slice(0, 58) + '…' : words], ['aiSignName', 'Signing officer', 'maxlength="100" placeholder="Not printed"'],
-              ['aiSignPhone', 'Phone', 'maxlength="60" inputmode="tel" placeholder="Not printed"'], ['copy', 'Copy to', o.ai().copyText() || 'None']])
+              ['aiSignPhone', 'Phone', 'maxlength="60" inputmode="tel" placeholder="Not printed"'], ['copy', 'Copy to', o.ai().copyText() || 'None']], reply && reply.overdue ? [['late', 'Why late', $('ltDelay').value.trim()]] : [])
           .map(a => !/^ai/.test(a[0]) ? `<div><span>${a[1]}</span><strong>${e(a[2])}</strong><button type="button" data-change="${a[0]}" aria-label="Change: ${a[1]}">Change</button></div>`
             : `<label><span>${a[1]}</span><span>${a[3] ? `<small>${e(a[3])}</small>` : ''}${a[0] === 'aiPrio' ? `<select data-of="aiPrio">${$('aiPrio').innerHTML}</select>`
               : `<input data-of="${a[0]}" ${a[2]}>`}</span></label>`).join('') + '</div>');
@@ -4670,6 +4700,13 @@ The Principal, GSSS Tissa"></textarea></label>
           body.insertAdjacentHTML('beforeend', '<p class="ls-again">You changed an answer. The letter below is still the old one. To have it written again, press Change beside “Your words”.</p>');
         }
         form([field('aiSubject'), field('aiBody'), $('aiActs'), $('aiPdfLink')]);
+        if (reply) {
+          if (!$('ltActNote').value.trim() || $('ltActNote').value === ownNote) $('ltActNote').value = ownNote = o.ai().summary();
+          ending();
+          more('More: address, reference, signature, what was done, verbal orders', false,
+            ['aiDTo', 'aiRefLine', 'aiSign', 'aiEncl', 'aiDCopy', 'aiEarlier', 'ltActNote', 'ltOrders'].map(field).concat([linkBox]));
+          return;
+        }
         if (!asksWho()) {
           const who = signers()[0] || {};
           body.insertAdjacentHTML('beforeend', `<p class="ls-label" id="nlGoesTo">${plain() ? 'No approval is needed. The letter is saved as your own private document.' : who.email === data.email
@@ -4685,6 +4722,13 @@ The Principal, GSSS Tissa"></textarea></label>
         showNext($('nlFile').files.length > 0, 'Next', next);
       },
       about() {
+        if (reply) {
+          ask('Who is the letter addressed to?', 'As it is written on the letter.');
+          form([field('nlTo')]);
+          more('More: kind of letter, its number', false, [field('nlKind'), field('nlRef')]);
+          showNext(true, 'Next', () => { if ($('nlTo').value.trim()) next(); else dlgMsg('Write whom the letter is addressed to.', false); });
+          return;
+        }
         ask('What is written on the letter?');
         form([field('nlSubject'), field('nlTo'), field('nlRef')]);
         more('More: priority, category, enclosures', false, [$('nlPriorityBox'), field('nlCategory'), field('nlEncl'), linkBox]);
@@ -4692,6 +4736,22 @@ The Principal, GSSS Tissa"></textarea></label>
           if ($('nlSubject').value.trim() && $('nlTo').value.trim()) next();
           else dlgMsg('Write the subject and whom the letter is addressed to.', false);
         });
+      },
+      late() {
+        ask('Why is the reply late?', 'The letter was due on ' + reply.due + '.');
+        form([field('ltDelay')]);
+        showNext(true, 'Next', () => { if ($('ltDelay').value.trim()) next(); else dlgMsg('Write the reason in a few words.', false); });
+      },
+      done() {
+        ask('What was done?', way === 'none' ? 'One line is enough, in Hindi or English.' : 'One line is enough. Change it if you like.');
+        const file = $('nlFile').files[0];
+        if (way === 'upload') {
+          if (!$('ltActNote').value.trim() || $('ltActNote').value === ownNote) $('ltActNote').value = ownNote = $('nlKind').value + ': letter to ' + $('nlTo').value.trim();
+          if (file) chosen(file.name + ', to ' + $('nlTo').value.trim());
+        }
+        form([field('ltActNote')]);
+        ending();
+        more('More: verbal orders, documents already on the website', false, [field('ltOrders'), linkBox]);
       },
       review() {
         ask('Who should approve the letter?', 'They approve it, or return it to you with a comment. It goes out only after that.');
@@ -4705,6 +4765,13 @@ The Principal, GSSS Tissa"></textarea></label>
       }
     };
 
+    // The end of a reply: the Dispatch Clerk, and who approves it (never asked: it is settled by the letter).
+    let ownNote = '';   // “What was done” as filled in here, until the person changes it
+    function ending() {
+      if (way !== 'none' && $('ltEmailDespatch')) form([field('ltEmailDespatch')]);
+      body.insertAdjacentHTML('beforeend', `<p class="ls-label" id="nlGoesTo">${e(o.goesTo)}</p>`);
+    }
+
     // The people the letter can go to now; one chosen before stays chosen.
     function offer(some) {
       const was = $('nlReviewer').value;
@@ -4716,15 +4783,15 @@ The Principal, GSSS Tissa"></textarea></label>
       showNext(false);
       QUESTIONS[at]();
       const all = order(), n = all.indexOf(at) + 1;
-      $('nlSteps').innerHTML = `<div class="ls-row"><h2>Write new letter</h2><span class="ls-count">${n} of ${all.length}</span>
-        <button type="button" class="lt-pickx" data-lt="cancel" aria-label="Close">✕</button></div><div class="ls-bar"><i style="width:${Math.round(n / all.length * 100)}%"></i></div>`;
-      if (n === 1) body.insertAdjacentHTML('beforeend', '<p class="ls-other"><button type="button" class="linkbtn" data-lt="newform">Use the form on one page</button></p>');
+      $('nlSteps').innerHTML = `<div class="ls-row"><h2>${reply ? 'Reply to a letter' : 'Write new letter'}</h2><span class="ls-count">${n} of ${all.length}</span>
+        <button type="button" class="lt-pickx" data-lt="cancel" aria-label="Close">✕</button></div><div class="ls-bar"><i style="width:${Math.round(n / all.length * 100)}%"></i></div>${reply ? o.about : ''}`;
+      if (n === 1) body.insertAdjacentHTML('beforeend', `<p class="ls-other"><button type="button" class="linkbtn" data-lt="${reply ? 'replyform' : 'newform'}">Use the form on one page</button></p>`);
       $('nlFoot').hidden = n === 1 && $('nlNext').hidden;
       $('nlBack').hidden = n === 1;
-      if (at === 'check' && !asksWho()) { offer(approver()); $('nlReviewer').value = (signers()[0] || {}).email || ''; }
+      if (!reply && at === 'check' && !asksWho()) { offer(approver()); $('nlReviewer').value = (signers()[0] || {}).email || ''; }
       const own = at === 'check' && plain();
-      $('nlSend').hidden = !own && (at !== all[all.length - 1] || !$('nlReviewer').value);
-      $('nlSend').textContent = own ? 'Save my letter' : 'Send for review/signature';
+      $('nlSend').hidden = !own && (at !== all[all.length - 1] || !(reply || $('nlReviewer').value));
+      $('nlSend').textContent = own ? 'Save my letter' : way === 'none' ? 'Send for review' : 'Send for review/signature';
     }
     // Apply in one of the two lists. Schools: the blocks are asked on the same screen first.
     function picked(which) {
@@ -4787,6 +4854,67 @@ The Principal, GSSS Tissa"></textarea></label>
         Object.assign({ fresh: true, steps: true, linked: linker.docs, say: dlgMsg }, on)); }
     });
     const sending = bindSend(steps.way, () => ai, linker);
+  }
+
+  // A reply, asked in the same way (user, 27 Dec 2026). i: the letter for action, or a reply that gets its
+  // item when it is sent. Who approves is never asked: the person who assigned the letter does.
+  function replySteps(i, done) {
+    const ways = (data.canUseAi && !i.isSchool ? ['ai'] : []).concat(['upload', 'none']);
+    const by = i.assignedBy || '';
+    const byName = ((data.reviewers || []).find(x => x.email === by) || {}).name || by;
+    const goesTo = i.isReply ? (i.isSchool && !i.ownOffice ? 'Your reply goes to DIET Chamba, who will accept it or return it with a comment.' : 'The reply waits under “To review” for you to approve it.')
+      : by === data.email ? 'The reply waits under “To review” for you to approve it.' : `The reply goes to ${byName}, who gave you this letter, for approval.`;
+    const notes = (i.status === 'Returned' && i.reviewComment ? `<p class="ls-again"><strong>Returned:</strong> ${e(i.reviewComment)}</p>` : '') +
+      (i.unassigns ? `<p class="ls-again">This letter is with <strong>${e(i.unassigns)}</strong>. When you send your reply it is unassigned from them, and they are told by email.</p>` : '') +
+      (i.staysWith ? `<p class="ls-again">This letter stays with <strong>${e(i.staysWith)}</strong>${isSchoolHead() ? '' : ': the action is already reported and waits for review, or someone else assigned it'}.</p>` : '');
+    openDialog(`<div id="nlSteps" class="ls-head"></div>
+      <div class="ls-body" id="nlBody"></div>
+      <p id="ltDlgMsg" class="lt-msg" role="status"></p>
+      <div class="ls-foot" id="nlFoot"><button type="button" class="btn secondary" id="nlBack">← Back</button>
+        <button type="button" class="btn" id="nlNext">Next</button><button type="button" class="btn" id="nlSend">Send for review/signature</button></div>
+      <div id="nlFields" hidden>
+        <div id="ltAiPanel" hidden></div>
+        <label class="lt-full">PDF, Word or photo<input id="nlFile" type="file" accept="${FILE_ACCEPT}"></label>
+        <label class="lt-full">Addressed to *<input id="nlTo" maxlength="300" value="${e(i.sender)}"></label>
+        <label>What is it<select id="nlKind">${(data.kinds || []).map(k => `<option>${e(k)}</option>`).join('')}</select></label>
+        <label>Reference number (optional)<input id="nlRef" maxlength="100"></label>
+        <label class="lt-full">What was done *<textarea id="ltActNote" rows="3" maxlength="2000" placeholder="e.g. The information was sent by email on 24 Dec"></textarea></label>
+        <label class="lt-full">Reason for the delay *<input id="ltDelay" maxlength="500"></label>
+        <label class="lt-full">Verbal orders followed (one line)<input id="ltOrders" maxlength="500" placeholder="e.g. Principal (discussed 19 Dec): send the data by 24 Dec"></label>
+        ${(data.despatchClerks || []).length && !i.isSchool ? `<label class="lt-full ls-tick"><input type="checkbox" id="ltEmailDespatch" checked> <span>Email the letter to ${e(data.despatchClerks.map(p => p.name).join(', '))} (Dispatch) for its dispatch number</span></label>` : ''}
+        ${linkerHtml()}
+      </div>`);
+    let ai = null, busy = false;
+    const linker = bindLinker(docs => { if (ai) ai.linkedChanged(docs); });
+    steps = letterSteps({
+      reply: i, ways: ways, goesTo: goesTo, notes: notes,
+      about: `<div class="ls-about"><span>${i.serial ? '#' + e(i.serial) + ' ' : ''}${e(i.title)}</span>${i.docUrl ? `<a href="${e(i.docUrl)}" target="_blank" rel="noopener" data-title="${e(i.title)}">Open</a>` : ''}</div>`,
+      saving: () => busy,
+      ai: () => ai,
+      makeAi: on => { ai = aiPanel(i, [], Object.assign({ steps: true, linked: linker.docs, say: dlgMsg }, on)); }
+    });
+    $('nlSend').addEventListener('click', async () => {
+      if (busy) return;
+      const way = steps.way();
+      if (!$('ltActNote').value.trim()) { dlgMsg('Write in one line what was done.', false); return; }
+      busy = true; $('nlSend').disabled = true;
+      try {
+        const linked = await linker.get();   // before the PDF: they are listed as its enclosures
+        const files = [];
+        if (way === 'ai') {
+          dlgMsg('Making the PDF… (fitting it to the pages can take up to half a minute)', true);
+          files.push(await ai.pdf());
+        } else if (way === 'upload') {
+          files.push(Object.assign(await readFile($('nlFile').files[0]), { kind: $('nlKind').value, addressedTo: $('nlTo').value, referenceNumber: $('nlRef').value }));
+        }
+        dlgMsg('Saving your reply…', true);
+        staffRun().withSuccessHandler(res => finished(res, done))
+          .withFailureHandler(err => { busy = false; $('nlSend').disabled = false; dlgMsg(errText(err), false); })
+          .submitLetterAction({ itemId: i.id, reply: !!i.fromList, note: $('ltActNote').value, files: files, noFile: way === 'none',
+            linkedIds: linked.map(d => d.id), orders: $('ltOrders').value, delayReason: i.overdue ? $('ltDelay').value : '',
+            emailDespatchClerk: way !== 'none' && !!($('ltEmailDespatch') && $('ltEmailDespatch').checked) });
+      } catch (err) { busy = false; $('nlSend').disabled = false; dlgMsg(errText(err), false); }
+    });
   }
 
   // The same letter as a form on one page. It stays beside the questions (user, 27 Dec 2026).
@@ -4916,6 +5044,7 @@ The Principal, GSSS Tissa"></textarea></label>
     if (!b) return;
     if (b.dataset.lt === 'cancel') { if (halfWritten()) askToClose(); else closeDialog(); return; }
     if (b.dataset.lt === 'newform' || b.dataset.lt === 'newsteps') { if (halfWritten()) askToClose(); else if (b.dataset.lt === 'newform') newLetterForm(); else newLetterSteps(); return; }
+    if (b.dataset.lt === 'replyform' || b.dataset.lt === 'replysteps') { if (halfWritten()) askToClose(); else (b.dataset.lt === 'replyform' ? replyForm : replySteps)(replying.i, replying.done); return; }
     if (b.dataset.lt === 'replyto') { replyTo(b.dataset.id, b.dataset.doc); return; }
     if (b.dataset.lt === 'addstaff') { closeDialog(); addStaff()(); return; }
     if (b.dataset.lt === 'issue-reg') { msg(''); issueDialog(null, b.dataset.doc); return; }
