@@ -759,7 +759,6 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
 .ls-about{display:flex;align-items:center;gap:var(--s-3);margin-top:var(--s-2);color:var(--n-600);font-size:var(--fs-sm)}
 .ls-about span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ls-about a{flex:none;padding:var(--s-2) 0;font-weight:600}
-.lt-form .ls-tick{flex-direction:row;align-items:flex-start;gap:var(--s-2);margin-top:var(--s-3);font-weight:400}
 .ls-body{padding:var(--s-5)}
 .ls-body h3{margin:0 0 var(--s-4);padding:0;border:0;color:var(--n-900);font-size:22px;font-weight:650;line-height:1.3;outline:none}
 .ls-hint{margin:-8px 0 var(--s-4);color:var(--n-600)}
@@ -4783,7 +4782,6 @@ The Principal, GSSS Tissa"></textarea></label>
         form([field('aiSubject'), field('aiBody'), $('aiPdfLink')]);
         if (reply) {
           if (!$('ltActNote').value.trim() || $('ltActNote').value === ownNote) $('ltActNote').value = ownNote = o.ai().summary();
-          ending();
           more('More: address, reference, signature, what was done, verbal orders', false,
             ['aiDTo', 'aiRefLine', 'aiSign', 'aiEncl', 'aiDCopy', 'aiEarlier', 'ltActNote', 'ltOrders'].map(field));
           return;
@@ -4839,7 +4837,6 @@ The Principal, GSSS Tissa"></textarea></label>
         }
         form([field('ltActNote')]);
         body.insertAdjacentHTML('beforeend', `<p class="lt-meta">📎 Attachments: ${e(attachText())}</p>`);
-        ending();
         more('More: verbal orders', false, [field('ltOrders')]);
       },
       review() {
@@ -4855,14 +4852,8 @@ The Principal, GSSS Tissa"></textarea></label>
       }
     };
 
-    // The end of a reply: the Dispatch Clerk, and who approves it (never asked: it is settled by the letter).
     const attachText = () => o.attach.names().concat(o.linker.docs().map(d => d.title)).join('; ') || 'None';
     let ownNote = '';   // “What was done” as filled in here, until the person changes it
-    function ending() {
-      if (way !== 'none' && !plain() && $('ltEmailDespatch')) form([field('ltEmailDespatch')]);
-      body.insertAdjacentHTML('beforeend', `<p class="ls-label" id="nlGoesTo">${e(o.goesTo(plain(), way === 'none' ? 'report' : 'reply'))}</p>`);
-    }
-
     // The people the letter can go to now; one chosen before stays chosen.
     function offer(some) {
       const was = $('nlReviewer').value;
@@ -4959,15 +4950,11 @@ The Principal, GSSS Tissa"></textarea></label>
   }
 
   // A reply, asked in the same way (user, 27 Dec 2026). i: the letter for action, or a reply that gets its
-  // item when it is sent. Who approves is never asked: the person who assigned the letter does.
+  // item when it is sent. Who approves is neither asked nor
+  // said: the person who assigned the letter does. The Dispatch Clerk finds the letter in the register once it
+  // is approved; no email goes to them from here (user, 27 Dec 2026).
   function replySteps(i, done) {
     const ways = (data.canUseAi && !i.isSchool ? ['ai'] : []).concat(['upload', 'none']);
-    const by = i.assignedBy || '';
-    const byName = ((data.reviewers || []).find(x => x.email === by) || {}).name || by;
-    // “From me”: nobody approves the letter, but who gave it for action still sees the reply and closes it.
-    const goesTo = (plain, what) => i.isReply && i.isSchool && !i.ownOffice ? `Your ${what} goes to DIET Chamba, who will accept it or return it with a comment.`
-      : i.isReply || by === data.email ? `The ${what} waits under “To review” for you to ${plain ? 'close' : 'approve'} it.`
-      : `The ${what} goes to ${byName}, who gave you this letter, ${plain ? 'to see it and close the letter' : 'for approval'}.`;
     const notes = (i.status === 'Returned' && i.reviewComment ? `<p class="ls-again"><strong>Returned:</strong> ${e(i.reviewComment)}</p>` : '') +
       (i.unassigns ? `<p class="ls-again">This letter is with <strong>${e(i.unassigns)}</strong>. When you send your reply it is unassigned from them, and they are told by email.</p>` : '') +
       (i.staysWith ? `<p class="ls-again">This letter stays with <strong>${e(i.staysWith)}</strong>${isSchoolHead() ? '' : ': the action is already reported and waits for review, or someone else assigned it'}.</p>` : '');
@@ -4986,7 +4973,6 @@ The Principal, GSSS Tissa"></textarea></label>
         <label class="lt-full">What was done *<textarea id="ltActNote" rows="7" maxlength="2000" placeholder="e.g. The information was collected from all blocks and sent by email on 24 Dec"></textarea></label>
         <label class="lt-full">Reason for the delay *<input id="ltDelay" maxlength="500"></label>
         <label class="lt-full">Verbal orders followed (one line)<input id="ltOrders" maxlength="500" placeholder="e.g. Principal (discussed 19 Dec): send the data by 24 Dec"></label>
-        ${(data.despatchClerks || []).length && !i.isSchool ? `<label class="lt-full ls-tick"><input type="checkbox" id="ltEmailDespatch" checked> <span>Email the letter to ${e(data.despatchClerks.map(p => p.name).join(', '))} (Dispatch) for its dispatch number</span></label>` : ''}
         ${linkerHtml()}
       </div>`);
     let ai = null, busy = false;
@@ -4994,7 +4980,7 @@ The Principal, GSSS Tissa"></textarea></label>
     const attach = bindAttach($('nlEncl'), () => steps.redraw('attach'));
     steps = letterSteps({
       attach: attach, linker: linker, attached: () => { if (ai) ai.linkedChanged(linker.docs()); },
-      reply: i, ways: ways, goesTo: goesTo, notes: notes,
+      reply: i, ways: ways, notes: notes,
       about: `<div class="ls-about"><span>${i.serial ? '#' + e(i.serial) + ' ' : ''}${e(i.title)}</span>${i.docUrl ? `<a href="${e(i.docUrl)}" target="_blank" rel="noopener" data-title="${e(i.title)}">Open</a>` : ''}</div>`,
       saving: () => busy,
       view: (name, linked) => ai.view({ name: name, press: send, ready: linker.get, linked: linked }),
@@ -5021,8 +5007,7 @@ The Principal, GSSS Tissa"></textarea></label>
           notes => finished(Object.assign(res, { message: [res.message].concat(notes).join(' ') }), done)))
           .withFailureHandler(err => { busy = false; $('nlSend').disabled = false; dlgMsg(errText(err), false); })
           .submitLetterAction({ itemId: i.id, reply: !!i.fromList, note: $('ltActNote').value, files: files, attachments: attachments, noFile: way === 'none',
-            linkedIds: linked.map(d => d.id), orders: $('ltOrders').value, delayReason: i.overdue ? $('ltDelay').value : '',
-            emailDespatchClerk: way !== 'none' && !(way === 'ai' && ai.own()) && !!($('ltEmailDespatch') && $('ltEmailDespatch').checked) });
+            linkedIds: linked.map(d => d.id), orders: $('ltOrders').value, delayReason: i.overdue ? $('ltDelay').value : '' });
       } catch (err) { busy = false; $('nlSend').disabled = false; dlgMsg(errText(err), false); }
     };
     $('nlSend').addEventListener('click', send);

@@ -477,16 +477,18 @@ job('Reply, question by question, with AI', 'coord', ['submitLetterAction'], asy
   await replyWritten(p, 'Principal, DIET', true);
   must(/^Copy of the letter No\. .*\nletter$/.test(await p.evaluate(() => document.querySelector('#aiEncl').value)), 'The copy of the original letter is not among the enclosures.');
   must(/^Your letter No\. /.test(await p.evaluate(() => document.querySelector('#aiRefLine').value)), 'The number of the letter is not mentioned.');
-  must(/who gave you this letter, for approval/.test(await p.innerText('#nlGoesTo')), 'It does not say who approves.');
+  must(!/dispatch number|for approval/i.test(await p.innerText('#nlBody')), 'It speaks of the Dispatch Clerk or the approval.');
   await sendBelowPdf(p, 'Send for review/signature');
   await p.waitForFunction(() => !document.querySelector('#ltDialog').open);
   const now = item();
   must(now.status === 'Action taken' && now.letters.length === 1 && /^Reply to the sender/.test(now.letters[0].title), 'The reply is not saved: ' + JSON.stringify(now.letters));
+  W.as('owner@example.com', 'reviewLetterAction', [now.id, 'close', '', '']);
+  must(W.as('despatch@example.com', 'getMyLetters', []).register.some(x => x.itemId === now.id), 'The Dispatch Clerk does not find the approved reply in the register.');
 });
 job('Reply from me: no letterhead, no number', 'coord', ['submitLetterAction'], async p => {
   const item = await replyOpen(p);
   await replyWritten(p, 'From me (Co Ordinator, Lecturer');
-  must(!(await p.locator('[data-of=aiRef]').count()) && !(await p.isVisible('#ltEmailDespatch')), 'It asks for a number.');
+  must(!(await p.locator('[data-of=aiRef]').count()), 'It asks for a number.');
   await sendBelowPdf(p, 'Send reply');
   await p.waitForFunction(() => !document.querySelector('#ltDialog').open);
   const id = item().id;
