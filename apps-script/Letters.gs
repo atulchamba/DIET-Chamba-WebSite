@@ -425,7 +425,7 @@ function getMyLetters_() {
     kinds: LETTERS.LETTER_KINDS,
     aiKinds: LETTERS.AI_KINDS,
     aiCopyTo: copyToOffices_(),           // one list for "Send to" and "Copy to" (sheet "Addressees")
-    aiSenders: LETTERS.SENDERS.map(function(x) { return { name: x.name, prefix: x.prefix, signature: x.signature, people: signatories_(x.post) }; }),
+    aiSenders: sendersForClient_(me),     // a block office or school: its own heading (Letterhead.gs)
     aiMe: ownSender_(me.email),
     newKinds: LETTERS.NEW_KINDS,
     priorities: LETTERS.PRIORITIES,
@@ -523,6 +523,7 @@ function itemForClient_(r, docs, me) {
   const sender = normaliseEmail_(r[LC['Assigned By']]);
   return {
     id: String(r[LC['ID']]),
+    from: isSchoolItem_(r) && assignee === me.email && isOpenStatus_(r[LC['Status']]) ? officeSenderForClient_(itemOffice_(r), me) : null,   // whose heading its reply gets
     docId: docKey_(me.email, r[LC['Document ID']], itemOffice_(r)),
     charge: chargesOf_(me.email).length > 1 && isSchoolItem_(r) ? officeName_(itemOffice_(r)) : '',   // two charges: for which office
     title: doc.title || '(document removed)',
@@ -1188,18 +1189,14 @@ function include_(name) {
 
 /** The coordinator's open letter item, or an error. */
 function openItemFor_(me, itemId) {
-  const school = 'The letterheads here are the DIET office\'s. Write the letter on your own office\'s letterhead and upload it.';
   if (isReplyId_(itemId)) {   // "Reply" in a document list: nothing is saved until it is sent
-    const reply = replyItem_(me, itemId);
-    if (isSchoolItem_(reply.r)) throw new Error(school);
-    return reply;
+    return replyItem_(me, itemId);
   }
   const found = readLetterItems_().find(function(x) { return String(x.r[LC['ID']]) === String(itemId); });
   if (!found) throw new Error('That letter is no longer in the list. Reload the page.');
   const assignee = normaliseEmail_(found.r[LC['Assignee Email']]);
   if (!(assignee === me.email || me.isAdmin)) throw new Error('Only the coordinator this letter was assigned to can write letters for it.');
   requireOpen_(found.r[LC['Status']]);
-  if (isSchoolItem_(found.r)) throw new Error(school);
   return found;
 }
 
@@ -1229,10 +1226,11 @@ function draftLetterWithAi(payload) {
   const replyBy = /^\d{4}-\d{2}-\d{2}$/.test(String(payload.replyBy || '')) ? String(payload.replyBy) : '';
 
   const r = fresh ? null : openItemFor_(me, payload.itemId).r;
+  const office = letterOffice_(me, payload.sender, r);
   const doc = fresh ? {} : documentsById_()[String(r[LC['Document ID']])] || {};
   const name = fresh ? (peopleNames_()[me.email] || me.email) : String(r[LC['Assignee Name']] || me.email);
   const own = OWN_LETTER.test(String(payload.sender)) ? ownSender_(me.email) : null;   // in their own name
-  const person = own || findCoordinator_(name) || {};
+  const person = own || (office ? ownSender_(me.email) : findCoordinator_(name)) || {};
   const tz = Session.getScriptTimeZone();
 
   const task = anyKind ? 'the formal letter that the points ask for' + (fresh ? '' : ', in action on the original letter') + ', to the recipients named below: giving information, giving DIRECTIONS (say clearly what they must do), ' +
@@ -1250,7 +1248,7 @@ function draftLetterWithAi(payload) {
   }[kind];
 
   const prompt = [
-    'You draft official letters for the District Institute of Education and Training (DIET), Chamba, Himachal Pradesh, India.',
+    'You draft official letters for ' + (own && own.place ? own.place + ', District Chamba' : office ? officeSender_(office).heading.join(' ').replace(/^O/, 'the o').replace(', Himachal Pradesh.', '') : 'the District Institute of Education and Training (DIET), Chamba') + ', Himachal Pradesh, India.',
     'Write ' + task,
     'Write it in ' + (hindi ? 'formal Hindi (Devanagari), as used in Himachal Pradesh government offices' : 'formal Indian government English') + '.',
     'Use the coordinator\'s points below as the content. Do not add facts, figures, dates or names that are not in the points' + (fresh ? '.' : ' or the original letter.'),
@@ -1327,7 +1325,8 @@ function makeLetterPdf(payload) {
   payload = payload || {};
   const kind = String(payload.kind || '');
   if (LETTERS.LETTER_KINDS.indexOf(kind) === -1) throw new Error('Choose what kind of letter this is.');
-  if (payload.itemId) openItemFor_(me, payload.itemId);   // no item: a new letter (anyone signed in)
+  const item = payload.itemId ? openItemFor_(me, payload.itemId).r : null;   // no item: a new letter (anyone signed in)
+  payload = Object.assign({}, payload, { office: letterOffice_(me, payload.sender, item) });
   // One addressee on one line: printed on several lines. Changed here, before the letter's words are
   // kept, so that the copy issued later has the same lines as the approved one.
   const toLines = clean_(payload.to, 4000).split(/\r?\n/).map(function(x) { return x.trim(); }).filter(Boolean);
@@ -1386,7 +1385,8 @@ function letterLayout_(payload) {
   const ref = clean_(payload.referenceNumber, 100);
   if (!to || !subject || !body) throw new Error('The letter needs the address, a subject and the text.');
   const own = OWN_LETTER.test(String(payload.sender));
-  const sender = own ? { plain: true, signature: '' } : LETTERS.SENDERS.find(function(x) { return x.name === String(payload.sender); }) || LETTERS.SENDERS[0];
+  const sender = own ? { plain: true, signature: '' } : payload.office ? officeSender_(payload.office)
+    : LETTERS.SENDERS.find(function(x) { return x.name === String(payload.sender); }) || LETTERS.SENDERS[0];
   const hindi = String(payload.language) === 'Hindi';
   const tz = Session.getScriptTimeZone();
   const dated = /^\d{4}-\d{2}-\d{2}$/.test(String(payload.dated || '')) ? new Date(payload.dated + 'T12:00:00') : new Date();
@@ -1404,7 +1404,7 @@ function letterLayout_(payload) {
 
 /** The fields of a letter made here that are kept to make it again (as plain strings). */
 const LETTER_SOURCE_FIELDS = ['kind', 'to', 'subject', 'body', 'signature', 'copyTo', 'copyPlain', 'enclosures', 'sender', 'language',
-  'referenceNumber', 'dated', 'priority', 'refLine', 'earlier', 'signerName', 'signerPhone'];
+  'referenceNumber', 'dated', 'priority', 'refLine', 'earlier', 'signerName', 'signerPhone', 'office'];
 const LETTER_SOURCES = { SHEET: 'Letter Sources', HEADERS: ['Document ID', 'Saved At', 'Source'], MAX: 45000 };
 
 function letterSourceFields_(payload) {
@@ -1579,7 +1579,7 @@ function endWith_(line, mark) {
 
 /** The letter as a Word (.docx) file: A4, narrow margins, spacing as in fit. */
 function letterDocx_(o, fit, mark) {
-  const parts = letterDocxParts_(o, fit, o.sender.plain ? '' : letterheadData_(o.sender), mark);
+  const parts = letterDocxParts_(o, fit, o.sender.plain || o.sender.heading && !o.sender.fileId ? '' : letterheadData_(o.sender), mark);
   return Utilities.zip(parts.map(function(x) {
     return x.base64
       ? Utilities.newBlob(Utilities.base64Decode(x.base64), 'image/png', x.name)
@@ -1610,7 +1610,7 @@ function letterDocxParts_(o, fit, logo, mark) {
     opts = opts || {};
     const rpr = (opts.arial ? '<w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/>' : '') +
       (opts.b ? '<w:b/><w:bCs/>' : '') + (opts.color ? '<w:color w:val="' + opts.color + '"/>' : '') +
-      (opts.u ? '<w:u w:val="single"/>' : '');
+      (opts.big ? '<w:sz w:val="28"/><w:szCs w:val="28"/>' : '') + (opts.u ? '<w:u w:val="single"/>' : '');
     return String(text).split('\t').map(function(t, n) {
       return (n ? '<w:r><w:tab/></w:r>' : '') + (t ? '<w:r>' + (rpr ? '<w:rPr>' + rpr + '</w:rPr>' : '') +
         '<w:t xml:space="preserve">' + x(t) + '</w:t></w:r>' : '');
@@ -1621,6 +1621,7 @@ function letterDocxParts_(o, fit, logo, mark) {
     p = p || {};
     const ppr = (p.keepNext ? '<w:keepNext/>' : '') + (p.keepLines ? '<w:keepLines/>' : '') +
       (p.tabs ? '<w:tabs>' + p.tabs + '</w:tabs>' : '') +
+      (p.rule ? '<w:pBdr><w:bottom w:val="single" w:sz="12" w:space="1" w:color="000000"/></w:pBdr>' : '') +
       '<w:spacing w:before="' + (p.before || 0) + '" w:after="0" w:line="' + (p.line || line) + '" w:lineRule="auto"/>' +
       '<w:ind w:left="' + (p.left || 0) + '"' + (p.first ? ' w:firstLine="' + p.first + '"' : '') +
       (p.hanging ? ' w:hanging="' + p.hanging + '"' : '') + '/>' +
@@ -1650,7 +1651,7 @@ function letterDocxParts_(o, fit, logo, mark) {
   const signature = function(text, before) {
     const ls = linesOf(text);
     const longest = ls.reduce(function(m, l) { return Math.max(m, l.trim().length); }, 0);
-    const left = Math.max(3600, Math.min(7200, textW - longest * 102));
+    const left = Math.max(3600, Math.min(7200, textW - longest * (sender.heading ? 112 : 102)));
     return ls.map(function(l, n) {
       return para(run(l), { before: n ? 0 : before, left: left, keepNext: n < ls.length - 1, keepLines: true, line: 240 });
     }).join('');
@@ -1666,6 +1667,10 @@ function letterDocxParts_(o, fit, logo, mark) {
       '<pic:blipFill><a:blip r:embed="rIdLogo"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>' +
       '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + cx + '" cy="' + cy + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>' +
       '</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>');
+  } else if (sender.heading) {
+    // A block office or school: its name and address in bold, in line with the address below, then a line (user, 27 Dec 2026).
+    sender.heading.forEach(function(l) { out.push(para(run(l, { b: 1, big: 1 }), { left: 1440, line: 252 })); });
+    out.push(para('', { line: 120, rule: 1 }));
   } else if (!sender.plain) {
     out.push(para(run('O/o the ' + sender.name, { b: 1 }), { jc: 'center' }));
     out.push(para(run('DIET Chamba at Saru, District Chamba (H.P.)'), { jc: 'center' }));
@@ -1786,14 +1791,14 @@ function letterDocxParts_(o, fit, logo, mark) {
 
 /** The sender's letterhead PNG in base64 (read from GitHub once and kept for six hours), or ''. */
 function letterheadData_(sender) {
-  const key = 'LETTERHEAD_2_' + sender.letterhead;   // bump the number when a letterhead image changes
+  const key = 'LETTERHEAD_2_' + (sender.fileId || sender.letterhead);   // bump the number when a letterhead image changes
   let data = '';
   try { data = cacheGetLarge_(key) || ''; } catch (e) { data = ''; }
   if (!data) {
     try {
-      const res = UrlFetchApp.fetch(LETTERS.LETTERHEAD_BASE + sender.letterhead, { muteHttpExceptions: true });
-      if (res.getResponseCode() === 200) {
-        data = Utilities.base64Encode(res.getBlob().getBytes());
+      const res = sender.fileId ? null : UrlFetchApp.fetch(LETTERS.LETTERHEAD_BASE + sender.letterhead, { muteHttpExceptions: true });
+      if (!res || res.getResponseCode() === 200) {
+        data = Utilities.base64Encode((res || DriveApp.getFileById(sender.fileId)).getBlob().getBytes());
         try { cachePutLarge_(key, data, 21600); } catch (e) { /* not essential */ }
       }
     } catch (e) { console.warn('Letterhead not read: ' + e.message); }
@@ -2005,8 +2010,8 @@ function ownSender_(email) {
   const office = officeKeyOf_(p);
   if (!name || !office) return null;
   const place = office === OFFICE.DIET ? 'District Institute of Education and Training,\nChamba at Saru, District Chamba,\nHimachal Pradesh.'
-    : clean(p.school) || officeName_(office);
-  return { name: 'From me (' + name + (designation ? ', ' + designation : '') + ')', officer: name, designation: designation, plain: true, prefix: '',
+    : (/^SCHOOL:/.test(office) && clean(p.school)) || officeName_(office);   // a BPO may be posted in a school: the letter is the block office's
+  return { name: 'From me (' + name + (designation ? ', ' + designation : '') + ')', officer: name, designation: designation, plain: true, prefix: '', place: office === OFFICE.DIET ? '' : place,
     signature: ['Yours faithfully,\n\n\n', designation, place].filter(function(x, n) { return !n || x; }).join('\n') };
 }
 
@@ -2017,11 +2022,11 @@ function ownLetterFile_(me, f) {
   return !!source && String(JSON.parse(source).p.sender) === own.name;
 }
 
-/** True for a letter made here on plain paper, in the writer's own name. */
+/** True for a letter that DIET does not number: made here in the writer's own name, or of a block office or school. */
 function isOwnLetter_(docId) {
   if (ownToSign_(docId)) return true;
   const src = letterSourceIds_()[String(docId)] && letterSourceFor_(docId);
-  return !!(src && src.p && OWN_LETTER.test(String(src.p.sender)));
+  return !!(src && src.p && (OWN_LETTER.test(String(src.p.sender)) || src.p.office));
 }
 
 /**

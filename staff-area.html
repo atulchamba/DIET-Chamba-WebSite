@@ -779,6 +779,8 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
 .ls-again{border-color:var(--warning-200);background:var(--warning-50)}
 .ls-wait{margin-top:var(--s-4);white-space:pre-line}
 .ls-more{margin-top:var(--s-4)}
+.lh-pic{display:block;width:100%;height:auto;border:1px solid var(--n-200)}
+.lh-plain{padding:var(--s-3) var(--s-4);background:#fff;color:#000;font-weight:700;border-bottom:3px solid #000}
 .ls-more summary{padding:var(--s-2) 0;cursor:pointer;font-weight:600}
 .ls-two{display:grid;grid-template-columns:1fr 1fr;gap:var(--s-3)}
 .ls-two button{min-height:46px;border:1px solid var(--n-300);border-radius:var(--r-lg);background:var(--n-0);color:var(--n-900);font:inherit;font-weight:600;cursor:pointer}
@@ -3681,7 +3683,7 @@ document.addEventListener('DOMContentLoaded', function() {
         <label class="lt-full">Signed letter (scan or photo) *<input id="ltSignFile" type="file" required accept="${FILE_ACCEPT}"></label>
         ${d.upload ? numberFields('', d.datedIso) : d.own ? '' : `<label>Despatch no. *${d.prefix ? ` <span class="lt-meta">(after ${e(d.prefix)})</span>` : ''}<input id="ltSignNo" required maxlength="60" value="${e(d.number)}"></label>
         <label>Date of issue *<input id="ltSignDay" type="date" required max="${today()}" value="${e(d.datedIso && d.datedIso <= today() ? d.datedIso : today())}"></label>`}
-        <p class="lt-full lt-meta" style="margin:0">After this the signed letter can be opened on the website${d.own || d.upload ? '' : ', and its number goes in the despatch register'}. It stays private until its privacy is changed.</p>
+        <p class="lt-full lt-meta" style="margin:0">After this the signed letter can be opened on the website${d.own || d.upload || !d.prefix ? '' : ', and its number goes in the despatch register'}. It stays private until its privacy is changed.</p>
         ${goesHtml(d.goes)}
         <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltSignBtn">Upload</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div>
       </form><p id="ltDlgMsg" class="lt-msg"></p>`);
@@ -4375,6 +4377,9 @@ document.addEventListener('DOMContentLoaded', function() {
   //           linkedChanged(docs) } and, for letterSteps, the answers. The dialog's own Send button sends the letter.
   // Whom a new letter can be from: the two posts, and the person themselves ("From me"), who signs then.
   const letterSenders = () => (data.aiSenders || []).concat(data.aiMe || []);
+  // A reply of a block office or school is from the office that has the letter: a person can have two (Charges.gs).
+  const sendersFor = i => i && i.isSchool
+    ? [i.from || (data.aiSenders || []).find(x => x.office && (!i.charge || x.charge === i.charge))].concat(data.aiMe).filter(Boolean) : letterSenders();
   function aiPanel(i, aiFiles, opts) {
     opts = opts || {};
     const fresh = !!opts.fresh;
@@ -4382,7 +4387,7 @@ document.addEventListener('DOMContentLoaded', function() {
     p.hidden = false;
     const kinds = fresh ? (data.newKinds || []) : opts.steps ? (data.kinds || []) : (data.aiKinds || []);
     const blocks = data.blocks || [];
-    const senders = opts.steps ? letterSenders() : data.aiSenders || [];
+    const senders = !opts.steps ? data.aiSenders || [] : sendersFor(i);
     p.innerHTML = `<fieldset class="lt-box" style="border:1px solid var(--info-200);margin:0;background:var(--info-50)">
       <legend><strong>Tell the AI about the letter</strong></legend>
       <div class="lt-form">
@@ -4532,7 +4537,7 @@ The Principal, GSSS Tissa"></textarea></label>
     ['aiSignName', 'aiSignPhone'].forEach(id => $(id).addEventListener('input', saveSigner));   // “Write it again” keeps them
     $('aiSender').addEventListener('change', () => {
       const snd = senderOf();
-      if (snd && !$('aiDraft').hidden) { $('aiSign').value = snd.signature; $('aiPrefix').textContent = '(' + snd.prefix + '…)'; fillSigner(); }
+      if (snd && !$('aiDraft').hidden) { $('aiSign').value = snd.signature; $('aiPrefix').textContent = snd.prefix ? '(' + snd.prefix + '…)' : ''; fillSigner(); }
     });
     $('aiKind').addEventListener('change', field);
     $('aiAllBlocks').addEventListener('change', () => { $('aiBlocks').hidden = $('aiAllBlocks').checked; });
@@ -4574,7 +4579,7 @@ The Principal, GSSS Tissa"></textarea></label>
         $('aiEncl').value = enclosureLines().join('\n');
         const snd = senderOf();
         $('aiSign').value = d.signature || (snd ? snd.signature : '');
-        $('aiPrefix').textContent = snd ? '(' + snd.prefix + '…)' : '';
+        $('aiPrefix').textContent = snd && snd.prefix ? '(' + snd.prefix + '…)' : '';
         fillSigner();
         putRef();
         if (opts.onDraft) opts.onDraft();
@@ -4611,7 +4616,7 @@ The Principal, GSSS Tissa"></textarea></label>
     };
     const makePdf = (busyBtn, done, failed) => {
       const payload = pdfPayload();
-      const key = JSON.stringify(payload);
+      const key = JSON.stringify(payload) + letterheads;
       if (busyBtn) busyBtn.disabled = true;
       aiMsg('Making the PDF… (fitting it to the pages can take up to half a minute)', true);
       // Closed and pressed again while it is being made: the same PDF is waited for.
@@ -4761,11 +4766,74 @@ The Principal, GSSS Tissa"></textarea></label>
   const KIND_HINTS = { 'Letter to an office': ['🏢', 'For example the Directorate or the Deputy Commissioner'],
     'Letter to block / school officials': ['🏫', 'BEEOs, BPOs, DEOs, principals, heads'],
     'Request for information / data': ['📊', 'You need figures or a report by a date'] };
+
+  // The heading of the letters of a block office or school (Letterhead.gs): its head can upload the office's own
+  // letterhead in its place (user, 27 Dec 2026). from: one of data.aiSenders.
+  let letterheads = 0;   // counts the changes: a PDF made before one is not used again
+  function letterheadBox(from) {
+    const d = document.createElement('details');
+    d.className = 'ls-more';
+    d.innerHTML = `<summary>See the letterhead, or upload your own</summary><p class="lt-meta" role="status">Loading…</p><div class="lh-box"></div>`;
+    const box = d.querySelector('.lh-box'), msg = d.querySelector('[role=status]');
+    const say = (t, bad) => { msg.textContent = t; msg.className = bad ? 'lt-msg bad' : 'lt-meta'; };
+    let now = null, busy = false;
+    const show = res => {
+      now = res; busy = false;
+      say(res.data ? 'Your own letterhead.' : 'This plain heading is used until you upload your own letterhead.');
+      box.innerHTML = `${res.data ? `<img class="lh-pic" alt="The letterhead" src="data:image/png;base64,${res.data}">` : `<div class="lh-pic lh-plain">${res.heading.map(e).join('<br>')}</div>`}
+        <div class="lt-acts"><button type="button" class="btn secondary" data-lh="own">Upload my own letterhead</button>
+          ${res.data ? '<button type="button" class="btn secondary" data-lh="back">Use the plain heading</button>' : ''}</div>
+        <p class="lt-meta">A photo or picture (JPG or PNG) of the heading only, cut out from the page.</p>
+        <input type="file" accept="image/png,image/jpeg,image/webp" hidden>`;
+    };
+    const failed = err => { busy = false; say(errText(err), true); };
+    const changed = res => { letterheads++; show(res); };
+    d.addEventListener('toggle', () => {
+      if (!d.open || now || busy) return;
+      busy = true;
+      staffRun().withSuccessHandler(show).withFailureHandler(failed).getOfficeLetterhead(from.office);
+    });
+    box.addEventListener('click', ev => {
+      const b = ev.target.closest('[data-lh]');
+      if (!b || busy) return;
+      if (b.dataset.lh === 'own') { box.querySelector('input').click(); return; }
+      busy = true; say('Changing…');
+      staffRun().withSuccessHandler(changed).withFailureHandler(failed).removeOfficeLetterhead(from.office);
+    });
+    box.addEventListener('change', async ev => {
+      const file = ev.target.files[0];
+      if (!file || busy) return;
+      busy = true; say('Uploading…');
+      try {
+        const png = await letterheadPicture(file);
+        staffRun().withSuccessHandler(changed).withFailureHandler(failed).saveOfficeLetterhead({ office: from.office, data: png });
+      } catch (err) { failed(err); }
+      ev.target.value = '';
+    });
+    return d;
+  }
+  /** The picture as a PNG on white, at most 1800 wide. */
+  async function letterheadPicture(file) {
+    const pic = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => { throw new Error('This picture could not be opened. Please choose a JPG or PNG picture.'); });
+    if (pic.width < 700) throw new Error('This picture is too small and would print unclear. Choose one that is at least 700 dots wide.');
+    if (pic.height > pic.width * 0.4 || pic.height < pic.width * 0.05) throw new Error('Choose a picture of the heading only, not of the whole page: it must be much wider than it is high.');
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.min(1800, pic.width);
+    canvas.height = Math.round(pic.height * canvas.width / pic.width);
+    const g = canvas.getContext('2d');
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, canvas.width, canvas.height);
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(pic, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/png').split(',')[1];
+  }
+
   function letterSteps(o) {
     const LAST_FROM = 'ltLastFrom';
     const body = $('nlBody'), fields = $('nlFields');
     const field = id => $(id).closest('label');
     const reply = o.reply || null;   // the letter that is answered
+    const letterSenders = () => sendersFor(reply);
     const ways = o.ways || (data.canUseAi ? ['ai', 'upload'] : ['upload']);
     let way = ways.length > 1 ? '' : ways[0];
     let at = way ? 'file' : 'way';
@@ -4886,6 +4954,7 @@ The Principal, GSSS Tissa"></textarea></label>
             try { localStorage.setItem(LAST_FROM, x.value); } catch (err) {}
             next();
           } })));
+        letterSenders().filter(x => x.canChange).slice(0, 1).forEach(x => body.appendChild(letterheadBox(x)));
       },
       to() {
         const n = (data.blocks || []).length;
@@ -5292,7 +5361,7 @@ The Principal, GSSS Tissa"></textarea></label>
   // is approved; no email goes to them from here (user, 27 Dec 2026).
   // old: a reply that waits for its signed copy, to be edited (getUnsignedLetter).
   function replySteps(i, done, old) {
-    const ways = (data.canUseAi && !i.isSchool ? ['ai'] : []).concat(['upload', 'none']);
+    const ways = (data.canUseAi && sendersFor(i).length ? ['ai'] : []).concat(['upload', 'none']);
     const notes = (i.status === 'Returned' && i.reviewComment ? `<p class="ls-again"><strong>Returned:</strong> ${e(i.reviewComment)}</p>` : '') +
       (i.unassigns ? `<p class="ls-again">This letter is with <strong>${e(i.unassigns)}</strong>. When you send, print or download your reply, it is unassigned from them, and they are told by email.</p>` : '') +
       (i.staysWith ? `<p class="ls-again">This letter stays with <strong>${e(i.staysWith)}</strong>${isSchoolHead() ? '' : ': the action is already reported and waits for review, or someone else assigned it'}.</p>` : '');
