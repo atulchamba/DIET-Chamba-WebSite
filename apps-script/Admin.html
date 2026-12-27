@@ -957,7 +957,7 @@ var ListTools = (function() {
         d.category ? `<span class="tag">${esc(d.category)}</span>` : '',
         d.intervention ? `<span class="tag soft">${esc(d.intervention)}</span>` : '',
         d.needsReview ? '<span class="tag review">Needs review</span>' : '',
-        d.waiting ? '<span class="tag review">Waiting for approval</span>' : ''
+        d.waiting && !d.unsigned ? '<span class="tag review">Waiting for approval</span>' : ''
       ].join('');
     }
     function docFacts(d) {
@@ -1226,7 +1226,7 @@ var ListTools = (function() {
     function docButtons(d) {
       const can = canOf(d.id);
       const button = (action, label, look) => `<button type="button" class="btn ${look || 'secondary'}" data-action="${action}" data-id="${esc(d.id)}" aria-label="${label}: ${esc(d.title)}">${label}</button>`;
-      return (can.edit ? button('edit', 'Edit') : '') +
+      return (can.edit && !d.unsigned ? button('edit', 'Edit') : '') +
         (can.publish ? DocWindows.publishButtons(d, label => button(label === 'Privacy' ? 'privacy' : 'status', label)) : '') +
         // Private documents must not be passed on: no Share (and so no Download) for them.
         (d.visibility !== 'Private' && !d.waiting ? button('share', 'Share') : '') +
@@ -1277,7 +1277,7 @@ var ListTools = (function() {
       const list = document.getElementById('docRows');
       LetterActions.keepOpen(list, () => { list.innerHTML = slice.map(d => {
         const actions = [
-          `<a class="btn" href="${esc(d.viewUrl)}" target="_blank" rel="noopener noreferrer" aria-label="View ${esc(d.title)}" data-title="${esc(d.title)}">View</a>`,
+          d.unsigned ? '' : `<a class="btn" href="${esc(d.viewUrl)}" target="_blank" rel="noopener noreferrer" aria-label="View ${esc(d.title)}" data-title="${esc(d.title)}">View</a>`,
           docButtons(d)
         ];
         actions.push(...LetterActions.ownButtons(d));

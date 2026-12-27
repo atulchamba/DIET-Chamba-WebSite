@@ -434,6 +434,7 @@ function getMyLetters_() {
     isClerk: isDiaryClerk_(me.email),
     looks: looks,
     despatchClerks: clerks_().despatch,   // for "Email the Dispatch Clerk" in Reply
+    toSign: toSignForClient_(docs, me),   // letters printed or downloaded, whose signed copy is awaited (ToSign.gs)
     diary: registers ? diaryRegisterForClient_() : [],
     despatchModes: DESPATCH.MODES,
     register: looks && !isDiaryClerk_(me.email) ? register.map(look) : register,
@@ -1505,14 +1506,17 @@ function fitLetterPdf_(o, name) {
   return { blob: tight.blob, fit: last };
 }
 
-/** Word file -> temporary Google Doc (it shows Hindi correctly) -> PDF; the Doc is binned. */
+/** Word file -> temporary Google Doc (it shows Hindi correctly) -> PDF; the Doc is deleted. */
 function letterDocPdf_(docx, name) {
   const temp = Drive.Files.create({ name: name, mimeType: 'application/vnd.google-apps.document' }, docx);
   let pdf;
   try {
     pdf = DriveApp.getFileById(temp.id).getAs('application/pdf');
   } finally {
-    try { DriveApp.getFileById(temp.id).setTrashed(true); } catch (e) { console.warn('Temporary letter not binned: ' + e.message); }
+    // Deleted for good, not binned: an unsigned letter must not be found in Drive (user, 27 Dec 2026).
+    try { Drive.Files.remove(temp.id); } catch (e) {
+      try { DriveApp.getFileById(temp.id).setTrashed(true); } catch (err) { console.warn('Temporary letter not deleted: ' + err.message); }
+    }
   }
   return { blob: pdf, pages: pdfPages_(pdf.getBytes()) };
 }

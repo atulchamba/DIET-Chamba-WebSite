@@ -114,7 +114,8 @@ function World(owner) {
       },
       getDataAsString: () => Buffer.from(bytes).toString('utf8'),
       copyBlob: () => blob(bytes, mime, name),
-      getAs: m => blob(bytes, m, name),
+      // A page (HTML) becomes a real PDF, as Google makes it.
+      getAs: m => blob(/html/.test(mime) && /pdf/.test(m) ? require('fs').readFileSync(__dirname + '/files/letter.pdf') : bytes, m, name),
     };
     return b;
   }

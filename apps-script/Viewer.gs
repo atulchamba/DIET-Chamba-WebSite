@@ -39,6 +39,7 @@ function openDocument(fileId, original) {
   let id = String(fileId || '');
   if (!/^[\w-]{10,100}$/.test(id)) throw new Error('This document could not be found.');
   id = withSnapshot_(function() { return presentFile_(letterUser_(), id); });
+  if (withSnapshot_(function() { return unsignedFile_(id); })) throw new Error(UNSIGNED_TEXT);   // for everyone
   const access = withSnapshot_(function() { return fileAccess_(letterUser_(), id); });
   if (!access) throw new Error('You cannot open this document. It may have been made private or unpublished. Reload the page to see the latest list. You are signed in as ' + currentUser_() + '.');
   if (original && !access.canSave) throw new Error('This document is private: it can be read here, but not downloaded.');
@@ -84,6 +85,12 @@ function fileAccess_(me, fileId) {
   const canSave = !!me.role || (!!doc && (!isStaffOnly_(doc.visibility) && doc.status === 'Published' ||
     normaliseEmail_(doc.uploadedBy) === me.email || issuesLetter_(me, doc.id)));
   return { canSave: canSave, title: doc ? doc.title : '' };
+}
+
+/** True for the file of a letter whose signed copy is not here yet (ToSign.gs). */
+function unsignedFile_(fileId) {
+  const docs = documentsById_();
+  return Object.keys(unsignedLetters_()).some(function(id) { return docs[id] && docs[id].fileId === fileId; });
 }
 
 /** The file to open for a link: the present one when the file was replaced and this person may not edit the document. */
