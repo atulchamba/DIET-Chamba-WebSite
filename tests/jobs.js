@@ -62,7 +62,8 @@ const viewer = p => p.evaluate(() => ({
   busy: document.querySelector('#dvState').classList.contains('busy'),
   says: document.querySelector('#dvState').innerText,
   pages: document.querySelectorAll('.dv-page').length,
-  save: document.querySelector('#dvSave').checkVisibility()
+  save: document.querySelector('#dvSave').checkVisibility(),
+  print: document.querySelector('#dvPrint').checkVisibility()
 }));
 const viewed = async p => {
   await p.waitForFunction(() => document.querySelector('#docViewer').open && !document.querySelector('#dvState').classList.contains('busy'));
@@ -211,13 +212,19 @@ const paper = async (p, how) => {
   await p.waitForFunction(() => /^Recorded/.test(document.querySelector('#dvNote').textContent));
   await p.click('#dvBack');
 };
-/** Nobody can open this letter: not its writer, not an Administrator. */
+/** Nobody can open this letter, not even its writer; an Administrator has the unsigned copy. */
 const closed = id => {
   const file = W.run('documentsById_')[id].fileId;
   for (const who of ['coord', 'owner', 'dpo', 'principal']) {
     let said = '';
     try { W.as(who + '@example.com', 'openDocument', [file]); } catch (err) { said = err.message; }
     must(/signed copy has not been uploaded/.test(said), who + ' can open the unsigned letter: ' + said);
+    // “Unsigned copies”: Administrators only.
+    const admin = who === 'owner';
+    must(W.as(who + '@example.com', 'getMyLetters', []).unsignedCopies.some(x => x.docId === id) === admin, who + (admin ? ' does not get' : ' gets') + ' the list of unsigned copies.');
+    let copy = null;
+    try { copy = W.as(who + '@example.com', 'getUnsignedCopy', [id]); } catch (err) { said = err.message; }
+    must(admin ? copy && copy.data && copy.canSave === false : !copy && /Only an Administrator/.test(said), who + (admin ? ' cannot open' : ' can open') + ' the unsigned copy: ' + said);
   }
 };
 /** The question on the screen of "Write new letter", as "3 of 8 Who is ...?". */
@@ -401,7 +408,40 @@ const signedCopy = async (p, id, number) => {
   let said = '';
   try { W.as(writer, 'getUnsignedLetter', [id]); } catch (err) { said = err.message; }
   must(/signed copy of this letter is already here/.test(said), 'It can still be edited.');
+  must(!W.as('owner@example.com', 'getMyLetters', []).unsignedCopies.some(x => x.docId === id), 'It is still in “Unsigned copies”.');
+  const kept = W.run('db_').getSheetByName('Letters To Sign').getDataRange().getValues().find(r => r[0] === id);
+  must(!kept[8] && !kept[9], 'The words of the letter are still kept.');
 };
+job('Unsigned copies: Administrators read a letter before it is signed', 'owner', ['getUnsignedCopy'], async p => {
+  const sheet = () => W.run('db_').getSheetByName('Letters To Sign');
+  const make = title => {
+    const pdf = W.as('coord@example.com', 'makeLetterPdf', [{ kind: W.run('getMyLetters').newKinds[0], to: 'All BEEOs', subject: title, body: 'Sir,\n\nPlease send it.', signature: 'Principal', sender: W.run('getMyLetters').aiSenders[0].name, dated: '2026-01-05' }]);
+    return W.as('coord@example.com', 'recordNewLetter', [{ source: pdf.source, sourceSig: pdf.sourceSig, addressedTo: 'All BEEOs', key: title, answers: '{}' }]).docId;
+  };
+  const letter = make('Copy A'), other = make('Copy B');
+  await p.reload();
+  await documents(p);
+  // Beside each letter in the list, and all of them together in Registers and reports.
+  await p.locator(`[data-lt=unsignedcopy][data-doc="${letter}"]:visible`).first().click();
+  let pdf = await viewed(p);
+  must(pdf.pages > 0 && !pdf.save && !pdf.print, 'The unsigned copy does not open, or can be printed or downloaded.');
+  await p.evaluate(() => window.letterBack());
+  await menu(p, 'Registers and reports');
+  await press(p, /^Unsigned copies \(2\)$/);
+  must(await p.locator('#ltRegList article').count() === 2, 'Not both are in the list.');
+  await p.click(`#ltRegList [data-lt=unsignedcopy][data-doc="${other}"]`);
+  pdf = await viewed(p);
+  must(pdf.pages > 0 && /^Unsigned copy: Copy B/.test(await p.innerText('#dvTitle')), 'The other one does not open.');
+  // The mark is in the letter itself.
+  const layout = W.run('letterLayout_', [JSON.parse(sheet().getRange(2, 10).getValue()).p]);
+  const words = mark => W.run('letterDocxParts_', [layout.o, { line: 1, gap: 10 }, '', mark]).map(x => x.text).join('');
+  must((words('UNSIGNED COPY').match(/UNSIGNED COPY/g) || []).length === 2 && !/UNSIGNED/.test(words()), 'The pages are not marked.');
+  // Made before its words were kept: it says what to do.
+  sheet().getRange(2, 10).setValue('');
+  let said = '';
+  try { W.as('owner@example.com', 'getUnsignedCopy', [letter]); } catch (err) { said = err.message; }
+  must(/Edit letter/.test(said), 'It does not say why it cannot be opened: ' + said);
+});
 /** Up to "Check the letter", in the name of this post. */
 const writtenFrom = async (p, post) => {
   await menu(p, 'New letter');
