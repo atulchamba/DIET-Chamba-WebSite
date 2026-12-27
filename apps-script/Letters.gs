@@ -426,6 +426,7 @@ function getMyLetters_() {
     aiKinds: LETTERS.AI_KINDS,
     aiCopyTo: copyToOffices_(),           // one list for "Send to" and "Copy to" (sheet "Addressees")
     aiSenders: LETTERS.SENDERS.map(function(x) { return { name: x.name, prefix: x.prefix, signature: x.signature, people: signatories_(x.post) }; }),
+    aiMe: ownSender_(me.email),
     newKinds: LETTERS.NEW_KINDS,
     priorities: LETTERS.PRIORITIES,
     diaryModes: DIARY.MODES,
@@ -1185,7 +1186,9 @@ function draftLetterWithAi(payload) {
   payload = payload || {};
   const kind = String(payload.kind || '');
   const fresh = !payload.itemId;   // a new letter, not written in action on a letter
-  if ((fresh ? LETTERS.NEW_KINDS : LETTERS.AI_KINDS).indexOf(kind) === -1) throw new Error('Choose what kind of letter to write.');
+  // The questions of Write new letter do not ask for the kind (user, 27 Dec 2026): the AI says which it is.
+  const anyKind = fresh && !kind;
+  if (!anyKind && (fresh ? LETTERS.NEW_KINDS : LETTERS.AI_KINDS).indexOf(kind) === -1) throw new Error('Choose what kind of letter to write.');
   const points = clean_(payload.points, 3000);
   if (!points) throw new Error('Write in simple words what the letter should say.');
   const to = clean_(payload.to, 4000);
@@ -1199,10 +1202,13 @@ function draftLetterWithAi(payload) {
   const r = fresh ? null : openItemFor_(me, payload.itemId).r;
   const doc = fresh ? {} : documentsById_()[String(r[LC['Document ID']])] || {};
   const name = fresh ? (peopleNames_()[me.email] || me.email) : String(r[LC['Assignee Name']] || me.email);
-  const person = findCoordinator_(name) || {};
+  const own = fresh && OWN_LETTER.test(String(payload.sender)) ? ownSender_(me.email) : null;   // in their own name
+  const person = own || findCoordinator_(name) || {};
   const tz = Session.getScriptTimeZone();
 
-  const task = fresh ? {
+  const task = anyKind ? 'the formal letter that the points ask for, to the recipients named below: giving information, giving DIRECTIONS (say clearly what they must do), ' +
+    'or ASKING for information or data' + (replyBy ? '. The answer is needed by ' + Utilities.formatDate(new Date(replyBy + 'T12:00:00'), tz, 'dd-MM-yyyy') : '') + '.'
+  : fresh ? {
     'Letter to an office': 'a formal letter to the office(s) named below about the matter in the points.',
     'Letter to block / school officials': 'a formal letter to field offices (blocks / schools) giving the information and DIRECTIONS in the points, saying clearly what they must do.',
     'Request for information / data': 'a formal letter to field offices (blocks / schools) ASKING them for the information or data described in the points' +
@@ -1219,6 +1225,7 @@ function draftLetterWithAi(payload) {
     'Write ' + task,
     'Write it in ' + (hindi ? 'formal Hindi (Devanagari), as used in Himachal Pradesh government offices' : 'formal Indian government English') + '.',
     'Use the coordinator\'s points below as the content. Do not add facts, figures, dates or names that are not in the points' + (fresh ? '.' : ' or the original letter.'),
+    own ? 'The letter is from the person named under "Coordinator" in their own name ("I"), on plain paper, not from the office.' : '',
     fresh ? 'This is a new letter, not a reply: there is no original letter.' : 'Refer to the original letter by its reference number and date where known.',
     'Use correct grammar, spelling and punctuation, and the usual wording of official letters (HP Office Manual 2011, 11.4): clear, concise, courteous, simple sentences, no colloquial words.',
     'If there are more than two paragraphs after the salutation, number them (1., 2., 3.).',
@@ -1233,12 +1240,13 @@ function draftLetterWithAi(payload) {
     '- subject: the subject line (without the word "Subject").',
     '- body: the letter body: first the salutation alone on its line ("Sir/Madam," or "महोदय/महोदया,"), then the paragraphs, separated by a blank line. No letterhead, no address block, no "Yours faithfully" and no signature (they are added separately).',
     '- to: the address block, one line per line, based on: ' + to + ' (keep each recipient on its own line; each line ends with a comma).',
+    anyKind ? '- kind: what kind of letter it is, exactly one of: ' + LETTERS.NEW_KINDS.join(' | ') + '.' : '',
     '',
     fresh ? '' : 'Original letter: ' + JSON.stringify({
       subject: doc.title || '', referenceNumber: doc.referenceNumber || '', dated: doc.issueDate || '',
       from: doc.sender || '', to: doc.addressedTo || '', summary: doc.description || ''
     }),
-    'Coordinator: ' + JSON.stringify({ name: name, designation: person.designation || 'Lecturer' }),
+    'Coordinator: ' + JSON.stringify({ name: name, designation: person.designation || (own ? '' : 'Lecturer') }),
     'Recipients: ' + to,
     copyTo ? 'Copy to: ' + copyTo : '',
     'Coordinator\'s points (in their own words, may be Hindi or English):',
@@ -1274,6 +1282,7 @@ function draftLetterWithAi(payload) {
     signature: '',
     copyTo: copyTo,
     referenceNumber: '',
+    kind: kind || (LETTERS.NEW_KINDS.indexOf(String(out.kind)) !== -1 ? String(out.kind) : LETTERS.NEW_KINDS[0]),
     model: gem.model
   };
 }
@@ -1347,7 +1356,8 @@ function letterLayout_(payload) {
   const copies = clean_(payload.copyTo, 4000).split(/\r?\n/).map(function(x) { return x.trim(); }).filter(Boolean);
   const ref = clean_(payload.referenceNumber, 100);
   if (!to || !subject || !body) throw new Error('The letter needs the address, a subject and the text.');
-  const sender = LETTERS.SENDERS.find(function(x) { return x.name === String(payload.sender); }) || LETTERS.SENDERS[0];
+  const own = OWN_LETTER.test(String(payload.sender));
+  const sender = own ? { plain: true, signature: '' } : LETTERS.SENDERS.find(function(x) { return x.name === String(payload.sender); }) || LETTERS.SENDERS[0];
   const hindi = String(payload.language) === 'Hindi';
   const tz = Session.getScriptTimeZone();
   const dated = /^\d{4}-\d{2}-\d{2}$/.test(String(payload.dated || '')) ? new Date(payload.dated + 'T12:00:00') : new Date();
@@ -1357,7 +1367,7 @@ function letterLayout_(payload) {
   const earlier = clean_(payload.earlier, 1500).split(/\r?\n/).map(function(x) { return x.trim(); }).filter(Boolean);
   const o = { to: to, subject: subject, body: body, copies: copies, copyPlain: String(payload.copyPlain || '') === '1', enclosures: enclosures,
     signature: signerBlock_(signature || sender.signature, clean_(payload.signerName, 100), clean_(payload.signerPhone, 60)),
-    number: sender.prefix + (ref || '__________'), day: day, hindi: hindi, sender: sender,
+    number: own ? '' : sender.prefix + (ref || '__________'), day: day, hindi: hindi, sender: sender,
     priority: priority === LETTERS.DEFAULT_PRIORITY ? '' : priority,
     refLine: clean_(payload.refLine, 400), earlier: earlier };
   return { o: o, name: name, to: to };
@@ -1537,7 +1547,7 @@ function endWith_(line, mark) {
 
 /** The letter as a Word (.docx) file: A4, narrow margins, spacing as in fit. */
 function letterDocx_(o, fit) {
-  const parts = letterDocxParts_(o, fit, letterheadData_(o.sender));
+  const parts = letterDocxParts_(o, fit, o.sender.plain ? '' : letterheadData_(o.sender));
   return Utilities.zip(parts.map(function(x) {
     return x.base64
       ? Utilities.newBlob(Utilities.base64Decode(x.base64), 'image/png', x.name)
@@ -1623,11 +1633,12 @@ function letterDocxParts_(o, fit, logo) {
       '<pic:blipFill><a:blip r:embed="rIdLogo"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>' +
       '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + cx + '" cy="' + cy + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>' +
       '</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>');
-  } else {
+  } else if (!sender.plain) {
     out.push(para(run('O/o the ' + sender.name, { b: 1 }), { jc: 'center' }));
     out.push(para(run('DIET Chamba at Saru, District Chamba (H.P.)'), { jc: 'center' }));
   }
-  out.push(numberLine('No.', 40));
+  if (sender.plain) out.push(para(run('Date:\u00A0' + o.day, { b: 1, arial: 1 }), { before: 40, jc: 'right', line: 240 }));
+  else out.push(numberLine('No.', 40));
   // Priority mark at the top right, underlined (Office Manual 11.4 (xv)).
   if (o.priority) out.push(para(run(o.priority.toUpperCase(), { b: 1, u: 1, arial: 1 }), { before: gap + 60, jc: 'right', keepNext: true }));
   out.push(para(run(o.hindi ? 'सेवा में,' : 'To,'), { before: gap + 80 }));
@@ -1690,9 +1701,9 @@ function letterDocxParts_(o, fit, logo) {
   }
   if (o.copies.length) {
     // A paragraph with the date at a right tab (not a table), so it stays on the page with the copy list.
-    out.push(para(run('Endst. No. ' + breakRef_(o.number) + '\t' + 'Date:\u00A0' + o.day, { b: 1, arial: 1, color: color }),
+    if (!sender.plain) out.push(para(run('Endst. No. ' + breakRef_(o.number) + '\t' + 'Date:\u00A0' + o.day, { b: 1, arial: 1, color: color }),
       { before: gap + 280, line: 240, keepNext: true, keepLines: true, tabs: '<w:tab w:val="right" w:pos="' + textW + '"/>' }));
-    out.push(para(run('Copy forwarded for information to:'), { before: gap + 40, keepNext: true }));
+    out.push(para(run('Copy forwarded for information to:'), { before: gap + (sender.plain ? 280 : 40), keepNext: true }));
     o.copies.forEach(function(c, n) {
       // Always "for n/a please" (user, 25 Dec 2026), also in letters drafted earlier with the full words.
       const line = c.replace(/\bfor\s+necessary\s+action(\s+please)?\b/i, 'for n/a please');
@@ -1940,10 +1951,43 @@ function signatories_(post) {
 }
 
 /**
+ * "From me" in Write new letter (user, 27 Dec 2026): the person's own letter, signed with their name
+ * and designation from Staff, on plain paper: no letterhead, no number, no approval, not in the
+ * despatch register. null when Staff does not have their name and office.
+ */
+const OWN_LETTER = /^From me \(/;
+function ownSender_(email) {
+  const p = getPeople_().find(function(x) { return x.email === email; });
+  const clean = function(x) { return String(x || '').replace(/\s+/g, ' ').trim(); };
+  const name = clean(p && p.name), designation = clean(p && p.designation);
+  const office = officeKeyOf_(p);
+  if (!name || !office) return null;
+  const place = office === OFFICE.DIET ? 'District Institute of Education and Training,\nChamba at Saru, District Chamba,\nHimachal Pradesh.'
+    : clean(p.school) || officeName_(office);
+  return { name: 'From me (' + name + (designation ? ', ' + designation : '') + ')', officer: name, designation: designation, plain: true, prefix: '',
+    signature: ['Yours faithfully,\n\n\n', designation, place].filter(function(x, n) { return !n || x; }).join('\n') };
+}
+
+/** True when this file is a letter that the person made here "From me" (its words are signed by the server). */
+function ownLetterFile_(me, f) {
+  const own = ownSender_(me.email);
+  const source = own && checkedLetterSource_(f, Utilities.base64Decode(String(f.data)));
+  return !!source && String(JSON.parse(source).p.sender) === own.name;
+}
+
+/** True for a letter made here on plain paper, in the writer's own name. */
+function isOwnLetter_(docId) {
+  const src = letterSourceIds_()[String(docId)] && letterSourceFor_(docId);
+  return !!(src && src.p && OWN_LETTER.test(String(src.p.sender)));
+}
+
+/**
  * "New letter": a letter written fresh (not in action on a letter). It is saved as a Private
  * draft document with its own serial number, and goes to the chosen Publisher or Administrator,
  * or to the Principal or DPO in whose name it is written (signatories_),
  * for review (Close = approved, Return = needs changes), like a reply does.
+ * A letter "From me" needs no approval (user, 27 Dec 2026): it is saved as a private document that is
+ * shown to the writer only (and, like all documents, to their Office Head and DIET's role holders).
  * payload: { file: { data, fileName, mimeType }, kind, subject, addressedTo, referenceNumber,
  *            reviewer (email), note, linkedIds, category, priority }
  * Enclosure files are added afterwards with addEnclosure({ parentId: docId, ... }).
@@ -1957,7 +2001,8 @@ function createNewLetter(payload) {
   if (!f || !f.data) throw new Error('Make the PDF of the letter first (or choose the letter\'s file).');
   const reviewer = normaliseEmail_(payload.reviewer);
   const rev = LETTERS.SENDERS.reduce(function(all, x) { return all.concat(signatories_(x.post)); }, letterReviewers_()).find(function(x) { return x.email === reviewer; });
-  if (!rev) throw new Error('Choose who should review the letter.');
+  const own = ownLetterFile_(me, f);
+  if (!rev && !own) throw new Error('Choose who should review the letter.');
   const addressedTo = clean_(payload.addressedTo, 300);
   if (!addressedTo) throw new Error('Write whom the letter is addressed to.');
   const linkedIds = checkLinkedIds_(me, payload.linkedIds);
@@ -1967,8 +2012,15 @@ function createNewLetter(payload) {
   const who = peopleNames_()[me.email] || me.email;
   const saved = saveLetterFile_(f, {
     title: subject, description: note || (kind + ', written by ' + who), category: category,
-    sender: who, addressedTo: addressedTo, referenceNumber: clean_(payload.referenceNumber, 100), actor: me.email
+    sender: who, addressedTo: addressedTo, referenceNumber: own ? '' : clean_(payload.referenceNumber, 100), actor: me.email,
+    status: own ? 'Published' : '', audience: own ? [OFFICE.OWN] : [], officeTo: own ? me.email : '',
+    office: own ? officePeople_().byEmail[me.email].office : ''
   });
+  if (own) {
+    audit_(me.email, 'OWN_LETTER', saved.id, subject);
+    try { assignSerials_(db_().getSheetByName(APP.SHEET)); } catch (e) { console.warn('Serial not saved yet: ' + e.message); }
+    return { docId: saved.id, own: true, message: 'Your letter is saved as your private document. Open it in “Documents and letters” to print or download it.' };
+  }
 
   const sh = lettersSheet_();
   const due = startOfToday_();

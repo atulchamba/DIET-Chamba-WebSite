@@ -156,6 +156,8 @@ job('Upload a document', 'owner publisher uploader dpo head', [/^save(Office)?Do
   await fill(p, 'form:visible');
   await p.locator('form:visible button[type=submit]:visible').first().click();
 });
+/** The list of recipients that is open. */
+const PICK = '.lt-pick[open]';
 /** The new letter as a form on one page. */
 const letterForm = async p => {
   await menu(p, 'New letter');
@@ -173,7 +175,8 @@ job('New letter with AI', 'owner coord', ['draftLetterWithAi'], async p => {
   await p.fill('#aiPoints', 'All BEEOs to send the number of students.');
   await press(p, 'Send to', WIN);
   await p.locator('.lt-pick[open] .lt-tick:visible').first().check();
-  await press(p, 'Apply', '.lt-pick[open]');
+  await press(p, 'Add selected recipients', PICK);
+  must(!(await p.locator(PICK).count()), 'The form opens the copy list by itself.');
   await press(p, 'Write the letter', WIN);
   await p.waitForFunction(() => !document.querySelector('#aiDraft').hidden);
   must((await p.inputValue('#aiSubject')) !== '', 'The draft has no subject.');
@@ -191,74 +194,86 @@ const written = p => p.waitForFunction(() => /Check the letter/.test(document.qu
 job('New letter, question by question, with AI', 'owner coord', ['draftLetterWithAi', 'draftLetterWithAi', 'makeLetterPdf', 'createNewLetter'], async p => {
   await p.setViewportSize({ width: 320, height: 640 });
   await menu(p, 'New letter');
-  await asks(p, '1 of 7 How do you want to make the letter?');
+  await asks(p, '1 of 6 How do you want to make the letter?');
   await press(p, 'Write it with AI', WIN);
-  await asks(p, '2 of 7 Who is the letter from?');
+  await asks(p, '2 of 6 Who is the letter from?');
   await press(p, 'District Project Officer', WIN);
-  await asks(p, '3 of 7 What kind of letter is it?');
-  await press(p, 'Request for information', WIN);
-  await asks(p, '4 of 8 Who is it to?');
-  await press(p, 'All BEEOs', WIN);
-  await asks(p, '5 of 8 By which date do you need the information?');
-  await press(p, 'In 7 days', WIN);
-  await asks(p, '6 of 8 Forward a copy of letter for information to');
-  await press(p, 'Choose from the list', WIN);
-  await p.locator('.lt-pick[open] .lt-tick:visible').first().check();
-  await press(p, 'Apply', '.lt-pick[open]');
-  await asks(p, '7 of 8 What should the letter say?');
+  // Straight to the list, and from it to the list for the copies.
+  const listed = JSON.stringify(W.as('owner@example.com', 'getMyLetters', []).aiCopyTo);
+  const heading = () => p.innerText(PICK + ' h3');
+  must(/Select Addressee/.test(await heading()), 'The list of recipients does not open.');
+  await press(p, 'Add selected recipients', PICK);
+  must(/at least one/.test(await p.innerText(PICK + ' .lt-msg')), 'It goes on without a recipient.');
+  await press(p, 'All BEEOs', PICK);
+  await p.fill(PICK + ' .lt-pickadd input', 'The Headmaster, GHS Newplace');   // “+ Add” is not even needed
+  await press(p, 'Add selected recipients', PICK);
+  must(/Forward a copy of letter for information to/.test(await heading()), 'The list for the copies does not open.');
+  await p.locator(PICK + ' .lt-tick:enabled:visible').first().check();
+  await press(p, 'Add selected recipients', PICK);
+  must(JSON.stringify(W.as('owner@example.com', 'getMyLetters', []).aiCopyTo) === listed, 'The address is added to the list for everyone.');
+  await asks(p, '5 of 6 What should the letter say?');
   await press(p, 'Write the letter', WIN);
   must(/simple words/.test(await p.innerText('#ltDlgMsg')), 'It does not say that the words are missing.');
   await p.fill('#aiPoints', 'All BEEOs to send the number of students.');
   // Back, on the screen and on the phone: the question before, and the answers stay.
   await press(p, 'Back', WIN);
+  await asks(p, '4 of 6 Forward a copy of letter for information to');
   must(/Chosen:/.test(await p.innerText('#nlBody')), 'The copy is forgotten.');
-  await p.evaluate(() => document.querySelector('#ltDialog').requestClose());
-  await asks(p, '5 of 8 By which date do you need the information?');
-  must(/In 7 days/.test(await p.innerText('#nlBody [aria-pressed=true]')), 'The date is forgotten.');
   await p.evaluate(() => window.letterBack());
-  await asks(p, '4 of 8 Who is it to?');
-  for (let n = 0; n < 3; n++) await press(p, 'Next', WIN);
+  await asks(p, '3 of 6 Who is it to?');
+  must(/GHS Newplace/.test(await p.innerText('#nlBody')), 'The written address is forgotten.');
+  await press(p, 'Next', WIN);
+  await press(p, 'Add selected recipients', PICK);
   must((await p.inputValue('#aiPoints')) !== '', 'The words are gone.');
+  await p.click('#nlBody .ls-more summary');
+  await p.fill('#aiBy', '2030-01-15');
   await press(p, 'Write the letter', WIN);
   await written(p);
-  await asks(p, '8 of 8 Check the letter');
-  // The usual answers that were not asked are in the list, each with its own Change.
-  const line = async k => (await p.locator('.ls-answers div', { has: p.locator(`[data-change=${k}]`) }).locator('strong').innerText()).trim();
-  must(await line('number') === 'Given at issue' && await line('prio') === 'Ordinary' && await line('officer') === 'Dee Pee Oh' &&
-    await line('phone') === 'Not printed' && /\d{4}$/.test(await line('dated')), 'The check list does not show the usual answers.');
-  for (const [k, box, text, shows] of [['number', '#aiRef', '2026/77', /-2026\/77$/], ['dated', '#aiDated', '2026-01-05', /^5 Jan 2026$/],
-    ['officer', '#aiSignName', 'Dr. Dee Oh', /^Dr\. Dee Oh$/], ['phone', '#aiSignPhone', '01899-222222', /^01899-222222$/]]) {
-    await p.click(`[data-change=${k}]`);
-    must(!(await p.locator('#nlSend').isVisible()), 'Send for review shows before the change is done.');
-    await p.fill(box, text);
-    await press(p, 'Done', WIN);
-    must(shows.test(await line(k)), 'The change is not in the list: ' + k);
-  }
-  await p.click('[data-change=prio]');
-  await press(p, 'Urgent', WIN);
-  must(await line('prio') === 'Urgent' && !(await p.locator('.ls-again').count()), 'The priority is not changed.');
+  await asks(p, '6 of 6 Check the letter');
+  // The usual answers that were not asked are in the list, and are changed right there.
+  const box = id => p.locator(`.ls-answers [data-of=${id}]`);
+  must(await box('aiRef').inputValue() === '' && await box('aiPrio').inputValue() === 'Ordinary' && await box('aiSignName').inputValue() === 'Dee Pee Oh' &&
+    await box('aiSignPhone').inputValue() === '' && /^20\d\d-/.test(await box('aiDated').inputValue()), 'The check list does not show the usual answers.');
+  for (const [id, text] of [['aiRef', '2026/77'], ['aiDated', '2026-01-05'], ['aiSignName', 'Dr. Dee Oh'], ['aiSignPhone', '01899-222222']]) await box(id).fill(text);
+  await box('aiPrio').selectOption('Urgent');
+  must(!(await p.locator('#ltDialog button:visible', { hasText: 'Write it again' }).count()), '“Write it again” is on the page.');
   // One press: the PDF is made and opens; the phone's Back closes it, and the letter is still there.
   await press(p, 'View PDF', WIN);
   const pdf = await viewed(p);
   must(pdf.pages > 0 && pdf.save && !pdf.says, 'The PDF does not open: ' + pdf.says);
   await p.evaluate(() => window.letterBack());
   must(!(await viewer(p)).open, 'Back does not close the PDF.');
-  await asks(p, '8 of 8 Check the letter');
-  // A changed answer: straight back; other recipients are put in, another kind needs the AI again.
+  await asks(p, '6 of 6 Check the letter');
+  must(!(await p.locator('[data-change=kind]').count()), 'It shows the kind of letter.');
+  // A changed answer: straight back; other recipients are put in, other words need the AI again.
   await p.click('[data-change=to]');
-  await press(p, 'All BPOs', WIN);
-  must(/Project Officer/.test(await p.evaluate(() => document.querySelector('#aiDTo').value)) && !(await p.locator('.ls-again').count()), 'The letter does not go to the BPOs.');
-  await p.click('[data-change=kind]');
-  await press(p, 'Letter to block', WIN);
-  await asks(p, '7 of 7 Check the letter');
-  await press(p, 'Write it again', '.ls-again');
+  await p.evaluate(() => window.letterBack());   // closed without choosing: nothing changes
   await written(p);
+  await asks(p, '6 of 6 Check the letter');
+  await p.click('[data-change=to]');
+  await press(p, 'All BEEOs', PICK);
+  await press(p, 'All BPOs', PICK);
+  await press(p, 'Add selected recipients', PICK);
+  await asks(p, '6 of 6 Check the letter');
+  const to = await p.evaluate(() => document.querySelector('#aiDTo').value);
+  must(/Project Officer/.test(to) && /GHS Newplace/.test(to) && !(await p.locator('.ls-again').count()), 'The letter does not go to the BPOs.');
+  await p.click('[data-change=say]');
+  await asks(p, '5 of 6 What should the letter say?');
+  must(await p.inputValue('#aiBy') === '2030-01-15', 'The date is forgotten.');
+  await p.fill('#aiPoints', 'All BPOs to send the number of students.');
+  await press(p, 'Back', WIN);
+  must(/still the old one/.test(await p.innerText('.ls-again')), 'It does not say that the letter is the old one.');
+  await p.click('[data-change=say]');
+  await press(p, 'Write the letter', WIN);
+  await written(p);
+  must(await box('aiSignPhone').inputValue() === '01899-222222' && await box('aiRef').inputValue() === '2026/77', 'Writing it again loses the details.');
   must(/goes to Dee Pee Oh, District Project Officer, for approval/.test(await p.innerText('#nlGoesTo')), 'It does not say that the DPO approves.');
   await press(p, 'Send for review', WIN);
   await p.waitForFunction(() => !document.querySelector('#ltDialog').open);
   const sent = Object.values(W.run('documentsById_')).pop();
   must(sent && /BPO|Project Officer/i.test(JSON.stringify(sent)), 'The saved letter is not to the BPOs.');
   const words = W.run('letterSourceFor_', [sent.id]).p;
+  must(words.kind === 'Request for information / data', 'The kind is not the one the AI gave: ' + words.kind);
   must(words.referenceNumber === '2026/77' && words.dated === '2026-01-05' && words.priority === 'Urgent' && words.signerName === 'Dr. Dee Oh' &&
     words.signerPhone === '01899-222222', 'The letter is not made with the changes: ' + JSON.stringify(words));
   const item = W.as('dpo@example.com', 'getMyLetters', []).items.find(x => x.docId === sent.id);
@@ -269,9 +284,9 @@ const writtenFrom = async (p, post) => {
   await menu(p, 'New letter');
   await press(p, 'Write it with AI', WIN);
   await press(p, post, WIN);
-  await press(p, 'Letter to block', WIN);
-  await press(p, 'All BEEOs', WIN);
-  await press(p, 'None', WIN);
+  await press(p, 'All BEEOs', PICK);
+  await press(p, 'Add selected recipients', PICK);
+  await press(p, 'None', PICK);
   await p.fill('#aiPoints', 'All BEEOs to send the number of students.');
   await press(p, 'Write the letter', WIN);
   await written(p);
@@ -286,6 +301,29 @@ job('New letter: the Principal approves what is in their name', 'coord', ['creat
   must(item && item.canReview, 'The letter does not wait for the Principal.');
   must(!W.as('dpo@example.com', 'getMyLetters', []).items.some(x => x.docId === sent.id && x.canReview), 'It waits for the DPO too.');
   W.as('principal@example.com', 'reviewLetterAction', [item.id, 'close', '', '']);
+});
+job('New letter: from me, on plain paper', 'coord', ['createNewLetter'], async p => {
+  await writtenFrom(p, 'From me (Co Ordinator, Lecturer');
+  must(!(await p.locator('[data-of=aiRef]').count()), 'It asks for a despatch number.');
+  must(await p.inputValue('[data-of=aiSignName]') === 'Co Ordinator', 'The person is not the signing officer.');
+  must(/No approval/.test(await p.innerText('#nlGoesTo')), 'It does not say that nobody approves.');
+  await press(p, 'Save my letter', WIN);
+  await p.waitForFunction(() => !document.querySelector('#ltDialog').open);
+  const sent = Object.values(W.run('documentsById_')).pop();
+  const words = W.run('letterSourceFor_', [sent.id]).p;
+  must(words.signerName === 'Co Ordinator' && /faithfully,\s+Lecturer[^\n]*\nDistrict Institute/.test(words.signature), 'The signature is not theirs: ' + words.signature);
+  const o = W.run('letterLayout_', [words]).o;
+  const paper = W.run('letterDocxParts_', [o, { line: 1, gap: 6 }, '']).find(x => x.name === 'word/document.xml').text;
+  must(!/O\/o the|No\.|EDN-/.test(paper) && /Date:/.test(paper) && /\(Co Ordinator\)/.test(paper), 'The paper has a letterhead or a number.');
+  must(!sent.referenceNumber && sent.visibility === 'Private', 'The document is not a private one without a number.');
+  // Nobody reviews or issues it; the writer has it in their list, their colleagues do not.
+  const letters = who => W.as(who, 'getMyLetters', []).items.some(x => x.docId === sent.id);
+  must(!letters('coord@example.com') && !letters('principal@example.com') && !W.run('despatchByDoc_')[sent.id], 'It waits for review or issue.');
+  const sees = who => W.as(who, 'getMembersPageData', []).documents.some(d => d.id === sent.id);
+  must(sees('coord@example.com') && !sees('staff@example.com') && !sees('teacher@example.com'), 'The wrong people see the letter.');
+  W.as('coord@example.com', 'deleteDocument', [sent.id]);
+  const mine = who => (W.as(who, 'getMyLetters', []).aiMe || {}).signature || '';
+  must(/faithfully/.test(mine('teacher@example.com')) && !/District Institute/.test(mine('teacher@example.com')), 'A teacher signs for DIET: ' + mine('teacher@example.com'));
 });
 job('New letter: written by the Principal, approved by them', 'principal', ['createNewLetter', 'reviewLetterAction'], async p => {
   await writtenFrom(p, 'Principal, DIET');
@@ -304,7 +342,7 @@ job('New letter: asks who approves when a post has several people, or nobody', '
     await documents(p);
     await writtenFrom(p, 'District Project Officer');
     await press(p, 'Next', WIN);
-    await asks(p, '8 of 8 Who should approve the letter?');
+    await asks(p, '7 of 7 Who should approve the letter?');
   };
   person('dpo2@example.com', 'Deputy Director-cum-District Project Officer');
   await again();
@@ -322,6 +360,7 @@ job('New letter, question by question, from a file', 'coord deo', ['createNewLet
   await press(p, 'Upload my own', WIN);
   await asks(p, '2 of 5 Choose your letter');
   await p.setInputFiles('#nlFile', LETTER);
+  must((await p.locator('#nlSend').textContent()) === 'Send for review/signature', 'The button has the old name.');
   await asks(p, '3 of 5 What kind of letter is it?');
   await press(p, 'Letter to an office', WIN);
   await press(p, 'Next', WIN);
