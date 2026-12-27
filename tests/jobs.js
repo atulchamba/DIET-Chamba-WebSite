@@ -637,17 +637,18 @@ job('New letter: from me, on plain paper', 'coord', ['recordNewLetter', 'uploadS
   const mine = who => (W.as(who, 'getMyLetters', []).aiMe || {}).signature || '';
   must(/faithfully/.test(mine('teacher@example.com')) && !/District Institute/.test(mine('teacher@example.com')), 'A teacher signs for DIET: ' + mine('teacher@example.com'));
 });
-job('New letter, question by question, from a file', 'coord deo', ['createNewLetter'], async (p, c) => {
+/** "Upload my own letter", as far as its last question. */
+const ownWritten = async (p, title) => {
   await menu(p, 'New letter');
   await press(p, 'Upload my own', WIN);
   await asks(p, '2 of 6 Choose your letter');
   await p.setInputFiles('#nlFile', LETTER);
-  must((await p.locator('#nlSend').textContent()) === 'Send for review/signature', 'The button has the old name.');
   await asks(p, '3 of 6 What kind of letter is it?');
   await press(p, 'Letter to an office', WIN);
   await press(p, 'Next', WIN);
   must(/Write the subject/.test(await p.innerText('#ltDlgMsg')), 'It goes on without a subject.');
-  await fill(p, WIN);
+  await p.fill('#nlSubject', title);
+  await p.fill('#nlTo', 'The Director, Shimla');
   await p.keyboard.press('Escape');
   await p.waitForFunction(() => document.querySelector('#ltAsk').open);
   await p.click('#ltAskKeep');
@@ -655,9 +656,87 @@ job('New letter, question by question, from a file', 'coord deo', ['createNewLet
   await asks(p, '5 of 6 Any attachments or annexures?');
   await p.setInputFiles('#nlEncl', LETTER);
   await press(p, 'Next', WIN);
-  await asks(p, '6 of 6 Who should approve the letter?');
-  await p.locator('#nlBody .first-list button').first().click();
-  await press(p, 'Send for review', WIN);
+  await asks(p, '6 of 6 Is this letter signed?');
+  must(!(await p.isVisible('#nlSend')) && !(await p.locator('#nlReviewer').count()), 'It can go on without an answer, or asks who approves.');
+};
+const shut = p => p.waitForFunction(() => !document.querySelector('#ltDialog').open);
+const ownFiles = () => W.run('toSignRows_').map(r => r[9]).filter(x => /^\{"file"/.test(x)).map(x => JSON.parse(x).file.id);
+const trashed = id => { try { return W.run('DriveApp').getFileById(id).isTrashed(); } catch (err) { return true; } };
+const titled = title => Object.values(W.run('documentsById_')).filter(d => d.title === title && !d.enclosureOf);
+job('New letter, question by question, from a file not signed yet', 'coord deo owner', ['recordOwnLetter', 'getOwnLetterFile', 'uploadSignedLetter'], async (p, c, who) => {
+  await p.setViewportSize({ width: 320, height: 640 });
+  const items = W.run('readLetterItems_').length;
+  await ownWritten(p, 'Own letter');
+  await press(p, 'No, not signed yet', WIN);
+  must(/^IMPORTANT: .* pending with you until the signed copy is uploaded\./.test(await p.innerText('.ls-wait')), 'It does not say that the letter stays pending: ' + await p.innerText('.ls-wait'));
+  await asks(p, '6 of 6 Is this letter signed?');
+  await press(p, 'Keep in To do', WIN);
+  await shut(p);
+  const doc = titled('Own letter')[0], id = doc.id;
+  must(unsigned().includes(id) && W.run('readLetterItems_').length === items, 'It does not wait for its signed copy, or somebody has to approve it.');
+  must(!W.run('despatchByDoc_')[id], 'It is in the despatch register without a number.');
+  closed(id);
+  const file = ownFiles().pop();
+  must(!JSON.stringify(W.as(who + '@example.com', 'getMyLetters', [])).includes(file), 'The page gets the place of its file.');
+  // Changed: the file and the answers are back; the file is not sent again.
+  const edit = async () => {
+    await press(p, /^To do/);
+    await p.click(`#ltList [data-lt=editletter][data-doc="${id}"]`);
+    await p.waitForFunction(() => /Choose your letter/.test((document.querySelector('#nlBody') || {}).innerText));
+  };
+  await edit();
+  must(await p.evaluate(() => document.querySelector('#nlFile').files.length) === 1, 'Its file is not there.');
+  await press(p, /^✕$/, WIN);   // nothing is changed: it closes without a question
+  await shut(p);
+  await edit();
+  await press(p, 'Next', WIN);
+  await press(p, 'Letter to an office', WIN);
+  must(await p.inputValue('#nlTo') === 'The Director, Shimla', 'The answers are gone.');
+  await p.fill('#nlSubject', 'Own letter, changed');
+  await press(p, 'Next', WIN);
+  must(await p.locator('.ls-files li').count() === 1, 'Its attachment is gone.');
+  await press(p, 'Next', WIN);
+  await press(p, 'No, not signed yet', WIN);
+  await press(p, 'Keep in To do', WIN);
+  await shut(p);
+  must(titled('Own letter, changed')[0].id === id && !titled('Own letter').length && ownFiles().pop() === file && !trashed(file), 'The change made a second letter, or its file is lost.');
+  must(Object.values(W.run('documentsById_')).filter(d => d.enclosureOf === id).length === 1, 'The attachment is there twice, or gone.');
+  // Its signed copy, without a despatch number.
+  await press(p, /^To do/);
+  await p.click(`#ltList [data-lt=sign][data-doc="${id}"]`);
+  await p.setInputFiles('#ltSignFile', LETTER);
+  must(!(await p.evaluate(() => document.querySelector('#ltSignNo').required)), 'The despatch number is compulsory.');
+  await press(p, 'Upload', WIN);
+  await shut(p);
+  must(!unsigned().includes(id) && !W.run('despatchByDoc_')[id] && trashed(file), 'It still waits, or its unsigned file is kept.');
+  must(W.as(doc.uploadedBy, 'openDocument', [W.run('documentsById_')[id].fileId]).data, 'The signed letter does not open.');
+});
+job('New letter, question by question, from a signed file', 'coord owner', ['recordOwnLetter'], async (p, c, who) => {
+  const send = async (title, number) => {
+    await ownWritten(p, title);
+    await press(p, 'Yes, it is signed', WIN);
+    if (number) await p.fill('#ltSignNo', number);
+    await press(p, 'Upload signed letter', WIN);
+  };
+  await send('Signed letter');
+  await shut(p);
+  const doc = titled('Signed letter')[0];
+  must(doc.status === 'Published' && !doc.referenceNumber && !unsigned().length && !W.run('despatchByDoc_')[doc.id], 'The signed letter is not saved as one.');
+  must(W.as(who + '@example.com', 'openDocument', [doc.fileId]).data, 'It does not open.');
+  must(Object.values(W.run('documentsById_')).some(d => d.enclosureOf === doc.id), 'Its attachment is missing.');
+  // A number of the DIET goes in the despatch register, and is not taken twice.
+  await send('Numbered letter', 'EDN-CHM-DIET-7001');
+  await shut(p);
+  const line = W.run('despatchByDoc_')[titled('Numbered letter')[0].id];
+  must(line && line.r.includes('7001') && line.r.includes('EDN-CHM-DIET-7001') && line.r.includes('EDN-CHM-DIET'), 'It is not in the despatch register.');
+  const put = no => W.as(who + '@example.com', 'recordOwnLetter', [{ key: 'same', kind: 'Other', subject: 'Same number', addressedTo: 'The Director, Shimla', answers: '{}', signed: true, despatchNo: no, issuedOn: '2026-12-01',
+    file: { data: fs.readFileSync(LETTER).toString('base64'), fileName: 'signed.pdf', mimeType: 'application/pdf' } }]);
+  let said = '';
+  try { put('EDN-CHM-DIET-7001'); } catch (err) { said = err.message; }
+  must(/already recorded/.test(said) && !titled('Same number').length, 'It is kept although its number is taken: ' + said);
+  put('ABC/12');   // of another office: only with the letter
+  const other = titled('Same number')[0];
+  must(other.referenceNumber === 'ABC/12' && !W.run('despatchByDoc_')[other.id] && ownFiles().every(trashed), 'The number of another office is not kept with the letter only.');
 });
 job('Reply of a coordinator with a letter, form', 'coord teacher letteronly', ['submitLetterAction'], async p => {
   await press(p, /^To do/);
