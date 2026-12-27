@@ -31,6 +31,35 @@ function documentRights_(me, d) {
   return { any: any, publish: any || head, own: own, edit: any || head || own };
 }
 
+/**
+ * Letters still waiting for approval, by document id (user, 27 Dec 2026: Publish and Assign only
+ * after approval): a new letter sent for review, and the letters written in an action that is not
+ * closed yet, returned ones too.
+ */
+function waitingLetters_() {
+  const out = {};
+  readLetterItems_().forEach(function(x) {
+    if (isDoneStatus_(x.r[LC['Status']])) return;
+    if (String(x.r[LC['Assignee Type']]) === LETTERS.NEW_LETTER_TYPE) out[String(x.r[LC['Document ID']])] = true;
+    historyOf_(x.r).forEach(function(step) { step.ids.forEach(function(id) { out[String(id)] = true; }); });
+  });
+  return out;
+}
+
+/** Puts waiting: true on each document that waits for approval; an enclosure waits with its letter. */
+function markWaiting_(documents) {
+  const waiting = waitingLetters_();
+  documents.forEach(function(d) { if (waiting[d.id] || waiting[d.enclosureOf]) d.waiting = true; });
+}
+
+/** Stops a step on a letter that waits for approval. */
+function checkApproved_(id, enclosureOf) {
+  const waiting = waitingLetters_();
+  if (waiting[String(id)] || waiting[String(enclosureOf || '')]) {
+    throw new Error('This letter is still waiting for approval. It can be published, opened to others or assigned once its review is closed.');
+  }
+}
+
 /** The signed-in person, or a plain error. */
 function requireDocumentUser_() {
   const email = currentUser_();
@@ -138,7 +167,7 @@ function manageForMembers_(email, documents, listed) {
     const c = can[id];
     const diet = d.office === OFFICE.DIET;
     c.more = { id: d.id, fileName: d.fileName, alternateUrl: d.alternateUrl, visibleFromInput: d.visibleFromInput, visibleUntilInput: d.visibleUntilInput,
-      visibility: d.visibility, status: d.status, windowState: d.windowState, enclosureOf: d.enclosureOf, downloadUrl: d.downloadUrl + '&authuser=' + auth };
+      visibility: d.visibility, status: d.status, windowState: d.windowState, enclosureOf: d.enclosureOf, waiting: d.waiting, downloadUrl: d.downloadUrl + '&authuser=' + auth };
     // Coordinators' contact details go to DIET's heads only, as on the upload form.
     if (me.head && diet) {
       c.more.coordinatorDesignation = d.coordinatorDesignation; c.more.coordinatorPhone = d.coordinatorPhone; c.more.coordinatorEmail = d.coordinatorEmail;

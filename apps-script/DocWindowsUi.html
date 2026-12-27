@@ -79,15 +79,6 @@
         <input id="editUntil" type="datetime-local">
       </div>
       <p class="note full" data-edit-period>Times are in Indian Standard Time. Clear both to show the document for as long as it is Published.</p>
-      <div class="field full" id="editOfficeField" hidden>
-        <span class="label" id="editOfficeLabel"></span>
-        <div class="officewho" id="editOfficeWho" role="radiogroup" aria-labelledby="editOfficeLabel"></div>
-      </div>
-      <div class="field full" id="editAudienceField">
-        <span class="label" id="editAudienceLabel">Who may open it (when Private)</span>
-        <div class="groupchecks" id="editAudienceChecks" role="group" aria-label="Groups that may open this document"></div>
-        <span class="note" id="editAudienceNote"></span>
-      </div>
     </div>
     <p id="editMsg" class="msg bad" role="alert" hidden></p>
     <div class="dialogactions">
@@ -96,11 +87,32 @@
     </div>
   </form>
 </dialog>
+<dialog id="privacyDialog">
+  <h2>Privacy: who can see it</h2>
+  <p id="prTitle" class="note"></p>
+  <form id="prForm">
+    <div id="prWho"></div>
+    <div class="field" id="prGroupsField">
+      <span class="label">Also show it to</span>
+      <div class="groupchecks" id="prGroups" role="group" aria-label="Other groups that can see this document"></div>
+    </div>
+    <p id="prNote" class="note"></p>
+    <p id="prMsg" class="msg bad" role="alert" hidden></p>
+    <div class="dialogactions"><button type="button" class="btn gray" id="prCancel">Cancel</button><button type="submit" class="btn" id="prSave">Save</button></div>
+  </form>
+</dialog>
+<dialog id="askDialog" class="msgbox" aria-labelledby="askTitle">
+  <h2 id="askTitle"></h2>
+  <p id="askDoc" class="note"></p>
+  <p id="askText"></p>
+  <div class="dialogactions"><button type="button" class="btn gray" id="askNo"></button><button type="button" class="btn" id="askYes"></button></div>
+</dialog>
 <script>
-// "Edit document details", "Share document", "Add enclosure" and "Delete", one for both pages:
+// "Edit document details", "Privacy", "Publish", "Share document", "Add enclosure" and "Delete", one for both pages:
 // Administration and the Users' area. Change them here only. The page tells DocWindows.mount()
 // what is its own. Needs the page's staffRun() and esc(), and UploadForm (UploadUi.html).
-// Server: updateDocumentMetadata and deleteDocument (Code.gs), who may do what in Manage.gs.
+// Server: updateDocumentMetadata, updateDocumentStatus and deleteDocument (Code.gs), setOfficeDocument
+// (Offices.gs), who may do what in Manage.gs.
 const DocWindows = (function() {
   let page = null;
   let editing = null;    // { id, can } while the edit window is open
@@ -108,8 +120,10 @@ const DocWindows = (function() {
   const el = id => document.getElementById(id);
 
   /**
-   * p: { who: { show(d), read() -> { audience, officePrivacy } or null when not complete } to choose the
-   *      groups in the edit window, or null when that is done elsewhere,
+   * p: { status: the server function that saves privacy and publishing,
+   *      who(d) -> { now, office, groups, text } for the Privacy window: now and office as in whoHtml(),
+   *        groups: { html, read() -> [group] } to show it to other offices too, or null, text: who sees
+   *        it when Private, in words,
    *      categories() -> [name], likes() -> { counts, mine }, coordinator(d) -> show that field,
    *      done(message), showError(error) }
    */
@@ -144,8 +158,6 @@ const DocWindows = (function() {
     el('editFrom').value = d.visibleFromInput || '';
     el('editUntil').value = d.visibleUntilInput || '';
     el('editForm').querySelectorAll('[data-edit-period]').forEach(x => { x.hidden = !editing.can.publish; });
-    el('editAudienceField').hidden = !page.who;
-    if (page.who) page.who.show(d);
     el('editAddressed').value = d.addressedTo || '';
     el('editSender').value = d.sender || '';
     el('editIntervention').innerHTML = UploadForm.interventionOptions(d.intervention || '');
@@ -175,14 +187,12 @@ const DocWindows = (function() {
   el('editCancel').addEventListener('click', () => el('editDialog').close());
   el('editForm').addEventListener('submit', event => {
     event.preventDefault();
-    const who = page.who ? page.who.read() : {};
-    if (!who) return;   // the page has said what is missing
     const v = id => el(id).value;
-    const fields = Object.assign({
+    const fields = {
       title: v('editTitle'), category: v('editCategory'), referenceNumber: v('editRef'), issueDate: v('editDate'),
       description: v('editDescription'), alternateUrl: v('editAlt'), fileName: v('editFileName'),
       addressedTo: v('editAddressed'), sender: v('editSender'), intervention: v('editIntervention')
-    }, who);
+    };
     if (editing.can.publish) { fields.visibleFrom = v('editFrom'); fields.visibleUntil = v('editUntil'); }
     if (editing.coordinator) fields.coordinator = v('editCoordinator');
     el('editSave').disabled = true;
@@ -197,6 +207,120 @@ const DocWindows = (function() {
       el('editMsg').scrollIntoView({ block: 'nearest' });
     }).updateDocumentMetadata(editing.id, fields);
   });
+
+  // ---- Privacy ----
+  /**
+   * The choices of "Who can see it", also in the Office Heads' upload form.
+   * now: { visibility, who: 'staff' | 'chosen' | 'head' | 'groups', emails, groups, locked },
+   * office: { name, isDiet, staff: [{ email, name, designation }] }.
+   */
+  function whoHtml(name, now, office) {
+    const chosen = now.visibility === 'All users' ? 'all' : now.who;
+    const row = (value, label, note, off) => `<label class="checkline"><input type="radio" name="${name}" value="${value}"${chosen === value ? ' checked' : ''}${off ? ' disabled' : ''}> <span>${label}${note ? `<br><span class="meta">${note}</span>` : ''}</span></label>`;
+    return '<div class="whobox">' +
+      row('all', 'All users: everyone who can sign in', now.locked ? 'DIET made this private. Only an Administrator or Publisher can open it to all users.' : 'Every office, block and school with a sign-in. The public cannot see it.', now.locked) +
+      (chosen === 'groups' ? row('groups', 'As it is now: ' + esc(now.groups.join(', ')), '') : '') +
+      row('staff', 'All staff of ' + esc(office.name), '') +
+      row('chosen', 'Only the staff I choose', office.staff.length ? '' : 'Nobody else of this office is in the Staff list yet.', !office.staff.length) +
+      `<div class="whopeople"${chosen === 'chosen' ? '' : ' hidden'}>` + office.staff.map(p =>
+        `<label class="checkline"><input type="checkbox" value="${esc(p.email)}"${(now.emails || []).includes(p.email) ? ' checked' : ''}> <span>${esc(p.name)}${p.designation ? ` <span class="meta">· ${esc(p.designation)}</span>` : ''}</span></label>`).join('') + '</div>' +
+      row('head', 'Only the Office Head', office.isDiet ? 'the Principal and DPO, if both are Office Heads' : '') + '</div>';
+  }
+  function whoChosen(box) {
+    const r = box.querySelector('input[type=radio]:checked');
+    if (!r) throw new Error('Choose who can see it.');
+    const emails = Array.from(box.querySelectorAll('.whopeople input:checked')).map(x => x.value);
+    if (r.value === 'chosen' && !emails.length) throw new Error('Tick at least one person of the staff.');
+    return { visibility: r.value === 'all' ? 'All users' : 'Private',
+      privacy: r.value === 'all' || r.value === 'groups' ? null : { who: r.value, emails: r.value === 'chosen' ? emails : [] } };
+  }
+  document.addEventListener('change', event => {
+    const box = event.target.type === 'radio' && event.target.closest('.whobox');
+    if (box) box.querySelector('.whopeople').hidden = event.target.value !== 'chosen';
+  });
+
+  let choosing = null;   // { d, groups } while the Privacy window is open
+  function privacy(d) {
+    if (!d) return;
+    const who = page.who(d);
+    choosing = { d: d, groups: who.groups };
+    el('prTitle').textContent = d.title;
+    el('prWho').innerHTML = whoHtml('prw', who.now, who.office);
+    el('prGroups').innerHTML = who.groups ? who.groups.html : '';
+    showGroups();
+    el('prNote').textContent = 'DIET\'s Uploaders, Publishers and Administrators can always see it.' +
+      (d.status === 'Published' ? '' : ' It is a draft: nobody else sees it until you press Publish.');
+    privacySays('');
+    el('prSave').disabled = false;
+    el('privacyDialog').showModal();
+  }
+  function showGroups() {
+    el('prGroupsField').hidden = !choosing.groups || (el('prWho').querySelector('input[type=radio]:checked') || {}).value === 'all';
+  }
+  function privacySays(text) {
+    el('prMsg').textContent = text;
+    el('prMsg').hidden = !text;
+  }
+  el('prWho').addEventListener('change', showGroups);
+  el('prCancel').addEventListener('click', () => el('privacyDialog').close());
+  el('prForm').addEventListener('submit', event => {
+    event.preventDefault();
+    const d = choosing.d;
+    privacySays('');
+    let w;
+    try { w = whoChosen(el('prWho')); } catch (error) { privacySays(error.message); return; }
+    if (w.privacy && choosing.groups) w.privacy.groups = choosing.groups.read();
+    const save = () => {
+      el('prSave').disabled = true;
+      saveStatus(d, w.visibility, d.status === 'Published' ? 'Published' : 'Draft', w.privacy, () => el('privacyDialog').close(), error => {
+        el('prSave').disabled = false;
+        privacySays(error.message || String(error));
+      });
+    };
+    if (w.visibility !== 'All users' || d.visibility === 'All users') { save(); return; }
+    // One wrong tap must not open a private document to everyone (user, 27 Dec 2026).
+    ask('Open this document to all users?', d, 'Everyone who can sign in can then see it, in every office, block and school.' +
+      (d.status === 'Published' ? '' : ' It is a draft now, so they see it once it is published.'), 'Keep it private', 'Open to all users', save);
+  });
+
+  // ---- Publish and Unpublish ----
+  // Privacy and Publish, or only Unpublish while a letter waits for approval. button(label) makes one.
+  function publishButtons(d, button) {
+    const live = d.status === 'Published';
+    return (d.waiting ? '' : button('Privacy')) + (live ? button('Unpublish') : d.waiting ? '' : button('Publish'));
+  }
+  function publish(d, button) {
+    if (!d) return;
+    const live = d.status === 'Published';
+    ask(live ? 'Unpublish this document?' : 'Publish this document?', d, live
+      ? 'It becomes a draft: only the Office Head and DIET\'s Uploaders, Publishers and Administrators can see it until it is published again.'
+      : d.visibility === 'All users' ? 'Everyone who can sign in can then see it, in every office, block and school.'
+      : 'It is private. These can then see it: ' + page.who(d).text + '.', 'Cancel', live ? 'Unpublish' : 'Publish', () => {
+      button.disabled = true;
+      saveStatus(d, d.visibility, live ? 'Draft' : 'Published', null, null, error => { button.disabled = false; page.showError(error); });
+    });
+  }
+  function saveStatus(d, visibility, status, privacy, saved, failed) {
+    staffRun().withSuccessHandler(result => {
+      if (saved) saved();
+      page.done(result.message);
+    }).withFailureHandler(failed)[page.status](d.id, visibility, status, privacy);
+  }
+
+  // A question before a step: no does nothing, yes goes on.
+  let onYes = null;
+  function ask(title, d, text, no, yes, go) {
+    onYes = go;
+    el('askTitle').textContent = title;
+    el('askDoc').textContent = d.title;
+    el('askText').textContent = text;
+    el('askNo').textContent = no;
+    el('askYes').textContent = yes;
+    el('askDialog').showModal();
+    el('askNo').focus();
+  }
+  el('askNo').addEventListener('click', () => el('askDialog').close());
+  el('askYes').addEventListener('click', () => { el('askDialog').close(); onYes(); });
 
   // ---- Delete ----
   function remove(d, can, button) {
@@ -288,6 +412,6 @@ const DocWindows = (function() {
     }).withFailureHandler(error => { button.disabled = false; page.showError(error); }).toggleLike(id);
   });
 
-  return { mount, edit, share, remove, addEnclosure };
+  return { mount, edit, privacy, publish, publishButtons, whoHtml, whoChosen, share, remove, addEnclosure };
 })();
 </script>

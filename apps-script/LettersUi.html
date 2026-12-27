@@ -51,24 +51,17 @@ window.StaffFresh = window.StaffFresh || (function() {
   return { watch: fn => { watchers.push(fn); }, check: check };
 })();
 
-// The history of one assigned letter, step by step. Also used by Manage documents (Admin.html),
-// which passes publish: true (visibility list + Publish) and edit: true (Edit) for the letters written.
+// The history of one assigned letter, step by step. Also used by both pages' document lists, which
+// pass buttons: (letter) => the buttons of each letter written.
 function renderLetterTrail(steps, opts) {
-  // edit, publish: (id) => whether that letter gets the button; buttons: (letter) => the page's own instead.
-  opts = Object.assign({ edit: () => false, publish: () => false, buttons: () => '' }, opts);
+  opts = Object.assign({ buttons: () => '' }, opts);
   return '<ol class="lt-steps">' + (steps || []).map((st, n) => {
     const cls = /^Returned/.test(st.what) ? 'ret' : /^Closed/.test(st.what) ? 'done' : '';
     const letters = (st.letters || []).map(l => '<li>' + (l.no ? '<strong class="lt-no">' + esc(l.no) + '</strong> ' : l.serial ? '<strong class="lt-no">No. ' + esc(l.serial) + '</strong> ' : '') +
       (l.url ? '<a href="' + esc(l.url) + '" target="_blank" rel="noopener">' + esc(l.title) + '</a>' : esc(l.title)) +
       (l.to ? ' · to ' + esc(l.to) : '') + ' <span class="lt-meta">(' + esc(l.visibility) + ', ' + esc(l.status) +
       (l.by ? ', uploaded by ' + esc(l.by) : '') + ')</span>' +
-      opts.buttons(l) + (l.id && (opts.publish(l.id) || opts.edit(l.id)) ? '<div class="lt-docact">' +
-        (opts.edit(l.id) ? '<button type="button" class="btn secondary small" data-action="edit" data-id="' + esc(l.id) + '" aria-label="Edit ' + esc(l.title) + '">Edit</button>' : '') +
-        (opts.publish(l.id) ? '<select class="visSelect" data-id="' + esc(l.id) + '" data-status="' + esc(l.status) + '" aria-label="Visibility of ' + esc(l.title) + '">' +
-          ['All users', 'Private'].map(v => '<option' + (v === l.visibility ? ' selected' : '') + '>' + v + '</option>').join('') + '</select>' +
-          '<button type="button" class="btn secondary small" data-action="status" data-id="' + esc(l.id) +
-          '" data-value="' + esc(l.visibility) + '" data-status="' + (l.status === 'Published' ? 'Draft' : 'Published') + '">' +
-          (l.status === 'Published' ? 'Unpublish' : 'Publish') + '</button>' : '') + '</div>' : '') + '</li>').join('');
+      (l.id ? opts.buttons(l) : '') + '</li>').join('');
     return '<li class="' + cls + '"><strong>' + (n + 1) + '. ' + esc(st.what) + '</strong> <span class="lt-meta">' +
       esc(st.when) + (st.by ? ' · ' + esc(st.by) : '') + '</span>' +
       (st.note ? '<div>' + esc(st.note) + '</div>' : '') +
@@ -144,7 +137,8 @@ window.LetterActions = {
   // reply takes the letter off the coordinator (user, 25 Dec 2026; unassignForReply_, Assign.gs).
   withHtml: list => (list || []).map(x => `<div class="lt-meta">📌 With <strong>${esc(x.coordinator)}</strong> · ${esc(x.status)} · due ${esc(x.due)}${
     x.overdue ? ' · <span style="color:var(--danger-600)">overdue</span>' : ''}</div>`).join(''),
-  buttons: (d, list) => (!(list || []).length ? [['assign', 'Assign']] : list.some(x => x.canReassign) ? [['reassign', 'Reassign']] : [])
+  // A letter still waiting for approval has none of these (user, 27 Dec 2026).
+  buttons: (d, list) => d.waiting ? [] : (!(list || []).length ? [['assign', 'Assign']] : list.some(x => x.canReassign) ? [['reassign', 'Reassign']] : [])
     .concat([['reply', 'Reply']])
     .map(([k, label]) => `<button type="button" class="btn secondary" data-letter="${k}" data-id="${esc(d.id)}" aria-label="${label}: ${esc(d.title)}">${label}</button>`)
 };
@@ -331,7 +325,8 @@ document.addEventListener('DOMContentLoaded', function() {
   LetterActions.own = d => ownItems(d).map(i => ({ id: i.id, coordinator: i.mine ? 'you' : i.assigneeName || i.assigneeEmail, status: i.status, due: i.due, overdue: i.overdue }));
   LetterActions.ownButtons = d => ownItems(d).filter(i => i.mine && i.canAct).map(i =>
       `<button type="button" class="btn" data-lt="act" data-id="${e(i.id)}" aria-label="Report ATR: ${e(d.title)}">Report ATR</button>`)
-    .concat(ownItems(d).some(i => i.canReview) ? [`<button type="button" class="btn" data-lt="review" data-doc="${e(d.id)}" aria-label="Review: ${e(d.title)}">Review</button>`] : []);
+    .concat(ownItems(d).some(i => i.canReview) ? [`<button type="button" class="btn" data-lt="review" data-doc="${e(d.id)}" aria-label="Review: ${e(d.title)}">Review</button>`] : [])
+    .concat(...((data && data.items) || []).filter(i => i.docId === d.id && i.isNew && i.canReview).map(i => reviewButtons(i, d.title)));
   // All documents in the users' area: the documents of the list, and the letters of the other buttons
   // that are not in it, such as a Draft letter sent to the person for action (user, 26 Dec 2026).
   // Each letter is there once, and a letter written on one of them stays in its action history.
@@ -408,6 +403,9 @@ document.addEventListener('DOMContentLoaded', function() {
 
   // doc and others: only in All documents (LetterActions.withLetters): the document, for its Saved
   // button and tags, and the person's other items on the same letter.
+  // Close approves the letter.
+  const reviewButtons = (i, title) => [`<button type="button" class="btn" data-lt="close" data-id="${e(i.id)}" aria-label="Close: ${e(title)}">Close</button>`,
+    `<button type="button" class="btn secondary" data-lt="return" data-id="${e(i.id)}" aria-label="Return with comment: ${e(title)}">Return with comment</button>`];
   function card(i, doc, others) {
     const acts = [];
     if (i.docUrl) acts.push(`<a class="btn secondary" href="${e(i.docUrl)}" target="_blank" rel="noopener">View letter</a>`);
@@ -418,8 +416,7 @@ document.addEventListener('DOMContentLoaded', function() {
     if (inList) acts.push(`<button type="button" class="btn secondary" data-lt="reply" data-id="${e(i.id)}">Reply</button>`);
     if (i.canReassign) acts.push(`<button type="button" class="btn${i.canRemark ? '' : ' secondary'}" data-lt="remark" data-id="${e(i.id)}">Reassign</button>`);
     if (i.canReview) {
-      acts.push(`<button type="button" class="btn" data-lt="close" data-id="${e(i.id)}">Close</button>`);
-      acts.push(`<button type="button" class="btn secondary" data-lt="return" data-id="${e(i.id)}">Return with comment</button>`);
+      acts.push(...reviewButtons(i, i.title));
     }
     const steps = i.history || [];
     const lettersCount = steps.reduce((n, st) => n + (st.letters || []).length, 0);

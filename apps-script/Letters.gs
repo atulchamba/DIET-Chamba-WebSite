@@ -313,6 +313,7 @@ function assignLetter(payload) {
   const doc = docs[String(payload.documentId || '')];
   if (!doc) throw new Error('That document no longer exists.');
   if (!canOpenLetter_(ctx, doc)) throw new Error('You can only assign letters that you can open yourself.');
+  checkApproved_(doc.id, doc.enclosureOf);
   const due = parseDueDate_(payload.dueDate);
 
   const person = findAssignee_(by, ctx, String(payload.coordinator || '').trim() || (school ? '' : doc.coordinator));

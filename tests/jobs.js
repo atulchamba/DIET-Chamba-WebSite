@@ -159,7 +159,86 @@ job('Edit a document', 'owner dpo head', [/^(update|save|edit)/], async p => {
   await p.waitForTimeout(200);
   await press(p, /Save/, WIN);
 });
-job('Publish or unpublish', 'owner dpo head', [/^(set|update|change)/], p => press(p, /^\W*(Unpublish|Publish)$/));
+job('Publish or unpublish', 'owner dpo head', [/^(set|update)/], async p => {
+  await press(p, /^(Unpublish|Publish)$/);
+  await press(p, /^(Unpublish|Publish)$/, '#askDialog');
+});
+/** The card of the document with this title. */
+const card = async (p, title) => {
+  await p.locator('[data-k=q]').evaluate((box, text) => { box.value = text; box.dispatchEvent(new Event('input', { bubbles: true })); }, title);
+  const one = p.locator('article.doc:visible', { has: p.locator('h3', { hasText: title }) }).first();
+  await one.waitFor();
+  return one;
+};
+const row = id => W.rows('Documents').find(r => r.ID === id);
+const saved = async (p, text) => {
+  const now = await p.locator('.msg.ok:visible', { hasText: text }).first();
+  await now.waitFor();
+};
+job('Open a private document to all users: asks first', 'owner publisher dpo head', [/^(set|update)/], async (p, c, who) => {
+  const [title, id] = { dpo: ['DPO private letter', W.ids.dpop], head: ['School private letter', W.ids.schoolp] }[who] || ['Private to DIET staff', W.ids.priv];
+  await (await card(p, title)).getByRole('button', { name: /^Privacy/ }).last().click();
+  await p.locator('#prWho input[value=all]').check();
+  await press(p, 'Save', '#privacyDialog');
+  must(await p.evaluate(() => { const box = document.querySelector('#askDialog').getBoundingClientRect();
+    return [...document.querySelectorAll('#askDialog button')].every(b => b.getBoundingClientRect().left >= box.left && b.getBoundingClientRect().right <= box.right); }), 'A button of the question is cut off.');
+  await press(p, 'Keep it private', '#askDialog');
+  await p.waitForTimeout(200);
+  must(!c.S.calls.some(x => /^(set|update)/.test(x.fn)) && row(id).Visibility === 'Private', 'It was opened without a yes.');
+  await press(p, 'Save', '#privacyDialog');
+  await press(p, 'Open to all users', '#askDialog');
+  await saved(p, 'All users');
+  must(row(id).Visibility === 'All users', 'It is not open to all users.');
+});
+job('Choose who can see a private document', 'owner publisher dpo head', [/^(set|update)/], async (p, c, who) => {
+  const [title, id] = { dpo: ['DPO private letter', W.ids.dpop], head: ['School private letter', W.ids.schoolp] }[who] || ['Private to DIET staff', W.ids.priv];
+  const open = async () => (await card(p, title)).getByRole('button', { name: /^Privacy/ }).last().click();
+  await open();
+  must((await p.locator('#prWho input:checked').first().inputValue()) === 'staff', 'The window does not show who can see it now.');
+  await p.locator('#prWho input[value=chosen]').check();
+  const person = p.locator('#prWho .whopeople input').first();
+  await person.check();
+  const email = await person.inputValue();
+  const groups = await p.locator('#prGroups').isVisible();
+  must(groups === (who === 'owner' || who === 'publisher'), 'Other groups are ' + (groups ? '' : 'not ') + 'offered.');
+  if (groups) await p.locator('#prGroups input[value=GSSS]').check();
+  await press(p, 'Save', '#privacyDialog');
+  await saved(p, 'Who can see');
+  const values = Object.values(row(id)).map(String);
+  must(values.includes(email), 'The chosen person is not saved.');
+  must(values.includes(groups ? 'GSSS heads, Own office' : 'Own office'), 'The groups are not saved: ' + values.filter(v => /office|GSSS/.test(v)));
+  await p.waitForTimeout(400);
+  await open();
+  must((await p.locator('#prWho input[type=radio]:checked').inputValue()) === 'chosen' && (await person.isChecked()), 'The window does not show the new choice.');
+});
+job('Privacy in the action history', 'owner', [], async p => {
+  const doc = await card(p, 'DPO office letter');
+  await doc.locator('summary', { hasText: 'action history' }).click();
+  await doc.locator('.lt-steps').getByRole('button', { name: /^Privacy/ }).first().click();
+  must(await p.locator('#privacyDialog').isVisible(), 'The Privacy window did not open.');
+});
+job('A letter waiting for approval: published and assigned only after it', 'owner publisher', ['reviewLetterAction', 'updateDocumentStatus'], async (p, c, who) => {
+  const title = 'New letter by coordinator';
+  const names = async () => (await (await card(p, title)).locator('.rowactions').innerText()).replace(/\s+/g, ' ');
+  let now = await names();
+  must(who !== 'owner' || /Close/.test(now) && /Return/.test(now), 'The reviewer cannot close or return it here: ' + now);
+  must(/View/.test(now) && /Edit/.test(now) && !/Publish|Privacy|Assign|Reply|Share/.test(now), 'Before the approval it offers: ' + now);
+  const id = W.rows('Documents').find(r => r.Title === title).ID;
+  for (const [fn, args] of [['updateDocumentStatus', [id, 'Private', 'Published']], ['updateDocumentStatus', [id, 'All users', 'Draft']],
+    ['assignLetter', [{ documentId: id, coordinator: 'Co Ordinator', dueDate: W.d(3) }]]]) {
+    let said = '';
+    try { W.as(who + '@example.com', fn, args); } catch (err) { said = err.message; }
+    must(/waiting for approval/.test(said), 'The server did not stop ' + fn + ': ' + said);
+  }
+  W.as('owner@example.com', 'reviewLetterAction', [W.as('coord@example.com', 'getMyLetters', []).items.find(i => i.title === title).id, 'close', 'Good', '']);
+  c.S.calls.push({ fn: 'reviewLetterAction', ok: true });
+  await p.reload();
+  await p.waitForFunction(() => document.querySelector('article.doc'));
+  now = await names();
+  must(/Privacy/.test(now) && /Publish/.test(now) && /Assign/.test(now), 'After the approval it offers: ' + now);
+  await (await card(p, title)).getByRole('button', { name: /^Publish/ }).click();
+  await press(p, 'Publish', '#askDialog');
+});
 job('Add an enclosure', 'owner dpo', ['addEnclosure'], async p => {
   const [files] = await Promise.all([p.waitForEvent('filechooser'), press(p, /Add enclosure/)]);
   await files.setFiles(LETTER);
