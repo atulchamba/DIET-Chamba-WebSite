@@ -468,7 +468,7 @@ p.note.full{margin:0}
 .doc h3{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer}
 .doc .desc{-webkit-line-clamp:2;cursor:pointer;min-height:0}
 .doc .facts dd{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
-.doc .shown{display:block;-webkit-line-clamp:unset;overflow:visible;white-space:normal}
+.doc .shown,.doc .facts dd.shown{display:block;-webkit-line-clamp:unset;overflow:visible;white-space:normal}
 /* Card buttons: an even grid, every button the same width and height */
 .doc .actions{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:var(--s-2);margin-top:auto;padding-top:var(--s-4)}
 .doc .actions>*{width:100%;min-width:0;margin:0}
@@ -877,6 +877,7 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
           </div>
           <div class="menugroup" aria-label="Lists">
             <button type="button" class="menuitem" data-tab="dirPanel" id="dirTab" hidden data-icon="list" data-hint="Schools and offices of each block">DEO directory</button>
+            <button type="button" class="menuitem" data-tab="schoolPanel" id="schoolTab" hidden data-icon="staff" data-hint="Add teachers and their interventions">Staff of my school</button>
           </div>
         </nav>
       </div>
@@ -2254,6 +2255,191 @@ const UploadForm = (function() {
         <p id="ofMsg" class="msg" role="status" aria-live="polite"></p>
       </div>
     </section>
+    <section id="schoolPanel" hidden>
+      <!-- "Staff of my school": the head of a school asks for the school's own staff and the interventions they
+     look after (SchoolStaff.gs). Included by Members.html above the page's own script, which calls
+     SchoolStaff.set(data) as soon as the data is there. Each request waits in the Administrator's To do. -->
+<div class="panel">
+  <h2 id="ssTitle">Add a staff member</h2>
+  <form id="ssForm" class="form" autocomplete="off">
+    <label data-ss-new>Name *<input id="ssName" required maxlength="120" placeholder="e.g. Sh. Ramesh Kumar"></label>
+    <label data-ss-new>Designation *<input id="ssDesignation" required maxlength="150" placeholder="e.g. TGT (Arts)"></label>
+    <label data-ss-new>WhatsApp number *<input id="ssMobile" type="tel" inputmode="numeric" required maxlength="16" placeholder="10-digit number"></label>
+    <label data-ss-new>Email ID *<input id="ssEmail" type="email" required maxlength="200" placeholder="name@gmail.com"></label>
+  </form>
+  <details class="lt-box lt-more" id="ssIvBox" style="margin-top:var(--s-4)">
+    <summary><strong>Interventions in your school</strong> <span class="meta" id="ssIvChosen"></span></summary>
+    <div id="ssIvList" role="group" aria-label="Interventions"></div>
+  </details>
+  <div class="formactions">
+    <button type="submit" form="ssForm" class="btn" id="ssSend">Send for approval</button>
+    <button type="button" class="btn secondary" id="ssCancel" hidden>Cancel</button>
+  </div>
+  <p id="ssMsg" class="msg" role="status" aria-live="polite"></p>
+</div>
+<div class="panel">
+  <div class="sectionhead"><h2 id="ssSchool">Staff of my school</h2><span id="ssCount" class="meta"></span></div>
+  <div class="tablewrap">
+    <table class="stack">
+      <thead><tr><th>Name and email</th><th>Designation</th><th>WhatsApp number</th><th>Interventions</th><th></th></tr></thead>
+      <tbody id="ssRows"></tbody>
+    </table>
+  </div>
+</div>
+<div class="panel">
+  <h2>Add many from an Excel sheet</h2>
+  <p class="meta">Headings in the first row: <strong>Name, Designation, WhatsApp Number, Email, Interventions</strong>. Put ; between two interventions.</p>
+  <div class="formactions">
+    <button type="button" class="btn secondary" id="ssTemplate">Download a blank sheet</button>
+    <label class="btn secondary" for="ssFile" style="cursor:pointer">Choose Excel file…</label>
+    <input id="ssFile" type="file" accept=".xlsx,.xls,.csv" hidden>
+    <button type="button" class="btn" id="ssUpload" disabled>Send all for approval</button>
+  </div>
+  <p id="ssFileInfo" class="meta"></p>
+  <p id="ssFileMsg" class="msg" role="status" aria-live="polite"></p>
+  <ul id="ssErrors" class="msg bad" hidden></ul>
+</div>
+<script>
+  // staffRun, esc, load, SheetFile and showTab are the page's own (Members.html), there before these are used.
+  const SchoolStaff = (function() {
+    const $ = id => document.getElementById(id);
+    const HEADINGS = ['Name', 'Designation', 'WhatsApp Number', 'Email', 'Interventions'];
+    const KEYS = { name: /^name/, designation: /designation|post/, mobile: /whatsapp|mobile|phone/, email: /mail/, interventions: /intervention/ };
+    let data = null;      // { school, interventions, staff, requests } for the head of a school, else null
+    let changing = null;  // the person whose interventions are being changed
+    let rows = [];        // of the chosen Excel sheet
+
+    function say(id, text, ok) { $(id).textContent = text || ''; $(id).className = 'msg ' + (ok ? 'ok' : 'bad'); }
+    const errText = error => error && error.message ? error.message : String(error);
+    const waiting = () => (data ? data.requests : []).filter(r => r.status === 'Pending');
+
+    const chosen = () => Array.from($('ssIvList').querySelectorAll('input:checked')).map(x => x.value);
+    function showChosen() { const n = chosen().length; $('ssIvChosen').textContent = n ? '(' + n + ' chosen)' : '(none chosen)'; }
+    function drawInterventions(on) {
+      $('ssIvList').innerHTML = data.interventions.map(n =>
+        `<label class="checkline" style="display:flex;padding:6px 0"><input type="checkbox" value="${esc(n)}"${on.includes(n) ? ' checked' : ''}><span>${esc(n)}</span></label>`).join('') ||
+        '<p class="meta">No interventions in the list yet.</p>';
+      showChosen();
+    }
+
+    // The page's data came, or came again: what is being filled in stays.
+    function set(next) {
+      const before = data;
+      data = next || null;
+      $('schoolTab').hidden = !data;
+      if (!data) return;
+      if (!before || before.interventions.join('|') !== data.interventions.join('|')) drawInterventions(before ? chosen() : []);
+      $('ssSchool').textContent = 'Staff of ' + data.school;
+      const asked = data.requests.length ? waiting().length : 0;
+      $('ssCount').textContent = data.staff.length + ' in the list' + (asked ? ', ' + asked + ' waiting for approval' : '');
+      const list = names => names.length ? names.map(esc).join('<br>') : '<span class="meta">None</span>';
+      const tr = (p, interventions, actions) => `<tr>
+        <td data-label="Name" class="cellname">${esc(p.name)}<div class="diremail">${esc(p.email)}</div></td>
+        <td data-label="Designation">${esc(p.designation)}</td>
+        <td data-label="WhatsApp number">${phoneLinks(p.mobile, esc(p.mobile))}</td>
+        <td data-label="Interventions"><div class="wrapnote">${interventions}</div></td>
+        <td data-label="" class="cellactions">${actions}</td></tr>`;
+      $('ssRows').innerHTML = data.requests.map(r => r.status === 'Pending'
+        ? tr(r, list(r.interventions), `<span class="tag review">Waiting for approval</span> <button type="button" class="btn secondary" data-ss-cancel="${esc(r.id)}" aria-label="Take back the request for ${esc(r.name)}">Take back</button>`)
+        : tr(r, list(r.interventions), `<span class="tag draft">Not approved</span>${r.note ? `<div class="meta">${esc(r.note)}</div>` : ''}`)).join('') +
+        data.staff.map(p => tr(p, list(p.interventions), waiting().some(r => r.email === p.email) ? ''
+          : `<button type="button" class="btn secondary" data-ss-change="${esc(p.email)}" aria-label="Change the interventions of ${esc(p.name)}">Interventions</button>`)).join('') ||
+        '<tr><td colspan="5">Nobody yet.</td></tr>';
+    }
+
+    /** person: change that person's interventions; null: an empty form for a new one. */
+    function form(person) {
+      changing = person;
+      $('ssForm').reset();
+      document.querySelectorAll('[data-ss-new]').forEach(x => { x.hidden = !!person; x.querySelector('input').disabled = !!person; });
+      $('ssTitle').textContent = person ? 'Interventions of ' + person.name : 'Add a staff member';
+      $('ssCancel').hidden = !person;
+      drawInterventions(person ? person.interventions : []);
+      $('ssIvBox').open = !!person;
+    }
+
+    function send(people, button, done, failed) {
+      button.disabled = true;
+      staffRun().withSuccessHandler(result => { button.disabled = false; done(result); load(true); })
+        .withFailureHandler(error => { button.disabled = false; failed(errText(error)); })
+        .requestSchoolStaff(people);
+    }
+
+    $('ssIvList').addEventListener('change', showChosen);
+    $('ssCancel').addEventListener('click', () => { form(null); say('ssMsg', '', true); });
+    $('ssForm').addEventListener('submit', ev => {
+      ev.preventDefault();
+      const val = id => $(id).value.trim();
+      const person = changing ? { email: changing.email }
+        : { name: val('ssName'), designation: val('ssDesignation'), mobile: val('ssMobile'), email: val('ssEmail') };
+      person.interventions = chosen();
+      say('ssMsg', 'Sending…', true);
+      send([person], $('ssSend'), result => { form(null); say('ssMsg', result.message, true); }, text => say('ssMsg', text, false));
+    });
+    $('ssRows').addEventListener('click', ev => {
+      const change = ev.target.closest('[data-ss-change]');
+      if (change) {
+        form(data.staff.find(p => p.email === change.dataset.ssChange));
+        say('ssMsg', '', true);
+        $('ssTitle').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
+      }
+      const back = ev.target.closest('[data-ss-cancel]');
+      const r = back && data.requests.find(x => x.id === back.dataset.ssCancel);
+      if (!r || !confirm('Take back the request for ' + r.name + '?')) return;
+      back.disabled = true;
+      staffRun().withSuccessHandler(result => { say('ssMsg', result.message, true); load(true); })
+        .withFailureHandler(error => { back.disabled = false; say('ssMsg', errText(error), false); })
+        .cancelStaffRequest(r.id);
+    });
+
+    /* Excel */
+    // "FLN" is enough when only one intervention has it in its name; the server refuses what is not in the list.
+    function named(text) {
+      const t = text.toLowerCase();
+      const exact = data.interventions.filter(n => n.toLowerCase() === t);
+      const part = data.interventions.filter(n => n.toLowerCase().includes(t));
+      return exact[0] || (part.length === 1 ? part[0] : text);
+    }
+    function showErrors(list) {
+      $('ssErrors').hidden = !list.length;
+      $('ssErrors').innerHTML = list.map(x => `<li>Row ${esc(x.row)}: ${esc(x.message)}</li>`).join('');
+    }
+    function clearFile() { rows = []; $('ssFile').value = ''; $('ssFileInfo').textContent = ''; $('ssUpload').disabled = true; }
+    $('ssTemplate').addEventListener('click', () => SheetFile.blank('Staff of my school.csv', HEADINGS,
+      ['Ramesh Kumar', 'TGT (Arts)', '9876543210', 'name@gmail.com', data.interventions.slice(0, 2).join('; ')]));
+    $('ssFile').addEventListener('change', ev => {
+      const file = ev.target.files[0];
+      rows = [];
+      $('ssUpload').disabled = true;
+      showErrors([]);
+      say('ssFileMsg', '', true);
+      $('ssFileInfo').textContent = file ? 'Reading ' + file.name + '…' : '';
+      if (!file) return;
+      SheetFile.read(file, KEYS, HEADINGS, ['interventions']).then(list => {
+        rows = list.filter(r => r.name || r.email);
+        if (!rows.length) throw new Error('No rows found under the headings.');
+        rows.forEach(r => { r.interventions = r.interventions.split(/[;\n]/).map(x => x.trim()).filter(Boolean).map(named); });
+        $('ssFileInfo').textContent = file.name + ': ' + rows.length + ' row' + (rows.length === 1 ? '' : 's') + ' ready.';
+        $('ssUpload').disabled = false;
+      }).catch(error => { clearFile(); say('ssFileMsg', errText(error), false); });
+    });
+    $('ssUpload').addEventListener('click', () => {
+      if (!rows.length) return;
+      say('ssFileMsg', 'Sending…', true);
+      send(rows, $('ssUpload'), result => { clearFile(); say('ssFileMsg', result.message, result.sent > 0); showErrors(result.errors); },
+        text => say('ssFileMsg', text, false));
+    });
+
+    return {
+      set: set,
+      /** For Assign (LettersUi.html): null for everyone but the head of a school. */
+      forAssign: () => data && { waiting: waiting().length, open: () => { form(null); showTab('schoolPanel'); window.scrollTo(0, 0); } }
+    };
+  })();
+</script>
+
+    </section>
     <section id="registersPanel" hidden>
       <!-- Letters: shared by Admin.html and Members.html (included by include_('LettersUi') in the section
      "Registers and reports"). The markup here is that section; the letters a person works on are on the
@@ -2510,7 +2696,8 @@ document.addEventListener('DOMContentLoaded', function() {
     if (!data) { if (view !== 'docs' && !$('ltList').innerHTML) $('ltList').innerHTML = '<div class="lt-empty">Loading letters…</div>'; return; }
     const L = lists();
     const jobs = clerkJobs();
-    const todo = L.todo.length + jobs.length;
+    const requests = data.staffRequests || [];   // school heads' staff, for Administrators
+    const todo = L.todo.length + jobs.length + requests.length;
     const toIssue = L.issue.filter(i => i.mine).length;
     const pending = todo + L.review.length + toIssue;
     renderBar(L, todo);
@@ -2518,7 +2705,8 @@ document.addEventListener('DOMContentLoaded', function() {
     // The line on top of All documents: what is waiting, each part a button that shows it.
     const late = L.todo.filter(i => i.overdue).length + jobs.filter(d => d.job === 'despatch' && d.late).length;
     const parts = [];
-    if (todo) parts.push(['todo', many(todo, 'letter needs', 'letters need') + ' your action' + (late ? ' (' + late + ' overdue)' : '')]);
+    if (todo > requests.length) parts.push(['todo', many(todo - requests.length, 'letter needs', 'letters need') + ' your action' + (late ? ' (' + late + ' overdue)' : '')]);
+    if (requests.length) parts.push(['todo', many(requests.length, 'staff member waits', 'staff members wait') + ' for your approval']);
     if (L.review.length) parts.push(['review', many(L.review.length, 'letter waits', 'letters wait') + ' for your review']);
     if (toIssue) parts.push(['issue', many(toIssue, 'letter', 'letters') + ' to issue']);
     $('ltWaiting').hidden = view !== 'docs' || !parts.length;
@@ -2531,7 +2719,7 @@ document.addEventListener('DOMContentLoaded', function() {
     $('ltTrack').hidden = !data.isManager || view !== 'assigned';
     if (view !== 'docs') {
       const list = sorted(L[view] || []);
-      const extra = view === 'todo' ? jobs.map(clerkCard).join('') : '';
+      const extra = view === 'todo' ? requests.map(staffCard).join('') + jobs.map(clerkCard).join('') : '';
       $('ltList').innerHTML = list.length || extra ? extra + list.map(i => card(i)).join('')
         : '<div class="lt-empty">' + ({ todo: 'Nothing waiting for your action.', review: 'Nothing waiting for your review.',
           assigned: 'You have not assigned any letters.', done: 'Nothing here yet.', issue: 'Nothing waiting to be issued.' }[view] || 'Nothing here.') + '</div>';
@@ -2618,7 +2806,7 @@ document.addEventListener('DOMContentLoaded', function() {
     return docs.filter(d => d.ownOffice || !written.has(d.id)).concat(letters, jobs);
   };
   LetterActions.start = setView;
-  LetterActions.bar = () => { if (data) { const L = lists(); renderBar(L, L.todo.length + clerkJobs().length); } };
+  LetterActions.bar = () => { if (data) { const L = lists(); renderBar(L, L.todo.length + clerkJobs().length + (data.staffRequests || []).length); } };
   let shown = '[[],[]]';
   function showOnDocuments() {
     const now = JSON.stringify([data.items.filter(i => i.mine || i.canReview || i.assignedBy === data.email).map(i => [i.id, i.docId, i.status, i.due, i.overdue, i.canAct, i.canReview,
@@ -2649,6 +2837,40 @@ document.addEventListener('DOMContentLoaded', function() {
         ? `<button type="button" class="btn" data-lt="diaryno-reg" data-doc="${e(d.docId)}">Add diary no.</button>`
         : `<button type="button" class="btn" data-lt="issue-reg" data-doc="${e(d.docId)}">📮 Record issue</button>`}</div>
     </article>`;
+  }
+
+  // A school head asks for a staff member, or for a change of someone's interventions (SchoolStaff.gs).
+  function staffCard(r) {
+    // All of it is shown, not cut with "…": this is what is being approved.
+    const fact = (label, value) => value ? `<div><dt>${label}</dt><dd class="shown">${value}</dd></div>` : '';
+    const names = list => list.length ? list.map(e).join('<br>') : 'None';
+    const change = r.kind !== 'Add';
+    return `<article class="doc lt-card">
+      <div class="tags"><span class="lt-pill Assigned">Approval needed</span></div>
+      <h3>${change ? 'Change interventions: ' : 'Add to school staff: '}${e(r.name)}</h3>
+      <dl class="facts">${fact('Designation', e(r.designation))}${fact('School', e(r.school) + (r.udise ? ' (UDISE ' + e(r.udise) + ')' : ''))}${fact('WhatsApp', e(r.mobile))}${fact('Email', e(r.email))}${
+        change ? fact('Now', names(r.before)) + fact('Asked for', names(r.interventions)) : fact('Interventions', names(r.interventions))}${fact('Asked by', e(r.by) + ', ' + e(r.on))}</dl>
+      <div class="actions lt-acts"><button type="button" class="btn" data-lt="staff-yes" data-id="${e(r.id)}" aria-label="Approve: ${e(r.name)}">Approve</button>
+        <button type="button" class="btn secondary" data-lt="staff-no" data-id="${e(r.id)}" aria-label="Decline: ${e(r.name)}">Decline</button></div>
+    </article>`;
+  }
+  function approveStaff(r, button) {
+    if (!confirm(r.kind === 'Add' ? 'Add ' + r.name + ' to ' + (r.school || 'the school') + '?\n\nThey can then sign in with ' + r.email + ' and open the documents for ' + r.group + '.'
+      : 'Change the interventions of ' + r.name + '?')) return;
+    button.disabled = true;
+    msg('Saving…', true);
+    staffRun().withSuccessHandler(saved).withFailureHandler(err => { button.disabled = false; msg(errText(err), false); }).approveStaffRequest(r.id);
+  }
+  function declineStaffDialog(r) {
+    openDialog(`<h2>Decline this request</h2><p class="lt-meta">${e(r.name)}, ${e(r.school)}</p>
+      <form id="ltStaffNo" class="lt-form"><label class="lt-full">Reason for the head (optional)<textarea id="ltStaffWhy" maxlength="300"></textarea></label>
+      <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltStaffNoBtn">Decline</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div></form><p id="ltDlgMsg" class="lt-msg"></p>`);
+    $('ltStaffNo').addEventListener('submit', ev => {
+      ev.preventDefault();
+      $('ltStaffNoBtn').disabled = true; dlgMsg('Saving…', true);
+      staffRun().withSuccessHandler(saved).withFailureHandler(err => { $('ltStaffNoBtn').disabled = false; dlgMsg(errText(err), false); })
+        .declineStaffRequest(r.id, $('ltStaffWhy').value);
+    });
   }
 
   const isDone = i => /^(Closed|Unassigned)$/.test(i.status);
@@ -2802,10 +3024,13 @@ document.addEventListener('DOMContentLoaded', function() {
   const isSchoolHead = () => !!data.assign && data.assign.mode === 'school';   // a school's, or a BPO or BEEO office's
   const officeWord = () => (data.assign && data.assign.word) || 'school';
   const peopleOptions = () => '<option value="">Choose…</option>' + assignPeople().map(c =>
-    `<option value="${e(c.value)}">${e(c.name)}${c.designation ? ' (' + e(c.designation) + ')' : ''}</option>`).join('');
+    `<option value="${e(c.value)}">${e(c.name)}${c.designation ? ' (' + e(c.designation) + ')' : ''}${(c.interventions || []).length ? ' – ' + e(c.interventions.join(', ')) : ''}</option>`).join('');
+  // The head of a school can ask for its staff (SchoolStaff.gs): { waiting, open }, else null.
+  const addStaff = () => LetterPage.addStaff ? LetterPage.addStaff() : null;
   const noPeopleHtml = () => assignPeople().length ? '' : `<p class="lt-msg bad">${isSchoolHead()
-    ? 'Nobody else of your ' + officeWord() + ' is in the Staff list yet. Ask the DIET website administrator to add your staff with their email and ' +
-      (officeWord() === 'school' ? 'your school’s UDISE code.' : 'the same group and block as you.')
+    ? 'No other staff of your ' + officeWord() + ' are in the list yet. ' + (!addStaff() ? 'Please ask the DIET Administrator to add them.'
+      : addStaff().waiting ? addStaff().waiting + (addStaff().waiting === 1 ? ' is' : ' are') + ' waiting for the DIET Administrator’s approval.'
+      : 'Add them, and you can assign letters to them once the DIET Administrator approves.')
     : 'No coordinator with an email was found in the Interventions list.'}</p>`;
 
   // The same from a dialog that a document list opened: that list shows the message and reads itself again.
@@ -2819,6 +3044,11 @@ document.addEventListener('DOMContentLoaded', function() {
   // d: a document of one of the lists { id, title, coordinator, uploadedAtIso, uploadedBy }.
   function assignDialog(d, done) {
     const school = isSchoolHead();
+    if (school && !assignPeople().length) {
+      openDialog(`<h2>Assign this letter</h2><p class="lt-meta">${e(d.title)}</p>${noPeopleHtml()}
+        <div class="lt-acts">${addStaff() ? '<button class="btn" type="button" data-lt="addstaff">Add staff</button>' : ''}<button class="btn secondary" type="button" data-lt="cancel">Close</button></div>`);
+      return;
+    }
     openDialog(`<h2>Assign this letter</h2><p class="lt-meta">${e(d.title)}</p>${noPeopleHtml()}
       <form id="ltAsgForm" class="lt-form">
         <label class="lt-full">${school ? 'Assign to (your ' + officeWord() + ')' : 'Coordinator'} *<select id="ltAsgWho" required>${peopleOptions()}</select></label>
@@ -2829,10 +3059,13 @@ document.addEventListener('DOMContentLoaded', function() {
         <label>Received by<select id="ltAsgMode">${(data.diaryModes || []).map(m => `<option>${e(m)}</option>`).join('')}</select></label>
         <label><input type="checkbox" id="ltAsgDo"> D.O. letter (separate diary)</label>`}
         <label class="lt-full">Orders / note (optional)<textarea id="ltAsgNote" maxlength="1000"></textarea></label>
-        <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltAsgBtn">Assign</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div>
+        <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltAsgBtn">Assign</button>${school && addStaff() ? '<button class="btn secondary" type="button" data-lt="addstaff">Add staff</button>' : ''}<button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div>
       </form><p id="ltDlgMsg" class="lt-msg"></p>`);
     const own = assignPeople().find(p => p.name === d.coordinator);
     if (own && !school) $('ltAsgWho').value = own.value;
+    // In a school: whoever looks after the letter's intervention, when it is one person.
+    const after = school && d.intervention ? assignPeople().filter(p => (p.interventions || []).includes(d.intervention)) : [];
+    if (after.length === 1) $('ltAsgWho').value = after[0].value;
     if (!school && d.uploadedBy === 'Drive inbox') $('ltAsgMode').value = 'Drive inbox';
     const setDue = () => { if ($('ltAsgPrio').value in PRIO_DAYS) $('ltAsgDue').value = addDays(PRIO_DAYS[$('ltAsgPrio').value]); };
     $('ltAsgPrio').addEventListener('change', setDue);
@@ -3930,6 +4163,14 @@ The Principal, GSSS Tissa"></textarea></label>
     const b = ev.target.closest('[data-lt]');
     if (!b) return;
     if (b.dataset.lt === 'cancel') { if (halfWritten()) askToClose(); else closeDialog(); return; }
+    if (b.dataset.lt === 'addstaff') { closeDialog(); addStaff().open(); return; }
+    if (b.dataset.lt === 'staff-yes' || b.dataset.lt === 'staff-no') {
+      const r = (data.staffRequests || []).find(x => x.id === b.dataset.id);
+      if (!r) return;
+      msg('');
+      if (b.dataset.lt === 'staff-yes') approveStaff(r, b); else declineStaffDialog(r);
+      return;
+    }
     if (b.dataset.lt === 'issue-reg') { msg(''); issueDialog(null, b.dataset.doc); return; }
     if (b.dataset.lt === 'final') { msg(''); finalDialog(b.dataset.doc); return; }
     if (b.dataset.lt === 'diaryno-reg') { const d = (data.diary || []).find(x => x.docId === b.dataset.doc); if (d) { msg(''); diaryNoDialog(d); } return; }
@@ -5256,6 +5497,7 @@ var ListTools = (function() {
         .withSuccessHandler(data => {
           lastStamp = String(data.stamp || '');
           canAssign = !!data.canAssign;
+          SchoolStaff.set(data.schoolStaff);
           showSignedIn(data);   // on a quiet re-read too, so a changed name or group shows
           if (quiet) {
             // A quiet re-read (see keepFresh): only the list changes, nothing the person is doing.
@@ -5362,6 +5604,7 @@ var ListTools = (function() {
       count: () => LetterActions.withLetters(allDocs).length,
       redraw: () => { if (firstLoadDone) setScope(scope); },
       changed: () => load(true),
+      addStaff: () => SchoolStaff.forAssign(),
       find: id => { const d = canAssign && allDocs.find(x => x.id === id); return d ? { d: d, list: d.assigned } : null; }
     };
 
@@ -5521,6 +5764,7 @@ var ListTools = (function() {
       markMenu(id);
       document.getElementById('docsPanel').hidden = id !== 'docsPanel';
       document.getElementById('dirPanel').hidden = id !== 'dirPanel';
+      document.getElementById('schoolPanel').hidden = id !== 'schoolPanel';
       document.getElementById('registersPanel').hidden = id !== 'registersPanel';
       document.getElementById('officePanel').hidden = id !== 'officePanel';
     }
@@ -5654,6 +5898,7 @@ var ListTools = (function() {
       group: /^group/, name: /^name/, office: /school|office/, block: /^block/,
       udise: /udise/, mobile: /whatsapp|mobile|phone/, email: /mail/
     };
+    const OPTIONAL_HEADINGS = ['office', 'block', 'udise', 'mobile'];
 
     function importMessage(text, ok) {
       const el = document.getElementById('dImportMsg');
@@ -5662,28 +5907,52 @@ var ListTools = (function() {
     }
 
     function downloadTemplate() {
-      const block = dirInfo.isManager ? '' : (dirInfo.myBlock || '');
-      const lines = [IMPORT_HEADINGS.join(','),
-        ['GHS', 'Head Teacher', 'GHS Example', block, '02010100101', '9876543210', 'school@gmail.com'].join(',')];
-      const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = 'DEO directory.csv';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
+      SheetFile.blank('DEO directory.csv', IMPORT_HEADINGS,
+        ['GHS', 'Head Teacher', 'GHS Example', dirInfo.isManager ? '' : (dirInfo.myBlock || ''), '02010100101', '9876543210', 'school@gmail.com']);
     }
 
-    function loadSheetLibrary() {
-      if (window.XLSX) return Promise.resolve();
-      return new Promise((resolve, reject) => {
-        const tag = document.createElement('script');
-        tag.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
-        tag.onload = () => resolve();
-        tag.onerror = () => reject(new Error('Could not load the Excel reader. Check the internet connection and try again.'));
-        document.head.appendChild(tag);
-      });
-    }
+    // Reading an uploaded Excel sheet, and a blank one to download (also for SchoolStaffUi.html).
+    const SheetFile = {
+      library() {
+        if (window.XLSX) return Promise.resolve();
+        return new Promise((resolve, reject) => {
+          const tag = document.createElement('script');
+          tag.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+          tag.onload = () => resolve();
+          tag.onerror = () => reject(new Error('Could not load the Excel reader. Check the internet connection and try again.'));
+          document.head.appendChild(tag);
+        });
+      },
+      /** The rows as { sheetRow, <key>: text }. keys: { key: pattern of its heading }; optional: keys that may be missing. */
+      read(file, keys, headings, optional) {
+        return SheetFile.library().then(() => file.arrayBuffer()).then(buffer => {
+          const book = XLSX.read(buffer, { type: 'array' });
+          const grid = XLSX.utils.sheet_to_json(book.Sheets[book.SheetNames[0]], { header: 1, raw: false, defval: '' });
+          if (!grid.length) throw new Error('The sheet is empty.');
+          const head = grid[0].map(h => String(h || '').trim().toLowerCase());
+          const col = {};
+          Object.keys(keys).forEach(k => { col[k] = head.findIndex(h => keys[k].test(h)); });
+          if (Object.keys(keys).some(k => col[k] === -1 && !optional.includes(k))) {
+            throw new Error('The first row must have the headings ' + headings.join(', ') + '.');
+          }
+          return grid.slice(1).map((r, i) => {
+            const row = { sheetRow: i + 2 };
+            Object.keys(keys).forEach(k => { row[k] = col[k] === -1 ? '' : String(r[col[k]] == null ? '' : r[col[k]]).trim(); });
+            return row;
+          });
+        });
+      },
+      blank(name, headings, example) {
+        const cell = v => /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+        const blob = new Blob(['\ufeff' + [headings, example].map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = name;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }
+    };
 
     function readImportFile(file) {
       importRows = [];
@@ -5692,24 +5961,9 @@ var ListTools = (function() {
       importMessage('', true);
       if (!file) { document.getElementById('dFileInfo').textContent = ''; return; }
       document.getElementById('dFileInfo').textContent = 'Reading ' + file.name + '…';
-      loadSheetLibrary()
-        .then(() => file.arrayBuffer())
-        .then(buffer => {
-          const book = XLSX.read(buffer, { type: 'array' });
-          const sheet = book.Sheets[book.SheetNames[0]];
-          const grid = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: false, defval: '' });
-          if (!grid.length) throw new Error('The sheet is empty.');
-          const head = grid[0].map(h => String(h || '').trim().toLowerCase());
-          const col = {};
-          Object.keys(HEADING_KEYS).forEach(k => { col[k] = head.findIndex(h => HEADING_KEYS[k].test(h)); });
-          const missing = ['group', 'name', 'email'].filter(k => col[k] === -1);
-          if (missing.length) throw new Error('The first row must have the headings ' + IMPORT_HEADINGS.join(', ') + '.');
-          grid.slice(1).forEach((r, i) => {
-            const get = k => col[k] === -1 ? '' : String(r[col[k]] == null ? '' : r[col[k]]).trim();
-            if (!get('name') && !get('email') && !get('udise')) return;   // empty row
-            importRows.push({ sheetRow: i + 2, group: get('group'), name: get('name'), office: get('office'),
-              block: get('block'), udise: get('udise'), mobile: get('mobile'), email: get('email') });
-          });
+      SheetFile.read(file, HEADING_KEYS, IMPORT_HEADINGS, OPTIONAL_HEADINGS)
+        .then(rows => {
+          importRows = rows.filter(r => r.name || r.email || r.udise);   // without the empty ones
           if (!importRows.length) throw new Error('No rows found under the headings.');
           if (importRows.length > 1000) throw new Error('At most 1000 rows at a time. Please split the sheet.');
           document.getElementById('dFileInfo').textContent = file.name + ': ' + importRows.length + ' row' + (importRows.length === 1 ? '' : 's') + ' ready.';

@@ -135,6 +135,78 @@ job('Record issue', 'owner despatch', ['recordLetterIssue'], async (p, c, who) =
   await fill(p, WIN);
   await press(p, 'Record issue', WIN);
 });
+job('School head without staff: Assign leads to adding them', 'nohead', ['requestSchoolStaff'], async p => {
+  await press(p, /^\W*Assign$/);
+  must(/No other staff of your school/.test(await p.innerText(WIN)), 'Assign does not say why there are no names.');
+  await press(p, 'Add staff', WIN);
+  await fill(p, '#ssForm');
+  await p.fill('#ssDesignation', 'JBT');
+  await p.click('#ssIvBox summary');
+  await p.locator('#ssIvList input').first().check();
+  await p.click('#ssSend');
+  await p.waitForFunction(() => /Waiting for approval/.test(document.querySelector('#ssRows').innerText));
+  const row = W.rows('Staff Requests').pop();
+  must(row.Status === 'Pending' && /FLN/.test(row.Interventions), 'The request is not saved as it was filled in.');
+  must(!W.run('getPeople_').some(x => x.email === 'newperson@example.com'), 'The person was added without approval.');
+});
+const askStaff = x => W.as('nohead@example.com', 'requestSchoolStaff', [[Object.assign({ name: 'New Teacher', designation: 'JBT', mobile: '9811198111',
+  email: 'newteacher@example.com', interventions: ['Vidya Samiksha Kendra'] }, x)]]);
+job('School staff: approve', 'owner admin2', ['approveStaffRequest'], async p => {
+  askStaff();
+  await p.reload();
+  await p.locator('#ltWaiting button', { hasText: 'staff member waits' }).click();
+  await press(p, 'Approve');
+  await p.waitForFunction(() => /was added to GPS Nakrod/.test(document.querySelector('#ltMsg').innerText));
+  const now = W.run('getPeople_').find(x => x.email === 'newteacher@example.com');
+  must(now && now.group === 'GPS' && now.udise === '02010100102' && now.interventions.join() === 'Vidya Samiksha Kendra', 'The person was not added as asked.');
+  const row = W.rows('Staff Requests').pop();
+  must(row.Status === 'Approved' && !row.Mobile && !row.Designation, 'The request still holds contact details, or is not closed.');
+  const names = () => W.as('nohead@example.com', 'getMyLetters', []).assign.people;
+  must(names().length === 1 && names()[0].value === 'newteacher@example.com', 'The head cannot choose the new person in Assign.');
+  must(W.run('getInterventions_').find(x => x.name === 'Vidya Samiksha Kendra').coordinator === 'Letter Only', 'The DIET coordinator changed.');
+  W.as('owner@example.com', 'renameIntervention', ['Vidya Samiksha Kendra', 'VSK, Shimla']);
+  must(names()[0].interventions.join() === 'VSK, Shimla', 'A renamed intervention is lost.');
+  // A change of the interventions alone also waits for approval.
+  askStaff({ interventions: [] });
+  must(names()[0].interventions.length === 1, 'Interventions changed without approval.');
+  W.as('owner@example.com', 'approveStaffRequest', [W.rows('Staff Requests').pop()['Request ID']]);
+  must(names()[0].interventions.length === 0, 'Approved, but the interventions did not change.');
+});
+job('School staff: decline', 'owner', ['declineStaffRequest'], async p => {
+  askStaff();
+  await p.reload();
+  await press(p, /^To do/);
+  await press(p, 'Decline');
+  await p.fill('#ltStaffWhy', 'Not a teacher of this school');
+  await press(p, 'Decline', WIN);
+  await p.waitForFunction(() => !document.querySelector('#ltDialog').open);
+  const seen = W.as('nohead@example.com', 'getMembersPageData', []).schoolStaff.requests[0];
+  must(seen.status === 'Declined' && seen.note === 'Not a teacher of this school', 'The head does not see why.');
+});
+job('School staff: what is refused', 'nohead', [], async () => {
+  const no = (what, who, fn, args) => {
+    let error = '';
+    try { W.as(who + '@example.com', fn, args); } catch (e) { error = e.message; }
+    must(error, 'Not refused: ' + what);
+  };
+  const one = { name: 'A B', designation: 'JBT', mobile: '9811198111', email: 'ab@example.com', interventions: [] };
+  const ask = x => [[Object.assign({}, one, x)]];
+  no('a teacher asks', 'teacher', 'requestSchoolStaff', ask({}));
+  no('a BPO asks', 'bpo', 'requestSchoolStaff', ask({}));
+  no('a second head', 'nohead', 'requestSchoolStaff', ask({ designation: 'Head Teacher' }));
+  no('someone of another office', 'nohead', 'requestSchoolStaff', ask({ email: 'coord@example.com' }));
+  no('an unknown intervention', 'nohead', 'requestSchoolStaff', ask({ interventions: ['Nothing'] }));
+  askStaff();
+  const id = W.rows('Staff Requests').pop()['Request ID'];
+  no('the same person twice', 'nohead', 'requestSchoolStaff', ask({ email: 'newteacher@example.com' }));
+  no('the head approves', 'nohead', 'approveStaffRequest', [id]);
+  no('a publisher approves', 'publisher', 'approveStaffRequest', [id]);
+  no('another school takes it back', 'head', 'cancelStaffRequest', [id]);
+  must(!W.as('head@example.com', 'getMembersPageData', []).schoolStaff.requests.length, 'Another school sees the request.');
+  must(W.as('teacher@example.com', 'getMembersPageData', []).schoolStaff === null, 'A teacher sees the page.');
+  W.as('nohead@example.com', 'cancelStaffRequest', [id]);
+  no('a request taken back is approved', 'owner', 'approveStaffRequest', [id]);
+});
 job('Assign a letter', 'owner publisher dpo principal head', ['assignLetter'], async p => {
   await press(p, /^\W*Assign$/);
   await fill(p, WIN);

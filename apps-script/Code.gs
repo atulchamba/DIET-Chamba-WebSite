@@ -2752,7 +2752,8 @@ function getMembersPageData_() {
   return { stamp: stamp, email: email, me: signedInDetails_(email), groups: myGroups, categories: categories, documents: documents,
            office: officeForClient_(email), officeDocs: officeControls_(email, allDocuments),
            manage: manageForMembers_(email, allDocuments, visibleIds_(documents)),
-           canEditDirectory: canEditDirectory, canAssign: canAssign };
+           canEditDirectory: canEditDirectory, canAssign: canAssign,
+           schoolStaff: schoolStaffForClient_(email) };   // a school head's own staff (SchoolStaff.gs)
 }
 
 /* ------------------------------------------------------------------ */
@@ -4039,6 +4040,7 @@ function renameIntervention(oldName, newName) {
     cell.setNumberFormat('@');
     cell.setValue(newName);
     linked = updateLinkedDocuments_(r => String(r[20] || '').trim().toLowerCase() === oldName.toLowerCase(), { 21: newName });
+    followInterventionName_(oldName, newName);   // schools' staff (SchoolStaff.gs)
     // Rename the intervention's Drive folders in the main and the Restricted folder.
     const props = PropertiesService.getScriptProperties();
     [props.getProperty('ROOT_FOLDER_ID'), props.getProperty('RESTRICTED_FOLDER_ID')].filter(Boolean).forEach(function(id) {
@@ -4113,6 +4115,7 @@ function removeIntervention(name) {
     const index = rows.findIndex(r => String(r[0] || '').trim().toLowerCase() === name.toLowerCase());
     if (index < 0) throw new Error('Intervention not found.');
     sh.deleteRow(index + 2);
+    followInterventionName_(name, '');
     audit_(actor, 'REMOVE_INTERVENTION', '', name);
   } finally {
     lock.releaseLock();

@@ -76,6 +76,8 @@ function staffApi_() {
     setDiaryNumber: setDiaryNumber,
     addPerson: addPerson, removePerson: removePerson, checkAccess: checkAccess,
     changePersonEmail: changePersonEmail,
+    requestSchoolStaff: requestSchoolStaff, cancelStaffRequest: cancelStaffRequest,
+    approveStaffRequest: approveStaffRequest, declineStaffRequest: declineStaffRequest,
     setOfficeHead: setOfficeHead, saveOfficeDocument: saveOfficeDocument, setOfficeDocument: setOfficeDocument,
     getSiteForEdit: getSiteForEdit, getSiteVersion: getSiteVersion, saveSite: saveSite, saveSitePhoto: saveSitePhoto, getSitePhoto: getSitePhoto,
     openDocument: openDocument,   // View: the file itself, for those who may open it (Viewer.gs)

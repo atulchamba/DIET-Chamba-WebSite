@@ -770,7 +770,7 @@ var ListTools = (function() {
               .map(b => `<option${b === m.block ? ' selected' : ''}>${esc(b)}</option>`).join('')}
           </select>`
         : esc(m.block || '');
-      const school = [m.school, m.udise ? 'UDISE ' + m.udise : ''].filter(Boolean).join(' · ');
+      const school = [m.school, m.udise ? 'UDISE ' + m.udise : '', (m.interventions || []).join(', ')].filter(Boolean).join(' · ');
       if (!block && !school) return '';
       return `<div>${block}${school ? `<div class="note wrapnote">${esc(school)}</div>` : ''}</div>`;
     }
