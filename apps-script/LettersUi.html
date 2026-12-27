@@ -1697,6 +1697,9 @@ document.addEventListener('DOMContentLoaded', function() {
   //           linkedChanged(docs) } and, for letterSteps, the answers. The dialog's own Send button sends the letter.
   // Whom a new letter can be from: the two posts, and the person themselves ("From me"), who signs then.
   const letterSenders = () => (data.aiSenders || []).concat(data.aiMe || []);
+  // A reply of a block office or school is from the office that has the letter: a person can have two (Charges.gs).
+  const sendersFor = i => i && i.isSchool
+    ? [i.from || (data.aiSenders || []).find(x => x.office && (!i.charge || x.charge === i.charge))].concat(data.aiMe).filter(Boolean) : letterSenders();
   function aiPanel(i, aiFiles, opts) {
     opts = opts || {};
     const fresh = !!opts.fresh;
@@ -1704,7 +1707,7 @@ document.addEventListener('DOMContentLoaded', function() {
     p.hidden = false;
     const kinds = fresh ? (data.newKinds || []) : opts.steps ? (data.kinds || []) : (data.aiKinds || []);
     const blocks = data.blocks || [];
-    const senders = !opts.steps ? data.aiSenders || [] : letterSenders();
+    const senders = !opts.steps ? data.aiSenders || [] : sendersFor(i);
     p.innerHTML = `<fieldset class="lt-box" style="border:1px solid var(--info-200);margin:0;background:var(--info-50)">
       <legend><strong>Tell the AI about the letter</strong></legend>
       <div class="lt-form">
@@ -2084,73 +2087,64 @@ The Principal, GSSS Tissa"></textarea></label>
     'Letter to block / school officials': ['🏫', 'BEEOs, BPOs, DEOs, principals, heads'],
     'Request for information / data': ['📊', 'You need figures or a report by a date'] };
 
-  // The letterhead of a block project office (Letterhead.gs): anybody of the office sees it, the officer can put
-  // their logo on it or upload their own in its place (user, 27 Dec 2026).
+  // The heading of the letters of a block office or school (Letterhead.gs): its head can upload the office's own
+  // letterhead in its place (user, 27 Dec 2026). from: one of data.aiSenders.
   let letterheads = 0;   // counts the changes: a PDF made before one is not used again
-  function letterheadBox() {
-    const can = letterSenders().some(x => x.canChange);
+  function letterheadBox(from) {
     const d = document.createElement('details');
     d.className = 'ls-more';
-    d.innerHTML = `<summary>${can ? 'See the letterhead, or upload your own' : 'See the letterhead of the block office'}</summary><p class="lt-meta" role="status">Loading…</p><div class="lh-box"></div>`;
+    d.innerHTML = `<summary>See the letterhead, or upload your own</summary><p class="lt-meta" role="status">Loading…</p><div class="lh-box"></div>`;
     const box = d.querySelector('.lh-box'), msg = d.querySelector('[role=status]');
     const say = (t, bad) => { msg.textContent = t; msg.className = bad ? 'lt-msg bad' : 'lt-meta'; };
     let now = null, busy = false;
     const show = res => {
       now = res; busy = false;
-      say(!res.own ? 'This letterhead without a logo is used until you upload your own.' : res.logo ? 'The letterhead with your logo.' : 'Your own letterhead.');
-      box.innerHTML = `<img class="lh-pic" alt="The letterhead" src="data:image/png;base64,${res.data}">
-        ${res.email ? `<p class="lh-mail">E-mail: ${e(res.email)}</p>` : ''}
-        ${can ? `<div class="lt-acts"><button type="button" class="btn secondary" data-lh="own">Upload my own letterhead</button>
-          <button type="button" class="btn secondary" data-lh="logo">${res.logo ? 'Change the logo' : 'Add my logo to this design'}</button>
-          ${res.own ? '<button type="button" class="btn secondary" data-lh="back">Use the design without logo</button>' : ''}</div>
-          <p class="lt-meta">Your own letterhead: a photo or picture (JPG or PNG) of the heading only, cut out from the page.</p>
-          <input type="file" accept="image/png,image/jpeg,image/webp" hidden>` : ''}`;
+      say(res.data ? 'Your own letterhead.' : 'This plain heading is used until you upload your own letterhead.');
+      box.innerHTML = `${res.data ? `<img class="lh-pic" alt="The letterhead" src="data:image/png;base64,${res.data}">` : `<div class="lh-pic lh-plain">${res.heading.map(e).join('<br>')}</div>`}
+        <div class="lt-acts"><button type="button" class="btn secondary" data-lh="own">Upload my own letterhead</button>
+          ${res.data ? '<button type="button" class="btn secondary" data-lh="back">Use the plain heading</button>' : ''}</div>
+        <p class="lt-meta">A photo or picture (JPG or PNG) of the heading only, cut out from the page.</p>
+        <input type="file" accept="image/png,image/jpeg,image/webp" hidden>`;
     };
     const failed = err => { busy = false; say(errText(err), true); };
+    const changed = res => { letterheads++; show(res); };
     d.addEventListener('toggle', () => {
       if (!d.open || now || busy) return;
       busy = true;
-      staffRun().withSuccessHandler(show).withFailureHandler(failed).getOfficeLetterhead();
+      staffRun().withSuccessHandler(show).withFailureHandler(failed).getOfficeLetterhead(from.office);
     });
-    let logo = false;
     box.addEventListener('click', ev => {
       const b = ev.target.closest('[data-lh]');
       if (!b || busy) return;
-      if (b.dataset.lh !== 'back') { logo = b.dataset.lh === 'logo'; box.querySelector('input').click(); return; }
+      if (b.dataset.lh === 'own') { box.querySelector('input').click(); return; }
       busy = true; say('Changing…');
-      staffRun().withSuccessHandler(res => { letterheads++; show(res); }).withFailureHandler(failed).removeOfficeLetterhead();
+      staffRun().withSuccessHandler(changed).withFailureHandler(failed).removeOfficeLetterhead(from.office);
     });
     box.addEventListener('change', async ev => {
       const file = ev.target.files[0];
       if (!file || busy) return;
       busy = true; say('Uploading…');
       try {
-        const data64 = await letterheadPicture(file, logo ? now.blank || now.data : '');
-        staffRun().withSuccessHandler(res => { letterheads++; show(res); }).withFailureHandler(failed).saveOfficeLetterhead({ data: data64, logo: logo });
+        const png = await letterheadPicture(file);
+        staffRun().withSuccessHandler(changed).withFailureHandler(failed).saveOfficeLetterhead({ office: from.office, data: png });
       } catch (err) { failed(err); }
       ev.target.value = '';
     });
     return d;
   }
-  // The picture as a PNG on white. under: the design (PNG) that a logo is put on, at its left; '' for a whole letterhead.
-  async function letterheadPicture(file, under) {
-    const open = x => createImageBitmap(x, { imageOrientation: 'from-image' }).catch(() => { throw new Error('This picture could not be opened. Please choose a JPG or PNG picture.'); });
-    const pic = await open(file);
-    if (!under && pic.width < 700) throw new Error('This picture is too small and would print unclear. Choose one that is at least 700 dots wide.');
-    if (!under && (pic.height > pic.width * 0.4 || pic.height < pic.width * 0.05)) throw new Error('Choose a picture of the heading only, not of the whole page: it must be much wider than it is high.');
-    const base = under ? await open(new Blob([Uint8Array.from(atob(under), c => c.charCodeAt(0))], { type: 'image/png' })) : pic;
+  /** The picture as a PNG on white, at most 1800 wide. */
+  async function letterheadPicture(file) {
+    const pic = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => { throw new Error('This picture could not be opened. Please choose a JPG or PNG picture.'); });
+    if (pic.width < 700) throw new Error('This picture is too small and would print unclear. Choose one that is at least 700 dots wide.');
+    if (pic.height > pic.width * 0.4 || pic.height < pic.width * 0.05) throw new Error('Choose a picture of the heading only, not of the whole page: it must be much wider than it is high.');
     const canvas = document.createElement('canvas');
-    canvas.width = Math.min(1800, base.width);
-    canvas.height = Math.round(base.height * canvas.width / base.width);
+    canvas.width = Math.min(1800, pic.width);
+    canvas.height = Math.round(pic.height * canvas.width / pic.width);
     const g = canvas.getContext('2d');
     g.fillStyle = '#fff';
     g.fillRect(0, 0, canvas.width, canvas.height);
     g.imageSmoothingQuality = 'high';
-    g.drawImage(base, 0, 0, canvas.width, canvas.height);
-    if (under) {   // the free place between the coloured corner and the words of the design, which is 1400 wide
-      const k = canvas.width / 1400, s = Math.min(130 / pic.width, 130 / pic.height);
-      g.drawImage(pic, (290 - pic.width * s / 2) * k, (130 - pic.height * s / 2) * k, pic.width * s * k, pic.height * s * k);
-    }
+    g.drawImage(pic, 0, 0, canvas.width, canvas.height);
     return canvas.toDataURL('image/png').split(',')[1];
   }
 
@@ -2159,6 +2153,7 @@ The Principal, GSSS Tissa"></textarea></label>
     const body = $('nlBody'), fields = $('nlFields');
     const field = id => $(id).closest('label');
     const reply = o.reply || null;   // the letter that is answered
+    const letterSenders = () => sendersFor(reply);
     const ways = o.ways || (data.canUseAi ? ['ai', 'upload'] : ['upload']);
     let way = ways.length > 1 ? '' : ways[0];
     let at = way ? 'file' : 'way';
@@ -2279,7 +2274,7 @@ The Principal, GSSS Tissa"></textarea></label>
             try { localStorage.setItem(LAST_FROM, x.value); } catch (err) {}
             next();
           } })));
-        if (letterSenders().some(x => x.block)) body.appendChild(letterheadBox());
+        letterSenders().filter(x => x.canChange).slice(0, 1).forEach(x => body.appendChild(letterheadBox(x)));
       },
       to() {
         const n = (data.blocks || []).length;
@@ -2686,9 +2681,7 @@ The Principal, GSSS Tissa"></textarea></label>
   // is approved; no email goes to them from here (user, 27 Dec 2026).
   // old: a reply that waits for its signed copy, to be edited (getUnsignedLetter).
   function replySteps(i, done, old) {
-    // A block project office has its own letterhead (user, 27 Dec 2026); a BEEO's office or a school has none here.
-    const forBlock = (data.aiSenders || []).some(x => x.block) && (!i.charge || /^BPO office/.test(i.charge));
-    const ways = (data.canUseAi && (!i.isSchool || forBlock) ? ['ai'] : []).concat(['upload', 'none']);
+    const ways = (data.canUseAi && sendersFor(i).length ? ['ai'] : []).concat(['upload', 'none']);
     const notes = (i.status === 'Returned' && i.reviewComment ? `<p class="ls-again"><strong>Returned:</strong> ${e(i.reviewComment)}</p>` : '') +
       (i.unassigns ? `<p class="ls-again">This letter is with <strong>${e(i.unassigns)}</strong>. When you send, print or download your reply, it is unassigned from them, and they are told by email.</p>` : '') +
       (i.staysWith ? `<p class="ls-again">This letter stays with <strong>${e(i.staysWith)}</strong>${isSchoolHead() ? '' : ': the action is already reported and waits for review, or someone else assigned it'}.</p>` : '');

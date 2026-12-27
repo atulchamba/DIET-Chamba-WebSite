@@ -1,124 +1,145 @@
 /**
- * DIET Chamba WebSite - the letterheads of the block offices (user, 27 Dec 2026)
+ * DIET Chamba WebSite - letters of block offices and schools (user, 27 Dec 2026)
  *
- * A letter of a block project office is never on the letterhead of DIET or of the DPO. Each block has a
- * colourful letterhead of its own without a logo, letterheads/bpo-<block>.png in the website's GitHub
- * repository (made with tools/block-letterheads.js). The Block Project Officer can put their logo on it, or
- * upload their own letterhead in its place. That picture is kept in the owner's own Drive folder
- * (savedFolder_) and named in the script property LETTERHEAD_BPO:<block>.
+ * Their letters are never on the letterhead of DIET or of the DPO. They have a plain heading: the name of
+ * the office and its address in bold, in line with the addressee below it, and a line under it (letterDocxParts_).
+ * The head of the office can upload the office's own letterhead, which takes its place. That picture is kept in the
+ * owner's own Drive folder (savedFolder_) and named in the script property LETTERHEAD_<office key>.
  *
- * The block office numbers its letters itself: they are not in the despatch register of DIET.
+ * The office is that of the letter which is answered, not of the person's group: staff of a block office also work
+ * for the school of the Block Project Officer, and the head of that school has two offices (Charges.gs).
+ * These offices number their letters themselves: they are not in the despatch register of DIET.
  */
-const BLOCK_LETTERHEAD = {
-  NAME: 'Block Project Officer, ',
-  RATIO: 220 / 1400,
-  COLOR: '#075e3a',
+const OWN_LETTERHEAD = {
   PROP: 'LETTERHEAD_',
   MAX_BYTES: 5 * 1024 * 1024,
   MIN_RATIO: 0.05, MAX_RATIO: 0.4   // height / width: the heading only, not the whole page
 };
+const OUTSIDE_OFFICE = /^(BPO|BEEO|SCHOOL):/;
 
-/** The block project office of this person ('BPO:<block>'), also as a second charge, or ''. */
-function blockOfficeOf_(email) {
+/** The offices outside DIET that this person writes letters for, their own one first. */
+function outsideOffices_(email) {
   const p = getPeople_().find(function(x) { return x.email === normaliseEmail_(email); });
-  const office = officeKeyOf_(p);
-  return /^BPO:/.test(office) ? office : secondCharge_(p);
+  return [officeKeyOf_(p), secondCharge_(p)].filter(function(o) { return OUTSIDE_OFFICE.test(o); });
 }
 
-/** The Block Project Officer of this office, one of getPeople_, or undefined. */
-function blockOfficer_(office) {
-  const staff = officeStaff_(office);
-  return chargeHolder_(office) || staff.find(function(p) { return p.head; }) ||
-    staff.find(function(p) { return isHeadDesignation_('BPOs', p.designation); });
+/** The head of this office, one of getPeople_ or officeStaff_, or undefined. */
+function outsideHead_(office) {
+  const staff = officeStaff_(office), group = { BPO: 'BPOs', BEEO: 'BEEOs' }[office.split(':')[0]] || 'SCHOOL';
+  return (group === 'BPOs' && chargeHolder_(office)) || staff.find(function(p) { return p.head; }) ||
+    staff.find(function(p) { return isHeadDesignation_(group, p.designation); });
 }
 
-/** Their own picture: { id, ratio, logo (true: the website's letterhead with their logo on it) }, or null. */
+/** Their own picture: { id, ratio }, or null. */
 function ownLetterhead_(office) {
-  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty(BLOCK_LETTERHEAD.PROP + office) || 'null'); } catch (e) { return null; }
+  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty(OWN_LETTERHEAD.PROP + office) || 'null'); } catch (e) { return null; }
 }
 
-/** The block office as the sender of a letter, like an entry of LETTERS.SENDERS. */
-function blockSender_(office) {
-  const block = office.slice('BPO:'.length);
+/** This office as the sender of a letter, like an entry of LETTERS.SENDERS. heading: its lines at the top of the letter. */
+function officeSender_(office) {
+  const type = office.split(':')[0], place = office.slice(type.length + 1);
   const own = ownLetterhead_(office);
-  const officer = blockOfficer_(office);
-  return { name: BLOCK_LETTERHEAD.NAME + block, office: office, block: block, prefix: '', color: BLOCK_LETTERHEAD.COLOR,
-    letterhead: 'letterheads/bpo-' + block.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.png',
-    fileId: own ? own.id : '', ratio: own ? own.ratio : BLOCK_LETTERHEAD.RATIO,
-    email: (!own || own.logo) && officer && isValidEmail_(officer.email) ? officer.email : '',   // from Staff; their own letterhead has its own
-    signature: 'Yours faithfully,\n\n\n\nBlock Project Officer,\nSamagra Shiksha,\nBlock ' + block + ',\nDistrict Chamba (H.P.).' };
+  let post, name, address;
+  if (type === 'SCHOOL') {
+    const one = getPeople_().find(function(p) { return officeKeyOf_(p) === office; });
+    const head = outsideHead_(office);
+    const title = String(head && head.designation || '').match(/principal|head\s*-?\s*(?:master|mistress|teacher)/i);
+    post = title ? title[0].toLowerCase().replace(/^./, function(c) { return c.toUpperCase(); }).replace(/\s*-?\s*teacher$/, ' Teacher').replace(/^Head\s*-?\s*m/, 'Headm')
+      : one && one.group === 'GSSS' ? 'Principal' : one && one.group === 'GHS' ? 'Headmaster' : 'Head Teacher';
+    name = officeName_(office);
+    const block = one ? blockName_(one.block) : '';
+    address = [name, block ? 'Education Block ' + block : '', 'District Chamba (H.P.)'].filter(Boolean);
+  } else {
+    post = type === 'BPO' ? 'Block Project Officer' : 'Block Elementary Education Officer';
+    name = place;
+    address = (type === 'BPO' ? ['Samagra Shiksha'] : []).concat('Block ' + place, 'District Chamba (H.P.)');
+  }
+  return { name: post + ', ' + name, office: office, prefix: '', fileId: own ? own.id : '', ratio: own ? own.ratio : 0,
+    heading: ['Office of the ' + post + ','].concat(type === 'BPO' ? [address.slice(0, 2).join(', ') + ',', address[2]]
+      : type === 'BEEO' ? [address[0] + ',', address[1]] : [address[0] + ',', address.slice(1).join(', ')]),
+    signature: ['Yours faithfully,\n\n\n', post].concat(address).join(',\n').replace(',\n\n\n,', ',\n\n\n') + '.' };
 }
 
-/** The sender with this name, or undefined. Whether the person may use it: checkSender_. */
-function senderNamed_(name) {
-  name = String(name || '');
-  return LETTERS.SENDERS.find(function(x) { return x.name === name; }) ||
-    (name.indexOf(BLOCK_LETTERHEAD.NAME) === 0 ? blockSender_('BPO:' + name.slice(BLOCK_LETTERHEAD.NAME.length)) : undefined);
+/**
+ * The office outside DIET whose heading this letter gets, or '' (DIET's letterheads, and "From me").
+ * r: the "Letter Actions" row that is answered, or null. Refuses the name of an office that is not theirs.
+ */
+function letterOffice_(me, sender, r) {
+  sender = String(sender || '');
+  if (OWN_LETTER.test(sender)) return '';
+  const offices = r && isSchoolItem_(r) ? [itemOffice_(r)] : outsideOffices_(me.email);
+  const office = offices.find(function(o) { return officeSender_(o).name === sender; });
+  if (!office && (offices.length || sender && !LETTERS.SENDERS.some(function(x) { return x.name === sender; }))) {
+    throw new Error('This letterhead is not of your office. Reload the page and choose who the letter is from.');
+  }
+  return office || '';
 }
 
-/** A block office writes on its own letterhead, and nobody else does. "From me" is checked by itself. */
-function checkSender_(me, name) {
-  if (OWN_LETTER.test(String(name))) return;
-  const mine = blockOfficeOf_(me.email), sender = senderNamed_(name);
-  if (mine ? !sender || sender.office !== mine : sender && sender.block) throw new Error('This letterhead is not of your office. Reload the page and choose who the letter is from.');
+/** The office for the page. charge: which of a person's offices it is, as in the letters (itemForClient_). */
+function officeSenderForClient_(office, me) {
+  const x = officeSender_(office), head = outsideHead_(office);
+  return { name: x.name, prefix: '', signature: x.signature, office: office, charge: officeName_(office),
+    canChange: outsideOffices_(me.email).indexOf(office) !== -1 && canChangeLetterhead_(me, office),
+    people: head ? [{ email: head.email, name: head.name, designation: head.designation }] : [] };
 }
 
 /** For the page: whom this person's letters can be from, besides themselves. */
 function sendersForClient_(me) {
-  const office = blockOfficeOf_(me.email);
-  if (!office) return LETTERS.SENDERS.map(function(x) { return { name: x.name, prefix: x.prefix, signature: x.signature, people: signatories_(x.post) }; });
-  const x = blockSender_(office), officer = blockOfficer_(office);
-  return [{ name: x.name, prefix: '', signature: x.signature, block: x.block, canChange: canChangeLetterhead_(me, office),
-    people: officer ? [{ email: officer.email, name: officer.name, designation: officer.designation }] : [] }];
+  const offices = outsideOffices_(me.email);
+  return offices.length ? offices.map(function(o) { return officeSenderForClient_(o, me); })
+    : LETTERS.SENDERS.map(function(x) { return { name: x.name, prefix: x.prefix, signature: x.signature, people: signatories_(x.post) }; });
 }
 
-/** The officer of the block; anybody of the office while Staff names no officer. */
+/** The head of the office; anybody of the office while Staff names no head. */
 function canChangeLetterhead_(me, office) {
-  const officer = blockOfficer_(office);
-  return !officer || officer.email === me.email;
+  const head = outsideHead_(office);
+  return !head || head.email === me.email;
 }
-function letterheadOffice_(change) {
+function letterheadOffice_(office) {
   const me = letterUser_();
-  const office = blockOfficeOf_(me.email);
-  if (!office) throw new Error('Only a block project office has a letterhead of its own here.');
-  if (change && !canChangeLetterhead_(me, office)) throw new Error('Only the Block Project Officer can change the letterhead.');
+  office = String(office || '');
+  if (outsideOffices_(me.email).indexOf(office) === -1) throw new Error('This is not the letterhead of your office.');
+  if (!canChangeLetterhead_(me, office)) throw new Error('Only the head of the office can change its letterhead.');
   return { me: me, office: office };
 }
 
-/** The letterhead in use: { data (PNG), own (their own picture), logo, plain (PNG without their logo, when a logo is on it) }. */
-function getOfficeLetterhead() {
-  const sender = blockSender_(letterheadOffice_(false).office), own = ownLetterhead_(sender.office);
-  return { data: letterheadData_(sender), own: !!own, logo: !!(own && own.logo), email: sender.email,
-    blank: own ? letterheadData_(Object.assign({}, sender, { fileId: '' })) : '' };
+/** The heading in use: { heading: [lines], data (PNG of their own letterhead, or '') }. */
+function getOfficeLetterhead(office) {
+  return shownLetterhead_(letterheadOffice_(office).office);
+}
+function shownLetterhead_(office) {
+  const x = officeSender_(office);
+  return { heading: x.heading, data: x.fileId ? letterheadData_(x) : '' };
 }
 
-/** payload: { data (PNG, made on the page from any picture), ratio, logo }. */
+/** payload: { office, data (PNG, made on the page from any picture) }. */
 function saveOfficeLetterhead(payload) {
-  const at = letterheadOffice_(true);
   payload = payload || {};
+  const at = letterheadOffice_(payload.office);
   const bytes = Utilities.base64Decode(String(payload.data || ''));
   if (bytes.length < 100 || (bytes[0] & 255) !== 0x89 || bytes[1] !== 0x50 || bytes[2] !== 0x4e || bytes[3] !== 0x47) throw new Error('Choose a picture (JPG or PNG).');
-  if (bytes.length > BLOCK_LETTERHEAD.MAX_BYTES) throw new Error('This picture is too large.');
+  if (bytes.length > OWN_LETTERHEAD.MAX_BYTES) throw new Error('This picture is too large.');
   const size = function(n) { return bytes.slice(n, n + 4).reduce(function(v, b) { return v * 256 + (b & 255); }, 0); };
   const ratio = size(20) / size(16);
-  if (!(ratio >= BLOCK_LETTERHEAD.MIN_RATIO && ratio <= BLOCK_LETTERHEAD.MAX_RATIO)) {
+  if (!(ratio >= OWN_LETTERHEAD.MIN_RATIO && ratio <= OWN_LETTERHEAD.MAX_RATIO)) {
     throw new Error('Choose a picture of the heading only, not of the whole page: it must be much wider than it is high.');
   }
   const id = savedFolder_().createFile(Utilities.newBlob(bytes, 'image/png', 'Letterhead ' + at.office.replace(':', ' ') + '.png')).getId();
-  putLetterhead_(at, JSON.stringify({ id: id, ratio: ratio, logo: payload.logo === true }));
-  return getOfficeLetterhead();
+  putLetterhead_(at, JSON.stringify({ id: id, ratio: ratio }));
+  return shownLetterhead_(at.office);
 }
 
-/** Back to the website's letterhead without a logo. */
-function removeOfficeLetterhead() {
-  putLetterhead_(letterheadOffice_(true), '');
-  return getOfficeLetterhead();
+/** Back to the plain heading. */
+function removeOfficeLetterhead(office) {
+  const at = letterheadOffice_(office);
+  putLetterhead_(at, '');
+  return shownLetterhead_(at.office);
 }
 
 function putLetterhead_(at, value) {
   let old = null;
   withScriptLock_(function() {
-    const props = PropertiesService.getScriptProperties(), key = BLOCK_LETTERHEAD.PROP + at.office;
+    const props = PropertiesService.getScriptProperties(), key = OWN_LETTERHEAD.PROP + at.office;
     old = ownLetterhead_(at.office);
     if (value) props.setProperty(key, value); else props.deleteProperty(key);
   });

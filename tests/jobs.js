@@ -537,10 +537,10 @@ job('A printed new letter is pending for the head of the office', 'dpo owner bpo
   must(heads.includes(headName) && !W.as((who === 'owner' ? 'dpo' : who) + '@example.com', 'getMyLetters', []).myHeads.length, 'The head is not named: ' + heads);
   const all = ['owner', 'dpo', 'principal', 'bpo', 'beeo', 'head', 'nohead', 'staff'];
   const sees = t => all.filter(x => JSON.stringify([W.as(x + '@example.com', 'getMyLetters', []), W.as(x + '@example.com', 'getMembersPageData', [])]).includes(t)).join();
-  const pdf = W.as(w, 'makeLetterPdf', [{ kind: W.run('getMyLetters').newKinds[0], to: 'All BEEOs', subject: title, body: 'Sir,\n\nPlease.', signature: 'Principal', sender: 'Principal, DIET Chamba', language: 'English', dated: W.d(0) }]);
+  const pdf = W.as(w, 'makeLetterPdf', [{ kind: W.run('getMyLetters').newKinds[0], to: 'All BEEOs', subject: title, body: 'Sir,\n\nPlease.', signature: 'Principal', sender: W.as(w, 'getMyLetters', []).aiSenders[0].name, language: 'English', dated: W.d(0) }]);
   const id = W.as(w, 'recordNewLetter', [{ source: pdf.source, sourceSig: pdf.sourceSig, addressedTo: 'All BEEOs', key: 'k1', answers: '{}' }]).docId;
-  // As before: its own office's head, DIET's role holders, and the DPO in the despatch register.
-  must(sees(title) === { owner: 'owner,dpo', dpo: 'owner,dpo', bpo: 'owner,dpo,bpo', head: 'owner,dpo,head' }[who], 'It is seen by: ' + sees(title));
+  // As before: its own office's head, DIET's role holders, and the DPO in the despatch register, where letters of other offices are not.
+  must(sees(title) === { owner: 'owner,dpo', dpo: 'owner,dpo', bpo: 'owner,bpo', head: 'owner,head' }[who], 'It is seen by: ' + sees(title));
   await p.reload();
   await documents(p);
   await p.click('#ltBar [data-ltview=pending]');
@@ -827,62 +827,59 @@ job('Reply, question by question, with AI', 'coord', ['recordReply', 'getUnsigne
   const lines = W.as('despatch@example.com', 'getMyLetters', []).register.filter(x => x.itemId === item().id);
   must(lines.length === 1 && lines[0].issued && /88$/.test(lines[0].no), 'The register is wrong after closing: ' + JSON.stringify(lines));
 });
-job('Reply with AI from a block office, on its own letterhead', 'bpo', ['draftLetterWithAi', 'recordReply', 'getOfficeLetterhead', 'saveOfficeLetterhead', 'removeOfficeLetterhead'], async p => {
-  const O = 'owner@example.com', title = 'Letter for the block and the school', name = 'Block Project Officer, Tissa';
+job('Reply with AI from a block office or a school, with its own heading', 'bpo beeo head', ['draftLetterWithAi', 'recordReply', 'getOfficeLetterhead', 'saveOfficeLetterhead', 'removeOfficeLetterhead'], async (p, c, who) => {
+  const O = 'owner@example.com', title = 'Letter for the block and the school';
+  const name = { bpo: 'Block Project Officer, Tissa', beeo: 'Block Elementary Education Officer, Tissa', head: 'Principal, GSSS Tissa' }[who];
+  const office = { bpo: 'BPO:Tissa', beeo: 'BEEO:Tissa', head: 'SCHOOL:02010100101' }[who];
   W.as(O, 'saveDocument', [{ title: title, category: W.run('getCategories_')[0], data: fs.readFileSync(LETTER).toString('base64'), fileName: 'l.pdf', mimeType: 'application/pdf',
     visibility: 'All users', status: 'Published', issueDate: W.d(-3), sender: 'The Director', addressedTo: 'All' }]);
   const id = Object.values(W.run('documentsById_')).find(d => d.title === title).id;
   const pay = (sender, more) => Object.assign({ itemId: 'doc:' + id, kind: 'Reply to the sender', to: 'The Director', subject: 'S', body: 'Sir,\n\nB.', signature: 'x', sender: sender, language: 'English', points: 'x' }, more);
   const NEW = { itemId: '', kind: 'Letter to an office' };
-  const refused = (who, sender, more) => ['makeLetterPdf', 'draftLetterWithAi'].every(fn => {
-    try { W.as(who + '@example.com', fn, [pay(sender, more)]); return false; } catch (err) { return /letterhead/.test(err.message); }
+  const refused = (one, sender, more) => ['makeLetterPdf', 'draftLetterWithAi'].every(fn => {
+    try { W.as(one + '@example.com', fn, [pay(sender, more)]); return false; } catch (err) { return /not of your office/.test(err.message); }
   });
-  must(refused('bpo', 'Principal, DIET Chamba') && refused('bpo', 'District Project Officer (SS)', NEW) && refused('bpo', 'Block Project Officer, Pangi'), 'The BPO can use the letterhead of another office.');
-  must(refused('owner', name, NEW) && refused('head', name) && refused('beeo', name), 'Another office can use the letterhead of the BPO.');
-  must(['beeo', 'head'].every(x => refused(x, W.as(x + '@example.com', 'getMyLetters', []).aiMe.name)), 'A BEEO or a school can write replies here.');
+  must([{}, NEW].every(x => ['Principal, DIET Chamba', 'District Project Officer (SS)', 'Block Project Officer, Pangi', ''].every(n => refused(who, n, x))), 'It can use the letterhead of another office.');
+  must(refused('coord', name, NEW), 'DIET can use the heading of another office.');
 
   let asked = '';
   const answer = W.gemini;
   W.gemini = (...a) => { asked = JSON.stringify(a); return answer ? answer(...a) : undefined; };
   const print = () => {
-    const L = W.run('letterLayout_', [pay(name, { signature: '' })]).o;
-    const parts = W.run('letterDocxParts_', [L, { line: 1, gap: 6 }, W.run('letterheadData_', [L.sender])]);
+    const L = W.run('letterLayout_', [pay(name, { signature: '', office: office })]).o;
+    const parts = W.run('letterDocxParts_', [L, { line: 1, gap: 6 }, L.sender.fileId ? W.run('letterheadData_', [L.sender]) : '']);
     return { words: parts.find(x => x.name === 'word/document.xml').text, picture: (parts.find(x => /letterhead\.png/.test(x.name)) || {}).base64 };
   };
-  const repo = fs.readFileSync(path.join(__dirname, '..', 'letterheads', 'bpo-tissa.png')).toString('base64');
-  const first = print();
-  must(first.picture === repo && first.words.includes('E-mail: bpo@example.com') && /Block Tissa/.test(first.words) && !/DIET/.test(first.words), 'The letter is not on the letterhead of the block.');
+  const plain = x => !x.picture && x.words.includes('Office of the ' + name.split(',')[0] + ',') && x.words.includes('w:left="1440"') && /<w:pBdr>/.test(x.words) && !/DIET/.test(x.words);
+  must(plain(print()), 'The letter has not the heading of the office.');
   try {
     await p.reload();
     await documents(p);
     await p.locator('article:visible', { hasText: title }).first().locator('button', { hasText: /^\W*Reply$/ }).click();
     await press(p, 'Write it with AI', WIN);
     await asks(p, '2 of 8 Who is the reply from?');
-    must(!/DIET|District/.test(await p.innerText('#nlBody .first-list')) && await p.locator('#nlBody .first-list button').count() === 2, 'The BPO is offered the letterheads of DIET.');
-    // Their logo on the design, then a letterhead of their own, then back.
+    const from = await p.innerText('#nlBody .first-list');
+    must(from.includes(name) && /From me/.test(from) && await p.locator('#nlBody .first-list button').count() === 2, 'It asks the wrong names: ' + from);
+    // A letterhead of their own, and back.
     const picture = (w, h) => p.evaluate(([w, h]) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
       g.fillStyle = '#c00'; g.fillRect(0, 0, w, h); return c.toDataURL('image/jpeg').split(',')[1]; }, [w, h]);
-    const upload = async (button, w, h, says) => {
+    const upload = async (w, h, says) => {
       const file = { name: 'x.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(await picture(w, h), 'base64') };
-      const [chooser] = await Promise.all([p.waitForEvent('filechooser'), press(p, button, WIN)]);
+      const [chooser] = await Promise.all([p.waitForEvent('filechooser'), press(p, 'Upload my own letterhead', WIN)]);
       await chooser.setFiles(file);
       await p.waitForFunction(t => document.querySelector('#nlBody [role=status]').textContent.includes(t), says);
     };
     await p.click('#nlBody .ls-more summary');
-    await p.waitForSelector('.lh-pic');
-    must(/bpo@example\.com/.test(await p.innerText('.lh-mail')), 'The email is not shown.');
-    await upload('Add my logo', 200, 200, 'with your logo');
-    const logo = print();
-    must(logo.picture !== repo && logo.words.includes('E-mail: bpo@'), 'The logo is not on the letter.');
-    await upload('Upload my own letterhead', 900, 1200, 'heading only');
-    must(print().picture === logo.picture, 'A picture of a whole page took the place of the letterhead.');
-    await upload('Upload my own letterhead', 900, 150, 'Your own letterhead');
+    await p.waitForSelector('.lh-plain');
+    await upload(900, 1200, 'heading only');
+    must(plain(print()), 'A picture of a whole page became the letterhead.');
+    await upload(900, 150, 'Your own letterhead');
     const own = print();
-    must(own.picture !== logo.picture && !/E-mail/.test(own.words) && own.words.includes('cy="' + Math.round(10466 * 635 / 6) + '"'), 'Their own letterhead is not on the letter.');
+    must(own.picture && !/Office of the/.test(own.words) && own.words.includes('cy="' + Math.round(10466 * 635 / 6) + '"'), 'Their own letterhead is not on the letter.');
     must(await p.evaluate(() => { const d = document.querySelector('#ltDialog'); return d.scrollWidth <= d.clientWidth; }), 'The letterhead moves sideways.');
-    await press(p, 'Use the design without logo', WIN);
-    await p.waitForFunction(() => /without a logo/.test(document.querySelector('#nlBody [role=status]').textContent));
-    must(print().picture === repo, 'The first letterhead does not come back.');
+    await press(p, 'Use the plain heading', WIN);
+    await p.waitForSelector('.lh-plain');
+    must(plain(print()), 'The plain heading does not come back.');
 
     await press(p, name, WIN);
     await press(p, 'Add selected recipients', PICK);
@@ -893,35 +890,42 @@ job('Reply with AI from a block office, on its own letterhead', 'bpo', ['draftLe
     await press(p, 'Write the letter', WIN);
     await p.waitForSelector('#nlBody .ls-answers');
     await asks(p, '8 of 8 Check the reply');
-    must(asked.includes('Block Project Officer (Samagra Shiksha), education block Tissa'), 'The AI is told to write for another office.');
-    must((await p.inputValue('#aiSign')).includes('Block Tissa') && await p.inputValue('[data-of=aiSignName]') === 'Block Programme', 'The signature is wrong.');
+    must(asked.includes('official letters for the office of the ' + name.split(',')[0]), 'The AI is told to write for another office.');
+    must((await p.inputValue('#aiSign')).includes('Tissa') && await p.inputValue('[data-of=aiSignName]') === { bpo: 'Block Programme', beeo: 'Block Elementary', head: 'School Head' }[who], 'The signature is wrong.');
     await paper(p, 'download');
   } finally { W.gemini = answer; }
-  const reply = unsigned().pop(), item = () => W.as('bpo@example.com', 'getMyLetters', []).items.find(x => x.docId === id && x.mine);
+  const reply = unsigned().pop(), item = () => W.as(who + '@example.com', 'getMyLetters', []).items.find(x => x.docId === id && x.mine);
   must(item().awaits === reply && item().status === 'Assigned' && !W.run('despatchByDoc_')[reply], 'The reply does not wait for its signed copy, or stands in the register of DIET.');
   must(W.as(O, 'getUnsignedCopy', [reply]).data, 'The Administrator cannot open the unsigned copy.');
   await press(p, /^✕$/, WIN);
-  await signedCopy(p, reply, 'BPO/TISSA/17', true);
-  must(item().status === 'Action taken' && W.run('documentsById_')[reply].referenceNumber === 'BPO/TISSA/17', 'The signed reply is not reported with its number: ' + item().status);
+  await signedCopy(p, reply, 'TISSA/17', true);
+  must(item().status === 'Action taken' && W.run('documentsById_')[reply].referenceNumber === 'TISSA/17', 'The signed reply is not reported with its number: ' + item().status);
   const boss = W.as(O, 'getMyLetters', []).items.find(x => x.id === item().id);
   must(boss.canReview, 'DIET cannot close it.');
   W.as(O, 'reviewLetterAction', [boss.id, 'close', '', '']);
   must(!W.run('despatchByDoc_')[reply], 'Closing it puts it in the register of DIET.');
 });
-job('The letterhead of the block: who can change it', 'owner', [], async () => {
-  const png = fs.readFileSync(path.join(__dirname, '..', 'letterheads', 'bpo-pangi.png')).toString('base64');
+job('The heading of a reply is that of the office that has the letter', 'owner', [], async () => {
+  const png = 'iVBORw0KGgo' + 'A'.repeat(200);
   const no = (who, fn, ...a) => { try { W.as(who + '@example.com', fn, a); return false; } catch (err) { return true; } };
-  W.as('owner@example.com', 'addPerson', ['blockclerk@example.com', 'BPOs', 'Block Clerk', 'Tissa', { designation: 'Clerk', mobile: '9811198199' }]);
-  must(['owner', 'head', 'beeo', 'blockclerk'].every(x => no(x, 'saveOfficeLetterhead', { data: png })), 'Someone else can change the letterhead.');
-  must(W.as('blockclerk@example.com', 'getOfficeLetterhead', []).data, 'The staff of the block cannot see it.');
-  must(no('bpo', 'saveOfficeLetterhead', { data: Buffer.from('x'.repeat(500)).toString('base64') }), 'Any file can be the letterhead.');
-  must(W.as('bpo@example.com', 'saveOfficeLetterhead', [{ data: png }]).own, 'The BPO cannot change the letterhead.');
-  must(W.run('blockSender_', ['BPO:Pangi']).fileId === '', 'The letterhead of another block changed.');
-  // The Principal of the school who is also the BPO.
+  const names = who => W.as(who + '@example.com', 'getMyLetters', []).aiSenders.map(x => x.name).join('; ');
+  must(['owner', 'beeo', 'teacher', 'nohead'].every(x => no(x, 'getOfficeLetterhead', 'SCHOOL:02010100101')) && !no('head', 'getOfficeLetterhead', 'SCHOOL:02010100101'), 'Someone else can change the letterhead.');
+  must(no('head', 'saveOfficeLetterhead', { office: 'SCHOOL:02010100101', data: png }) && no('head', 'saveOfficeLetterhead', { office: 'BPO:Tissa', data: png }), 'Any file, or the letterhead of another office, can be saved.');
+  must(names('teacher') === 'Principal, GSSS Tissa' && names('nohead') === 'Head Teacher, GPS Nakrod' && names('dpo').includes('DIET Chamba'), 'The names are wrong: ' + names('nohead'));
+  // The Principal who is also the BPO: a letter to the block office gets its heading, a letter to the school the school's.
   twoCharges();
   W.as('owner@example.com', 'setBlockCharge', ['head@example.com', true]);
-  const one = W.as('head@example.com', 'getMyLetters', []).aiSenders;
-  must(one.length === 1 && one[0].block === 'Tissa' && one[0].canChange, 'The second charge has no letterhead.');
+  must(names('head') === 'Principal, GSSS Tissa; Block Project Officer, Tissa', 'The two offices are not offered: ' + names('head'));
+  const both = letterFor('To both 53', { to: TO_BPO, copyTo: TO_SCHOOL });
+  signs(both, '5353');
+  const make = (who, itemId, sender) => JSON.parse(W.as(who + '@example.com', 'makeLetterPdf', [{ itemId: itemId, kind: 'Reply to the sender', to: 'The DPO', subject: 'S', body: 'Sir,\n\nB.', sender: sender, language: 'English' }]).source).p.office;
+  const block = 'doc:' + both + '@BPO:Tissa', school = 'doc:' + both;
+  must(make('head', block, 'Block Project Officer, Tissa') === 'BPO:Tissa' && make('head', school, 'Principal, GSSS Tissa') === 'SCHOOL:02010100101', 'The heading is not that of the office.');
+  must(no('head', 'makeLetterPdf', { itemId: block, kind: 'Reply to the sender', to: 'x', subject: 'S', body: 'B', sender: 'Principal, GSSS Tissa', language: 'English' }), 'A letter of the block office can be answered as the school.');
+  // Staff of the block office who have a letter of the school.
+  W.as('head@example.com', 'assignLetter', [{ documentId: both, coordinator: 'bpostaff@example.com', dueDate: W.d(5) }]);
+  const it = W.as('bpostaff@example.com', 'getMyLetters', []).items.find(x => x.mine && x.docId === both);
+  must(it.from.name === 'Principal, GSSS Tissa' && !it.from.canChange && make('bpostaff', it.id, it.from.name) === 'SCHOOL:02010100101', 'The staff of the block office cannot answer for the school.');
 });
 job('Reply made, signed copy awaited: Pending for the head of the office', 'owner dpo principal bpo head', [], async (p, c, who) => {
   const O = 'owner@example.com', pdf = fs.readFileSync(LETTER).toString('base64'), file = { data: pdf, fileName: 'l.pdf', mimeType: 'application/pdf' };
@@ -942,9 +946,8 @@ job('Reply made, signed copy awaited: Pending for the head of the office', 'owne
   const all = ['owner', 'dpo', 'principal', 'bpo', 'beeo', 'head', 'nohead', 'staff'];
   const sees = () => all.filter(x => JSON.stringify([W.as(x + '@example.com', 'getMyLetters', []), W.as(x + '@example.com', 'getMembersPageData', [])]).includes(title)).join();
   const before = sees();
-  // Its letterheads are DIET's; the status is the same for every office.
-  const made = W.as(writer + '@example.com', 'makeLetterPdf', [{ itemId: by === O ? item().id : '', kind: 'Reply to the sender', to: 'The Director', subject: 'The signed reply 55', body: 'Sir,\n\nSent.', signature: 'Principal',
-    sender: 'Principal, DIET Chamba', language: 'English', dated: W.d(0), priority: 'Ordinary' }]);
+  const made = W.as(writer + '@example.com', 'makeLetterPdf', [{ itemId: item().id, kind: 'Reply to the sender', to: 'The Director', subject: 'The signed reply 55', body: 'Sir,\n\nSent.', signature: 'Principal',
+    sender: (item().from || { name: 'Principal, DIET Chamba' }).name, language: 'English', dated: W.d(0), priority: 'Ordinary' }]);
   const reply = W.as(writer + '@example.com', 'recordReply', [{ itemId: item().id, note: 'Reply written.', source: made.source, sourceSig: made.sourceSig, key: 'k1', addressedTo: 'The Director', answers: '{}' }]).docId;
   must(sees() === before, 'Someone sees a letter that they could not see before: ' + before + ' | ' + sees());
   const lines = async view => {

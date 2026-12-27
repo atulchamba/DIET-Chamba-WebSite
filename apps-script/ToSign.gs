@@ -33,22 +33,22 @@ function toSignRows_() {
   return sh && sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, TO_SIGN.HEADERS.length).getValues() : [];
 }
 
-/** True for a letter "From me" or of a block office that was recorded here, signed or not: DIET never numbers it. */
+/** True for a letter "From me" or of a block office or school that was recorded here, signed or not: DIET never numbers it. */
 function ownToSign_(id) {
-  return toSignRows_().some(function(r) { return String(r[TS['Document ID']]) === String(id) && (!r[TS['Number Prefix']] || isBlockPrefix_(r)); });
+  return toSignRows_().some(function(r) { return String(r[TS['Document ID']]) === String(id) && (!r[TS['Number Prefix']] || isOutside_(r)); });
 }
 
 /**
  * The letters whose signed copy is not here yet: { docId: { row, writer, key, prefix, number, own, file } }. own: no number.
  * file: { id, name, mime } of a letter that was not written here ("Upload my own letter"), else null.
  */
-function isBlockPrefix_(r) { return /^BPO:/.test(String(r[TS['Number Prefix']])); }   // a block office numbers its letters itself
+function isOutside_(r) { return OUTSIDE_OFFICE.test(String(r[TS['Number Prefix']])); }   // a block office or school numbers its letters itself
 function unsignedLetters_() {
   const out = {};
   toSignRows_().forEach(function(r, i) {
     if (!r[TS['Document ID']] || r[TS['Signed At']]) return;
     out[String(r[TS['Document ID']])] = { row: i + 2, writer: normaliseEmail_(r[TS['Writer']]), key: String(r[TS['Key']] || ''),
-      prefix: isBlockPrefix_(r) ? '' : String(r[TS['Number Prefix']] || ''), number: String(r[TS['Typed Number']] || ''), own: !r[TS['Number Prefix']],
+      prefix: isOutside_(r) ? '' : String(r[TS['Number Prefix']] || ''), number: String(r[TS['Typed Number']] || ''), own: !r[TS['Number Prefix']],
       at: r[TS['Recorded At']], source: String(r[TS['Source']] || ''), answers: String(r[TS['Answers']] || ''), reply: !!r[TS['Item ID']], file: ownFile_(r[TS['Source']]) };
   });
   return out;
@@ -77,11 +77,9 @@ function saveUnsigned_(me, payload, itemId) {
   const p = JSON.parse(source).p;
   const own = OWN_LETTER.test(String(p.sender));
   if (own && p.sender !== (ownSender_(me.email) || {}).name) throw new Error('A letter “From me” can only be recorded by the person who wrote it.');
-  if (!own) checkSender_(me, p.sender);
-  const sender = own ? null : senderNamed_(p.sender) || LETTERS.SENDERS[0];
-  const prefix = own ? '' : sender.prefix;
+  const prefix = own || p.office ? '' : (LETTERS.SENDERS.find(function(x) { return x.name === p.sender; }) || LETTERS.SENDERS[0]).prefix;
   return Object.assign(putUnsigned_(me, payload, itemId, { kind: p.kind, subject: p.subject, dated: p.dated, priority: p.priority,
-    number: own ? '' : clean_(p.referenceNumber, 100), prefix: prefix, office: sender && sender.block ? sender.office : '', source: function() { return source; } }), { own: own });
+    number: own ? '' : clean_(p.referenceNumber, 100), prefix: prefix, office: p.office || '', source: function() { return source; } }), { own: own });
 }
 
 /** The letter of this person that waits under this key: its document's id, or ''. */
@@ -92,7 +90,7 @@ function unsignedByKey_(me, key) {
 
 /**
  * The record itself, for both kinds of letters. x: { kind, subject, dated 'yyyy-mm-dd', priority, number, prefix ('': no
- * line in the despatch register), office ('BPO:<block>': a letter of that office), source() (what the column Source gets) }. Returns { id, again }.
+ * line in the despatch register), office (key of the block office or school whose letter it is, or ''), source() (what the column Source gets) }. Returns { id, again }.
  */
 function putUnsigned_(me, payload, itemId, x) {
   const key = clean_(payload.key, 60);
