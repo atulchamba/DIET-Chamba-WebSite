@@ -1805,20 +1805,31 @@ The Principal, GSSS Tissa"></textarea></label>
     };
     // Pressed once: the PDF is made and opens (user, 27 Dec 2026). A window of the browser opened after
     // the wait would be blocked on phones, so it opens in the website's own viewer.
-    // send, optional: { name, press(), ready(): Promise, linked() }: the button below the PDF (user, 27 Dec 2026),
-    // what must be finished before the PDF is made, and what shows the button where the viewer is missing.
-    const viewPdf = (busyBtn, send) => {
-      const ready = () => Promise.resolve(send && send.ready ? send.ready() : null);
+    // end, optional: Print and Download PDF are the big buttons below the PDF (user, 27 Dec 2026).
+    // { ready(): Promise of what must be finished before the PDF is made,
+    //   used(how, note): runs once, at the first Print or Download; a Promise of the text to show. After a failure
+    //   it runs again at the next press. The printing or download itself never waits for it }
+    let usedOnce = null;
+    const viewPdf = (busyBtn, end) => {
+      const ready = () => Promise.resolve(end && end.ready ? end.ready() : null);
+      const used = end && ((how, note) => {
+        if (!usedOnce) {
+          usedOnce = Promise.resolve().then(() => end.used ? end.used(how, note) : '');
+          usedOnce.catch(() => { usedOnce = null; });
+        }
+        return usedOnce;
+      });
       if (window.DocViewer) {
         window.DocViewer.show($('aiSubject').value.trim() || 'Letter', 'Making the PDF… This can take up to half a minute.',
           () => ready().then(() => new Promise((done, failed) => makePdf(busyBtn,
-            file => done({ data: file.data, name: file.fileName, mimeType: file.mimeType }), failed))).catch(err => { throw new Error(errText(err)); }), send);
+            file => done({ data: file.data, name: file.fileName, mimeType: file.mimeType }), failed))).catch(err => { throw new Error(errText(err)); }), used);
         return;
       }
       ready().then(() => makePdf(busyBtn, file => {
         $('aiPdfLink').hidden = false;
         $('aiPdfLink').innerHTML = '📄 ' + viewLinks(file) + ' — if it needs a change, correct the text above and press “View PDF” again.';
-        if (send && send.linked) send.linked();
+        if (used) $('aiPdfLink').querySelectorAll('a').forEach(a => a.addEventListener('click', () => used('download', t => aiMsg(t, true))
+          .then(t => aiMsg(t || '', true), err => aiMsg(errText(err), false))));
       })).catch(err => aiMsg(errText(err), false));
     };
     $('aiViewBtn').addEventListener('click', () => viewPdf($('aiViewBtn')));
@@ -1858,7 +1869,7 @@ The Principal, GSSS Tissa"></textarea></label>
       subject: () => $('aiSubject').value,
       priority: () => $('aiPrio').value,
       pdf: () => new Promise((resolve, reject) => makePdf(null, resolve, reject)),
-      view: send => viewPdf(null, send),
+      view: end => viewPdf(null, end),
       linkedChanged: docs => {
         const now = attached(docs);
         if (!$('aiDraft').hidden) {
@@ -2206,7 +2217,7 @@ The Principal, GSSS Tissa"></textarea></label>
       // A letter made here is seen as a PDF first; it is sent from below the PDF (user, 27 Dec 2026).
       $('nlSend').hidden = !last || way === 'ai';
       if (last && way === 'ai') {
-        showNext(true, '👁 View PDF', () => { if (!o.saving()) o.view($('nlSend').textContent, () => { showNext(false); $('nlSend').hidden = false; }); });
+        showNext(true, '👁 View PDF', () => { if (!o.saving()) o.view(); });
       }
     }
     // Apply in one of the two lists. Schools: the blocks are asked on the same screen first.
@@ -2270,7 +2281,7 @@ The Principal, GSSS Tissa"></textarea></label>
       linker: linker,
       attached: () => { if (ai) ai.linkedChanged(linker.docs()); },
       saving: () => sending.saving(),
-      view: (name, linked) => ai.view({ name: name, press: sending.send, ready: linker.get, linked: linked }),
+      view: () => ai.view({ ready: linker.get }),
       ai: () => ai,
       makeAi: on => { ai = aiPanel({ id: '', sender: '', title: '', reference: '', priority: 'Ordinary' }, [],
         Object.assign({ fresh: true, steps: true, linked: linker.docs, attached: attach.names, say: dlgMsg }, on)); }
