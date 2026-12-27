@@ -644,7 +644,7 @@ var ListTools = (function() {
       coordinator: () => true,
       sends: d => officeOf(d).isDiet,
       ai: () => true,
-      done(message) { showOk(message); init(); },
+      done(message) { showOk(message); init(); LetterActions.reload(); },
       showError: error => showError(error)
     });
     // What this person may do with a document (Manage.gs): { edit, publish, remove, stop, withWhom }.
@@ -1200,8 +1200,23 @@ var ListTools = (function() {
       const items = list.map(x => `<li><strong class="lt-no">${esc(x.no)}</strong> <a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a>
         <span class="lt-meta">(${esc(x.visibility)}, ${esc(x.status)})</span>
         ${smallButtons(docOf(x.id) || x)}</li>`).join('');
-      return `<details class="lt-trail"${list.length ? '' : ' hidden'}><summary>Enclosures (${list.length})</summary><ul class="lt-encl">${items}</ul></details>` +
-        (canAdd ? `<div><button type="button" class="btn secondary small" data-action="add-enclosure" data-id="${esc(d.id)}" aria-label="Add an enclosure to ${esc(d.title)}">📎 Add enclosure</button></div>` : '');
+      return `<details class="lt-trail"${list.length ? '' : ' hidden'}><summary>Enclosures (${list.length})</summary><ul class="lt-encl">${items}</ul></details>` + addEnclosureButton(d);
+    }
+    function addEnclosureButton(d) {
+      return !d.enclosureOf && canOf(d.id).edit ? `<div><button type="button" class="btn secondary small" data-action="add-enclosure" data-id="${esc(d.id)}" aria-label="Add an enclosure to ${esc(d.title)}">📎 Add enclosure</button></div>` : '';
+    }
+
+    // The document's own buttons, the same on every card of it, also in the letter lists (LettersUi.html).
+    // Order agreed with the user (20 Dec 2026): View, Edit, Privacy, Publish/Unpublish,
+    // Share, Delete, then Assign (or Reassign, once assigned) and Reply (25 Dec 2026).
+    function docButtons(d) {
+      const can = canOf(d.id);
+      const button = (action, label, look) => `<button type="button" class="btn ${look || 'secondary'}" data-action="${action}" data-id="${esc(d.id)}" aria-label="${label}: ${esc(d.title)}">${label}</button>`;
+      return (can.edit ? button('edit', 'Edit') : '') +
+        (can.publish ? DocWindows.publishButtons(d, label => button(label === 'Privacy' ? 'privacy' : 'status', label)) : '') +
+        // Private documents must not be passed on: no Share (and so no Download) for them.
+        (d.visibility !== 'Private' && !d.waiting ? button('share', 'Share') : '') +
+        (can.remove ? button('delete-document', 'Delete', 'red') : '');
     }
 
     function filteredDocs() {
@@ -1228,6 +1243,8 @@ var ListTools = (function() {
       docs: () => state && (state.permissions || {}).publish ? listableDocs() : [],
       redraw: first => { if (first) managePage = 1; if (state) renderManage(); },
       changed: () => init(),
+      buttons: id => { const d = state && docOf(id); return d ? docButtons(d) : ''; },
+      addEnclosure: id => { const d = state && docOf(id); return d ? addEnclosureButton(d) : ''; },
       find: id => {
         const d = state && (state.permissions || {}).publish && (state.documents || []).find(x => x.id === id);
         return d ? { d: d, list: assignedOf(d) } : null;
@@ -1245,25 +1262,10 @@ var ListTools = (function() {
 
       const list = document.getElementById('docRows');
       LetterActions.keepOpen(list, () => { list.innerHTML = slice.map(d => {
-        // Order agreed with the user (20 Dec 2026): View, Edit, Privacy, Publish/Unpublish,
-        // Share, Delete, then Assign (or Reassign, once assigned) and Reply (25 Dec 2026).
-        const can = canOf(d.id);
         const actions = [
-          `<a class="btn" href="${esc(d.viewUrl)}" target="_blank" rel="noopener noreferrer" aria-label="View ${esc(d.title)}" data-title="${esc(d.title)}">View</a>`
+          `<a class="btn" href="${esc(d.viewUrl)}" target="_blank" rel="noopener noreferrer" aria-label="View ${esc(d.title)}" data-title="${esc(d.title)}">View</a>`,
+          docButtons(d)
         ];
-        if (can.edit) {
-          actions.push(`<button type="button" class="btn secondary" data-action="edit" data-id="${esc(d.id)}" aria-label="Edit ${esc(d.title)}">Edit</button>`);
-        }
-        if (can.publish) {
-          actions.push(DocWindows.publishButtons(d, label => `<button type="button" class="btn secondary" data-action="${label === 'Privacy' ? 'privacy' : 'status'}" data-id="${esc(d.id)}" aria-label="${label}: ${esc(d.title)}">${label}</button>`));
-        }
-        // Private documents must not be passed on: no Share (and so no Download) for them.
-        if (d.visibility !== 'Private' && !d.waiting) {
-          actions.push(`<button type="button" class="btn secondary" data-action="share" data-id="${esc(d.id)}" aria-label="Share ${esc(d.title)}">Share</button>`);
-        }
-        if (can.remove) {
-          actions.push(`<button type="button" class="btn red" data-action="delete-document" data-id="${esc(d.id)}" aria-label="Delete ${esc(d.title)}">Delete</button>`);
-        }
         actions.push(...LetterActions.ownButtons(d));
         if (p.publish) {
           actions.push(...LetterActions.buttons(d, assignedOf(d)));
@@ -1502,7 +1504,7 @@ var ListTools = (function() {
     });
 
     document.getElementById('visibility').addEventListener('change', updateAudienceField);
-    document.getElementById('docRows').addEventListener('click', handleTableAction);
+    ['docRows', 'ltList', 'ltRegList'].forEach(id => document.getElementById(id).addEventListener('click', handleTableAction));
     document.getElementById('memberRows').addEventListener('click', handleTableAction);
     document.getElementById('memberRows').addEventListener('change', event => {
       const blockSel = event.target.closest('select.blockSelect');

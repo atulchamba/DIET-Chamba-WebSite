@@ -2580,7 +2580,7 @@ window.NoInternet = {
 // What the document lists show and offer for a letter (Manage documents, Staff area): who it is with,
 // Assign or Reassign, and Reply. open, html, shows, ownButtons, start, bar and withLetters are set below, once the page has loaded.
 window.LetterActions = {
-  ownButtons: () => [], bar: () => {}, retry: () => {}, withLetters: docs => docs, html: () => '', shows: () => () => true, empty: () => '',
+  ownButtons: () => [], bar: () => {}, retry: () => {}, reload: () => {}, say: () => {}, withLetters: docs => docs, html: () => '', shows: () => () => true, empty: () => '',
   /**
    * Draws a list again and leaves every box ("View action history", "Enclosures") and every long
    * text the person opened as it was. Used by the document lists of both pages too.
@@ -2842,10 +2842,6 @@ document.addEventListener('DOMContentLoaded', function() {
   LetterActions.shows = () => data && data.assign && view === 'free' ? freeTest() : () => true;
   LetterActions.empty = () => view === 'free' ? 'Every document here has been assigned.' : '';
 
-  // The person's own unfinished work on a document of the list: letters with them, and letters whose
-  // action they review. The page draws its list again only when this has changed.
-  const ownItems = d => ((data && data.items) || []).filter(i => i.docId === d.id && !i.isNew &&
-    ((i.mine && !/^(Closed|Unassigned|Not my subject)$/.test(i.status)) || i.canReview));
   // The status of one document, one line for each person who has it: the person's own first.
   LetterActions.html = d => {
     if (!data) return '';
@@ -2853,10 +2849,27 @@ document.addEventListener('DOMContentLoaded', function() {
     if (items.length) return items.map(statusLine).join('');
     return data.assign && freeTest()(d) ? '<p class="lt-status none">Not assigned</p>' : '';
   };
-  LetterActions.ownButtons = d => ownItems(d).filter(i => i.mine && i.canAct).map(i =>
-      `<button type="button" class="btn" data-lt="act" data-id="${e(i.id)}" aria-label="Report ATR: ${e(d.title)}">Report ATR</button>`)
-    .concat(ownItems(d).some(i => i.canReview) ? [`<button type="button" class="btn" data-lt="review" data-doc="${e(d.id)}" aria-label="Review: ${e(d.title)}">Review</button>`] : [])
-    .concat(...((data && data.items) || []).filter(i => i.docId === d.id && i.isNew && i.canReview).map(i => reviewButtons(i, d.title)));
+  // What the person can do on one letter, the same on every card of it (user, 27 Dec 2026).
+  const letterButton = (what, label, id, title, look) =>
+    `<button type="button" class="btn${look || ' secondary'}" data-lt="${what}" data-id="${e(id)}" aria-label="${e(label)}: ${e(title)}">${label}</button>`;
+  const PRIMARY = ' ';
+  const workButtons = i => (i.canAct && i.mine ? [letterButton('act', i.isNew ? 'Send the corrected letter' : 'Report ATR', i.id, i.title, PRIMARY)] : [])
+    .concat(i.canAct && i.mine && !i.isNew ? [letterButton('problem', '⚠ Problem on receipt', i.id, i.title)] : [])
+    .concat(i.canReview ? [letterButton('close', 'Close', i.id, i.title, PRIMARY), letterButton('return', 'Return with comment', i.id, i.title)] : []);
+  const diaryButton = i => keepsRegisters() && i.diary && !i.diary.no ? [letterButton('diaryno', 'Add diary no.', i.id, i.title)] : [];
+  // The same for a document of the page's own list, which may have several people's items on it.
+  LetterActions.ownButtons = d => {
+    const items = ((data && data.items) || []).filter(i => i.docId === d.id);
+    if (!items.length) return [];
+    const review = items.filter(i => i.canReview);
+    const issue = [].concat(...items.filter(i => i.mine || keepsRegisters()).map(i => unissued(i).map(x => ({ i: i, x: x }))));
+    // More than one to close or to issue: the button opens the list, where each has its own card.
+    return [].concat(...items.map(i => workButtons(review.length > 1 ? Object.assign({}, i, { canReview: false }) : i)))
+      .concat(review.length > 1 ? [`<button type="button" class="btn" data-lt="review" data-doc="${e(d.id)}" aria-label="Review: ${e(d.title)}">Review</button>`] : [])
+      .concat((items.map(diaryButton).find(b => b.length)) || [])
+      .concat(issue.length === 1 ? [`<button type="button" class="btn secondary" data-lt="issue" data-id="${e(issue[0].i.id)}" data-doc="${e(issue[0].x.docId)}" aria-label="Record issue: ${e(d.title)}">Record issue</button>`]
+        : issue.length ? ['<button type="button" class="btn secondary" data-ltview="issue">Record issue</button>'] : []);
+  };
   // All documents in the users' area: the documents of the list, and the letters of the other buttons
   // that are not in it, such as a Draft letter sent to the person for action (user, 26 Dec 2026).
   // Each letter is there once, and a letter written on one of them stays in its action history.
@@ -2890,11 +2903,21 @@ document.addEventListener('DOMContentLoaded', function() {
   };
   LetterActions.start = setView;
   LetterActions.reload = () => load(null, true);   // the people of Assign have changed
-  LetterActions.bar = () => { if (data) { const L = lists(); renderBar(L, L.todo.length + clerkJobs().length); } };
+  // The page has drawn its documents again: the numbers, and the cards of a letter list, whose buttons come from them.
+  LetterActions.bar = () => {
+    if (!data) return;
+    if (!$('ltView').hidden || inRegisters()) { LetterActions.keepOpen($('ltList'), () => LetterActions.keepOpen($('ltRegList'), render)); return; }
+    const L = lists();
+    renderBar(L, L.todo.length + clerkJobs().length);
+  };
+  LetterActions.say = (text, ok) => {
+    msg(text, ok);
+    $(inRegisters() ? 'ltRegMsg' : 'ltMsg').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
   let shown = '[[],[]]';
   function showOnDocuments() {
     const now = JSON.stringify([data.items.map(i => [i.id, i.docId, i.status, i.due, i.overdue, i.canAct, i.canReview,
-      i.receiptIssue, (i.history || []).length, (i.despatch || []).filter(d => d.issued).length]), clerkJobs().map(j => [j.job, j.docId])]);
+      i.receiptIssue, i.diary && i.diary.no, (i.history || []).length, (i.despatch || []).filter(d => d.issued).length]), clerkJobs().map(j => [j.job, j.docId])]);
     if (now === shown) return;
     shown = now;
     LetterPage.redraw();
@@ -2946,25 +2969,19 @@ document.addEventListener('DOMContentLoaded', function() {
 
   // doc and others: only in All documents (LetterActions.withLetters): the document, for its Saved
   // button and tags, and the person's other items on the same letter.
-  // Close approves the letter.
-  const reviewButtons = (i, title) => [`<button type="button" class="btn" data-lt="close" data-id="${e(i.id)}" aria-label="Close: ${e(title)}">Close</button>`,
-    `<button type="button" class="btn secondary" data-lt="return" data-id="${e(i.id)}" aria-label="Return with comment: ${e(title)}">Return with comment</button>`];
   // look: only View, in the DPO's Registers and reports.
   function card(i, doc, others, look) {
-    const acts = [];
-    if (i.docUrl) acts.push(`<a class="btn secondary" href="${e(i.docUrl)}" target="_blank" rel="noopener">View letter</a>`);
-    if (i.canAct && i.mine) acts.push(`<button type="button" class="btn" data-lt="act" data-id="${e(i.id)}">${i.isNew ? 'Send the corrected letter' : 'Report ATR'}</button>`);
-    if (i.canAct && i.mine && !i.isNew) acts.push(`<button type="button" class="btn secondary" data-lt="problem" data-id="${e(i.id)}">⚠ Problem on receipt</button>`);
-    if (keepsRegisters() && i.diary && !i.diary.no) acts.push(`<button type="button" class="btn secondary" data-lt="diaryno" data-id="${e(i.id)}">Add diary no.</button>`);
-    const inList = !i.mine && !i.isNew && !isDone(i) && LetterPage.find(i.docId);
-    if (inList) acts.push(`<button type="button" class="btn secondary" data-lt="reply" data-id="${e(i.id)}">Reply</button>`);
-    // DIET's head may reassign every letter of the office; the page's own list says so.
-    const may = i.canReassign || (!look && inList && (inList.list || []).some(x => x.id === i.id && x.canReassign));
-    if (may) acts.push(`<button type="button" class="btn${i.canRemark ? '' : ' secondary'}" data-lt="remark" data-id="${e(i.id)}">Reassign</button>`);
-    if (i.canReview) {
-      acts.push(...reviewButtons(i, i.title));
+    // The same buttons as on the document's card in All documents, in the same order.
+    const acts = i.docUrl ? [`<a class="btn" href="${e(i.docUrl)}" target="_blank" rel="noopener" aria-label="View ${e(i.title)}">View</a>`] : [];
+    if (!look) {
+      const page = LetterPage.find(i.docId);
+      const list = (page && page.list) || [];
+      acts.push(LetterPage.buttons(i.docId), ...workButtons(i), ...diaryButton(i));
+      // DIET's head may reassign every letter of the office; the page's own list says so.
+      if (i.canReassign || list.some(x => x.id === i.id && x.canReassign)) acts.push(letterButton('remark', 'Reassign', i.id, i.title, i.canRemark ? PRIMARY : ''));
+      else if (page && !page.d.waiting && !list.length) acts.push(letterButton('assign', 'Assign', i.id, i.title));
+      if (page && !page.d.waiting) acts.push(letterButton('reply', 'Reply', i.id, i.title));
     }
-    if (look) acts.splice(i.docUrl ? 1 : 0);
     const steps = i.history || [];
     const lettersCount = steps.reduce((n, st) => n + (st.letters || []).length, 0);
     const latest = steps.length ? steps[steps.length - 1] : null;
@@ -2980,6 +2997,7 @@ document.addEventListener('DOMContentLoaded', function() {
           fact('Ref. no.', i.reference) + fact('From', i.sender) + fact('Assigned by', i.assignedBy) + fact('On', i.assignedAt)}</dl>
       ${(i.enclosures || []).length ? `<details class="lt-trail"><summary>Enclosures (${i.enclosures.length})</summary><ul class="lt-encl">${i.enclosures.map(x =>
         `<li><strong class="lt-no">${e(x.no)}</strong> <a href="${e(x.url)}" target="_blank" rel="noopener">${e(x.title)}</a> <span class="lt-meta">(${e(x.visibility)})</span></li>`).join('')}</ul></details>` : ''}
+      ${look ? '' : LetterPage.addEnclosure(i.docId)}
       ${i.status === 'Returned' && i.reviewComment ? `<div class="lt-box"><strong>Returned:</strong> ${e(i.reviewComment)}</div>` : ''}
       ${despatchHtml(i, look)}
       ${latest && i.status !== 'Returned' && steps.length > 1 ? `<div class="lt-meta">Latest: ${e(latest.what)}, ${e(latest.when)}</div>` : ''}
@@ -4234,7 +4252,7 @@ The Principal, GSSS Tissa"></textarea></label>
     const i = byId(b.dataset.id);
     if (!i) return;
     msg('');
-    if (b.dataset.lt === 'reply') { const f = LetterPage.find(i.docId); if (f) LetterActions.open('reply', f.d, f.list); return; }
+    if (b.dataset.lt === 'reply' || b.dataset.lt === 'assign') { const f = LetterPage.find(i.docId); if (f) LetterActions.open(b.dataset.lt, f.d, f.list); return; }
     if (b.dataset.lt === 'act') actDialog(i);
     else if (b.dataset.lt === 'close' || b.dataset.lt === 'return') reviewDialog(i, b.dataset.lt);
     else if (b.dataset.lt === 'issue') issueDialog(i, b.dataset.doc);
@@ -5869,6 +5887,8 @@ var ListTools = (function() {
       docs: () => canAssign ? allDocs : [],
       redraw: () => { if (firstLoadDone) setScope(scope); },
       changed: () => load(true),
+      buttons: id => manageButtons(id),
+      addEnclosure: id => managed(id) ? addEnclosureButton(managedDoc(id)) : '',
       addStaff: () => SchoolStaff.forAssign(),
       find: id => { const d = canAssign && allDocs.find(x => x.id === id); return d ? { d: d, list: d.assigned } : null; }
     };
@@ -5967,6 +5987,7 @@ var ListTools = (function() {
           renderLetterTrail(it.steps, { buttons: l => manageButtons(l.id, true, true) })).join('') + '</details>';
     }
     function docsSay(text, ok) {
+      if (document.getElementById('docsView').hidden || document.getElementById('docsPanel').hidden) { LetterActions.say(text, ok); return; }
       const el = document.getElementById('docsMsg');
       el.textContent = text; el.className = 'msg ' + (ok ? 'ok' : 'bad');
       el.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -5979,10 +6000,11 @@ var ListTools = (function() {
       coordinator: () => !!office && office.isDiet,
       sends: () => !!office && office.isDiet,
       ai: () => !!office,
-      done(message) { docsSay(message, true); load(true); },
+      done(message) { docsSay(message, true); load(true); LetterActions.reload(); },
       showError: error => docsSay(error && error.message ? error.message : String(error), false)
     });
-    document.getElementById('docs').addEventListener('click', ev => {
+    // On the documents and on the cards of the letter lists.
+    ['docs', 'ltList', 'ltRegList'].forEach(list => document.getElementById(list).addEventListener('click', ev => {
       const b = ev.target.closest('button[data-office]');
       const can = b && managed(b.dataset.id);
       if (!can) return;
@@ -5993,7 +6015,7 @@ var ListTools = (function() {
       if (!officeDocs[b.dataset.id]) return;
       if (b.dataset.office === 'status') DocWindows.publish(managedDoc(b.dataset.id), b);
       else DocWindows.privacy(managedDoc(b.dataset.id));
-    });
+    }));
     // "Upload document": the same form as in Administration (UploadUi.html), for the head's own office.
     const uploadSays = (text, ok) => {
       const el = document.getElementById('ofMsg');

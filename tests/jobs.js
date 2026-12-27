@@ -552,6 +552,48 @@ job('Assigned by one, seen by the other', 'dpo owner', [], async (p, c, who) => 
   await one.getByRole('button', { name: 'Reassign' }).click();
   must((await p.locator('#ltRemItem').innerText()).includes('Letter Only'), 'Reassign has another letter.');
 });
+/** The names of the buttons of a card. Record issue stands beside its letter in a letter list. */
+const names = one => one.locator('a.btn:visible,button.btn:visible').evaluateAll(all => [...new Set(all.filter(b => !b.closest('.lt-trail'))
+  .map(b => b.textContent.replace(/[^A-Za-z ]/g, '').trim()))].sort().join(', '));
+job('A letter has the same buttons in every list', 'owner publisher dpo principal head coord teacher', [], async (p, c, who) => {
+  let seen = 0;
+  for (const view of ['todo', 'pending', 'review', 'issue', 'done']) {
+    const chip = p.locator(`#ltBar [data-ltview=${view}]`);
+    if (!(await chip.count())) continue;
+    await chip.click();
+    const cards = {};
+    for (const one of await p.locator('#ltList article').all()) cards[await one.locator('h3').innerText()] = [await names(one), await one.locator('.lt-status').innerText()];
+    await p.click('#ltBar [data-ltview=docs]');
+    for (const title of Object.keys(cards)) {
+      const all = p.locator('#docRows article,#docs article', { has: p.locator('h3', { hasText: title }) });
+      await card(p, title);
+      if (await all.first().locator('.lt-status').count() > 1) continue;   // two people have it: more on this card
+      const there = await names(all.first());
+      must(there === cards[title][0], title + ' (' + view + '): ' + cards[title][0] + ' | in All documents: ' + there);
+      seen++;
+    }
+    await p.locator('[data-k=q]').evaluate(box => { box.value = ''; box.dispatchEvent(new Event('input', { bubbles: true })); });
+  }
+  must(seen > 0, 'No letter was compared.');
+});
+job('Edit and Delete a letter from Pending with staff', 'owner dpo', ['updateDocumentMetadata', 'deleteDocument'], async (p, c, who) => {
+  const [title, id] = who === 'dpo' ? ['DPO private letter', W.ids.dpop] : ['Uploader sends a draft', W.ids.up];
+  W.as(who + '@example.com', 'assignLetter', [{ documentId: id, coordinator: 'Letter Only', dueDate: W.d(3), note: '' }]);
+  await p.reload();
+  await p.waitForSelector('#ltBar button');
+  await press(p, /^Pending with staff/);
+  const one = text => p.locator('#ltList article', { has: p.locator('h3', { hasText: text }) });
+  await one(title).locator('button', { hasText: /^Edit$/ }).click();
+  await p.fill('#editTitle', 'A new subject 77');
+  await press(p, /Save/, '#editDialog');
+  await one('A new subject 77').waitFor();
+  must(await p.locator('.msg.ok:visible,.lt-msg.ok:visible').count(), 'Nothing says that it is saved.');
+  await p.evaluate(() => { window.confirm = () => true; });
+  await one('A new subject 77').locator('button', { hasText: /^Delete$/ }).click();
+  const yes = p.locator('dialog[open] button:visible', { hasText: /Delete/ });   // the website's own question
+  if (await yes.count()) await yes.last().click();
+  await one('A new subject 77').waitFor({ state: 'detached' });
+});
 job('Registers and reports: not for others', 'head coord teacher staff', [], async p => {
   must(await p.evaluate(() => document.querySelector('#tabs [data-registers]').hidden), 'The menu is shown.');
 });
