@@ -4,8 +4,9 @@
  * A letter made here question by question is printed or downloaded and signed on paper; nobody
  * approves it on the website. The first Print or Download records it: number in the list, subject,
  * recipients, date, writer, attachments, and a line in the despatch register. The PDF itself is NOT
- * kept, so nobody can open the unsigned letter later, neither here nor in Google Drive: the
- * document's file is a page that says so. The writer then finds in To do:
+ * kept, neither here nor in Google Drive: the document's file is a page that says so. Only an
+ * Administrator can see the letter before it is signed, as an "Unsigned copy" that is made again from
+ * its words and says so on every page (getUnsignedCopy). The writer then finds in To do:
  *   "Edit letter": the letter with all its answers, for the writer only (getUnsignedLetter). Printed
  *     again, it takes the place of the one before in the same record.
  *   "Upload signed letter": the signed copy and its despatch number, given together. Only then is
@@ -18,7 +19,7 @@
 const TO_SIGN = {
   SHEET: 'Letters To Sign',
   // Key: the same letter printed again after a change updates its record instead of making a second one.
-  HEADERS: ['Document ID', 'Writer', 'Recorded At', 'Key', 'Number Prefix', 'Typed Number', 'Signed At', 'Signed By', 'Answers'],
+  HEADERS: ['Document ID', 'Writer', 'Recorded At', 'Key', 'Number Prefix', 'Typed Number', 'Signed At', 'Signed By', 'Answers', 'Source'],
   MAX: 45000,   // characters that fit in one cell
   REPLY: 'Reply made, signed copy awaited'   // the step in the history of the letter that is answered
 };
@@ -43,7 +44,8 @@ function unsignedLetters_() {
   toSignRows_().forEach(function(r, i) {
     if (!r[TS['Document ID']] || r[TS['Signed At']]) return;
     out[String(r[TS['Document ID']])] = { row: i + 2, writer: normaliseEmail_(r[TS['Writer']]), key: String(r[TS['Key']] || ''),
-      prefix: String(r[TS['Number Prefix']] || ''), number: String(r[TS['Typed Number']] || ''), own: !r[TS['Number Prefix']] };
+      prefix: String(r[TS['Number Prefix']] || ''), number: String(r[TS['Typed Number']] || ''), own: !r[TS['Number Prefix']],
+      at: r[TS['Recorded At']], source: String(r[TS['Source']] || '') };
   });
   return out;
 }
@@ -93,7 +95,10 @@ function saveUnsigned_(me, payload, itemId) {
       Object.assign({ actor: me.email, status: 'Published', audience: [OFFICE.OWN], officeTo: me.email }, d));
     id = saved.id;
     withScriptLock_(function() {
-      appendTextRow_(ensureSheet_(db_(), TO_SIGN.SHEET, TO_SIGN.HEADERS), [id, me.email, new Date(), key, prefix, own ? '' : number, '', '', answers]);
+      const sh = ensureSheet_(db_(), TO_SIGN.SHEET, TO_SIGN.HEADERS);
+      const last = sh.getRange(1, TS['Source'] + 1);
+      if (!last.getValue()) last.setValue('Source');   // the sheet was made before this column
+      appendTextRow_(sh, [id, me.email, new Date(), key, prefix, own ? '' : number, '', '', answers, source]);
     });
     // A reply is numbered under the letter that it answers (4.1), once it is in its history (recordReply).
     if (!itemId) try { assignSerials_(db_().getSheetByName(APP.SHEET)); } catch (e) { console.warn('Serial not saved yet: ' + e.message); }
@@ -105,7 +110,7 @@ function saveUnsigned_(me, payload, itemId) {
       set(2, d.title); set(3, d.category); set(4, d.referenceNumber); set(5, d.issueDate); set(6, d.description); set(19, d.addressedTo);
       const sh = db_().getSheetByName(TO_SIGN.SHEET);
       sh.getRange(waiting[id].row, TS['Number Prefix'] + 1, 1, 2).setNumberFormat('@').setValues([[prefix, own ? '' : number]]);
-      sh.getRange(waiting[id].row, TS['Answers'] + 1).setNumberFormat('@').setValue(answers);
+      sh.getRange(waiting[id].row, TS['Answers'] + 1, 1, 2).setNumberFormat('@').setValues([[answers, source]]);
     });
     const keep = {};
     (Array.isArray(payload.enclosures) ? payload.enclosures : []).forEach(function(x) { keep[String(x.id)] = clean_(x.title, 300); });
@@ -235,9 +240,9 @@ function uploadSignedLetter(payload) {
         writeDespatchRow_(entry);
       }
       set(7, name); set(8, signed.mime); set(9, fileId);
-      const cells = db_().getSheetByName(TO_SIGN.SHEET).getRange(now.row, TS['Signed At'] + 1, 1, 3);
-      cells.setNumberFormats([['yyyy-mm-dd hh:mm:ss', '@', '@']]);
-      cells.setValues([[new Date(), me.email, '']]);
+      const cells = db_().getSheetByName(TO_SIGN.SHEET).getRange(now.row, TS['Signed At'] + 1, 1, 4);
+      cells.setNumberFormats([['yyyy-mm-dd hh:mm:ss', '@', '@', '@']]);
+      cells.setValues([[new Date(), me.email, '', '']]);
       audit_(me.email, 'SIGNED_LETTER', id, (no || 'no number') + ' | ' + fileId);
     });
   } catch (e) {
@@ -371,6 +376,34 @@ function forgetUnsigned_(ids) {
   some.map(function(id) { return waiting[id].row; }).sort(down).forEach(function(row) { sh.deleteRow(row); });
   DESPATCH_BY_DOC_ = null;
 }
+
+/* ---------- Unsigned copies, for Administrators only (user, 27 Dec 2026) ---------- */
+
+/** The list "Unsigned copies": every letter and reply whose signed copy is awaited, latest first. */
+function unsignedCopiesForClient_(docs, me) {
+  if (!me.isAdmin) return [];
+  const all = unsignedLetters_();
+  const names = peopleNames_();
+  const time = function(id) { const t = toDate_(all[id].at); return t ? t.getTime() : 0; };
+  return Object.keys(all).filter(function(id) { return docs[id]; }).sort(function(a, b) { return time(b) - time(a); }).map(function(id) {
+    const d = docs[id];
+    return { docId: id, title: d.title, serial: String(d.serial || ''), to: d.addressedTo, dated: d.issueDate, writer: names[all[id].writer] || all[id].writer };
+  });
+}
+
+/** One of them to read: the letter made again from its words, marked on every page. It is kept nowhere. */
+function getUnsignedCopy(documentId) {
+  if (!letterUser_().isAdmin) throw new Error('Only an Administrator can open an unsigned copy.');
+  const letter = unsignedLetters_()[String(documentId || '')];
+  if (!letter) throw new Error('The signed copy of this letter is here now. Reload the page and press View.');
+  if (!letter.source) throw new Error('This letter was made before unsigned copies were kept. Its writer can press “Edit letter” in To do and print it again; then it opens here.');
+  const src = JSON.parse(letter.source);
+  const L = letterLayout_(src.p);
+  const fit = LETTER_FIT[Math.max(0, Math.min(LETTER_FIT.length - 1, Number(src.fit) || 0))];
+  const pdf = letterDocPdf_(letterDocx_(L.o, fit, UNSIGNED_MARK), 'Unsigned - ' + L.name).blob;
+  return { name: 'Unsigned ' + L.name + '.pdf', mimeType: 'application/pdf', data: Utilities.base64Encode(pdf.getBytes()), canSave: false };
+}
+const UNSIGNED_MARK = 'UNSIGNED COPY - NOT ISSUED';
 
 /** For "Upload signed letter" in To do: the letters this person wrote. */
 function toSignForClient_(docs, me) {
