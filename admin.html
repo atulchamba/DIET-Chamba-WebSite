@@ -3880,6 +3880,8 @@ document.addEventListener('DOMContentLoaded', function() {
   //         onKept(): the button that keeps this letter and starts another (not on a new letter) }.
   // Returns { drafted(), summary(), subject(), priority(), pdf(): Promise of the file,
   //           linkedChanged(docs) } and, for letterSteps, the answers. The dialog's own Send button sends the letter.
+  // Whom a new letter can be from: the two posts, and the person themselves ("From me"), who signs then.
+  const letterSenders = () => (data.aiSenders || []).concat(data.aiMe || []);
   function aiPanel(i, aiFiles, opts) {
     opts = opts || {};
     const fresh = !!opts.fresh;
@@ -3887,11 +3889,12 @@ document.addEventListener('DOMContentLoaded', function() {
     p.hidden = false;
     const kinds = fresh ? (data.newKinds || []) : (data.aiKinds || []);
     const blocks = data.blocks || [];
+    const senders = opts.steps ? letterSenders() : data.aiSenders || [];
     p.innerHTML = `<fieldset class="lt-box" style="border:1px solid var(--info-200);margin:0;background:var(--info-50)">
       <legend><strong>Tell the AI about the letter</strong></legend>
       <div class="lt-form">
         <label>What kind of letter *<select id="aiKind">${kinds.map(k => `<option>${e(k)}</option>`).join('')}</select></label>
-        <label>Letter from (letterhead and signature)<select id="aiSender">${(data.aiSenders || []).map(x => `<option>${e(x.name)}</option>`).join('')}</select></label>
+        <label>Letter from (letterhead and signature)<select id="aiSender">${senders.map(x => `<option>${e(x.name)}</option>`).join('')}</select></label>
         <label class="lt-full" id="aiToSender">To *<textarea id="aiTo" rows="2" maxlength="1500">${e(i.sender || '')}</textarea></label>
         <div class="lt-full" id="aiToField" hidden>
           <button type="button" class="btn secondary lt-pickbtn" id="aiWhoBtn">📋 Send to * <span class="lt-meta">(tap to choose)</span></button>
@@ -4013,10 +4016,10 @@ The Principal, GSSS Tissa"></textarea></label>
       $('aiAlso').value.split(/\n|;/).map(x => x.trim()).filter(Boolean).forEach(x => lines.push(x));
       return lines.join('\n');
     };
-    const senderOf = () => (data.aiSenders || []).find(x => x.name === $('aiSender').value);
+    const senderOf = () => senders.find(x => x.name === $('aiSender').value);
     // The signing officer's name and phone are remembered on this device, for each letterhead.
     const signerKey = () => 'ltSigner:' + $('aiSender').value;
-    const holder = () => { const some = (opts.steps && (senderOf() || {}).people) || []; return some.length === 1 ? some[0].name : ''; };
+    const holder = () => { if ((senderOf() || {}).officer) return senderOf().officer; const some = (opts.steps && (senderOf() || {}).people) || []; return some.length === 1 ? some[0].name : ''; };
     const fillSigner = () => {
       let v = {};
       try { v = JSON.parse(localStorage.getItem(signerKey()) || '{}'); } catch (err) { v = {}; }
@@ -4275,17 +4278,17 @@ The Principal, GSSS Tissa"></textarea></label>
     const dayName = iso => iso ? new Date(iso + 'T00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
     // The Principal or the DPO approves the letters in their name (user, 27 Dec 2026). The writer is
     // asked only when Staff has nobody, or several, with that post; an uploaded letter always asks.
-    const signers = () => ((data.aiSenders || []).find(x => !$('aiSender') || x.name === $('aiSender').value) || {}).people || [];
+    const signers = () => (letterSenders().find(x => !$('aiSender') || x.name === $('aiSender').value) || {}).people || [];
     const asksWho = () => way === 'upload' || signers().length !== 1;
     const approver = () => {
       const some = way === 'ai' ? signers() : [];
       return some.length ? some.map(p => ({ email: p.email, name: p.name, role: p.designation })) : o.reviewers;
     };
     const linkBox = $('ltLinkText').closest('.lt-full');
-    const prefix = () => ((data.aiSenders || []).find(x => x.name === $('aiSender').value) || {}).prefix || '';
+    const prefix = () => (letterSenders().find(x => x.name === $('aiSender').value) || {}).prefix || '';
 
     const postHolder = name => {
-      const some = ((data.aiSenders || []).find(x => x.name === name) || {}).people || [];
+      const some = (letterSenders().find(x => x.name === name) || {}).people || [];
       return some.length === 1 ? some[0].name + ' approves the letter' : '';
     };
 

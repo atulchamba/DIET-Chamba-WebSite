@@ -426,6 +426,7 @@ function getMyLetters_() {
     aiKinds: LETTERS.AI_KINDS,
     aiCopyTo: copyToOffices_(),           // one list for "Send to" and "Copy to" (sheet "Addressees")
     aiSenders: LETTERS.SENDERS.map(function(x) { return { name: x.name, prefix: x.prefix, signature: x.signature, people: signatories_(x.post) }; }),
+    aiMe: ownSender_(me.email),
     newKinds: LETTERS.NEW_KINDS,
     priorities: LETTERS.PRIORITIES,
     diaryModes: DIARY.MODES,
@@ -1937,6 +1938,22 @@ function signatories_(post) {
   return officeStaff_(OFFICE.DIET).filter(function(p) {
     return String(p.designation || '').split(/[\s-]*\bcum\b[\s-]*|[,&]/i).some(function(part) { return isHeadDesignation_(post, part); });
   }).map(function(p) { return { email: p.email, name: p.name, designation: p.designation }; });
+}
+
+/**
+ * "From me" in Write new letter (user, 27 Dec 2026): the person signs with their own name and
+ * designation from Staff, on DIET's letterhead (letterLayout_ uses it for a name that is no post),
+ * and the Principal approves. null for people outside the DIET office, for whom Staff has no name,
+ * and for the Principal and the DPO, whose own letters are the two posts.
+ */
+function ownSender_(email) {
+  const p = officePeople_().byEmail[email];
+  const posts = LETTERS.SENDERS.some(function(x) { return signatories_(x.post).some(function(s) { return s.email === email; }); });
+  if (!p || p.office !== OFFICE.DIET || p.name === p.email || posts) return null;
+  const clean = function(x) { return String(x || '').replace(/\s+/g, ' ').trim(); };
+  const name = clean(p.name), designation = clean(p.designation), diet = LETTERS.SENDERS[0];
+  return { name: 'From me (' + name + (designation ? ', ' + designation : '') + ')', officer: name, prefix: diet.prefix,
+    signature: diet.signature.replace('\nPrincipal\n', '\n' + (designation ? designation + '\n' : '')), people: signatories_(diet.post) };
 }
 
 /**

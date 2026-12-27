@@ -285,6 +285,19 @@ job('New letter: the Principal approves what is in their name', 'coord', ['creat
   must(!W.as('dpo@example.com', 'getMyLetters', []).items.some(x => x.docId === sent.id && x.canReview), 'It waits for the DPO too.');
   W.as('principal@example.com', 'reviewLetterAction', [item.id, 'close', '', '']);
 });
+job('New letter: from me, approved by the Principal', 'coord', ['createNewLetter'], async p => {
+  await writtenFrom(p, 'From me (Co Ordinator, ');
+  must(await p.inputValue('[data-of=aiSignName]') === 'Co Ordinator', 'The person is not the signing officer.');
+  must(/goes to Prin Cipal, Officiating Principal/.test(await p.innerText('#nlGoesTo')), 'It does not go to the Principal.');
+  await press(p, 'Send for review', WIN);
+  await p.waitForFunction(() => !document.querySelector('#ltDialog').open);
+  const sent = Object.values(W.run('documentsById_')).pop();
+  const words = W.run('letterSourceFor_', [sent.id]).p;
+  must(words.signerName === 'Co Ordinator' && /faithfully,\s+Lecturer[^\n]*\nDistrict Institute/.test(words.signature), 'The signature is not theirs: ' + words.signature);
+  must(W.as('principal@example.com', 'getMyLetters', []).items.some(x => x.docId === sent.id && x.canReview), 'It does not wait for the Principal.');
+  const has = who => !!W.as(who, 'getMyLetters', []).aiMe;
+  must(!has('principal@example.com') && !has('dpo@example.com') && !has('head@example.com') && !has('teacher@example.com') && !has('deo@example.com'), 'It is offered to the wrong people.');
+});
 job('New letter: written by the Principal, approved by them', 'principal', ['createNewLetter', 'reviewLetterAction'], async p => {
   await writtenFrom(p, 'Principal, DIET');
   must(/for you to approve/.test(await p.innerText('#nlGoesTo')), 'It does not say that they approve it themselves.');
