@@ -33,21 +33,22 @@ function toSignRows_() {
   return sh && sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, TO_SIGN.HEADERS.length).getValues() : [];
 }
 
-/** True for a letter "From me" that was recorded here, signed or not: it never gets a number. */
+/** True for a letter "From me" or of a block office that was recorded here, signed or not: DIET never numbers it. */
 function ownToSign_(id) {
-  return toSignRows_().some(function(r) { return String(r[TS['Document ID']]) === String(id) && !r[TS['Number Prefix']]; });
+  return toSignRows_().some(function(r) { return String(r[TS['Document ID']]) === String(id) && (!r[TS['Number Prefix']] || isBlockPrefix_(r)); });
 }
 
 /**
  * The letters whose signed copy is not here yet: { docId: { row, writer, key, prefix, number, own, file } }. own: no number.
  * file: { id, name, mime } of a letter that was not written here ("Upload my own letter"), else null.
  */
+function isBlockPrefix_(r) { return /^BPO:/.test(String(r[TS['Number Prefix']])); }   // a block office numbers its letters itself
 function unsignedLetters_() {
   const out = {};
   toSignRows_().forEach(function(r, i) {
     if (!r[TS['Document ID']] || r[TS['Signed At']]) return;
     out[String(r[TS['Document ID']])] = { row: i + 2, writer: normaliseEmail_(r[TS['Writer']]), key: String(r[TS['Key']] || ''),
-      prefix: String(r[TS['Number Prefix']] || ''), number: String(r[TS['Typed Number']] || ''), own: !r[TS['Number Prefix']],
+      prefix: isBlockPrefix_(r) ? '' : String(r[TS['Number Prefix']] || ''), number: String(r[TS['Typed Number']] || ''), own: !r[TS['Number Prefix']],
       at: r[TS['Recorded At']], source: String(r[TS['Source']] || ''), answers: String(r[TS['Answers']] || ''), reply: !!r[TS['Item ID']], file: ownFile_(r[TS['Source']]) };
   });
   return out;
@@ -76,9 +77,11 @@ function saveUnsigned_(me, payload, itemId) {
   const p = JSON.parse(source).p;
   const own = OWN_LETTER.test(String(p.sender));
   if (own && p.sender !== (ownSender_(me.email) || {}).name) throw new Error('A letter “From me” can only be recorded by the person who wrote it.');
-  const prefix = own ? '' : (LETTERS.SENDERS.find(function(x) { return x.name === p.sender; }) || LETTERS.SENDERS[0]).prefix;
+  if (!own) checkSender_(me, p.sender);
+  const sender = own ? null : senderNamed_(p.sender) || LETTERS.SENDERS[0];
+  const prefix = own ? '' : sender.prefix;
   return Object.assign(putUnsigned_(me, payload, itemId, { kind: p.kind, subject: p.subject, dated: p.dated, priority: p.priority,
-    number: own ? '' : clean_(p.referenceNumber, 100), prefix: prefix, source: function() { return source; } }), { own: own });
+    number: own ? '' : clean_(p.referenceNumber, 100), prefix: prefix, office: sender && sender.block ? sender.office : '', source: function() { return source; } }), { own: own });
 }
 
 /** The letter of this person that waits under this key: its document's id, or ''. */
@@ -89,7 +92,7 @@ function unsignedByKey_(me, key) {
 
 /**
  * The record itself, for both kinds of letters. x: { kind, subject, dated 'yyyy-mm-dd', priority, number, prefix ('': no
- * line in the despatch register), source() (what the column Source gets) }. Returns { id, again }.
+ * line in the despatch register), office ('BPO:<block>': a letter of that office), source() (what the column Source gets) }. Returns { id, again }.
  */
 function putUnsigned_(me, payload, itemId, x) {
   const key = clean_(payload.key, 60);
@@ -121,7 +124,7 @@ function putUnsigned_(me, payload, itemId, x) {
       const sh = ensureSheet_(db_(), TO_SIGN.SHEET, TO_SIGN.HEADERS);
       const heads = sh.getRange(1, 1, 1, TO_SIGN.HEADERS.length);
       if (!heads.getValues()[0][TO_SIGN.HEADERS.length - 1]) heads.setValues([TO_SIGN.HEADERS]);   // made before the last columns
-      appendTextRow_(sh, [id, me.email, new Date(), key, prefix, number, '', '', answers, source, String(itemId || '')]);
+      appendTextRow_(sh, [id, me.email, new Date(), key, x.office || prefix, number, '', '', answers, source, String(itemId || '')]);
     });
     // A reply is numbered under the letter that it answers (4.1), once it is in its history (recordReply).
     if (!itemId) try { assignSerials_(db_().getSheetByName(APP.SHEET)); } catch (e) { console.warn('Serial not saved yet: ' + e.message); }
@@ -132,7 +135,7 @@ function putUnsigned_(me, payload, itemId, x) {
       const set = documentCellSetter_(found);
       set(2, d.title); set(3, d.category); set(4, d.referenceNumber); set(5, d.issueDate); set(6, d.description); set(19, d.addressedTo);
       const sh = db_().getSheetByName(TO_SIGN.SHEET);
-      sh.getRange(waiting[id].row, TS['Number Prefix'] + 1, 1, 2).setNumberFormat('@').setValues([[prefix, number]]);
+      sh.getRange(waiting[id].row, TS['Number Prefix'] + 1, 1, 2).setNumberFormat('@').setValues([[x.office || prefix, number]]);
       sh.getRange(waiting[id].row, TS['Answers'] + 1, 1, 2).setNumberFormat('@').setValues([[answers, source]]);
     });
     const keep = {};

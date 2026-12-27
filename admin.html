@@ -779,6 +779,8 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
 .ls-again{border-color:var(--warning-200);background:var(--warning-50)}
 .ls-wait{margin-top:var(--s-4);white-space:pre-line}
 .ls-more{margin-top:var(--s-4)}
+.lh-pic{display:block;width:100%;height:auto;border:1px solid var(--n-200)}
+.lh-mail{margin:var(--s-1) 0 var(--s-3);text-align:center;color:var(--n-600);overflow-wrap:anywhere}
 .ls-more summary{padding:var(--s-2) 0;cursor:pointer;font-weight:600}
 .ls-two{display:grid;grid-template-columns:1fr 1fr;gap:var(--s-3)}
 .ls-two button{min-height:46px;border:1px solid var(--n-300);border-radius:var(--r-lg);background:var(--n-0);color:var(--n-900);font:inherit;font-weight:600;cursor:pointer}
@@ -3479,7 +3481,7 @@ document.addEventListener('DOMContentLoaded', function() {
         <label class="lt-full">Signed letter (scan or photo) *<input id="ltSignFile" type="file" required accept="${FILE_ACCEPT}"></label>
         ${d.upload ? numberFields('', d.datedIso) : d.own ? '' : `<label>Despatch no. *${d.prefix ? ` <span class="lt-meta">(after ${e(d.prefix)})</span>` : ''}<input id="ltSignNo" required maxlength="60" value="${e(d.number)}"></label>
         <label>Date of issue *<input id="ltSignDay" type="date" required max="${today()}" value="${e(d.datedIso && d.datedIso <= today() ? d.datedIso : today())}"></label>`}
-        <p class="lt-full lt-meta" style="margin:0">After this the signed letter can be opened on the website${d.own || d.upload ? '' : ', and its number goes in the despatch register'}. It stays private until its privacy is changed.</p>
+        <p class="lt-full lt-meta" style="margin:0">After this the signed letter can be opened on the website${d.own || d.upload || !d.prefix ? '' : ', and its number goes in the despatch register'}. It stays private until its privacy is changed.</p>
         ${goesHtml(d.goes)}
         <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltSignBtn">Upload</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div>
       </form><p id="ltDlgMsg" class="lt-msg"></p>`);
@@ -4180,7 +4182,7 @@ document.addEventListener('DOMContentLoaded', function() {
     p.hidden = false;
     const kinds = fresh ? (data.newKinds || []) : opts.steps ? (data.kinds || []) : (data.aiKinds || []);
     const blocks = data.blocks || [];
-    const senders = !opts.steps ? data.aiSenders || [] : i.isSchool ? [data.aiMe] : letterSenders();
+    const senders = !opts.steps ? data.aiSenders || [] : letterSenders();
     p.innerHTML = `<fieldset class="lt-box" style="border:1px solid var(--info-200);margin:0;background:var(--info-50)">
       <legend><strong>Tell the AI about the letter</strong></legend>
       <div class="lt-form">
@@ -4330,7 +4332,7 @@ The Principal, GSSS Tissa"></textarea></label>
     ['aiSignName', 'aiSignPhone'].forEach(id => $(id).addEventListener('input', saveSigner));   // “Write it again” keeps them
     $('aiSender').addEventListener('change', () => {
       const snd = senderOf();
-      if (snd && !$('aiDraft').hidden) { $('aiSign').value = snd.signature; $('aiPrefix').textContent = '(' + snd.prefix + '…)'; fillSigner(); }
+      if (snd && !$('aiDraft').hidden) { $('aiSign').value = snd.signature; $('aiPrefix').textContent = snd.prefix ? '(' + snd.prefix + '…)' : ''; fillSigner(); }
     });
     $('aiKind').addEventListener('change', field);
     $('aiAllBlocks').addEventListener('change', () => { $('aiBlocks').hidden = $('aiAllBlocks').checked; });
@@ -4372,7 +4374,7 @@ The Principal, GSSS Tissa"></textarea></label>
         $('aiEncl').value = enclosureLines().join('\n');
         const snd = senderOf();
         $('aiSign').value = d.signature || (snd ? snd.signature : '');
-        $('aiPrefix').textContent = snd ? '(' + snd.prefix + '…)' : '';
+        $('aiPrefix').textContent = snd && snd.prefix ? '(' + snd.prefix + '…)' : '';
         fillSigner();
         putRef();
         if (opts.onDraft) opts.onDraft();
@@ -4409,7 +4411,7 @@ The Principal, GSSS Tissa"></textarea></label>
     };
     const makePdf = (busyBtn, done, failed) => {
       const payload = pdfPayload();
-      const key = JSON.stringify(payload);
+      const key = JSON.stringify(payload) + letterheads;
       if (busyBtn) busyBtn.disabled = true;
       aiMsg('Making the PDF… (fitting it to the pages can take up to half a minute)', true);
       // Closed and pressed again while it is being made: the same PDF is waited for.
@@ -4559,6 +4561,77 @@ The Principal, GSSS Tissa"></textarea></label>
   const KIND_HINTS = { 'Letter to an office': ['🏢', 'For example the Directorate or the Deputy Commissioner'],
     'Letter to block / school officials': ['🏫', 'BEEOs, BPOs, DEOs, principals, heads'],
     'Request for information / data': ['📊', 'You need figures or a report by a date'] };
+
+  // The letterhead of a block project office (Letterhead.gs): anybody of the office sees it, the officer can put
+  // their logo on it or upload their own in its place (user, 27 Dec 2026).
+  let letterheads = 0;   // counts the changes: a PDF made before one is not used again
+  function letterheadBox() {
+    const can = letterSenders().some(x => x.canChange);
+    const d = document.createElement('details');
+    d.className = 'ls-more';
+    d.innerHTML = `<summary>${can ? 'See the letterhead, or upload your own' : 'See the letterhead of the block office'}</summary><p class="lt-meta" role="status">Loading…</p><div class="lh-box"></div>`;
+    const box = d.querySelector('.lh-box'), msg = d.querySelector('[role=status]');
+    const say = (t, bad) => { msg.textContent = t; msg.className = bad ? 'lt-msg bad' : 'lt-meta'; };
+    let now = null, busy = false;
+    const show = res => {
+      now = res; busy = false;
+      say(!res.own ? 'This letterhead without a logo is used until you upload your own.' : res.logo ? 'The letterhead with your logo.' : 'Your own letterhead.');
+      box.innerHTML = `<img class="lh-pic" alt="The letterhead" src="data:image/png;base64,${res.data}">
+        ${res.email ? `<p class="lh-mail">E-mail: ${e(res.email)}</p>` : ''}
+        ${can ? `<div class="lt-acts"><button type="button" class="btn secondary" data-lh="own">Upload my own letterhead</button>
+          <button type="button" class="btn secondary" data-lh="logo">${res.logo ? 'Change the logo' : 'Add my logo to this design'}</button>
+          ${res.own ? '<button type="button" class="btn secondary" data-lh="back">Use the design without logo</button>' : ''}</div>
+          <p class="lt-meta">Your own letterhead: a photo or picture (JPG or PNG) of the heading only, cut out from the page.</p>
+          <input type="file" accept="image/png,image/jpeg,image/webp" hidden>` : ''}`;
+    };
+    const failed = err => { busy = false; say(errText(err), true); };
+    d.addEventListener('toggle', () => {
+      if (!d.open || now || busy) return;
+      busy = true;
+      staffRun().withSuccessHandler(show).withFailureHandler(failed).getOfficeLetterhead();
+    });
+    let logo = false;
+    box.addEventListener('click', ev => {
+      const b = ev.target.closest('[data-lh]');
+      if (!b || busy) return;
+      if (b.dataset.lh !== 'back') { logo = b.dataset.lh === 'logo'; box.querySelector('input').click(); return; }
+      busy = true; say('Changing…');
+      staffRun().withSuccessHandler(res => { letterheads++; show(res); }).withFailureHandler(failed).removeOfficeLetterhead();
+    });
+    box.addEventListener('change', async ev => {
+      const file = ev.target.files[0];
+      if (!file || busy) return;
+      busy = true; say('Uploading…');
+      try {
+        const data64 = await letterheadPicture(file, logo ? now.blank || now.data : '');
+        staffRun().withSuccessHandler(res => { letterheads++; show(res); }).withFailureHandler(failed).saveOfficeLetterhead({ data: data64, logo: logo });
+      } catch (err) { failed(err); }
+      ev.target.value = '';
+    });
+    return d;
+  }
+  // The picture as a PNG on white. under: the design (PNG) that a logo is put on, at its left; '' for a whole letterhead.
+  async function letterheadPicture(file, under) {
+    const open = x => createImageBitmap(x, { imageOrientation: 'from-image' }).catch(() => { throw new Error('This picture could not be opened. Please choose a JPG or PNG picture.'); });
+    const pic = await open(file);
+    if (!under && pic.width < 700) throw new Error('This picture is too small and would print unclear. Choose one that is at least 700 dots wide.');
+    if (!under && (pic.height > pic.width * 0.4 || pic.height < pic.width * 0.05)) throw new Error('Choose a picture of the heading only, not of the whole page: it must be much wider than it is high.');
+    const base = under ? await open(new Blob([Uint8Array.from(atob(under), c => c.charCodeAt(0))], { type: 'image/png' })) : pic;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.min(1800, base.width);
+    canvas.height = Math.round(base.height * canvas.width / base.width);
+    const g = canvas.getContext('2d');
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, canvas.width, canvas.height);
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(base, 0, 0, canvas.width, canvas.height);
+    if (under) {   // the free place between the coloured corner and the words of the design, which is 1400 wide
+      const k = canvas.width / 1400, s = Math.min(130 / pic.width, 130 / pic.height);
+      g.drawImage(pic, (290 - pic.width * s / 2) * k, (130 - pic.height * s / 2) * k, pic.width * s * k, pic.height * s * k);
+    }
+    return canvas.toDataURL('image/png').split(',')[1];
+  }
+
   function letterSteps(o) {
     const LAST_FROM = 'ltLastFrom';
     const body = $('nlBody'), fields = $('nlFields');
@@ -4574,7 +4647,7 @@ The Principal, GSSS Tissa"></textarea></label>
     const given = {};       // questions answered by a tap
 
     const order = () => reply ? ['way'].concat(reply.overdue ? ['late'] : [],
-      { ai: (reply.isSchool ? [] : ['from']).concat('to', 'copy', 'original', 'attach', 'say', 'check'), upload: ['file', 'about', 'attach', 'done'], none: ['report', 'attach', 'done'] }[way || ways[0]])
+      { ai: ['from', 'to', 'copy', 'original', 'attach', 'say', 'check'], upload: ['file', 'about', 'attach', 'done'], none: ['report', 'attach', 'done'] }[way || ways[0]])
       : (data.canUseAi ? ['way'] : []).concat(way === 'upload' ? ['file', 'kind', 'about', 'attach', 'signed']
       : ['from', 'to', 'copy', 'attach', 'say', 'check']);
     const go = step => { at = step; dlgMsg('', true); draw(); $('ltDialog').scrollTop = 0; body.querySelector('h3').focus({ preventScroll: true }); };
@@ -4684,6 +4757,7 @@ The Principal, GSSS Tissa"></textarea></label>
             try { localStorage.setItem(LAST_FROM, x.value); } catch (err) {}
             next();
           } })));
+        if (letterSenders().some(x => x.block)) body.appendChild(letterheadBox());
       },
       to() {
         const n = (data.blocks || []).length;
@@ -4750,7 +4824,7 @@ The Principal, GSSS Tissa"></textarea></label>
           ['aiRef', 'Despatch no.', 'maxlength="100" placeholder="Given at issue"', prefix()]], [['aiDated', 'Date', 'type="date"'], ['aiPrio', 'Priority'], ['to', 'To', o.ai().whoText()]],
             [['say', 'Your words', words.length > 60 ? words.slice(0, 58) + '…' : words], ['aiSignName', 'Signing officer', 'maxlength="100" placeholder="Not printed"'],
               ['aiSignPhone', 'Phone', 'maxlength="60" inputmode="tel" placeholder="Not printed"'], ['attach', 'Attachments', attachText()], ['copy', 'Copy to', o.ai().copyText() || 'None']], reply ? [['original', 'Copy of original', $('aiEnclose').checked ? 'Goes with the reply' : 'No']] : [], reply && reply.overdue ? [['late', 'Why late', $('ltDelay').value.trim()]] : [])
-          .map(a => !/^ai/.test(a[0]) ? `<div><span>${a[1]}</span><strong>${e(a[2])}</strong>${order().includes(a[0]) ? `<button type="button" data-change="${a[0]}" aria-label="Change: ${a[1]}">Change</button>` : ''}</div>`
+          .map(a => !/^ai/.test(a[0]) ? `<div><span>${a[1]}</span><strong>${e(a[2])}</strong><button type="button" data-change="${a[0]}" aria-label="Change: ${a[1]}">Change</button></div>`
             : `<label><span>${a[1]}</span><span>${a[3] ? `<small>${e(a[3])}</small>` : ''}${a[0] === 'aiPrio' ? `<select data-of="aiPrio">${$('aiPrio').innerHTML}</select>`
               : `<input data-of="${a[0]}" ${a[2]}>`}</span></label>`).join('') + '</div>');
         // These are typed in the list itself (user, 27 Dec 2026); the letter's own fields follow them.
@@ -5090,8 +5164,9 @@ The Principal, GSSS Tissa"></textarea></label>
   // is approved; no email goes to them from here (user, 27 Dec 2026).
   // old: a reply that waits for its signed copy, to be edited (getUnsignedLetter).
   function replySteps(i, done, old) {
-    // A block office or school has no letterhead here: its people write in their own name (user, 27 Dec 2026).
-    const ways = (data.canUseAi && (!i.isSchool || data.aiMe) ? ['ai'] : []).concat(['upload', 'none']);
+    // A block project office has its own letterhead (user, 27 Dec 2026); a BEEO's office or a school has none here.
+    const forBlock = (data.aiSenders || []).some(x => x.block) && (!i.charge || /^BPO office/.test(i.charge));
+    const ways = (data.canUseAi && (!i.isSchool || forBlock) ? ['ai'] : []).concat(['upload', 'none']);
     const notes = (i.status === 'Returned' && i.reviewComment ? `<p class="ls-again"><strong>Returned:</strong> ${e(i.reviewComment)}</p>` : '') +
       (i.unassigns ? `<p class="ls-again">This letter is with <strong>${e(i.unassigns)}</strong>. When you send, print or download your reply, it is unassigned from them, and they are told by email.</p>` : '') +
       (i.staysWith ? `<p class="ls-again">This letter stays with <strong>${e(i.staysWith)}</strong>${isSchoolHead() ? '' : ': the action is already reported and waits for review, or someone else assigned it'}.</p>` : '');
