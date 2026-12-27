@@ -484,7 +484,7 @@ const UploadForm = (function() {
         .withSuccessHandler(res => { notes.push(res.message); next(); })
         .withFailureHandler(err => { notes.push(f.name + ': ' + (err && err.message ? err.message : err)); next(); })
         .addEnclosure({ parentId: parentId, data: reader.result.split(',')[1], fileName: f.name,
-          mimeType: f.type || mimeFromName(f.name), title: f.name.replace(/\.[^.]+$/, '') });
+          mimeType: f.type || mimeFromName(f.name), title: f.name.replace(/\.[^.]+$/, ''), more: list.length > 0 });
       reader.onerror = () => { notes.push(f.name + ': could not be read.'); next(); };
       reader.readAsDataURL(f);
     };

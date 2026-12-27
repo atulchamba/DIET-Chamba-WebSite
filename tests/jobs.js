@@ -362,6 +362,54 @@ job('Add an enclosure', 'owner dpo', ['addEnclosure'], async p => {
   const [files] = await Promise.all([p.waitForEvent('filechooser'), press(p, /Add enclosure/)]);
   await files.setFiles(LETTER);
 });
+job('A missing enclosure is asked from whoever uploaded the letter', 'uploader dpo', ['addEnclosure'], async (p, c, who) => {
+  const [title, id] = who === 'dpo' ? ['DPO private letter', W.ids.dpop] : ['Uploader sends a draft', W.ids.up];
+  const mine = e => W.as(e + '@example.com', 'getMyLetters', []);
+  W.as('owner@example.com', 'assignLetter', [{ documentId: id, coordinator: 'Co Ordinator', dueDate: W.d(3), note: 'Private words' }]);
+  const item = () => mine('coord').items.find(i => i.docId === id);
+  const sent = W.mails.length;
+  W.as('coord@example.com', 'reportReceiptProblem', [item().id, 'Enclosure missing', 'Annexure B is not attached.']);
+  const mails = W.mails.slice(sent);
+  must(mails.some(m => m.to === who + '@example.com' && /add the missing enclosure/.test(m.subject)), 'No email to the uploader: ' + mails.map(m => m.to));
+  must(mails.some(m => m.to === 'owner@example.com'), 'Whoever assigned the letter is not told.');
+  must(!JSON.stringify(mine(who).owed).includes('Private words'), 'The uploader reads the notes of others.');
+  must(!mine('staff').owed.length, 'Someone else is asked for the enclosure.');
+  // It stays after the action is reported and returned.
+  W.as('coord@example.com', 'submitLetterAction', [{ itemId: item().id, note: 'Done in part', noFile: true }]);
+  must(item().missing, 'It ends when the action is reported.');
+  W.as('owner@example.com', 'reviewLetterAction', [item().id, 'return', 'More', '']);
+  await p.reload();
+  await documents(p);
+  const there = await card(p, title);
+  must(/please upload it/.test(await there.innerText()), 'The document does not say that its enclosure is missing.');
+  await press(p, /^To do \([1-9]/);
+  const one = p.locator('#ltList article', { has: p.locator('h3', { hasText: title }) });
+  must(/Annexure B is not attached/.test(await one.innerText()), 'To do does not say what is missing.');
+  const before = W.mails.length;
+  const [files] = await Promise.all([p.waitForEvent('filechooser'), one.locator('button', { hasText: 'Add enclosure' }).click()]);
+  await files.setFiles([LETTER, LETTER]);
+  await one.waitFor({ state: 'detached' });
+  must(!item().missing && !item().receiptIssue, 'The letter still misses its enclosure.');
+  must(item().enclosures.length === 2, 'Enclosures: ' + item().enclosures.length);
+  must(W.mails.slice(before).filter(m => m.to === 'coord@example.com' && /^\S+ \S+ Enclosure added/.test(m.subject)).length === 1, 'The coordinator is not told once.');
+  const file = item().enclosures[0].url.match(/\/d\/([\w-]+)/)[1];
+  must(W.canOpen(file, 'coord@example.com'), 'The coordinator cannot open the enclosure.');
+});
+job('A missing enclosure: when the uploader cannot add it, and when the letter is closed', 'owner', [], async () => {
+  const items = e => W.as(e + '@example.com', 'getMyLetters', []).items;
+  const item = () => items('coord').find(i => i.docId === W.ids.up);
+  W.as('owner@example.com', 'assignLetter', [{ documentId: W.ids.up, coordinator: 'Co Ordinator', dueDate: W.d(3), note: '' }]);
+  W.as('coord@example.com', 'reportReceiptProblem', [item().id, 'Enclosure missing', '']);
+  must(item().missing.to === 'uploader@example.com', 'Asked from ' + item().missing.to);
+  W.as('owner@example.com', 'removePerson', ['uploader@example.com']);
+  must(item().missing.to === 'owner@example.com', 'After the uploader has left it is asked from ' + item().missing.to);
+  let no = '';
+  try { W.as('staff@example.com', 'addEnclosure', [{ parentId: W.ids.up, data: 'eA==', fileName: 'a.pdf' }]); } catch (e) { no = e.message; }
+  must(/Only the person/.test(no), 'Someone else may add an enclosure.');
+  W.as('coord@example.com', 'submitLetterAction', [{ itemId: item().id, note: 'Done', noFile: true }]);
+  W.as('owner@example.com', 'reviewLetterAction', [item().id, 'close', '', '']);
+  must(!item().missing && !item().receiptIssue, 'A closed letter still asks for its enclosure.');
+});
 job('Add a person', 'owner', ['addPerson'], async p => {
   await menu(p, 'Staff');
   await p.locator('input[placeholder*="Ramesh"]:visible').first().fill('New Person');
@@ -369,7 +417,7 @@ job('Add a person', 'owner', ['addPerson'], async p => {
   await press(p, /^Add/);
 });
 // Edit has every option of the upload form (user, 27 Dec 2026).
-const EDIT_JOBS = { dpo: 'DPO office letter', head: 'School notice for all', uploader: 'Uploader sends a draft' };
+const EDIT_JOBS = { dpo: 'DPO private letter', head: 'School notice for all', uploader: 'Uploader sends a draft' };
 const openEdit = async (p, who) => {
   await (await card(p, EDIT_JOBS[who] || 'Draft of a publisher')).getByRole('button', { name: /^Edit/ }).first().click();
   await p.locator('#editDialog[open]').waitFor();
@@ -416,8 +464,15 @@ job('Edit: publish, choose who sees it, send on, enclose and ask for a category'
   must(W.rows('Category Requests').some(r => r['Document ID'] === id), 'The category was not asked for.');
   must(W.mails.length > mails, 'No email.');
 });
+job('A letter with a reply keeps its file', 'owner publisher dpo', [], async (p, c, who) => {
+  await (await card(p, who === 'dpo' ? 'DPO office letter' : 'Private to DIET staff')).getByRole('button', { name: /^Edit/ }).first().click();
+  await p.locator('#editDialog[open]').waitFor();
+  must(!(await p.locator('#editFile').isVisible()), 'Replace file is still offered.');
+  must(/A reply to this letter has already been written/.test(await p.innerText('#editFileNote')), 'Edit does not say why.');
+  must(await p.locator('#editTitle').isEditable(), 'The other details cannot be changed.');
+});
 job('Replace the file of a document', 'owner dpo head uploader', ['updateDocumentMetadata', 'openDocument'], async (p, c, who) => {
-  const id = { dpo: W.ids.dpo, head: W.ids.school, uploader: W.ids.up }[who] || W.ids.draft;
+  const id = { dpo: W.ids.dpop, head: W.ids.school, uploader: W.ids.up }[who] || W.ids.draft;
   const before = row(id);
   await openEdit(p, who);
   await p.locator('#editFile').setInputFiles({ name: 'right scan.pdf', mimeType: 'application/pdf', buffer: require('fs').readFileSync(LETTER) });

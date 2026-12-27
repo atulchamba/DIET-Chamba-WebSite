@@ -411,7 +411,9 @@ function getMyLetters_() {
     return me.isManager || normaliseEmail_(r[LC['Assignee Email']]) === me.email || normaliseEmail_(r[LC['Assigned By']]) === me.email;
   };
   const looks = !me.isManager && isHeadOf_(me.email, OFFICE.DIET);   // the DPO: Registers and reports, for looking only
-  const items = readLetterItems_().map(function(x) { return x.r; }).filter(function(r) { return isMine(r) || (looks && !isSchoolItem_(r)); });
+  const rows = readLetterItems_().map(function(x) { return x.r; });
+  const listed = function(r) { return isMine(r) || (looks && !isSchoolItem_(r)); };
+  const items = rows.filter(listed);
   const look = looks ? lookOnly_(me, docs) : null;
   const registers = me.isManager || looks || isDiaryClerk_(me.email);
   const register = registers ? despatchRegisterForClient_(docs, me) : [];
@@ -443,6 +445,11 @@ function getMyLetters_() {
       const item = itemForClient_(r, docs, me);
       return isMine(r) ? item : Object.assign(look(item), { canAct: false, canReview: false, canRemark: false, canReassign: false });
     }),
+    // Letters of others that wait for an enclosure from this person, who uploaded them (Diary.gs):
+    // without what others wrote and did on them.
+    owed: rows.filter(function(r) { return !listed(r) && missesEnclosure_(r); }).map(function(r) { return itemForClient_(r, docs, me); })
+      .filter(function(i) { return i.missing && i.missing.to === me.email; })
+      .map(function(i) { return Object.assign(i, { note: '', reviewComment: '', letters: [], despatch: [], history: [] }); }),
     assign: assignForClient_(me),         // Assign / Reassign / Reply from the document lists (Assign.gs)
     coordinators: me.isManager ? getCoordinators_().filter(function(c) { return c.email; })
       .map(function(c) { return { name: c.name, designation: c.designation }; }) : [],
@@ -518,7 +525,8 @@ function itemForClient_(r, docs, me) {
     sender: doc.sender || '',
     priority: letterPriority_(r[LC['Priority']]),
     diary: String(r[LC['Assignee Type']]) === LETTERS.NEW_LETTER_TYPE ? null : diaryForDoc_(r[LC['Document ID']]),
-    receiptIssue: String(r[LC['Receipt Issue']] || ''),
+    receiptIssue: isDoneStatus_(r[LC['Status']]) ? '' : String(r[LC['Receipt Issue']] || ''),
+    missing: enclosureAsk_(r, docs),   // the enclosure asked for, and from whom
     uploadedBy: doc.uploadedBy === 'Drive inbox' ? 'Drive inbox' : (doc.uploadedByName || ''),
     uploaderEmail: doc.uploadedBy === 'Drive inbox' ? '' : (doc.uploadedBy || ''),
     uploadedAt: doc.uploadedAt || '',
@@ -824,7 +832,8 @@ function submitLetterAction(payload) {
     fresh[LC['Reply Document ID']] = splitIds_(fresh[LC['Reply Document ID']]).concat(ids).join(', ');
     fresh[LC['Action At']] = new Date();
     fresh[LC['Status']] = LETTERS.WAITING_REVIEW;
-    fresh[LC['Receipt Issue']] = '';   // problems found on receipt end with the action
+    // Problems found on receipt end with the action; a missing enclosure is wanted until the letter is closed.
+    fresh[LC['Receipt Issue']] = receiptIssues_(fresh[LC['Receipt Issue']], true);
     addHistory_(fresh, me.email, 'Action taken', note, ids, linkedIds, { orders: orders, delay: delay });
     writeLetterItem_(sh, found.row, fresh);
     audit_(me.email, 'LETTER_ACTION_TAKEN', String(r[LC['ID']]), clean_(note, 200));
@@ -1791,8 +1800,9 @@ function attachEnclosures_(list, docs, canSee, viewerEmail) {
 /**
  * Adds a file that came with a letter (an annexure, list or sheet) as its enclosure. It gets the
  * letter's visibility, category and audience, and the number 12-A, 12-B ... under the letter.
- * payload: { parentId, data (base64), fileName, mimeType, title (optional) }.
- * Publishers and Administrators may add to any letter; others only to a letter they uploaded.
+ * payload: { parentId, data (base64), fileName, mimeType, title (optional), more (true: another file follows) }.
+ * Publishers and Administrators may add to any letter; others only to a letter they uploaded, or
+ * one whose missing enclosure was asked from them.
  */
 function addEnclosure(payload) {
   const me = letterUser_();
@@ -1801,7 +1811,8 @@ function addEnclosure(payload) {
   const parent = docs[String(payload.parentId || '')];
   if (!parent) throw new Error('That letter no longer exists. Reload the page.');
   if (parent.enclosureOf) throw new Error('This is an enclosure itself. Add the file to the letter it came with.');
-  if (!(me.isManager || normaliseEmail_(parent.uploadedBy) === me.email || isHeadOf_(me.email, parent.office))) {
+  if (!(me.isManager || normaliseEmail_(parent.uploadedBy) === me.email || isHeadOf_(me.email, parent.office) ||
+    readLetterItems_().some(function(x) { const ask = String(x.r[LC['Document ID']]) === parent.id && enclosureAsk_(x.r, docs); return ask && ask.to === me.email; }))) {
     throw new Error('Only the person who uploaded this letter, its Office Head, a Publisher or an Administrator can add enclosures to it.');
   }
   if (!payload.data) throw new Error('Choose the file of the enclosure.');
@@ -1816,18 +1827,20 @@ function addEnclosure(payload) {
     audience: parent.audience, enclosureOf: parent.id, office: parent.office, officeTo: parent.officeTo,
     fromMs: parent.fromMs, untilMs: parent.untilMs
   });
-  let no = '';
+  let no = '', nos = [];
   try {
     const sh = db_().getSheetByName(APP.SHEET);
     const rows = assignSerials_(sh) || [];
+    nos = rows.filter(function(r) { return String(r[ENCLOSURE_COL - 1] || '') === parent.id; }).map(function(r) { return String(r[SERIAL_COL - 1]); });
     const row = rows.find(function(r) { return String(r[0]) === saved.id; });
     no = row ? String(row[SERIAL_COL - 1]) : '';
   } catch (e) { console.warn('Enclosure number not saved yet: ' + e.message); }
   let warning = '';
   if (isStaffOnly_(parent.visibility) && parent.status === 'Published') warning = trySyncMembersIndex_() || '';
   audit_(me.email, 'ADD_ENCLOSURE', saved.id, parent.id + ' | ' + title);
+  const told = payload.more === true ? '' : enclosureCame_(me, parent, nos);   // after the last file of several
   return { id: saved.id, no: no, message: 'Enclosure added' + (no ? ' as No. ' + no : '') + ' to "' + parent.title +
-    '". It has the letter\'s visibility (' + parent.visibility + ', ' + parent.status + ').' + warning };
+    '". It has the letter\'s visibility (' + parent.visibility + ', ' + parent.status + ').' + told + warning };
 }
 
 /** True when this person may see the document (and so attach it by its number). */

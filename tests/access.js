@@ -74,15 +74,23 @@ refused('the AI reads a document for someone who may not edit it', () => W.as('h
 const waits = Object.values(W.run('documentsById_')).find(d => d.title === 'New letter by coordinator');
 refused('the file of a letter that waits for approval is replaced', () => change('owner@example.com', waits.id, { file: again }));
 refused('a letter that waits for approval is published with Edit', () => change('owner@example.com', waits.id, { publishing: { visibility: 'All users', status: 'Published' } }));
-const wrong = doc(I.priv).fileId;
-change('owner@example.com', I.priv, { file: again });
-if (doc(I.priv).fileId === wrong) faults.push('The file was not replaced.');
+// A letter with a reply keeps its file, for everyone, and so do its enclosures.
+const annex = Object.values(W.run('documentsById_')).find(d => d.enclosureOf === I.priv);
+refused('an Administrator replaces the file of a letter that has a reply', () => change('owner@example.com', I.priv, { file: again }));
+refused('an Administrator replaces an enclosure of a letter that has a reply', () => change('owner@example.com', annex.id, { file: again }));
+refused('the DPO replaces the file of a letter whose reply is closed', () => change('dpo@example.com', I.dpo, { file: again }));
+change('dpo@example.com', I.dpo, { description: 'Other details can still be changed' });
+if (doc(I.dpo).description !== 'Other details can still be changed') faults.push('The details of a letter with a reply cannot be changed.');
+W.as('owner@example.com', 'updateDocumentStatus', [I.long, 'Private', 'Published']);
+const wrong = doc(I.long).fileId;
+change('owner@example.com', I.long, { file: again });
+if (doc(I.long).fileId === wrong) faults.push('The file was not replaced.');
 const got = W.as('staff@example.com', 'openDocument', [wrong]);
 if (!/right scan/.test(Buffer.from(got.data, 'base64').toString())) faults.push('A reader still gets the replaced file.');
 if (/right scan/.test(Buffer.from(W.as('owner@example.com', 'openDocument', [wrong]).data, 'base64').toString())) faults.push('The owner cannot open the old file.');
 const left = W.files.get(wrong);
 if (left.access !== 'PRIVATE' || [...left.viewers].length) faults.push('The old file is still shared with ' + [...left.viewers].join(', '));
-if (![...W.files.get(doc(I.priv).fileId).viewers].includes('coord@example.com')) faults.push('Who has the letter for action did not get the new file.');
+if (![...W.files.get(doc(I.long).fileId).viewers].includes('coord@example.com')) faults.push('Who has the letter for action did not get the new file.');
 
 // Read here, but not taken away: a Private document for someone who can only read it.
 const priv = { id: doc(I.priv).fileId };
