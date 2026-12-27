@@ -777,6 +777,7 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
 .ls-files input{width:100%;font-size:16px}
 .ls-chosen,.ls-again{margin:0 0 var(--s-4);padding:var(--s-3) var(--s-4);border:1px solid var(--success-200);border-radius:var(--r-lg);background:var(--success-50)}
 .ls-again{border-color:var(--warning-200);background:var(--warning-50)}
+.ls-wait{margin-top:var(--s-4);white-space:pre-line}
 .ls-more{margin-top:var(--s-4)}
 .ls-more summary{padding:var(--s-2) 0;cursor:pointer;font-weight:600}
 .ls-two{display:grid;grid-template-columns:1fr 1fr;gap:var(--s-3)}
@@ -3647,26 +3648,27 @@ document.addEventListener('DOMContentLoaded', function() {
 
   // Said before every Print and Download of a letter made here (user, 27 Dec 2026).
   // Until then it stays pending with the writer, for the head of the office too (user, 27 Dec 2026), who is named.
-  const signText = own => {
-    const heads = data.myHeads || [], what = own ? 'the signed copy is uploaded' : 'the signed copy is uploaded along with its despatch number';
+  // upload: a letter that was not written here; its despatch number is not compulsory.
+  const signText = (own, upload) => {
+    const heads = data.myHeads || [], what = own || upload ? 'the signed copy is uploaded' : 'the signed copy is uploaded along with its despatch number';
     return 'IMPORTANT: ' + (heads.length ? 'the head of your office (' + heads.join('; ') + ') will see this letter as' : 'this letter will be shown as') +
-      ' pending with you until ' + what + '.\n\n' + signHow(own);
+      ' pending with you until ' + what + '.\n\n' + signHow(own, upload);
   };
-  const signHow = own => 'It cannot be opened here later; only an Administrator can see it, as an unsigned copy. You alone can still change it with “Edit letter” in To do. To see it in future, get it signed, then press “Upload signed letter” in To do' +
-    (own ? '.' : ' and give the signed copy and its despatch number.');
+  const signHow = (own, upload) => 'It cannot be opened here later; only an Administrator can see it, as an unsigned copy. You alone can still change it with “Edit letter” in To do. To see it in future, get it signed, then press “Upload signed letter” in To do' +
+    (upload ? ' and give the signed copy. If it has a despatch number, you can add it.' : own ? '.' : ' and give the signed copy and its despatch number.');
   function signFirst(own, how, go) {
     DocWindows.ask({ title: 'This letter will not be saved for viewing', text: signText(own), yes: how === 'print' ? 'Print' : 'Download PDF' }, go);
   }
 
-  // "Upload signed letter". d: { docId, title, to, prefix, number, datedIso, own (no number) }. done(res): the server's answer.
+  // "Upload signed letter". d: { docId, title, to, prefix, number, datedIso, own (no number), upload (not written here: a number only if it has one) }. done(res): the server's answer.
   function signDialog(d, done) {
     openDialog(`<h2>✍ Upload signed letter</h2>
       <p class="lt-meta">${e(d.title)}${d.to ? ' · to ' + e(d.to) : ''}</p>
       <form id="ltSignForm" class="lt-form">
         <label class="lt-full">Signed letter (scan or photo) *<input id="ltSignFile" type="file" required accept="${FILE_ACCEPT}"></label>
-        ${d.own ? '' : `<label>Despatch no. *${d.prefix ? ` <span class="lt-meta">(after ${e(d.prefix)})</span>` : ''}<input id="ltSignNo" required maxlength="60" value="${e(d.number)}"></label>
+        ${d.upload ? numberFields('', d.datedIso) : d.own ? '' : `<label>Despatch no. *${d.prefix ? ` <span class="lt-meta">(after ${e(d.prefix)})</span>` : ''}<input id="ltSignNo" required maxlength="60" value="${e(d.number)}"></label>
         <label>Date of issue *<input id="ltSignDay" type="date" required max="${today()}" value="${e(d.datedIso && d.datedIso <= today() ? d.datedIso : today())}"></label>`}
-        <p class="lt-full lt-meta" style="margin:0">After this the signed letter can be opened on the website${d.own ? '' : ', and its number goes in the despatch register'}. It stays private until its privacy is changed.</p>
+        <p class="lt-full lt-meta" style="margin:0">After this the signed letter can be opened on the website${d.own || d.upload ? '' : ', and its number goes in the despatch register'}. It stays private until its privacy is changed.</p>
         <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltSignBtn">Upload</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div>
       </form><p id="ltDlgMsg" class="lt-msg"></p>`);
     $('ltSignForm').addEventListener('submit', async ev => {
@@ -3676,8 +3678,14 @@ document.addEventListener('DOMContentLoaded', function() {
       $('ltSignBtn').disabled = true; dlgMsg('Uploading…', true);
       staffRun().withSuccessHandler(done || saved)
         .withFailureHandler(err => { $('ltSignBtn').disabled = false; dlgMsg(errText(err), false); })
-        .uploadSignedLetter({ documentId: d.docId, file: file, despatchNo: d.own ? '' : $('ltSignNo').value, issuedOn: d.own ? '' : $('ltSignDay').value });
+        .uploadSignedLetter({ documentId: d.docId, file: file, despatchNo: $('ltSignNo') ? $('ltSignNo').value : '', issuedOn: $('ltSignDay') ? $('ltSignDay').value : '' });
     });
+  }
+  // The number and date of a letter that was not written here: the number is not compulsory (user, 27 Dec 2026).
+  function numberFields(no, day) {
+    const like = letterSenders().map(x => x.prefix).filter(Boolean)[0];
+    return `<label>Despatch no., if it has one<input id="ltSignNo" maxlength="60" value="${e(no)}"${like ? ` placeholder="e.g. ${e(like)}125"` : ''}><span class="lt-meta">Write it in full, as on the letter.</span></label>
+      <label>Date of the letter *<input id="ltSignDay" type="date" required max="${today()}" value="${e(day && day <= today() ? day : today())}"></label>`;
   }
 
   // "Upload final letter": the signed letter as sent, after its issue was recorded.
@@ -4727,7 +4735,7 @@ The Principal, GSSS Tissa"></textarea></label>
 
   /* ---------- New letter: written fresh, not in action on a letter ---------- */
   /* ---------- The questions of a new letter, one at a time ---------- */
-  // o: { reviewers, saving(): the letter is being saved, ai(): the AI part, makeAi(events) }.
+  // o: { saving(): the letter is being saved, ai(): the AI part, makeAi(events) }.
   // Returns { way(): 'ai' or 'upload', back(): goes to the question before (false on the first) }.
   const KIND_HINTS = { 'Letter to an office': ['🏢', 'For example the Directorate or the Deputy Commissioner'],
     'Letter to block / school officials': ['🏫', 'BEEOs, BPOs, DEOs, principals, heads'],
@@ -4748,7 +4756,7 @@ The Principal, GSSS Tissa"></textarea></label>
 
     const order = () => reply ? ['way'].concat(reply.overdue ? ['late'] : [],
       { ai: ['from', 'to', 'copy', 'original', 'attach', 'say', 'check'], upload: ['file', 'about', 'attach', 'done'], none: ['report', 'attach', 'done'] }[way || ways[0]])
-      : (data.canUseAi ? ['way'] : []).concat(way === 'upload' ? ['file', 'kind', 'about', 'attach', 'review']
+      : (data.canUseAi ? ['way'] : []).concat(way === 'upload' ? ['file', 'kind', 'about', 'attach', 'signed']
       : ['from', 'to', 'copy', 'attach', 'say', 'check']);
     const go = step => { at = step; dlgMsg('', true); draw(); $('ltDialog').scrollTop = 0; body.querySelector('h3').focus({ preventScroll: true }); };
     // The two lists open at once, without a question in between (user, 27 Dec 2026). The question is
@@ -4810,7 +4818,7 @@ The Principal, GSSS Tissa"></textarea></label>
       if (name) $('nlNext').textContent = name;
       if (press) onNext = press;
     };
-    // The Principal or the DPO signs the letters in their name, on paper; only an uploaded letter is
+    // The Principal or the DPO signs the letters in their name, on paper; only an uploaded reply is
     // sent for approval (user, 27 Dec 2026).
     const signers = () => (letterSenders().find(x => x.name === $('aiSender').value) || {}).people || [];
     const linkBox = $('ltLinkText').closest('.lt-full');
@@ -4966,7 +4974,7 @@ The Principal, GSSS Tissa"></textarea></label>
           return;
         }
         ask('What is written on the letter?');
-        form([field('nlSubject'), field('nlTo'), field('nlRef')]);
+        form([field('nlSubject'), field('nlTo')]);
         more('More: priority, category', false, [$('nlPriorityBox'), field('nlCategory')]);
         showNext(true, 'Next', () => {
           if ($('nlSubject').value.trim() && $('nlTo').value.trim()) next();
@@ -4996,14 +5004,14 @@ The Principal, GSSS Tissa"></textarea></label>
         body.insertAdjacentHTML('beforeend', `<p class="lt-meta">📎 Attachments: ${e(attachText())}</p>`);
         more('More: verbal orders', false, [field('ltOrders')]);
       },
-      review() {
-        ask('Who should approve the letter?', 'They approve it, or return it to you with a comment. It goes out only after that.');
-        const some = o.reviewers;
-        if (some.length === 1) $('nlReviewer').value = some[0].email;
-        answers(some.map(r => ({ icon: '👤', name: r.name, hint: r.role, on: $('nlReviewer').value === r.email,
-          tap: () => { if (o.saving()) return; $('nlReviewer').value = r.email; go('review'); } })));
-        if (!some.length) dlgMsg('Nobody can approve letters yet. Please tell the Administrator.', false);
-        more('Add a note for them', !!$('nlNote').value, [field('nlNote')]);
+      // Nobody approves an uploaded letter here: like a letter written here, it waits for its signed copy (user, 27 Dec 2026).
+      signed() {
+        ask('Is this letter signed?', $('nlFile').files.length ? $('nlFile').files[0].name : '');
+        const put = yes => { if (o.saving()) return; given.signed = yes; go('signed'); };
+        answers([{ icon: '✅', name: 'Yes, it is signed', hint: 'It is uploaded now', on: given.signed === true, tap: () => put(true) },
+          { icon: '⏳', name: 'No, not signed yet', hint: 'It waits in To do for its signed copy', on: given.signed === false, tap: () => put(false) }]);
+        if (given.signed) form([$('nlNumber')]);
+        if (given.signed === false) body.insertAdjacentHTML('beforeend', `<p class="ls-again ls-wait">${e(signText(false, true))}</p>`);
       }
     };
 
@@ -5021,8 +5029,8 @@ The Principal, GSSS Tissa"></textarea></label>
       if (n === 1) body.insertAdjacentHTML('beforeend', `<p class="ls-other"><button type="button" class="linkbtn" data-lt="${reply ? 'replyform' : 'newform'}">Use the form on one page</button></p>`);
       $('nlFoot').hidden = n === 1 && $('nlNext').hidden;
       $('nlBack').hidden = n === 1;
-      $('nlSend').hidden = at !== (reply ? 'done' : 'review') || !(reply || $('nlReviewer').value);
-      $('nlSend').textContent = way === 'none' ? 'Send report for review' : 'Send for review/signature';
+      $('nlSend').hidden = reply ? at !== 'done' : at !== 'signed' || given.signed === undefined;
+      $('nlSend').textContent = !reply ? given.signed ? 'Upload signed letter' : 'Keep in To do' : way === 'none' ? 'Send report for review' : 'Send for review/signature';
     }
     // Apply in one of the two lists. Schools: the blocks are asked on the same screen first.
     function picked(which) {
@@ -5048,7 +5056,9 @@ The Principal, GSSS Tissa"></textarea></label>
     });
     const makeAi = () => o.makeAi({ onDraft: () => { stale = changing = false; go('check'); }, onBusy: busyNow, onPicked: picked, onCancel: () => { if (changing) next(); } });
     draw();
-    return { way: () => way, back: back, redraw: step => { if (at === step) go(step); },
+    return { way: () => way, signed: () => given.signed, back: back,
+      // An uploaded letter that waits for its signed copy, opened again from its first question.
+      reopenFile: () => { way = 'upload'; given.kind = given.attach = true; go('file'); }, redraw: step => { if (at === step) go(step); },
       // A letter written before, opened again at its check screen. fill() puts its answers into the fields.
       reopen: fill => { way = 'ai'; given.from = given.copy = given.original = given.attach = true; makeAi(); fill(); go('check'); } };
   }
@@ -5059,24 +5069,21 @@ The Principal, GSSS Tissa"></textarea></label>
   let steps = null;   // of the new letter that is open
   // old: a letter that waits for its signed copy, to be edited (getUnsignedLetter).
   function newLetterSteps(old) {
-    const reviewers = data.reviewers || [];
     const cats = data.categories || [];
     openDialog(`<div id="nlSteps" class="ls-head"></div>
       <div class="ls-body" id="nlBody"></div>
       <p id="ltDlgMsg" class="lt-msg" role="status"></p>
       <div class="ls-foot" id="nlFoot"><button type="button" class="btn secondary" id="nlBack">← Back</button>
-        <button type="button" class="btn" id="nlNext">Next</button><button type="button" class="btn" id="nlSend">Send for review/signature</button></div>
+        <button type="button" class="btn" id="nlNext">Next</button><button type="button" class="btn" id="nlSend">Keep in To do</button></div>
       <div id="nlFields" hidden>
         <div id="ltAiPanel" hidden></div>
         <label class="lt-full">PDF, Word or photo<input id="nlFile" type="file" accept="${FILE_ACCEPT}"></label>
         <label class="lt-full">Subject *<input id="nlSubject" maxlength="400"></label>
         <label class="lt-full">Addressed to *<input id="nlTo" maxlength="300"></label>
         <select id="nlKind">${(data.newKinds || []).concat(['Other']).map(k => `<option>${e(k)}</option>`).join('')}</select>
-        <label>Reference number (optional)<input id="nlRef" maxlength="100"></label>
-        <select id="nlReviewer"><option value="">Choose…</option>${reviewers.map(r => `<option value="${e(r.email)}">${e(r.name)}</option>`).join('')}</select>
         <label id="nlPriorityBox">Priority<select id="nlPriority">${prioOptions('Ordinary')}</select></label>
         <label>Category<select id="nlCategory">${cats.map(c => `<option${/^miscellaneous$/i.test(c) ? ' selected' : ''}>${e(c)}</option>`).join('')}</select></label>
-        <label class="lt-full">Note for the reviewer<textarea id="nlNote" rows="2" maxlength="2000"></textarea></label>
+        <div id="nlNumber" class="lt-full lt-form">${numberFields('', '')}</div>
         <label class="lt-full">Enclosure files (annexures, lists, sheets)<input id="nlEncl" type="file" multiple accept="${FILE_ACCEPT}"></label>
         ${linkerHtml()}
       </div>`);
@@ -5087,7 +5094,6 @@ The Principal, GSSS Tissa"></textarea></label>
       more: () => ({ category: $('nlCategory').value }), answers: () => ({ category: $('nlCategory').value }) });
     $('nlBody').addEventListener('input', () => { delete $('ltDialogBody').dataset.kept; });
     steps = letterSteps({
-      reviewers: reviewers,
       attach: attach,
       linker: linker,
       attached: () => { if (ai) ai.linkedChanged(linker.docs()); },
@@ -5097,9 +5103,51 @@ The Principal, GSSS Tissa"></textarea></label>
       makeAi: on => { ai = aiPanel({ id: '', sender: '', title: '', reference: '', priority: 'Ordinary' }, [],
         Object.assign({ fresh: true, steps: true, linked: linker.docs, attached: attach.names, say: dlgMsg }, on)); }
     });
-    const sending = bindSend(steps.way, () => ai, linker, attach);
-    if (!old) return;
+    const sending = bindKeep(old && old.upload ? old : null, steps, linker, attach);
+    if (!old || old.upload) return;
     paper.reopen(was => { $('nlCategory').value = was.category; });
+  }
+
+  // The last button of “Upload my own letter”: the signed letter is uploaded, or the letter is kept in To do until
+  // its signed copy is here. old: such a letter, opened with “Edit letter” (its file in old.file). Returns { saving() }.
+  function bindKeep(old, steps, linker, attach) {
+    const key = old ? old.key : Date.now().toString(36) + Math.random().toString(36).slice(2);
+    let busy = false, sent = [];   // sent: { file, title, id }, enclosures that are on the website already
+    const TYPED = ['nlKind', 'nlSubject', 'nlTo', 'nlPriority', 'nlCategory', 'ltLinkText'];
+    if (old) {
+      const was = JSON.parse(old.answers);
+      TYPED.forEach(id => { $(id).value = was[id]; });
+      const box = new DataTransfer();   // the only way to put a file back into its field
+      box.items.add(old.file);
+      $('nlFile').files = box.files;
+      old.file = $('nlFile').files[0];
+      sent = attach.restore(old.enclosures);
+      steps.reopenFile();
+      $('ltDialogBody').dataset.kept = '1';   // nothing is changed yet
+    }
+    $('nlFile').addEventListener('change', () => { delete $('ltDialogBody').dataset.kept; });
+    $('nlSend').addEventListener('click', async () => {
+      const file = $('nlFile').files[0], signed = steps.signed() === true;
+      if (busy) return;
+      if (!file) { dlgMsg('Choose the letter\'s file.', false); return; }
+      if (signed && !$('ltSignDay').value) { dlgMsg('Enter the date of the letter.', false); return; }
+      const failed = err => { busy = false; $('nlSend').disabled = false; dlgMsg(errText(err), false); };
+      busy = true; $('nlSend').disabled = true;
+      try {
+        const linked = await linker.get();
+        const files = attach.files(), at = y => sent.find(x => x.file === y.file);
+        const answers = { upload: true };
+        TYPED.forEach(id => { answers[id] = $(id).value; });
+        dlgMsg(signed ? 'Uploading the signed letter…' : 'Saving the letter…', true);
+        staffRun().withSuccessHandler(res => addEnclosures(res.docId, files.filter(y => !at(y)), notes => { if (!signed) view = 'todo'; saved({ message: [res.message].concat(notes).join(' ') }); }))
+          .withFailureHandler(failed)
+          .recordOwnLetter({ key: key, file: old && file === old.file ? null : await readFile(file), kind: $('nlKind').value, subject: $('nlSubject').value.trim(),
+            addressedTo: $('nlTo').value.trim(), priority: $('nlPriority').value, category: $('nlCategory').value, linkedIds: linked.map(d => d.id),
+            enclosures: files.filter(at).map(y => ({ id: at(y).id, title: y.title })), answers: JSON.stringify(answers),
+            signed: signed, despatchNo: signed ? $('ltSignNo').value : '', issuedOn: signed ? $('ltSignDay').value : '' });
+      } catch (err) { failed(err); }
+    });
+    return { saving: () => busy };
   }
 
   // A letter made with the questions is signed on paper: the first Print or Download PDF records it, and one
@@ -5187,6 +5235,10 @@ The Principal, GSSS Tissa"></textarea></label>
       for (const x of old.enclosures.filter(y => y.file)) {
         const f = await ask('getSavedFile', old.key, x.id);
         x.file = new File([Uint8Array.from(atob(f.data), c => c.charCodeAt(0))], f.name, { type: f.mimeType });
+      }
+      if (old.upload) {   // a letter that was not written here: its file goes back into its field
+        const f = await ask('getOwnLetterFile', docId);
+        old.file = new File([Uint8Array.from(atob(f.data), c => c.charCodeAt(0))], f.name, { type: f.mimeType });
       }
       if (!here()) return;
       if (!JSON.parse(old.answers).reply) { newLetterSteps(old); return; }
@@ -5343,7 +5395,7 @@ The Principal, GSSS Tissa"></textarea></label>
     next();
   }
 
-  // "Send for review" of a new letter, for the questions and for the form. way(): 'ai' or 'upload';
+  // "Send for review" of a new letter in the form on one page. way(): 'ai' or 'upload';
   // getAi(): the AI part. Returns { saving() }.
   function bindSend(way, getAi, linker, attach) {
     let busy = false;
