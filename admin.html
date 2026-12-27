@@ -2607,7 +2607,7 @@ window.LetterActions = {
 document.addEventListener('DOMContentLoaded', function() {
   let data = null;
   let view = LetterActions.first || 'docs';   // the button pressed on the first page: docs, todo, free (Not assigned), pending, review, issue or done
-  let reg = '';         // the one pressed in Registers and reports: all, overdue, people, diary or register
+  let reg = '';         // the one pressed in Registers and reports: all, overdue, people, diary, register or copies
   let docsByLabel = {};
   const $ = id => document.getElementById(id);
   const e = v => esc(v);
@@ -2818,12 +2818,14 @@ document.addEventListener('DOMContentLoaded', function() {
     const toIssue = (data.register || []).filter(d => !d.issued).length;
     const groups = data.isManager || data.looks ? [['Whole office', [['all', 'All letters (' + L.all.length + ')'], ['overdue', 'Overdue (' + L.overdue.length + ')'], ['people', 'By coordinator']]]] : [];
     groups.push(['Registers', [['diary', 'Diary' + (noDy ? ' (' + noDy + ' without no.)' : '')], ['register', 'Despatch' + (toIssue ? ' (' + toIssue + ' to issue)' : '')]]]);
+    if (data.isAdmin) groups.push(['Not signed yet', [['copies', 'Unsigned copies (' + (data.unsignedCopies || []).length + ')']]]);
     if (!groups.some(g => g[1].some(c => c[0] === reg))) reg = groups[0][1][0][0];
     $('ltRegBar').innerHTML = groups.map(([name, chips]) =>
       `<div class="lt-group" role="group" aria-label="${name}">${groups.length > 1 ? `<span class="lt-groupname" aria-hidden="true">${name}</span>` : ''}${chips.map(([k, label]) => chip('ltreg', k, label, reg === k)).join('')}</div>`).join('');
     if (reg === 'people') renderPeople();
     else if (reg === 'register') renderRegister();
     else if (reg === 'diary') renderDiary();
+    else if (reg === 'copies') renderCopies();
     else $('ltRegList').innerHTML = sorted(L[reg]).map(i => card(i, null, null, !data.isManager)).join('') || '<div class="lt-empty">Nothing here.</div>';
   }
 
@@ -2870,7 +2872,9 @@ document.addEventListener('DOMContentLoaded', function() {
   const diaryButton = i => keepsRegisters() && i.diary && !i.diary.no ? [letterButton('diaryno', 'Add diary no.', i.id, i.title)] : [];
   // The same for a document of the page's own list, which may have several people's items on it.
   LetterActions.ownButtons = d => {
-    if (d.unsigned && data && toSign(d.id)) return [signButton(toSign(d.id)), editButton(toSign(d.id))];
+    if (d.unsigned && data && (toSign(d.id) || copyOf(d.id))) {
+      return (toSign(d.id) ? [signButton(toSign(d.id)), editButton(toSign(d.id))] : []).concat(copyOf(d.id) ? [copyButton(copyOf(d.id), 'Unsigned copy')] : []);
+    }
     const items = ((data && data.items) || []).filter(i => i.docId === d.id);
     const ask = data && !LetterPage.addEnclosure(d.id) && owed().find(i => i.docId === d.id);
     if (!items.length) return ask ? [encloseButton(ask)] : [];
@@ -2970,6 +2974,20 @@ document.addEventListener('DOMContentLoaded', function() {
 
   const SIGN_WAITS = 'It can be opened here after its signed copy is uploaded.';
   const signButton = d => `<button type="button" class="btn" data-lt="sign" data-doc="${e(d.docId)}" aria-label="Upload signed letter: ${e(d.title)}">Upload signed letter</button>`;
+  // Administrators only: the letter before it is signed (user, 27 Dec 2026). To read, not to print or download.
+  const copyOf = docId => (data.unsignedCopies || []).find(x => x.docId === docId);
+  const copyButton = (d, label) => `<button type="button" class="btn secondary" data-lt="unsignedcopy" data-doc="${e(d.docId)}" aria-label="${label}: ${e(d.title)}">${label}</button>`;
+  const openCopy = d => DocViewer.show('Unsigned copy: ' + d.title, 'Making the unsigned copy…',
+    () => new Promise((done, failed) => { staffRun().withSuccessHandler(done).withFailureHandler(failed).getUnsignedCopy(d.docId); }));
+  function renderCopies() {
+    const fact = (label, value) => value ? `<div><dt>${label}</dt><dd>${e(value)}</dd></div>` : '';
+    $('ltRegList').innerHTML = (data.unsignedCopies || []).map(d => `<article class="doc lt-card">
+      <div class="tags"><span class="lt-pill Assigned">Signed copy awaited</span></div>
+      <h3>${d.serial ? '#' + e(d.serial) + ' ' : ''}${e(d.title)}</h3>
+      <dl class="facts">${fact('Written by', d.writer) + fact('To', d.to) + fact('Dated', d.dated)}</dl>
+      <div class="actions lt-acts">${copyButton(d, 'View')}</div>
+    </article>`).join('') || '<div class="lt-empty">No letter is waiting for its signed copy.</div>';
+  }
   // Only for the person who wrote it.
   const editButton = d => (data.toSign || []).some(x => x.docId === d.docId) ? `<button type="button" class="btn secondary" data-lt="editletter" data-doc="${e(d.docId)}" aria-label="Edit letter: ${e(d.title)}">Edit letter</button>` : '';
   // The same letters waiting for their signed copy, in the despatch register of those who keep it.
@@ -3395,7 +3413,7 @@ document.addEventListener('DOMContentLoaded', function() {
   /* ---------- Letters signed on paper (ToSign.gs) ---------- */
 
   // Said before every Print and Download of a letter made here (user, 27 Dec 2026).
-  const signText = own => 'Nobody can open it here later. You alone can still change it with “Edit letter” in To do. To see it in future, get it signed, then press “Upload signed letter” in To do' +
+  const signText = own => 'It cannot be opened here later; only an Administrator can see it, as an unsigned copy. You alone can still change it with “Edit letter” in To do. To see it in future, get it signed, then press “Upload signed letter” in To do' +
     (own ? '.' : ' and give the signed copy and its despatch number.');
   function signFirst(own, how, go) {
     DocWindows.ask({ title: 'This letter will not be saved for viewing', text: signText(own), yes: how === 'print' ? 'Print' : 'Download PDF' }, go);
@@ -4939,6 +4957,7 @@ The Principal, GSSS Tissa"></textarea></label>
     if (b.dataset.lt === 'newform' || b.dataset.lt === 'newsteps') { if (halfWritten()) askToClose(); else if (b.dataset.lt === 'newform') newLetterForm(); else newLetterSteps(); return; }
     if (b.dataset.lt === 'replyto') { replyTo(b.dataset.id, b.dataset.doc); return; }
     if (b.dataset.lt === 'addstaff') { closeDialog(); addStaff()(); return; }
+    if (b.dataset.lt === 'unsignedcopy') { const d = copyOf(b.dataset.doc); if (d) openCopy(d); return; }
     if (b.dataset.lt === 'issue-reg') { msg(''); issueDialog(null, b.dataset.doc); return; }
     if (b.dataset.lt === 'editletter') { editLetter(b.dataset.doc); return; }
     if (b.dataset.lt === 'sign') { const d = toSign(b.dataset.doc); if (d) { msg(''); signDialog(d); } return; }

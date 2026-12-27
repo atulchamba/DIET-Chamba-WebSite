@@ -434,6 +434,7 @@ function getMyLetters_() {
     isClerk: isDiaryClerk_(me.email),
     looks: looks,
     despatchClerks: clerks_().despatch,   // for "Email the Dispatch Clerk" in Reply
+    unsignedCopies: unsignedCopiesForClient_(docs, me),   // Administrators only (ToSign.gs)
     toSign: toSignForClient_(docs, me),   // letters printed or downloaded, whose signed copy is awaited (ToSign.gs)
     diary: registers ? diaryRegisterForClient_() : [],
     despatchModes: DESPATCH.MODES,
@@ -1550,8 +1551,8 @@ function endWith_(line, mark) {
 }
 
 /** The letter as a Word (.docx) file: A4, narrow margins, spacing as in fit. */
-function letterDocx_(o, fit) {
-  const parts = letterDocxParts_(o, fit, o.sender.plain ? '' : letterheadData_(o.sender));
+function letterDocx_(o, fit, mark) {
+  const parts = letterDocxParts_(o, fit, o.sender.plain ? '' : letterheadData_(o.sender), mark);
   return Utilities.zip(parts.map(function(x) {
     return x.base64
       ? Utilities.newBlob(Utilities.base64Decode(x.base64), 'image/png', x.name)
@@ -1566,8 +1567,9 @@ function letterDocx_(o, fit) {
  * endorsement ("Copy forwarded for information to") signed again.
  * Page: A4, 0.4 inch margin at the top, 0.5 inch elsewhere. fit: { line, gap (points) }.
  * logo: the letterhead PNG in base64, or '' (then the office name is printed as text).
+ * mark: optional words in red in the top and bottom margins of every page. They move nothing in the letter.
  */
-function letterDocxParts_(o, fit, logo) {
+function letterDocxParts_(o, fit, logo, mark) {
   const sender = o.sender;
   const TW = 20;                                   // twips per point
   const pageW = 11906, pageH = 16838, top = 576, side = 720, bottom = 720;
@@ -1721,8 +1723,8 @@ function letterDocxParts_(o, fit, logo) {
     'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ' +
     'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"';
   const document = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ' + W + '><w:body>' + out.join('') +
-    '<w:sectPr><w:pgSz w:w="' + pageW + '" w:h="' + pageH + '"/><w:pgMar w:top="' + top + '" w:right="' + side +
-    '" w:bottom="' + bottom + '" w:left="' + side + '" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr></w:body></w:document>';
+    '<w:sectPr>' + (mark ? '<w:headerReference w:type="default" r:id="rIdMarkTop"/><w:footerReference w:type="default" r:id="rIdMarkEnd"/>' : '') + '<w:pgSz w:w="' + pageW + '" w:h="' + pageH + '"/><w:pgMar w:top="' + top + '" w:right="' + side +
+    '" w:bottom="' + bottom + '" w:left="' + side + '" w:header="' + (mark ? 200 : 0) + '" w:footer="' + (mark ? 200 : 0) + '" w:gutter="0"/></w:sectPr></w:body></w:document>';
   const styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
     '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/>' +
     '<w:sz w:val="24"/><w:szCs w:val="24"/><w:lang w:val="en-IN" w:bidi="hi-IN"/></w:rPr></w:rPrDefault>' +
@@ -1732,6 +1734,8 @@ function letterDocxParts_(o, fit, logo) {
     { name: '[Content_Types].xml', text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
       '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' +
       '<Default Extension="png" ContentType="image/png"/>' +
+      (mark ? '<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>' +
+        '<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>' : '') +
       '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
       '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>' },
     { name: '_rels/.rels', text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
@@ -1739,10 +1743,16 @@ function letterDocxParts_(o, fit, logo) {
     { name: 'word/_rels/document.xml.rels', text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
       '<Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
       (logo ? '<Relationship Id="rIdLogo" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/letterhead.png"/>' : '') +
+      (mark ? '<Relationship Id="rIdMarkTop" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>' +
+        '<Relationship Id="rIdMarkEnd" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>' : '') +
       '</Relationships>' },
     { name: 'word/document.xml', text: document },
     { name: 'word/styles.xml', text: styles }
   ];
+  if (mark) [['header1', 'hdr'], ['footer1', 'ftr']].forEach(function(f) {
+    parts.push({ name: 'word/' + f[0] + '.xml', text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:' + f[1] + ' ' + W + '>' +
+      para(run(mark, { b: 1, arial: 1, color: 'C00000' }), { jc: 'center', line: 240 }) + '</w:' + f[1] + '>' });
+  });
   if (logo) parts.push({ name: 'word/media/letterhead.png', base64: logo });
   return parts;
 }
