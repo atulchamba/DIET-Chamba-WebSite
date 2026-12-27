@@ -115,6 +115,7 @@ function officeForUpload_(email) {
 
 const HEAD_WORDS = {
   DIET: 'principal',
+  DPO: 'd\\.?\\s?p\\.?\\s?o|district\\s+project\\s+officer|deputy\\s+director',
   SCHOOL: '(?:(?:centre|center|central)\\s+)?head\\s*-?\\s*(?:master|mistress|teacher)|principal|hm|cht|ht',
   BPOs: 'b\\.?\\s?p\\.?\\s?o|block\\s+(?:project|programme?)\\s+officer',
   BEEOs: 'b\\.?\\s?e\\.?\\s?(?:e\\.?\\s?)?o|block\\s+(?:(?:elementary|primary)\\s+)?education\\s+officer'

@@ -183,7 +183,7 @@ function World(owner) {
       getSize: () => f.bytes.length,
       getMimeType: () => f.mime,
       getBlob: () => blob(f.bytes, f.mime, f.name),
-      getAs: m => blob(W.pdfOut || Buffer.from('%PDF-1.4 made by the simulator'), m, f.name),
+      getAs: m => blob(W.pdfOut || require('fs').readFileSync(__dirname + '/files/letter.pdf'), m, f.name),
       makeCopy(a, b) {
         const nm = typeof a === 'string' ? a : f.name,
           d = typeof a === 'string' ? b : a;

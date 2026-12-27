@@ -58,10 +58,10 @@ const LETTERS = {
   // Who a letter is issued by: letterhead (in the website's GitHub repository, folder letterheads/),
   // number prefix, colour of the number line and the signature block (user, 19 Dec 2026).
   SENDERS: [
-    { name: 'Principal, DIET Chamba', letterhead: 'letterheads/diet-principal.png', ratio: 231 / 1400,
+    { name: 'Principal, DIET Chamba', post: 'DIET', letterhead: 'letterheads/diet-principal.png', ratio: 231 / 1400,
       prefix: 'EDN-CHM-DIET-', color: '#a3001b',
       signature: 'Yours faithfully,\n\n\n\nPrincipal\nDistrict Institute of Education and Training,\nChamba at Saru, District Chamba,\nHimachal Pradesh.' },
-    { name: 'District Project Officer (SS)', letterhead: 'letterheads/samagra-shiksha-dpo.png', ratio: 217 / 1400,
+    { name: 'District Project Officer (SS)', post: 'DPO', letterhead: 'letterheads/samagra-shiksha-dpo.png', ratio: 217 / 1400,
       prefix: 'EDN-CHM-SS-', color: '#0b2a6f',
       signature: 'Yours faithfully,\n\n\n\nDistrict Project Officer (SS)-cum-\nDeputy Director of School Education (Quality),\nDIET Chamba at Saru, District Chamba,\nHimachal Pradesh.' }
   ],
@@ -425,7 +425,7 @@ function getMyLetters_() {
     kinds: LETTERS.LETTER_KINDS,
     aiKinds: LETTERS.AI_KINDS,
     aiCopyTo: copyToOffices_(),           // one list for "Send to" and "Copy to" (sheet "Addressees")
-    aiSenders: LETTERS.SENDERS.map(function(x) { return { name: x.name, prefix: x.prefix, signature: x.signature }; }),
+    aiSenders: LETTERS.SENDERS.map(function(x) { return { name: x.name, prefix: x.prefix, signature: x.signature, people: signatories_(x.post) }; }),
     newKinds: LETTERS.NEW_KINDS,
     priorities: LETTERS.PRIORITIES,
     diaryModes: DIARY.MODES,
@@ -1928,8 +1928,21 @@ function letterReviewers_() {
 }
 
 /**
+ * Who signs for a post of the DIET office, and so approves its letters (user, 27 Dec 2026):
+ * [{ email, name, designation }] of the staff whose designation is that post, also officiating or
+ * "... cum ...". post: a key of HEAD_WORDS (Offices.gs). They need no role. Nobody or several: the
+ * page asks the writer who approves.
+ */
+function signatories_(post) {
+  return officeStaff_(OFFICE.DIET).filter(function(p) {
+    return String(p.designation || '').split(/[\s-]*\bcum\b[\s-]*|[,&]/i).some(function(part) { return isHeadDesignation_(post, part); });
+  }).map(function(p) { return { email: p.email, name: p.name, designation: p.designation }; });
+}
+
+/**
  * "New letter": a letter written fresh (not in action on a letter). It is saved as a Private
- * draft document with its own serial number, and goes to the chosen Publisher or Administrator
+ * draft document with its own serial number, and goes to the chosen Publisher or Administrator,
+ * or to the Principal or DPO in whose name it is written (signatories_),
  * for review (Close = approved, Return = needs changes), like a reply does.
  * payload: { file: { data, fileName, mimeType }, kind, subject, addressedTo, referenceNumber,
  *            reviewer (email), note, linkedIds, category, priority }
@@ -1943,7 +1956,7 @@ function createNewLetter(payload) {
   const f = payload.file;
   if (!f || !f.data) throw new Error('Make the PDF of the letter first (or choose the letter\'s file).');
   const reviewer = normaliseEmail_(payload.reviewer);
-  const rev = letterReviewers_().find(function(x) { return x.email === reviewer; });
+  const rev = LETTERS.SENDERS.reduce(function(all, x) { return all.concat(signatories_(x.post)); }, letterReviewers_()).find(function(x) { return x.email === reviewer; });
   if (!rev) throw new Error('Choose who should review the letter.');
   const addressedTo = clean_(payload.addressedTo, 300);
   if (!addressedTo) throw new Error('Write whom the letter is addressed to.');
@@ -1977,6 +1990,7 @@ function createNewLetter(payload) {
   }
   try { assignSerials_(db_().getSheetByName(APP.SHEET)); } catch (e) { console.warn('Serial not saved yet: ' + e.message); }
   const share = reviewer === me.email ? '' : shareFileIdWith_(saved.fileId, [reviewer]);
+  if (reviewer === me.email) return { docId: saved.id, message: 'Letter saved as a private draft. It waits under "To review" for you to approve it.' };
   sendLetterMail_(reviewer, 'Letter for your review: ' + subject,
     who + ' has written a new letter and sent it to you for review.\n\n' +
     'Subject: ' + subject + '\nKind: ' + kind + '\nTo: ' + addressedTo + '\n' +
