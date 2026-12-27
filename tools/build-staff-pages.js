@@ -76,7 +76,7 @@ function build(p) {
     '  <meta name="theme-color" content="#173b5f">\n' +
     '  <link rel="manifest" href="manifest.webmanifest">\n' +
     '  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">\n' +
-    '  <title>' + (p.page === 'admin' ? 'DIET Chamba | Administration' : 'DIET Chamba | Staff area') + '</title>\n' +
+    '  <title>' + (p.page === 'admin' ? 'DIET Chamba | Administration' : 'DIET Chamba | Users’ area') + '</title>\n' +
     '  <script>window.STAFF_PAGE = ' + JSON.stringify(p.page) + ';</script>\n' +
     '  <script src="staff-api.js?v=' + VERSION + '"></script>\n', where);
 

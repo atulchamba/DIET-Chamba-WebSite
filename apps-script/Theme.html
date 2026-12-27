@@ -48,7 +48,7 @@
   --accent-50:#e8f6f4;--accent-100:#cdece7;--accent-600:#0f766e;--accent-700:#0b5e58;
   /* Neutrals: cool slate */
   --n-0:#ffffff;--n-25:#fbfcfd;--n-50:#f5f7fa;--n-100:#eef1f5;--n-200:#e3e8ef;--n-300:#cfd6e0;
-  --n-400:#98a2b3;--n-500:#6b7588;--n-600:#4d5769;--n-700:#364152;--n-800:#283142;--n-900:#1c2433;
+  --n-400:#98a2b3;--n-500:#5a6478;--n-600:#4d5769;--n-700:#364152;--n-800:#283142;--n-900:#1c2433;
   /* States */
   --success-50:#ebf7f0;--success-200:#bfe3cf;--success-700:#157347;
   --warning-50:#fdf6e7;--warning-200:#f3d9a4;--warning-700:#975a07;
@@ -297,7 +297,7 @@ p>.btn+.btn{margin-left:var(--s-2)}
 textarea{height:auto;min-height:96px;padding:10px var(--s-3);resize:vertical}
 select{appearance:none;-webkit-appearance:none;padding-right:34px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%236b7588' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center;background-size:16px;cursor:pointer;text-overflow:ellipsis}
 select[multiple]{height:auto;background-image:none;padding:var(--s-1)}
-input::placeholder,textarea::placeholder{color:var(--n-400)}
+input::placeholder,textarea::placeholder{color:var(--n-500)}
 :where(input:not([type=checkbox],[type=radio],[type=file],[type=range])):hover,:where(select):hover,:where(textarea):hover{border-color:var(--n-400)}
 :where(input:not([type=checkbox],[type=radio],[type=file],[type=range])):focus,:where(select,textarea):focus{outline:none;border-color:var(--primary-500);box-shadow:var(--ring)}
 input:disabled,select:disabled,textarea:disabled{background:var(--n-50);color:var(--n-500);cursor:not-allowed}
@@ -565,6 +565,8 @@ dialog p{line-height:1.55;overflow-wrap:anywhere}
 .whobox .checkline input{flex:none;margin-top:3px}
 .whopeople{display:grid;gap:var(--s-2);margin-left:var(--s-6);max-height:220px;overflow:auto}
 .whopeople[hidden]{display:none}
+#askText{white-space:pre-line}
+#askField{margin:0 0 var(--s-4)}
 dialog.msgbox,#errorDialog{width:min(460px,92vw)}
 dialog.msgbox p,#errorDialog p{margin:0 0 var(--s-4)}
 @keyframes dlg-in{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}

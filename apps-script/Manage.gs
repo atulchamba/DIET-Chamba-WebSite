@@ -118,24 +118,126 @@ function checkDelete_(me, r, data) {
   if (!may.publish && String(r[10]) === 'Published') {
     throw new Error('This document is published. Ask a Publisher, an Administrator or your Office Head to unpublish it first.');
   }
-  const stops = deleteStops_(data.slice(1).filter(function(x) { return x[0]; }).map(function(x) {
-    return { id: String(x[0]), uploadedBy: String(x[11] || ''), enclosureOf: String(x[ENCLOSURE_COL - 1] || '') };
-  }));
+  const stops = deleteStops_(stopRows_(data));
   if (stops.stop[String(r[0])]) throw new Error(stops.stop[String(r[0])]);
 }
 
+/* ---------------- Replace file ---------------- */
+
 /**
- * For the pages: { documentId: { edit, publish, remove, all, stop, withWhom } } for each document this
- * person may change. remove: show Delete; stop: why it cannot be deleted now (said when pressed).
+ * A wrong file is replaced in Edit (user, 27 Dec 2026): the document keeps its number, details and
+ * action history. The old file is kept in Google Drive and listed in this sheet; only people who may
+ * edit the document can still open it, because it can be a file that was never meant for the others.
+ */
+const FILE_HISTORY = { SHEET: 'File History', HEADERS: ['Document ID', 'Old File ID', 'Old File Name', 'Replaced At', 'Replaced By'] };
+
+/** [{ doc, fileId, name, when, by }], oldest first. */
+function oldFiles_() {
+  let rows = snapRows_(FILE_HISTORY.SHEET, FILE_HISTORY.HEADERS.length);
+  if (!rows) {
+    const sh = db_().getSheetByName(FILE_HISTORY.SHEET);   // made with the first replaced file
+    rows = sh && sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, FILE_HISTORY.HEADERS.length).getValues() : [];
+  }
+  return rows.filter(function(r) { return r[0] && r[1]; }).map(function(r) {
+    return { doc: String(r[0]), fileId: String(r[1]), name: String(r[2] || ''), when: toDate_(r[3]), by: String(r[4] || '') };
+  });
+}
+
+/** Why this person cannot replace the file of a document { id, status, waiting }, or ''. stops: deleteStops_(), for an uploader. */
+function replaceStop_(may, d, stops) {
+  if (d.waiting) return 'This letter is waiting for approval, so its file cannot be replaced here.';
+  if (despatchByDoc_()[d.id]) return 'This letter is in the despatch register. Its final copy is added with "Record issue" or "Upload final letter".';
+  if (may.publish) return '';
+  // What was approved, published or acted on cannot be exchanged by its uploader alone.
+  if (d.status === 'Published') return 'This document is published. Ask a Publisher, an Administrator or your Office Head to replace its file.';
+  return stops().stop[d.id] ? 'This letter already has action or a reply. Ask a Publisher, an Administrator or your Office Head to replace its file.' : '';
+}
+
+/** updateDocumentMetadata (Code.gs): throws unless this person may replace the file of row r. data: all rows. */
+function checkReplace_(may, r, data) {
+  const id = String(r[0]);
+  const waiting = waitingLetters_();
+  const why = replaceStop_(may, { id: id, status: String(r[10]), waiting: waiting[id] || waiting[String(r[ENCLOSURE_COL - 1] || '')] },
+    function() { return deleteStops_(stopRows_(data)); });
+  if (why) throw new Error(why);
+}
+
+/**
+ * Puts a new file { bytes, fileName, mime } in place of the document's present one. Not inside the
+ * script lock. Returns { fileId, message }.
+ */
+function replaceDocumentFile_(actor, id, up, nameBase) {
+  const before = documentRow_(id);
+  if (!before) throw new Error('Document not found.');
+  const present = String(before.r[6] || '').replace(/\.[^.]+$/, '');
+  const name = composeFileName_(nameBase || present, up.fileName);
+  const fileId = saveIssueFile_(before.r, up, name, before.r[3], before.r[4]);   // with the document's own access
+  let old = '';
+  try {
+    withScriptLock_(function() {
+      const found = documentRow_(id);
+      if (!found) throw new Error('Document not found.');
+      old = String(found.r[8] || '');
+      appendTextRow_(ensureSheet_(db_(), FILE_HISTORY.SHEET, FILE_HISTORY.HEADERS), [id, old, String(found.r[6] || ''), new Date(), actor]);
+      const set = documentCellSetter_(found);
+      set(7, name);
+      set(8, up.mime);
+      set(9, fileId);
+      readLetterItems_().forEach(function(x) {
+        if (String(x.r[LC['Document ID']]) !== id) return;
+        addHistory_(x.r, actor, 'File replaced', 'The file of this letter was replaced with a new one.');
+        writeLetterItem_(lettersSheet_(), x.row, x.r);
+      });
+      audit_(actor, 'REPLACE_FILE', id, old + ' | ' + fileId + ' | ' + name);
+    });
+  } catch (e) {
+    // The new file is put away only while the document does not use it.
+    const now = documentRow_(id);
+    if (!now || String(now.r[8]) !== fileId) { try { DriveApp.getFileById(fileId).setTrashed(true); } catch (err) {} }
+    throw e;
+  }
+  // Whoever has the letter for action gets the new file in Google Drive too.
+  let warning = isAllUsers_(before.r[9]) && String(before.r[10]) === 'Published' ? '' : shareFileIdWith_(fileId, letterHolders_(id));
+  try {   // to the main folder, without any sharing
+    const file = DriveApp.getFileById(old);
+    applyDocumentAccessTo_(file, 'Private', 'Draft', '', docPlace_(before.r));
+    dropDirectShares_(DriveApp.getFileById(old), '');
+    if (!/^\[Replaced\]/.test(file.getName())) file.setName('[Replaced] ' + file.getName());
+  } catch (e) {
+    warning += ' WARNING: the sharing of the old file could not be ended (' + e.message + ').';
+  }
+  return { fileId: fileId, message: ' The file is replaced; the old one is kept under "Earlier files" in Edit.' + warning };
+}
+
+/** The document rows as deleteStops_ wants them. */
+function stopRows_(data) {
+  return data.slice(1).filter(function(x) { return x[0]; }).map(function(x) {
+    return { id: String(x[0]), uploadedBy: String(x[11] || ''), enclosureOf: String(x[ENCLOSURE_COL - 1] || '') };
+  });
+}
+
+/**
+ * For the pages: { documentId: { edit, publish, remove, all, stop, withWhom, noReplace, old } } for each document
+ * this person may change. remove: show Delete; stop: why it cannot be deleted now (said when pressed);
+ * noReplace: why its file cannot be replaced; old: its earlier files [{ name, when, by, url }].
  */
 function documentRightsFor_(me, documents) {
   const out = {};
   let stops = null;
+  const earlier = {};
+  oldFiles_().forEach(function(f) { (earlier[f.doc] = earlier[f.doc] || []).push(f); });
   documents.forEach(function(d) {
     const may = documentRights_(me, d);
     if (!may.edit) return;
     const admin = me.role === 'Administrator';
     const can = { edit: true, publish: may.publish, remove: admin || may.own };
+    const noReplace = replaceStop_(may, d, function() { return stops = stops || deleteStops_(documents); });
+    if (noReplace) can.noReplace = noReplace;
+    if (earlier[d.id]) {
+      can.old = earlier[d.id].map(function(f) {
+        return { name: f.name, when: formatDay_(f.when), by: f.by, url: 'https://drive.google.com/file/d/' + encodeURIComponent(f.fileId) + '/view' };
+      });
+    }
     if (admin) can.all = true;   // deletes the replies and the action history too
     if (can.remove && !admin) {
       stops = stops || deleteStops_(documents);

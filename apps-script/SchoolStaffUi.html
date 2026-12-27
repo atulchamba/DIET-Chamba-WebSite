@@ -123,11 +123,13 @@
         return;
       }
       const gone = of('remove');
-      if (!gone || !confirm('Remove ' + gone.name + ' from your school? They can no longer sign in.')) return;
+      if (!gone) return;
       const button = ev.target.closest('button');
-      button.disabled = true;
       const answer = (text, ok) => { button.disabled = false; say('ssMsg', text, ok); $('ssMsg').scrollIntoView({ behavior: 'smooth', block: 'center' }); };
-      run('removeSchoolStaff', [gone.email], result => { if (changing && changing.email === gone.email) form(null); answer(result.message, true); }, text => answer(text, false));
+      DocWindows.ask({ title: 'Remove from your school?', name: gone.name, text: 'They can no longer sign in.', yes: 'Remove', red: true }, () => {
+        button.disabled = true;
+        run('removeSchoolStaff', [gone.email], result => { if (changing && changing.email === gone.email) form(null); answer(result.message, true); }, text => answer(text, false));
+      });
     });
 
     /* Excel */

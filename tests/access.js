@@ -48,8 +48,44 @@ new Set(people).forEach(email => {
   console.log('✓ ' + email + ': ' + opened + ' documents');
 });
 
+// Replace file: who may, and who can still open the old file.
+const again = { data: Buffer.from('%PDF-1.4 the right scan').toString('base64'), fileName: 'right.pdf', mimeType: 'application/pdf' };
+const doc = id => W.run('documentsById_')[id];
+const change = (email, id, more) => {
+  const d = doc(id);
+  return W.as(email, 'updateDocumentMetadata', [id, Object.assign({ title: d.title, category: d.category }, more)]);
+};
+const refused = (what, go) => {
+  try {
+    go();
+    faults.push('Allowed, but must not be: ' + what);
+  } catch (e) {
+    /* refused, as it must be */
+  }
+};
+const I = W.ids;
+W.as('owner@example.com', 'updateDocumentStatus', [I.up, 'All users', 'Published']);
+refused('an Uploader replaces the file of a published document', () => change('uploader@example.com', I.up, { file: again }));
+refused('an Uploader publishes with Edit', () => change('uploader@example.com', I.up, { publishing: { visibility: 'All users', status: 'Published' } }));
+refused('a head replaces a file of another office', () => change('head@example.com', I.dpo, { file: again }));
+refused('the DPO edits a document of a school', () => change('dpo@example.com', I.school, { file: again }));
+refused('a program as the new file', () => change('owner@example.com', I.all, { file: Object.assign({}, again, { fileName: 'x.exe' }) }));
+refused('the AI reads a document for someone who may not edit it', () => W.as('head@example.com', 'suggestDocumentMetadata', [{ documentId: I.dpop }]));
+const waits = Object.values(W.run('documentsById_')).find(d => d.title === 'New letter by coordinator');
+refused('the file of a letter that waits for approval is replaced', () => change('owner@example.com', waits.id, { file: again }));
+refused('a letter that waits for approval is published with Edit', () => change('owner@example.com', waits.id, { publishing: { visibility: 'All users', status: 'Published' } }));
+const wrong = doc(I.priv).fileId;
+change('owner@example.com', I.priv, { file: again });
+if (doc(I.priv).fileId === wrong) faults.push('The file was not replaced.');
+const got = W.as('staff@example.com', 'openDocument', [wrong]);
+if (!/right scan/.test(Buffer.from(got.data, 'base64').toString())) faults.push('A reader still gets the replaced file.');
+if (/right scan/.test(Buffer.from(W.as('owner@example.com', 'openDocument', [wrong]).data, 'base64').toString())) faults.push('The owner cannot open the old file.');
+const left = W.files.get(wrong);
+if (left.access !== 'PRIVATE' || [...left.viewers].length) faults.push('The old file is still shared with ' + [...left.viewers].join(', '));
+if (![...W.files.get(doc(I.priv).fileId).viewers].includes('coord@example.com')) faults.push('Who has the letter for action did not get the new file.');
+
 // Read here, but not taken away: a Private document for someone who can only read it.
-const priv = files.find(f => /^Private to DIET staff/.test(titles[f.id] || ''));
+const priv = { id: doc(I.priv).fileId };
 if (W.as('staff@example.com', 'openDocument', [priv.id]).canSave) faults.push('A Private document offers Print and Download to a reader.');
 try {
   W.as('staff@example.com', 'openDocument', [priv.id, true]);

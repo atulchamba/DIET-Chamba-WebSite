@@ -30,12 +30,15 @@ const VIEWER = {
 /**
  * The file behind a View button or link, for the person signed in.
  * original: true gives the file as it was uploaded (Download), not turned into a PDF.
+ * A file that was replaced (Manage.gs) opens for those who may edit its document, with old set; an
+ * older link to it shows everybody else the present file.
  * Returns { name, title, mimeType, data (base64), canSave, converted (shown as a PDF) } or, when it cannot be sent,
  * { name, title, canSave, reason: 'big' | 'type' }.
  */
 function openDocument(fileId, original) {
-  const id = String(fileId || '');
+  let id = String(fileId || '');
   if (!/^[\w-]{10,100}$/.test(id)) throw new Error('This document could not be found.');
+  id = withSnapshot_(function() { return presentFile_(letterUser_(), id); });
   const access = withSnapshot_(function() { return fileAccess_(letterUser_(), id); });
   if (!access) throw new Error('You cannot open this document. It may have been made private or unpublished. Reload the page to see the latest list. You are signed in as ' + currentUser_() + '.');
   if (original && !access.canSave) throw new Error('This document is private: it can be read here, but not downloaded.');
@@ -83,10 +86,20 @@ function fileAccess_(me, fileId) {
   return { canSave: canSave, title: doc ? doc.title : '' };
 }
 
+/** The file to open for a link: the present one when the file was replaced and this person may not edit the document. */
+function presentFile_(me, fileId) {
+  const old = oldFiles_().find(function(f) { return f.fileId === fileId; });
+  const doc = old && documentsById_()[old.doc];
+  if (!doc) return fileId;
+  return documentRights_(documentUser_(me.email), doc).edit ? fileId : doc.fileId;
+}
+
 /** The document a file belongs to: its own file, or the soft copy or signed letter kept at its issue. */
 function documentOfFile_(docs, fileId) {
   const own = Object.keys(docs).find(function(k) { return docs[k].fileId === fileId; });
   if (own) return docs[own];
+  const old = oldFiles_().find(function(f) { return f.fileId === fileId; });
+  if (old) return docs[old.doc] || null;
   const by = despatchByDoc_();
   const issued = Object.keys(by).find(function(k) {
     return [by[k].r[DC['Soft Copy File ID']], by[k].r[DC['Signed File ID']]].map(String).indexOf(fileId) !== -1;

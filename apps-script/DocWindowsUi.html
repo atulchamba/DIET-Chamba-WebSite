@@ -28,13 +28,28 @@
         <textarea id="editTitle" rows="2" required maxlength="500"></textarea>
       </div>
       <div class="field full">
+        <label for="editFile" id="editFileLabel">Replace file (optional)</label>
+        <input id="editFile" type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.rtf,.odt,.ods,.odp,.jpg,.jpeg,.png,.gif,.webp,.zip,.mp3,.wav">
+        <span class="note" id="editFileNote"></span>
+        <div class="note" id="editOld" hidden></div>
+      </div>
+      <div class="field full">
         <label for="editFileName">File Name</label>
         <input id="editFileName" maxlength="80">
         <span class="note">Changing this renames the file (it keeps its type, for example .pdf).</span>
       </div>
+      <div class="field full" id="editAiField">
+        <label class="checkline"><input id="editAi" type="checkbox"> <span>I confirm that this document is non-confidential: let the AI read it and fill in the details again.</span></label>
+        <div id="editAiStatus" class="ai-status" role="status" aria-live="polite" hidden></div>
+      </div>
       <div class="field">
         <label for="editCategory">Category *</label>
         <select id="editCategory" required></select>
+      </div>
+      <div class="field full" id="editNewCatField" hidden>
+        <label for="editNewCat">New category you want *</label>
+        <input id="editNewCat" maxlength="150" placeholder="Name of the category">
+        <span class="note">The document is filed under Miscellaneous now, and your request goes to the administrator. If they create the category, the document moves into it.</span>
       </div>
       <div class="field">
         <label for="editRef">Reference number</label>
@@ -60,6 +75,18 @@
         <label for="editCoordinator">Coordinator</label>
         <select id="editCoordinator"><option value="">— Not set —</option></select>
         <span id="editCoordDetails" class="note"></span>
+        <label class="checkline" id="editEmailCoordLine" hidden><input type="checkbox" id="editEmailCoord"> <span id="editEmailCoordText"></span></label>
+      </div>
+      <div class="field" id="editActionDueField" hidden>
+        <label for="editActionDue">Action due by</label>
+        <input type="date" id="editActionDue">
+      </div>
+      <div class="field" id="editActionPrioField" hidden>
+        <label for="editActionPrio">Priority</label>
+        <select id="editActionPrio"><option>Ordinary</option><option>Urgent</option><option>Immediate</option><option>Most Immediate</option><option>Time-bound</option></select>
+      </div>
+      <div class="field full" id="editEmailDiaryLine" hidden>
+        <label class="checkline"><input type="checkbox" id="editEmailDiary"> <span id="editEmailDiaryText"></span></label>
       </div>
       <div class="field full">
         <label for="editDescription">Description</label>
@@ -69,6 +96,23 @@
         <label for="editAlt">Alternate download link (optional)</label>
         <input id="editAlt" type="url" maxlength="500" placeholder="https://…">
         <span class="note">Another place where the same document can be opened, shown on All users documents. Anyone who has this address may be able to open it: Google Drive's rules do not cover it. It must start with https://</span>
+      </div>
+      <div class="field full" id="editEnclField">
+        <label for="editEncl">Add enclosures (optional)</label>
+        <input id="editEncl" type="file" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.rtf,.odt,.ods,.odp,.jpg,.jpeg,.png,.gif,.webp,.zip">
+      </div>
+      <p class="note full" id="editWaiting" hidden>This letter is waiting for approval. Who can see it, and publishing, can be chosen once it is approved.</p>
+      <div class="field full" data-edit-publish>
+        <span class="label">Who can see it *</span>
+        <div id="edWho"></div>
+      </div>
+      <div class="field full" id="edGroupsField" data-edit-publish>
+        <span class="label">Also show it to</span>
+        <div class="groupchecks" id="edGroups" role="group" aria-label="Other groups that can see this document"></div>
+      </div>
+      <div class="field" data-edit-publish>
+        <label for="editStatus">Publication status</label>
+        <select id="editStatus"><option>Published</option><option>Draft</option></select>
       </div>
       <div class="field" data-edit-period>
         <label for="editFrom">Visible from (optional)</label>
@@ -104,8 +148,12 @@
 <dialog id="askDialog" class="msgbox" aria-labelledby="askTitle">
   <h2 id="askTitle"></h2>
   <p id="askDoc" class="note"></p>
-  <p id="askText"></p>
-  <div class="dialogactions"><button type="button" class="btn gray" id="askNo"></button><button type="button" class="btn" id="askYes"></button></div>
+  <form id="askForm">
+    <p id="askText"></p>
+    <div class="field" id="askField" hidden><label for="askInput" id="askLabel"></label><input id="askInput" maxlength="300" autocomplete="off"></div>
+    <p id="askMsg" class="msg bad" role="alert" hidden></p>
+    <div class="dialogactions"><button type="button" class="btn gray" id="askNo"></button><button type="submit" class="btn" id="askYes"></button></div>
+  </form>
 </dialog>
 <script>
 // "Edit document details", "Privacy", "Publish", "Share document", "Add enclosure" and "Delete", one for both pages:
@@ -122,9 +170,10 @@ const DocWindows = (function() {
   /**
    * p: { status: the server function that saves privacy and publishing,
    *      who(d) -> { now, office, groups, text } for the Privacy window: now and office as in whoHtml(),
-   *        groups: { html, read() -> [group] } to show it to other offices too, or null, text: who sees
+   *        groups: { html(name), read(id of their box) -> [group] } to show it to other offices too, or null, text: who sees
    *        it when Private, in words,
    *      categories() -> [name], likes() -> { counts, mine }, coordinator(d) -> show that field,
+   *      sends(d) -> letters go to DIET's coordinators and Diary Clerk, ai() -> may use the AI,
    *      done(message), showError(error) }
    */
   function mount(p) {
@@ -148,7 +197,9 @@ const DocWindows = (function() {
     el('editTitle').value = d.title || '';
     const categories = page.categories();
     el('editCategory').innerHTML = (categories.includes(d.category) ? '' : '<option value="">Choose…</option>') +
-      categories.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+      categories.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('') +
+      `<option value="${UploadForm.NEW_CATEGORY}">Other: ask for a new category…</option>`;
+    el('editNewCat').value = '';
     el('editCategory').value = categories.includes(d.category) ? d.category : '';
     el('editRef').value = d.referenceNumber || '';
     el('editDate').value = d.issueDateIso || '';
@@ -168,10 +219,96 @@ const DocWindows = (function() {
     if (!UploadForm.personDetails(d.coordinator)) {
       el('editCoordDetails').textContent = [d.coordinatorDesignation, d.coordinatorPhone, d.coordinatorEmail].filter(Boolean).join(' · ');
     }
+    // The rest of the upload form. Nothing is sent again unless its box is ticked.
+    showNewCategory();
+    ['editAi', 'editEmailCoord', 'editEmailDiary'].forEach(id => { el(id).checked = false; });
+    el('editActionDue').value = '';
+    el('editActionPrio').selectedIndex = 0;
+    el('editEncl').value = '';
+    el('editEnclField').hidden = !!d.enclosureOf;
+    el('editFile').value = '';
+    el('editFile').hidden = !!can.noReplace;
+    el('editFileNote').textContent = can.noReplace || 'Only if the wrong file was uploaded. The document keeps its number, details and history, and the old file is kept.';
+    el('editOld').hidden = !can.old;
+    el('editOld').innerHTML = can.old ? 'Earlier files: ' + can.old.map(f =>
+      `<a href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">${esc(f.name)}</a> (replaced on ${esc(f.when)} by ${esc(f.by)})`).join(', ') : '';
+    aiAsked++;
+    aiSays('');
+    el('editAiField').hidden = !page.ai();
+    editing.sends = !d.waiting && page.sends(d);
+    UploadForm.showSending('edit', editing.sends);
+    editing.d = d;
+    editing.chooses = can.publish && !d.waiting;
+    el('editWaiting').hidden = !can.publish || !d.waiting;
+    el('editForm').querySelectorAll('[data-edit-publish]').forEach(x => { x.hidden = !editing.chooses; });
+    if (editing.chooses) {
+      editing.who = page.who(d);
+      showWho('ed', editing.who);
+      el('editStatus').value = d.status === 'Published' ? 'Published' : 'Draft';
+      editing.was = JSON.stringify(readWho('ed', editing.who));
+    }
     editSays('');
-    el('editSave').disabled = false;
+    saving(false);
     el('editDialog').showModal();
   }
+
+  function showNewCategory() {
+    const asking = el('editCategory').value === UploadForm.NEW_CATEGORY;
+    el('editNewCatField').hidden = !asking;
+    el('editNewCat').required = asking;
+  }
+  function saving(on, text) {
+    el('editSave').disabled = on;
+    el('editSave').textContent = on ? text || 'Saving…' : 'Save changes';
+  }
+
+  // The AI reads the stored file again. It only fills in the boxes: nothing is saved before Save changes.
+  let aiAsked = 0;
+  function readFile(file, done, failed) {
+    const reader = new FileReader();
+    reader.onload = () => done({ data: String(reader.result).split(',')[1], fileName: file.name, mimeType: file.type || UploadForm.mimeFromName(file.name) });
+    reader.onerror = () => failed(new Error('Could not read the selected file. Please choose it again.'));
+    reader.readAsDataURL(file);
+  }
+  // A new file: why it cannot be used is said at once, and the AI reads this one.
+  el('editFile').addEventListener('change', () => {
+    const file = el('editFile').files[0];
+    const problem = file ? UploadForm.fileProblem(file) : '';
+    editSays(problem);
+    if (problem) el('editFile').value = '';
+    if (el('editAi').checked) el('editAi').dispatchEvent(new Event('change'));
+  });
+  function aiSays(text, kind) {
+    el('editAiStatus').textContent = text;
+    el('editAiStatus').hidden = !text;
+    el('editAiStatus').className = 'ai-status' + (kind ? ' ' + kind : '');
+  }
+  el('editAi').addEventListener('change', () => {
+    const asked = ++aiAsked;
+    if (!el('editAi').checked) { aiSays(''); return; }
+    aiSays('Reading the document with AI… Please wait.');
+    const failed = error => {
+      if (asked === aiAsked) aiSays((error && error.message ? error.message : String(error)) + ' You can change the details by hand.', 'error');
+    };
+    const read = what => staffRun().withSuccessHandler(found => {
+      if (asked !== aiAsked) return;
+      const put = (id, value) => { if (value) el(id).value = value; };
+      const pick = (id, value) => {
+        const option = value && Array.from(el(id).options).find(o => o.value.toLowerCase() === String(value).toLowerCase());
+        if (option) el(id).value = option.value;
+        return !!option;
+      };
+      put('editTitle', found.title); put('editFileName', found.fileName); put('editRef', found.referenceNumber);
+      put('editDate', found.issueDate); put('editAddressed', found.addressedTo); put('editSender', found.sender);
+      put('editDescription', found.description);
+      pick('editCategory', found.category);
+      showNewCategory();
+      if (pick('editIntervention', found.intervention)) el('editIntervention').dispatchEvent(new Event('change'));
+      aiSays('The AI has filled in the details. Please check every field, then press Save changes.', 'success');
+    }).withFailureHandler(failed).suggestDocumentMetadata(what);
+    const file = el('editFile').files[0];
+    if (file) readFile(file, read, failed); else read({ documentId: editing.id });
+  });
 
   function editSays(text) {
     el('editMsg').textContent = text;
@@ -180,9 +317,13 @@ const DocWindows = (function() {
 
   el('editCoordinator').addEventListener('change', () => {
     el('editCoordDetails').textContent = UploadForm.personDetails(el('editCoordinator').value);
+    UploadForm.showSending('edit', editing.sends);
   });
+  el('editEmailCoord').addEventListener('change', () => UploadForm.showSending('edit', editing.sends));
+  el('editCategory').addEventListener('change', showNewCategory);
   el('editIntervention').addEventListener('change', () => {
     UploadForm.setCoordinator('editCoordinator', 'editCoordDetails', UploadForm.coordinatorFor(el('editIntervention').value));
+    UploadForm.showSending('edit', editing.sends);
   });
   el('editCancel').addEventListener('click', () => el('editDialog').close());
   el('editForm').addEventListener('submit', event => {
@@ -195,17 +336,46 @@ const DocWindows = (function() {
     };
     if (editing.can.publish) { fields.visibleFrom = v('editFrom'); fields.visibleUntil = v('editUntil'); }
     if (editing.coordinator) fields.coordinator = v('editCoordinator');
-    el('editSave').disabled = true;
+    if (fields.category === UploadForm.NEW_CATEGORY) { fields.category = ''; fields.newCategoryRequest = v('editNewCat').trim(); }
+    if (!el('editEmailCoordLine').hidden && el('editEmailCoord').checked) {
+      Object.assign(fields, { emailCoordinator: true, dueDate: v('editActionDue'), priority: v('editActionPrio') });
+    }
+    if (!el('editEmailDiaryLine').hidden && el('editEmailDiary').checked) fields.emailDiaryClerk = true;
     editSays('');
-    staffRun().withSuccessHandler(result => {
-      el('editSave').disabled = false;
-      el('editDialog').close();
-      page.done(result.message);
-    }).withFailureHandler(error => {   // the window stays open, so nothing typed is lost
-      el('editSave').disabled = false;
+    const d = editing.d;
+    const failed = error => {   // the window stays open, so nothing typed is lost
+      saving(false);
       editSays(error && error.message ? error.message : String(error));
       el('editMsg').scrollIntoView({ block: 'nearest' });
-    }).updateDocumentMetadata(editing.id, fields);
+    };
+    const files = el('editEnclField').hidden ? [] : Array.from(el('editEncl').files || []);
+    const save = () => {
+      saving(true);
+      const file = el('editFile').files[0];
+      if (file) readFile(file, f => { fields.file = f; send(); }, failed); else send();
+    };
+    const send = () => {
+      staffRun().withSuccessHandler(result => {
+        const done = more => { saving(false); el('editDialog').close(); page.done([result.message].concat(more).join(' ')); };
+        if (!files.length) { done([]); return; }
+        saving(true, 'Adding enclosures…');
+        UploadForm.uploadEnclosures(d.id, files, done);
+      }).withFailureHandler(failed).updateDocumentMetadata(d.id, fields);
+    };
+    if (!editing.chooses) { save(); return; }
+    let w;
+    try { w = readWho('ed', editing.who); } catch (error) { failed(error); return; }
+    const status = v('editStatus');
+    const publishing = status === 'Published' && d.status !== 'Published';
+    if (JSON.stringify(w) !== editing.was || (status === 'Published') !== (d.status === 'Published')) {
+      fields.publishing = { visibility: w.visibility, status: status, privacy: JSON.stringify(w) !== editing.was ? w.privacy : null };
+    }
+    if (w.visibility === 'All users' && d.visibility !== 'All users') askOpen(d, status === 'Published', save);
+    else if (publishing) {
+      ask({ title: 'Publish this document?', name: d.title, yes: 'Publish', text: w.visibility === 'All users'
+        ? 'Everyone who can sign in can then see it, in every office, block and school.'
+        : 'The people chosen under "Who can see it" can then see it.' }, save);
+    } else save();
   });
 
   // ---- Privacy ----
@@ -239,37 +409,53 @@ const DocWindows = (function() {
     if (box) box.querySelector('.whopeople').hidden = event.target.value !== 'chosen';
   });
 
-  let choosing = null;   // { d, groups } while the Privacy window is open
+  // "Who can see it" with "Also show it to", in the Privacy window ('pr') and in Edit ('ed').
+  function showWho(box, who) {
+    el(box + 'Who').innerHTML = whoHtml(box + 'w', who.now, who.office);
+    el(box + 'Groups').innerHTML = who.groups ? who.groups.html(box + 'g') : '';
+    showGroups(box, who);
+  }
+  function showGroups(box, who) {
+    el(box + 'GroupsField').hidden = !who.groups || (el(box + 'Who').querySelector('input[type=radio]:checked') || {}).value === 'all';
+  }
+  function readWho(box, who) {
+    const w = whoChosen(el(box + 'Who'));
+    if (w.privacy && who.groups) w.privacy.groups = who.groups.read(box + 'Groups');
+    return w;
+  }
+  // One wrong tap must not open a private document to everyone (user, 27 Dec 2026).
+  function askOpen(d, published, go) {
+    ask({ title: 'Open this document to all users?', name: d.title, no: 'Keep it private', yes: 'Open to all users',
+      text: 'Everyone who can sign in can then see it, in every office, block and school.' +
+        (published ? '' : ' It is a draft now, so they see it once it is published.') }, go);
+  }
+  el('edWho').addEventListener('change', () => showGroups('ed', editing.who));
+
+  let choosing = null;   // { d, who } while the Privacy window is open
   function privacy(d) {
     if (!d) return;
     const who = page.who(d);
-    choosing = { d: d, groups: who.groups };
+    choosing = { d: d, who: who };
     el('prTitle').textContent = d.title;
-    el('prWho').innerHTML = whoHtml('prw', who.now, who.office);
-    el('prGroups').innerHTML = who.groups ? who.groups.html : '';
-    showGroups();
+    showWho('pr', who);
     el('prNote').textContent = 'DIET\'s Uploaders, Publishers and Administrators can always see it.' +
       (d.status === 'Published' ? '' : ' It is a draft: nobody else sees it until you press Publish.');
     privacySays('');
     el('prSave').disabled = false;
     el('privacyDialog').showModal();
   }
-  function showGroups() {
-    el('prGroupsField').hidden = !choosing.groups || (el('prWho').querySelector('input[type=radio]:checked') || {}).value === 'all';
-  }
   function privacySays(text) {
     el('prMsg').textContent = text;
     el('prMsg').hidden = !text;
   }
-  el('prWho').addEventListener('change', showGroups);
+  el('prWho').addEventListener('change', () => showGroups('pr', choosing.who));
   el('prCancel').addEventListener('click', () => el('privacyDialog').close());
   el('prForm').addEventListener('submit', event => {
     event.preventDefault();
     const d = choosing.d;
     privacySays('');
     let w;
-    try { w = whoChosen(el('prWho')); } catch (error) { privacySays(error.message); return; }
-    if (w.privacy && choosing.groups) w.privacy.groups = choosing.groups.read();
+    try { w = readWho('pr', choosing.who); } catch (error) { privacySays(error.message); return; }
     const save = () => {
       el('prSave').disabled = true;
       saveStatus(d, w.visibility, d.status === 'Published' ? 'Published' : 'Draft', w.privacy, () => el('privacyDialog').close(), error => {
@@ -278,9 +464,7 @@ const DocWindows = (function() {
       });
     };
     if (w.visibility !== 'All users' || d.visibility === 'All users') { save(); return; }
-    // One wrong tap must not open a private document to everyone (user, 27 Dec 2026).
-    ask('Open this document to all users?', d, 'Everyone who can sign in can then see it, in every office, block and school.' +
-      (d.status === 'Published' ? '' : ' It is a draft now, so they see it once it is published.'), 'Keep it private', 'Open to all users', save);
+    askOpen(d, d.status === 'Published', save);
   });
 
   // ---- Publish and Unpublish ----
@@ -292,10 +476,10 @@ const DocWindows = (function() {
   function publish(d, button) {
     if (!d) return;
     const live = d.status === 'Published';
-    ask(live ? 'Unpublish this document?' : 'Publish this document?', d, live
+    ask({ title: live ? 'Unpublish this document?' : 'Publish this document?', name: d.title, yes: live ? 'Unpublish' : 'Publish', text: live
       ? 'It becomes a draft: only the Office Head and DIET\'s Uploaders, Publishers and Administrators can see it until it is published again.'
       : d.visibility === 'All users' ? 'Everyone who can sign in can then see it, in every office, block and school.'
-      : 'It is private. These can then see it: ' + page.who(d).text + '.', 'Cancel', live ? 'Unpublish' : 'Publish', () => {
+      : 'It is private. These can then see it: ' + page.who(d).text + '.' }, () => {
       button.disabled = true;
       saveStatus(d, d.visibility, live ? 'Draft' : 'Published', null, null, error => { button.disabled = false; page.showError(error); });
     });
@@ -307,20 +491,43 @@ const DocWindows = (function() {
     }).withFailureHandler(failed)[page.status](d.id, visibility, status, privacy);
   }
 
-  // A question before a step: no does nothing, yes goes on.
-  let onYes = null;
-  function ask(title, d, text, no, yes, go) {
-    onYes = go;
-    el('askTitle').textContent = title;
-    el('askDoc').textContent = d.title;
-    el('askText').textContent = text;
-    el('askNo').textContent = no;
-    el('askYes').textContent = yes;
+  /**
+   * A question before a step, for the whole page: no does nothing, yes calls go(what was typed).
+   * q: { title, name (what it is about), text, yes, no ('Cancel'), red: the step deletes something,
+   *      label, value: with a box to type in, word: what must be typed there to go on }
+   */
+  let asked = null;
+  function ask(q, go) {
+    asked = { q: q, go: go };
+    el('askTitle').textContent = q.title;
+    el('askDoc').textContent = q.name || '';
+    el('askDoc').hidden = !q.name;
+    el('askText').textContent = q.text || '';
+    el('askText').hidden = !q.text;
+    el('askField').hidden = !q.label;
+    el('askLabel').textContent = q.label || '';
+    el('askInput').required = !!q.label;
+    el('askInput').value = q.value || '';
+    el('askMsg').hidden = true;
+    el('askNo').textContent = q.no || 'Cancel';
+    el('askYes').textContent = q.yes;
+    el('askYes').className = 'btn' + (q.red ? ' red' : '');
     el('askDialog').showModal();
-    el('askNo').focus();
+    el(q.label ? 'askInput' : 'askNo').focus();
   }
   el('askNo').addEventListener('click', () => el('askDialog').close());
-  el('askYes').addEventListener('click', () => { el('askDialog').close(); onYes(); });
+  el('askForm').addEventListener('submit', event => {
+    event.preventDefault();
+    const typed = el('askInput').value.trim();
+    if (asked.q.word && typed !== asked.q.word) {
+      el('askMsg').textContent = 'Nothing is changed yet: type ' + asked.q.word + ' to go ahead.';
+      el('askMsg').hidden = false;
+      return;
+    }
+    if (asked.q.label && !typed) return;
+    el('askDialog').close();
+    asked.go(typed);
+  });
 
   // ---- Delete ----
   function remove(d, can, button) {
@@ -328,11 +535,12 @@ const DocWindows = (function() {
     const more = can.all ? '\n\nIf it is a letter, the replies and letters written in action on it, its enclosures and its action history are deleted with it.'
       : (can.withWhom ? '\n\nIt is with ' + can.withWhom + ' for action now. They will no longer see it.' : '') +
       (d.enclosureOf ? '' : '\n\nIts enclosures are deleted with it.');
-    if (!confirm('Delete "' + d.title + '"?\n\nThe file goes to the Google Drive trash and the document leaves the website.' +
-      more)) return;
-    if (button) button.disabled = true;
-    staffRun().withSuccessHandler(result => page.done(result.message))
-      .withFailureHandler(error => { if (button) button.disabled = false; page.showError(error); }).deleteDocument(d.id);
+    ask({ title: 'Delete this document?', name: d.title, yes: 'Delete', red: true,
+      text: 'The file goes to the Google Drive trash and the document leaves the website.' + more }, () => {
+      if (button) button.disabled = true;
+      staffRun().withSuccessHandler(result => page.done(result.message))
+        .withFailureHandler(error => { if (button) button.disabled = false; page.showError(error); }).deleteDocument(d.id);
+    });
   }
 
   // ---- Add enclosure ----
@@ -412,6 +620,6 @@ const DocWindows = (function() {
     }).withFailureHandler(error => { button.disabled = false; page.showError(error); }).toggleLike(id);
   });
 
-  return { mount, edit, privacy, publish, publishButtons, whoHtml, whoChosen, share, remove, addEnclosure };
+  return { mount, ask, edit, privacy, publish, publishButtons, whoHtml, whoChosen, share, remove, addEnclosure };
 })();
 </script>
