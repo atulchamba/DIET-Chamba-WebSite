@@ -37,6 +37,7 @@
           </div>
           <div class="menugroup" aria-label="Lists">
             <button type="button" class="menuitem" data-tab="dirPanel" id="dirTab" hidden data-icon="list" data-hint="Schools and offices of each block">DEO directory</button>
+            <button type="button" class="menuitem" data-tab="schoolPanel" id="schoolTab" hidden data-icon="staff" data-hint="Add teachers and their interventions">Staff of my school</button>
           </div>
         </nav>
       </div>
@@ -110,6 +111,9 @@
         <?!= include_('UploadUi') ?>
         <p id="ofMsg" class="msg" role="status" aria-live="polite"></p>
       </div>
+    </section>
+    <section id="schoolPanel" hidden>
+      <?!= include_('SchoolStaffUi') ?>
     </section>
     <section id="registersPanel" hidden>
       <?!= include_('LettersUi') ?>
@@ -510,6 +514,7 @@ var ListTools = (function() {
         .withSuccessHandler(data => {
           lastStamp = String(data.stamp || '');
           canAssign = !!data.canAssign;
+          SchoolStaff.set(data.schoolStaff);
           showSignedIn(data);   // on a quiet re-read too, so a changed name or group shows
           if (quiet) {
             // A quiet re-read (see keepFresh): only the list changes, nothing the person is doing.
@@ -616,6 +621,7 @@ var ListTools = (function() {
       count: () => LetterActions.withLetters(allDocs).length,
       redraw: () => { if (firstLoadDone) setScope(scope); },
       changed: () => load(true),
+      addStaff: () => SchoolStaff.forAssign(),
       find: id => { const d = canAssign && allDocs.find(x => x.id === id); return d ? { d: d, list: d.assigned } : null; }
     };
 
@@ -775,6 +781,7 @@ var ListTools = (function() {
       markMenu(id);
       document.getElementById('docsPanel').hidden = id !== 'docsPanel';
       document.getElementById('dirPanel').hidden = id !== 'dirPanel';
+      document.getElementById('schoolPanel').hidden = id !== 'schoolPanel';
       document.getElementById('registersPanel').hidden = id !== 'registersPanel';
       document.getElementById('officePanel').hidden = id !== 'officePanel';
     }
@@ -908,6 +915,7 @@ var ListTools = (function() {
       group: /^group/, name: /^name/, office: /school|office/, block: /^block/,
       udise: /udise/, mobile: /whatsapp|mobile|phone/, email: /mail/
     };
+    const OPTIONAL_HEADINGS = ['office', 'block', 'udise', 'mobile'];
 
     function importMessage(text, ok) {
       const el = document.getElementById('dImportMsg');
@@ -916,28 +924,52 @@ var ListTools = (function() {
     }
 
     function downloadTemplate() {
-      const block = dirInfo.isManager ? '' : (dirInfo.myBlock || '');
-      const lines = [IMPORT_HEADINGS.join(','),
-        ['GHS', 'Head Teacher', 'GHS Example', block, '02010100101', '9876543210', 'school@gmail.com'].join(',')];
-      const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = 'DEO directory.csv';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
+      SheetFile.blank('DEO directory.csv', IMPORT_HEADINGS,
+        ['GHS', 'Head Teacher', 'GHS Example', dirInfo.isManager ? '' : (dirInfo.myBlock || ''), '02010100101', '9876543210', 'school@gmail.com']);
     }
 
-    function loadSheetLibrary() {
-      if (window.XLSX) return Promise.resolve();
-      return new Promise((resolve, reject) => {
-        const tag = document.createElement('script');
-        tag.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
-        tag.onload = () => resolve();
-        tag.onerror = () => reject(new Error('Could not load the Excel reader. Check the internet connection and try again.'));
-        document.head.appendChild(tag);
-      });
-    }
+    // Reading an uploaded Excel sheet, and a blank one to download (also for SchoolStaffUi.html).
+    const SheetFile = {
+      library() {
+        if (window.XLSX) return Promise.resolve();
+        return new Promise((resolve, reject) => {
+          const tag = document.createElement('script');
+          tag.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+          tag.onload = () => resolve();
+          tag.onerror = () => reject(new Error('Could not load the Excel reader. Check the internet connection and try again.'));
+          document.head.appendChild(tag);
+        });
+      },
+      /** The rows as { sheetRow, <key>: text }. keys: { key: pattern of its heading }; optional: keys that may be missing. */
+      read(file, keys, headings, optional) {
+        return SheetFile.library().then(() => file.arrayBuffer()).then(buffer => {
+          const book = XLSX.read(buffer, { type: 'array' });
+          const grid = XLSX.utils.sheet_to_json(book.Sheets[book.SheetNames[0]], { header: 1, raw: false, defval: '' });
+          if (!grid.length) throw new Error('The sheet is empty.');
+          const head = grid[0].map(h => String(h || '').trim().toLowerCase());
+          const col = {};
+          Object.keys(keys).forEach(k => { col[k] = head.findIndex(h => keys[k].test(h)); });
+          if (Object.keys(keys).some(k => col[k] === -1 && !optional.includes(k))) {
+            throw new Error('The first row must have the headings ' + headings.join(', ') + '.');
+          }
+          return grid.slice(1).map((r, i) => {
+            const row = { sheetRow: i + 2 };
+            Object.keys(keys).forEach(k => { row[k] = col[k] === -1 ? '' : String(r[col[k]] == null ? '' : r[col[k]]).trim(); });
+            return row;
+          });
+        });
+      },
+      blank(name, headings, example) {
+        const cell = v => /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+        const blob = new Blob(['\ufeff' + [headings, example].map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = name;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }
+    };
 
     function readImportFile(file) {
       importRows = [];
@@ -946,24 +978,9 @@ var ListTools = (function() {
       importMessage('', true);
       if (!file) { document.getElementById('dFileInfo').textContent = ''; return; }
       document.getElementById('dFileInfo').textContent = 'Reading ' + file.name + '…';
-      loadSheetLibrary()
-        .then(() => file.arrayBuffer())
-        .then(buffer => {
-          const book = XLSX.read(buffer, { type: 'array' });
-          const sheet = book.Sheets[book.SheetNames[0]];
-          const grid = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: false, defval: '' });
-          if (!grid.length) throw new Error('The sheet is empty.');
-          const head = grid[0].map(h => String(h || '').trim().toLowerCase());
-          const col = {};
-          Object.keys(HEADING_KEYS).forEach(k => { col[k] = head.findIndex(h => HEADING_KEYS[k].test(h)); });
-          const missing = ['group', 'name', 'email'].filter(k => col[k] === -1);
-          if (missing.length) throw new Error('The first row must have the headings ' + IMPORT_HEADINGS.join(', ') + '.');
-          grid.slice(1).forEach((r, i) => {
-            const get = k => col[k] === -1 ? '' : String(r[col[k]] == null ? '' : r[col[k]]).trim();
-            if (!get('name') && !get('email') && !get('udise')) return;   // empty row
-            importRows.push({ sheetRow: i + 2, group: get('group'), name: get('name'), office: get('office'),
-              block: get('block'), udise: get('udise'), mobile: get('mobile'), email: get('email') });
-          });
+      SheetFile.read(file, HEADING_KEYS, IMPORT_HEADINGS, OPTIONAL_HEADINGS)
+        .then(rows => {
+          importRows = rows.filter(r => r.name || r.email || r.udise);   // without the empty ones
           if (!importRows.length) throw new Error('No rows found under the headings.');
           if (importRows.length > 1000) throw new Error('At most 1000 rows at a time. Please split the sheet.');
           document.getElementById('dFileInfo').textContent = file.name + ': ' + importRows.length + ' row' + (importRows.length === 1 ? '' : 's') + ' ready.';
