@@ -28,7 +28,8 @@
         <nav class="menulist" id="tabs" aria-label="Menu" hidden>
           <div class="menuhead"><strong>More</strong></div>
           <div class="menugroup" aria-label="Daily work">
-            <button type="button" class="menuitem active" data-tab="docsPanel" data-icon="home" data-bar="Home" data-home>Documents and letters</button>
+            <button type="button" class="menuitem active" data-tab="firstPanel" data-icon="home" data-bar="Home" data-home>Home</button>
+            <button type="button" class="menuitem" data-tab="docsPanel" data-icon="docs" data-docs data-hint="The list, latest first">Documents and letters</button>
             <button type="button" class="menuitem" data-tab="officePanel" id="officeTab" hidden data-icon="upload" data-bar="Upload">Upload document</button>
             <!-- On a phone's bar for those without Upload; a computer has the Saved button above the list. -->
             <button type="button" class="menuitem" data-tab="docsPanel" id="savedTab" data-saved data-icon="saved" data-bar="Saved">Saved documents</button>
@@ -53,6 +54,7 @@
   <?!= include_('WhatsAppUi') ?>
 
   <main>
+    <?!= include_('FirstUi') ?>
     <section id="dirPanel" hidden>
       <div class="panel">
         <h2 id="dirFormTitle">Add a BEEO, BPO or school</h2>
@@ -118,7 +120,8 @@
     <section id="registersPanel" hidden>
       <?!= include_('LettersUi') ?>
     </section>
-    <section id="docsPanel">
+    <!-- "starting": only its Loading line shows, until the first screen takes its place -->
+    <section id="docsPanel" class="starting">
     <?!= include_('LettersTop') ?>
     <div id="docsView">
     <div id="listTools"></div>
@@ -336,6 +339,16 @@ var ListTools = (function() {
     };
   }
   function clearSearch() { q('q').value = ''; q('year').value = ''; q('sort').value = 'new'; CardKit.reset(); }
+  // From the first screen: the whole list, with the search open (find) or closed.
+  function startAgain(find) {
+    clearSearch();
+    FIELDS.forEach(function(f) { picks[f[0]] = ''; });
+    tiles();
+    q('more').hidden = true;
+    q('spanel').hidden = !find;
+    changed();
+    if (find) q('q').focus();
+  }
   // Search pressed, here or on the phone's keyboard: the keyboard goes and the results come up.
   function go() {
     if (!q('q').value.trim() && !extras().length) { q('q').focus(); return; }
@@ -435,7 +448,7 @@ var ListTools = (function() {
       return diff || (sort === 'old' ? 1 : -1) * ((Number(a.serial) || 0) - (Number(b.serial) || 0));
     });
   }
-  return { mount: mount, setData: setData, apply: apply, result: result };
+  return { mount: mount, setData: setData, startAgain: startAgain, apply: apply, result: result };
 })();
 
     // Every call to the server carries this page's sign-in session (StaffSignIn.gs), so the
@@ -505,6 +518,7 @@ var ListTools = (function() {
     }
 
     let firstLoadDone = false;
+    let tabShown = false;   // the person, or this page, has opened a part of the menu
     let lastLoad = 0;
     let lastStamp = '';   // when the server last saved a change, as of the last read (Fresh.gs)
 
@@ -521,6 +535,7 @@ var ListTools = (function() {
             allDocs = data.documents || [];
             allCats = data.categories || [];
             setOffice(data);
+            FirstScreen.draw();
             setScope(scope);
             return;
           }
@@ -534,8 +549,10 @@ var ListTools = (function() {
             document.getElementById('dirTab').hidden = false;
             loadDirectory();
           }
-          // People who only have letters to act on start on To do.
-          if (data.lettersOnly) LetterActions.start('todo');
+          // Signing in opens the first screen, with a few large buttons (user, 27 Dec 2026).
+          FirstScreen.draw();
+          document.getElementById('docsPanel').classList.remove('starting');
+          if (!tabShown) showTab('firstPanel');
         })
         .withFailureHandler(error => {
           if (quiet) return;   // the next try comes soon
@@ -771,7 +788,7 @@ var ListTools = (function() {
       showOk: text => uploadSays(text, true),
       showError: error => uploadSays(error && error.message ? error.message : String(error), false),
       uploaded: () => load(true),
-      cancelled() { document.getElementById('ofMsg').textContent = ''; showTab('docsPanel'); }
+      cancelled() { document.getElementById('ofMsg').textContent = ''; showTab('firstPanel'); }
     });
     // For chosen people or the head alone: not emailed to a coordinator unless the head ticks it.
     document.getElementById('uploadWho').addEventListener('change', ev => {
@@ -785,7 +802,10 @@ var ListTools = (function() {
     let importRows = [];
 
     function showTab(id) {
+      tabShown = true;
       markMenu(id);
+      FirstScreen.shown(id === 'firstPanel');
+      document.getElementById('firstPanel').hidden = id !== 'firstPanel';
       document.getElementById('docsPanel').hidden = id !== 'docsPanel';
       document.getElementById('dirPanel').hidden = id !== 'dirPanel';
       document.getElementById('schoolPanel').hidden = id !== 'schoolPanel';
@@ -1030,8 +1050,8 @@ var ListTools = (function() {
     document.getElementById('tabs').addEventListener('click', ev => {
       const b = ev.target.closest('button[data-tab]');
       if (!b || b.hidden) return;
-      // Documents and letters (Home) opens on All documents; Saved on the saved ones.
-      if ('home' in b.dataset || 'saved' in b.dataset) { LetterActions.start('docs'); Saved.show('saved' in b.dataset); }
+      // Documents and letters opens on All documents; Saved on the saved ones.
+      if ('docs' in b.dataset || 'saved' in b.dataset) { LetterActions.start('docs'); Saved.show('saved' in b.dataset); }
       showTab(b.dataset.tab);
       setMenuOpen(false, true);
     });

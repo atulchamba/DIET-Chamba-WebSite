@@ -1,6 +1,6 @@
 <!-- Letters: shared by Admin.html and Members.html (included by include_('LettersUi') in the section
-     "Registers and reports"). The markup here is that section; the letters a person works on are on the
-     first page, "Documents and letters" (LettersTop.html). The script below is for both.
+     "Registers and reports"). The markup here is that section; the letters a person works on are in
+     "Documents and letters" (LettersTop.html). The script below is for both.
      Needs the page's staffRun(), esc() and LetterPage. Server side: Letters.gs. -->
 <!-- Styles for this part are in Theme.html ("Letters"). -->
 
@@ -199,6 +199,7 @@ document.addEventListener('DOMContentLoaded', function() {
         if (failed) failed(errText(err));
         if (data) return;   // the letters read before stay
         const text = 'Your letters could not be read: ' + errText(err);
+        FirstScreen.failed();
         $('ltMsg').textContent = text;   // on the first page, whichever button is pressed
         $('ltMsg').className = 'lt-msg bad';
         $('ltList').innerHTML = $('ltRegList').innerHTML = '<div class="lt-empty">' + e(text) + '</div>';
@@ -293,16 +294,19 @@ document.addEventListener('DOMContentLoaded', function() {
     const pending = todo + review + toIssue;
     renderBar(L, todo);
 
-    // The line on top of All documents: what is waiting, each part a button that shows it.
+    // The line on top: what is waiting, each part a button that shows it; on To do, To review and
+    // To issue only what waits in the others.
     const late = L.todo.filter(i => i.overdue).length + jobs.filter(d => d.job === 'despatch' && d.late).length;
     const parts = [];
     if (todo) parts.push(['todo', many(todo, 'letter needs', 'letters need') + ' your action' + (late ? ' (' + late + ' overdue)' : '')]);
     if (review) parts.push(['review', many(review, 'letter waits', 'letters wait') + ' for your review']);
     if (toIssue) parts.push(['issue', many(toIssue, 'letter', 'letters') + ' to issue']);
-    $('ltWaiting').hidden = view !== 'docs' || !parts.length;
-    $('ltWaiting').innerHTML = parts.map(([k, text]) => `<button type="button" data-ltview="${k}">${text}</button>`).join('');
+    const others = parts.filter(x => x[0] !== view);
+    $('ltWaiting').hidden = !/^(docs|todo|review|issue)$/.test(view) || !others.length;
+    $('ltWaiting').innerHTML = others.map(([k, text]) => `<button type="button" data-ltview="${k}">${text}</button>`).join('');
 
-    // The count stands at Documents and letters in the menu, and at Home on a phone.
+    // The first screen says what waits; the count stands at Home in the menu too.
+    FirstScreen.waiting(todo, late, review, toIssue);
     setMenuCount(document.querySelector('#tabs [data-home]'), pending, pending ? todo + ' to act on, ' + review + ' to review, ' + toIssue + ' to issue' : '');
 
     if (data.isManager) fillAssignForm();

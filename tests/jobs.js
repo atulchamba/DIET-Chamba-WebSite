@@ -73,7 +73,59 @@ const view = (p, title) => p.evaluate(t => {
   a.click();
 }, title);
 
+/** From the first screen to "Documents and letters", where most of the jobs are done. */
+const documents = async p => {
+  await p.waitForSelector('#firstPanel:not([hidden])');
+  await menu(p, 'Documents and letters');
+  await p.waitForSelector('#ltBar button', { state: 'attached' });
+};
+
 /* ---------- the jobs ---------- */
+const TILE = '#firstPanel [data-first=';
+job('First screen: only the buttons for what a person may do', 'owner publisher uploader dpo head coord teacher staff letteronly', [], async (p, c, who) => {
+  await p.waitForFunction(() => !/Counting/.test(document.querySelector('#firstPanel').innerText));
+  const names = await p.locator('#firstPanel button:visible strong').allInnerTexts();
+  must(names.includes('Upload a document') === /owner|publisher|uploader|dpo|head/.test(who) && names.includes('Write new letter') && names.length >= 4, 'The buttons are: ' + names);
+  must(!(await p.locator('article.doc:visible').count()), 'The list shows as well.');
+  const waits = await p.locator('#firstCount').isVisible() ? Number(await p.innerText('#firstCount')) : 0;
+  must(waits === ({ owner: 2, coord: 2, teacher: 1, letteronly: 1 }[who] || waits), 'It counts ' + waits + ' letters.');
+  for (const width of [320, 360, 768, 1280]) {
+    await p.setViewportSize({ width: width, height: 740 });
+    must(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'It moves sideways at ' + width + ' points.');
+  }
+});
+job('First screen: each button, and back', 'owner dpo coord staff', [], async (p, c, who) => {
+  const back = async () => { await p.goBack(); await p.waitForSelector('#firstPanel:not([hidden])'); };
+  await p.waitForFunction(() => !/Counting/.test(document.querySelector('#firstPanel').innerText));
+  await p.click(TILE + 'pending]');
+  must(/^To (do|review|issue)/.test(await p.innerText('#ltBar .on')), 'Pending letters does not open the letters.');
+  if (who === 'coord') must(/to issue/.test(await p.innerText('#ltWaiting')), 'It does not say what else waits.');
+  await back();
+  await p.click(TILE + 'find]');
+  must(await p.evaluate(() => document.activeElement.dataset.k === 'q'), 'The search box is not open.');
+  await p.keyboard.type('Circular');
+  await back();
+  await p.click(TILE + 'all]');
+  must(/^All documents/.test(await p.innerText('#ltBar .on')) || who === 'staff', 'All documents does not open the list.');
+  must(!(await p.locator('.kresult:visible').count()) && !(await p.locator('[data-k=spanel]:visible').count()), 'The search is still on.');
+  await press(p, 'Home', '.tabbar');
+  await p.waitForSelector('#firstPanel:not([hidden])');
+  await p.waitForTimeout(100);
+  await p.click(TILE + 'letter]');
+  await press(p, 'Upload my own', WIN);
+  await p.fill('#nlSubject', 'Half a letter');
+  await p.evaluate(() => history.back());
+  await p.waitForTimeout(200);
+  must(await p.inputValue('#nlSubject') === 'Half a letter' && await p.isVisible('#nlSubject'), 'Back closed a letter being written.');
+  await press(p, 'Cancel', WIN);
+  await p.click('#ltAskClose');
+  await back();
+  if (/owner|dpo/.test(who)) {
+    await p.click(TILE + 'upload]');
+    must(await p.locator('form:visible input[type=file]').count(), 'The upload form does not open.');
+    await back();
+  }
+});
 job('Upload a document', 'owner publisher uploader dpo head', [/^save(Office)?Document$/], async p => {
   await menu(p, 'Upload');
   await fill(p, 'form:visible');
@@ -300,7 +352,7 @@ job('A letter waiting for approval: published and assigned only after it', 'owne
   W.as('owner@example.com', 'reviewLetterAction', [W.as('coord@example.com', 'getMyLetters', []).items.find(i => i.title === title).id, 'close', 'Good', '']);
   c.S.calls.push({ fn: 'reviewLetterAction', ok: true });
   await p.reload();
-  await p.waitForFunction(() => document.querySelector('article.doc'));
+  await documents(p);
   now = await names();
   must(/Privacy/.test(now) && /Publish/.test(now) && /Assign/.test(now), 'After the approval it offers: ' + now);
   await (await card(p, title)).getByRole('button', { name: /^Publish/ }).click();
@@ -461,7 +513,7 @@ job('No internet is not "no access"', 'owner coord', [], async (p, c) => {
   must(!/access not available|access problem/i.test(await p.innerText('body')), 'It speaks of access.');
   c.S.offline = false;
   await p.click('#noNetAgain');
-  await p.waitForSelector('article.doc');
+  await p.waitForSelector('#firstPanel:not([hidden])');
   c.S.errs = c.S.errs.filter(x => !/ERR_FAILED/.test(x));
 });
 job('A half-written letter is not lost', 'coord', [], async p => {
@@ -545,7 +597,7 @@ job('Assigned by one, seen by the other', 'dpo owner', [], async (p, c, who) => 
   // The owner's letter for the DPO, and the DPO's for the owner.
   W.as(who === 'dpo' ? 'owner@example.com' : 'dpo@example.com', 'assignLetter', [{ documentId: W.ids.long, coordinator: 'Letter Only', dueDate: W.d(3), note: '' }]);
   await p.reload();
-  await p.waitForSelector('#ltBar button');
+  await documents(p);
   await press(p, /^Pending with staff/);
   const one = p.locator('#ltList article', { has: p.locator('.lt-status', { hasText: 'Pending with Letter Only' }) }).filter({ hasText: 'UTILISATION' });
   must(await one.count() === 1, 'The letter is not shown.');
@@ -580,7 +632,7 @@ job('Edit and Delete a letter from Pending with staff', 'owner dpo', ['updateDoc
   const [title, id] = who === 'dpo' ? ['DPO private letter', W.ids.dpop] : ['Uploader sends a draft', W.ids.up];
   W.as(who + '@example.com', 'assignLetter', [{ documentId: id, coordinator: 'Letter Only', dueDate: W.d(3), note: '' }]);
   await p.reload();
-  await p.waitForSelector('#ltBar button');
+  await documents(p);
   await press(p, /^Pending with staff/);
   const one = text => p.locator('#ltList article', { has: p.locator('h3', { hasText: text }) });
   await one(title).locator('button', { hasText: /^Edit$/ }).click();
@@ -655,6 +707,7 @@ async function run(browser, j) {
   p.on('dialog', d => { phoneBox = d.message(); d.accept(); });
   try {
     if (j.who !== 'visitor') await E.signin(p);
+    if (j.who !== 'visitor' && !/^First screen/.test(j.name)) await documents(p);
     c.S.calls.length = 0;
     await j.work(p, c, j.who);
     const is = want => x => x.ok && (want.test ? want.test(x.fn) : x.fn === want);
