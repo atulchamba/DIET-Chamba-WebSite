@@ -1704,6 +1704,32 @@ job('Received letter: Not assigned, then assigned by the head of the office', 'b
   await press(p, /^Pending with staff/);
   must(/Pending with Block Coordinator/.test(await p.innerText('#ltList')), 'It is not pending with the block coordinator.');
 });
+job('Every part of More opens from the first screen, and Back returns to it', 'owner dpo head coord', [], async p => {
+  const more = p.locator('.tabbar button', { hasText: 'More' });
+  const shown = () => p.evaluate(() => [...new Set([...document.querySelectorAll('#tabs [data-tab]')].map(x => x.dataset.tab))].filter(id => document.getElementById(id).getClientRects().length).join());
+  await p.locator('.tabbar .homebtn').click();
+  await p.waitForTimeout(150);
+  await more.click();
+  const items = await p.locator('#tabs button.menuitem[data-tab]:not([data-newletter]):visible').evaluateAll(all => all.map(x => [x.dataset.tab, x.querySelector('.menulabel').textContent]));
+  must(items.length, 'There is nothing in More.');
+  await more.click();
+  for (const [tab, label] of items.concat(items[0] ? [items[0]] : [])) {
+    await p.waitForTimeout(150);
+    must(await shown() === 'firstPanel', 'Before “' + label + '” the first screen is not there, but ' + await shown());
+    await more.click();
+    await p.locator('#tabs button.menuitem:visible', { hasText: label }).first().click();
+    await p.waitForTimeout(300);   // the browser goes back a little later
+    must(await shown() === tab, '“' + label + '” in More opens ' + await shown());
+    await p.goBack();
+  }
+  // From one part to another, by More.
+  if (items.length > 1) for (const [tab, label] of items.slice(0, 2)) {
+    await more.click();
+    await p.locator('#tabs button.menuitem:visible', { hasText: label }).first().click();
+    await p.waitForTimeout(300);
+    must(await shown() === tab, '“' + label + '” opens ' + await shown() + ' from another part.');
+  }
+});
 // The Principal of the school at the block headquarters is also the Block Project Officer (Charges.gs).
 const twoCharges = () => {
   W.as('owner@example.com', 'removeMember', ['bpo@example.com']);

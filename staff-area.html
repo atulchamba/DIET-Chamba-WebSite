@@ -1434,6 +1434,7 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
     // The Back button of the phone returns here from the other pages (on the website; Google's own
     // pages do not allow it). An open window stays: what is written in it is not lost.
     const canGoBack = !!window.STAFF_WEB;
+    let first = false;   // this screen is the one that shows
     document.addEventListener('close', event => {   // the list of letters closed without choosing one
       if (canGoBack && event.target.id === 'ltDialog' && !panel.hidden && history.state && history.state.page) history.back();
     }, true);
@@ -1453,7 +1454,12 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
       /** The page shows this screen (true) or another part of the menu. */
       shown(on) {
         if (!canGoBack) return;
+        const fromFirst = first;
+        first = on;
         if (!on && !history.state) history.pushState({ page: true }, '');
+        // Chosen in More, opened over this screen: the step that More made becomes the one of the page.
+        // Else closing More goes a step back, which leads here again (user, 27 Dec 2026).
+        else if (!on && fromFirst && history.state.more) history.replaceState({ page: true }, '');
         else if (on && history.state && history.state.page) history.back();
       },
       waiting(todo, late, review, issue) {
