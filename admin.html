@@ -4178,7 +4178,7 @@ The Principal, GSSS Tissa"></textarea></label>
       copyPlain: copyPick.numbered() ? '' : '1', enclosures: $('aiEncl').value, sender: $('aiSender').value, language: $('aiLang').value, referenceNumber: $('aiRef').value, dated: $('aiDated').value,
       priority: $('aiPrio').value, refLine: $('aiRefLine').value, earlier: $('aiEarlier').value,
       signerName: (saveSigner(), $('aiSignName').value), signerPhone: $('aiSignPhone').value });
-    let made = null;   // { key, file }
+    let made = null;   // { key, file: Promise }
     const pdfUrl = file => {
       const bin = atob(file.data);
       const bytes = new Uint8Array(bin.length);
@@ -4192,26 +4192,43 @@ The Principal, GSSS Tissa"></textarea></label>
     const makePdf = (busyBtn, done, failed) => {
       const payload = pdfPayload();
       const key = JSON.stringify(payload);
-      if (made && made.key === key) { done(made.file); return; }
       if (busyBtn) busyBtn.disabled = true;
       aiMsg('Making the PDF… (fitting it to the pages can take up to half a minute)', true);
-      staffRun().withSuccessHandler(file => {
+      // Closed and pressed again while it is being made: the same PDF is waited for.
+      if (!made || made.key !== key) {
+        made = { key: key, file: new Promise((ok, no) => staffRun().withSuccessHandler(ok).withFailureHandler(no).makeLetterPdf(payload)) };
+      }
+      const mine = made;
+      mine.file.then(file => {
         if (busyBtn) busyBtn.disabled = false;
         aiMsg('', true);
-        made = { key: key, file: file };
         done(file);
-      }).withFailureHandler(err => { if (busyBtn) busyBtn.disabled = false; aiMsg(errText(err), false); if (failed) failed(err); })
-        .makeLetterPdf(payload);
+      }, err => {
+        if (made === mine) made = null;
+        if (busyBtn) busyBtn.disabled = false;
+        aiMsg(errText(err), false);
+        if (failed) failed(err);
+      });
     };
     // Pressed once: the PDF is made and opens (user, 27 Dec 2026). A window of the browser opened after
     // the wait would be blocked on phones, so it opens in the website's own viewer.
-    $('aiViewBtn').addEventListener('click', () => window.DocViewer ? window.DocViewer.show($('aiSubject').value.trim() || 'Letter',
-      'Making the PDF… This can take up to half a minute.', () => new Promise((done, failed) => makePdf($('aiViewBtn'),
-        file => done({ data: file.data, name: file.fileName, mimeType: file.mimeType }), err => failed(new Error(errText(err))))))
-    : makePdf($('aiViewBtn'), file => {
-      $('aiPdfLink').hidden = false;
-      $('aiPdfLink').innerHTML = '📄 ' + viewLinks(file) + ' — if it needs a change, correct the text above and press “View PDF” again.';
-    }));
+    // send, optional: { name, press(), ready(): Promise, linked() }: the button below the PDF (user, 27 Dec 2026),
+    // what must be finished before the PDF is made, and what shows the button where the viewer is missing.
+    const viewPdf = (busyBtn, send) => {
+      const ready = () => Promise.resolve(send && send.ready ? send.ready() : null);
+      if (window.DocViewer) {
+        window.DocViewer.show($('aiSubject').value.trim() || 'Letter', 'Making the PDF… This can take up to half a minute.',
+          () => ready().then(() => new Promise((done, failed) => makePdf(busyBtn,
+            file => done({ data: file.data, name: file.fileName, mimeType: file.mimeType }), failed))).catch(err => { throw new Error(errText(err)); }), send);
+        return;
+      }
+      ready().then(() => makePdf(busyBtn, file => {
+        $('aiPdfLink').hidden = false;
+        $('aiPdfLink').innerHTML = '📄 ' + viewLinks(file) + ' — if it needs a change, correct the text above and press “View PDF” again.';
+        if (send && send.linked) send.linked();
+      })).catch(err => aiMsg(errText(err), false));
+    };
+    $('aiViewBtn').addEventListener('click', () => viewPdf($('aiViewBtn')));
     if ($('aiAddBtn')) $('aiAddBtn').addEventListener('click', () => {
       const chosen = Array.from(document.querySelectorAll('.lt-filerow .ltFile')).filter(x => x.files.length).length;
       if (aiFiles.filter(Boolean).length + chosen >= (data.maxFiles || 6)) { aiMsg('At most ' + (data.maxFiles || 6) + ' letters at a time.', false); return; }
@@ -4249,6 +4266,7 @@ The Principal, GSSS Tissa"></textarea></label>
       subject: () => $('aiSubject').value,
       priority: () => $('aiPrio').value,
       pdf: () => new Promise((resolve, reject) => makePdf(null, resolve, reject)),
+      view: send => viewPdf(null, send),
       linkedChanged: docs => {
         const now = docs.map(linkedLine);
         if (!$('aiDraft').hidden) {
@@ -4467,7 +4485,7 @@ The Principal, GSSS Tissa"></textarea></label>
         if (stale) {
           body.insertAdjacentHTML('beforeend', '<p class="ls-again">You changed an answer. The letter below is still the old one. To have it written again, press Change beside “Your words”.</p>');
         }
-        form([field('aiSubject'), field('aiBody'), $('aiActs'), $('aiPdfLink')]);
+        form([field('aiSubject'), field('aiBody'), $('aiPdfLink')]);
         if (!asksWho()) {
           const who = signers()[0] || {};
           body.insertAdjacentHTML('beforeend', `<p class="ls-label" id="nlGoesTo">${plain() ? 'No approval is needed. The letter is saved as your own private document.' : who.email === data.email
@@ -4498,6 +4516,7 @@ The Principal, GSSS Tissa"></textarea></label>
         if (some.length === 1) $('nlReviewer').value = some[0].email;
         answers(some.map(r => ({ icon: '👤', name: r.name, hint: r.role, on: $('nlReviewer').value === r.email,
           tap: () => { if (o.saving()) return; $('nlReviewer').value = r.email; go('review'); } })));
+        if (way === 'ai') form([$('aiPdfLink')]);
         if (!some.length) dlgMsg('Nobody can approve letters yet. Please tell the Administrator.', false);
         more('Add a note for them', !!$('nlNote').value, [field('nlNote')]);
       }
@@ -4521,8 +4540,13 @@ The Principal, GSSS Tissa"></textarea></label>
       $('nlBack').hidden = n === 1;
       if (at === 'check' && !asksWho()) { offer(approver()); $('nlReviewer').value = (signers()[0] || {}).email || ''; }
       const own = at === 'check' && plain();
-      $('nlSend').hidden = !own && (at !== all[all.length - 1] || !$('nlReviewer').value);
+      const last = own || (at === all[all.length - 1] && !!$('nlReviewer').value);
       $('nlSend').textContent = own ? 'Save my letter' : 'Send for review/signature';
+      // A letter made here is seen as a PDF first; it is sent from below the PDF (user, 27 Dec 2026).
+      $('nlSend').hidden = !last || way === 'ai';
+      if (last && way === 'ai') {
+        showNext(true, '👁 View PDF', () => { if (!o.saving()) o.view($('nlSend').textContent, () => { showNext(false); $('nlSend').hidden = false; }); });
+      }
     }
     // Apply in one of the two lists. Schools: the blocks are asked on the same screen first.
     function picked(which) {
@@ -4580,6 +4604,7 @@ The Principal, GSSS Tissa"></textarea></label>
     steps = letterSteps({
       reviewers: reviewers,
       saving: () => sending.saving(),
+      view: (name, linked) => ai.view({ name: name, press: sending.send, ready: linker.get, linked: linked }),
       ai: () => ai,
       makeAi: on => { ai = aiPanel({ id: '', sender: '', title: '', reference: '', priority: 'Ordinary' }, [],
         Object.assign({ fresh: true, steps: true, linked: linker.docs, say: dlgMsg }, on)); }
@@ -4647,7 +4672,7 @@ The Principal, GSSS Tissa"></textarea></label>
   function bindSend(way, getAi, linker) {
     let busy = false;
     // Saves the letter, then its enclosure files one by one.
-    const send = (file, meta, linked) => {
+    const save = (file, meta, linked) => {
       dlgMsg('Saving the letter…', true);
       staffRun().withSuccessHandler(res => {
         const files = Array.from($('nlEncl').files || []);
@@ -4666,7 +4691,7 @@ The Principal, GSSS Tissa"></textarea></label>
         .createNewLetter(Object.assign({ reviewer: $('nlReviewer').value, category: $('nlCategory').value, priority: $('nlPriority').value,
           note: $('nlNote').value, linkedIds: linked.map(d => d.id) }, meta, { file: file }));
     };
-    $('nlSend').addEventListener('click', async () => {
+    const send = async () => {
       if (busy) return;
       const withAi = way() === 'ai';
       if (!withAi) {
@@ -4681,15 +4706,16 @@ The Principal, GSSS Tissa"></textarea></label>
           dlgMsg('Making the PDF… (fitting it to the pages can take up to half a minute)', true);
           const ai = getAi(), subject = ai.subject(), priority = ai.priority();
           const f = await ai.pdf();
-          send({ data: f.data, fileName: f.fileName, mimeType: f.mimeType, source: f.source, sourceSig: f.sourceSig },
+          save({ data: f.data, fileName: f.fileName, mimeType: f.mimeType, source: f.source, sourceSig: f.sourceSig },
             { kind: f.kind, subject: subject, addressedTo: f.addressedTo, referenceNumber: f.referenceNumber, priority: priority }, linked);
         } else {
-          send(await readFile($('nlFile').files[0]), { kind: $('nlKind').value, subject: $('nlSubject').value,
+          save(await readFile($('nlFile').files[0]), { kind: $('nlKind').value, subject: $('nlSubject').value,
             addressedTo: $('nlTo').value, referenceNumber: $('nlRef').value }, linked);
         }
       } catch (err) { busy = false; $('nlSend').disabled = false; dlgMsg(errText(err), false); }
-    });
-    return { saving: () => busy };
+    };
+    $('nlSend').addEventListener('click', send);
+    return { saving: () => busy, send: send };
   }
   function showCard(docId) {
     const i = lists().review.find(x => x.docId === docId);
@@ -6394,6 +6420,10 @@ const DocWindows = (function() {
     <button type="button" class="btn gray" id="dvPrint" hidden>Print</button>
     <button type="button" class="btn gray" id="dvSave" hidden>Download</button>
   </div>
+  <div class="dv-foot dv-go" id="dvGo" hidden>
+    <button type="button" class="btn secondary" id="dvBack">← Back</button>
+    <button type="button" class="btn" id="dvDo"></button>
+  </div>
 </dialog>
 <div id="dvPaper" aria-hidden="true"></div>
 <style>
@@ -6405,6 +6435,8 @@ const DocWindows = (function() {
 .dv-foot[hidden],#docViewer [hidden]{display:none}
 #docViewer h2{margin:0;font-size:var(--fs-md);line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
 .dv-head .btn,.dv-foot .btn{flex:none;width:auto}
+#docViewer .dv-go .btn{min-height:48px;font-size:var(--fs-base)}
+#docViewer #dvDo{flex:1;min-width:0;white-space:normal}
 #dvLess,#dvMore{min-width:var(--ctl-h);padding:0;font-size:20px}
 .dv-count{margin-right:auto;white-space:nowrap;font-size:var(--fs-sm);color:var(--n-600)}
 .dv-body{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;background:var(--n-100);outline-offset:-3px}
@@ -6421,7 +6453,8 @@ const DocWindows = (function() {
 @keyframes dv-turn{to{transform:rotate(1turn)}}
 @media(prefers-reduced-motion:reduce){.dv-state.busy::before{animation-duration:4s}}
 @media(max-width:700px){#docViewer{width:100vw;max-width:none;height:100dvh;max-height:none;margin:0;border:0;border-radius:0}
-  .dv-head,.dv-foot{padding:var(--s-2) var(--s-3)}.dv-foot{padding-bottom:calc(var(--s-2) + env(safe-area-inset-bottom,0px))}.dv-pages{padding:var(--s-2)}}
+  .dv-head,.dv-foot{padding:var(--s-2) var(--s-3)}.dv-foot{padding-bottom:calc(var(--s-2) + env(safe-area-inset-bottom,0px))}.dv-foot:has(+.dv-go:not([hidden])){padding-bottom:var(--s-2)}.dv-pages{padding:var(--s-2)}}
+@media(max-width:360px){.dv-foot{gap:var(--s-1)}#docViewer #dvPrint,#docViewer #dvSave{padding:0 var(--s-2);font-size:var(--fs-sm)}}
 #dvPaper{display:none}
 @media print{
   html.dv-printing body>*:not(#dvPaper){display:none!important}
@@ -6498,11 +6531,11 @@ const DocWindows = (function() {
   /* ---------------- opening ---------------- */
 
   /** then: '' to read it, 'print' or 'save' (the buttons of the Share window). answered: called when the server has answered.
-      made: { get(): Promise of the document, says } for a PDF that is only being made now (DocViewer.show). */
+      made: { get(): Promise of the document, says, act } for a PDF that is only being made now (DocViewer.show). */
   function open(id, title, then, answered, made) {
     const mine = ++turn;
     clear();
-    now = { id: id, zoom: 1, pages: [] };
+    now = { id: id, zoom: 1, pages: [], act: made && made.act };
     $('dvTitle').textContent = title || 'Document';
     say(made ? made.says : then === 'save' ? 'Getting the document…' : 'Opening the document…', true);
     if (!viewer.open) viewer.showModal();
@@ -6514,6 +6547,10 @@ const DocWindows = (function() {
       if (answered) answered();
       if (mine !== turn) return null;
       now.doc = doc;
+      if (made && made.act) {   // there even if this phone cannot draw the PDF
+        $('dvDo').textContent = made.act.name;
+        $('dvGo').hidden = false;
+      }
       if (!title) $('dvTitle').textContent = doc.title || String(doc.name || 'Document').replace(/\.\w{2,5}$/, '');
       if (doc.reason) { cannotShow(doc, then); return null; }
       if (then === 'save') return save().then(() => { if (mine === turn) viewer.close(); });
@@ -6774,6 +6811,7 @@ const DocWindows = (function() {
   function clear() {
     clearPages();
     now = null;
+    $('dvGo').hidden = true;
     say('');
     $('dvCount').textContent = '';
     body.scrollTop = body.scrollLeft = 0;
@@ -6784,6 +6822,12 @@ const DocWindows = (function() {
     clear();
   });
   $('dvClose').addEventListener('click', () => viewer.close());
+  $('dvBack').addEventListener('click', () => viewer.close());
+  $('dvDo').addEventListener('click', () => {
+    const act = now && now.act;
+    viewer.close();
+    if (act) act.press();
+  });
   $('dvLess').addEventListener('click', () => zoomTo(now.zoom / 1.5 < 1.1 ? 1 : now.zoom / 1.5));
   $('dvMore').addEventListener('click', () => zoomTo(now.zoom * 1.5));
   $('dvPrint').addEventListener('click', print);
@@ -6801,9 +6845,10 @@ const DocWindows = (function() {
     refit();
   }).observe(body);
 
-  /** Shows a PDF that is not saved yet. get(): Promise of { data (base64), name, mimeType }; says: while it is made. */
+  /** Shows a PDF that is not saved yet. get(): Promise of { data (base64), name, mimeType }; says: while it is made.
+      act: { name, press() }, optional: the big button below the PDF, such as "Send for review". It closes the PDF first. */
   window.DocViewer = {
-    show: (title, says, get) => open('', title, '', null, { says: says, get: () => get().then(doc => Object.assign({ canSave: true }, doc)) })
+    show: (title, says, get, act) => open('', title, '', null, { says: says, act: act, get: () => get().then(doc => Object.assign({ canSave: true }, doc)) })
   };
 
   /* ---------------- the links ---------------- */

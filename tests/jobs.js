@@ -182,7 +182,20 @@ job('New letter with AI', 'owner coord', ['draftLetterWithAi'], async p => {
   must((await p.inputValue('#aiSubject')) !== '', 'The draft has no subject.');
   await press(p, 'View PDF', WIN);
   must((await viewed(p)).pages > 0, 'The PDF does not open.');
+  must(!(await p.isVisible('#dvGo')), 'The one-page form has a button below the PDF.');
 });
+/** "View PDF" at the end of the questions, then the button below the PDF. */
+const sendBelowPdf = async (p, name) => {
+  must(!(await p.isVisible('#nlSend')), 'It can be sent without seeing the PDF.');
+  must(await p.locator(WIN + ' button:visible', { hasText: 'View PDF' }).count() === 1, 'There is not one “View PDF”.');
+  await press(p, 'View PDF', WIN);
+  const pdf = await viewed(p);
+  must(pdf.pages > 0 && !pdf.says, 'The PDF does not open: ' + pdf.says);
+  must(await p.innerText('#dvDo') === name, 'The button below the PDF is “' + await p.innerText('#dvDo') + '”.');
+  must(await p.evaluate(() => { const d = document.querySelector('#docViewer'); return d.scrollWidth <= d.clientWidth &&
+    document.querySelector('#dvDo').getBoundingClientRect().bottom <= innerHeight; }), 'The button below the PDF is not all on the screen.');
+  await p.click('#dvDo');
+};
 /** The question on the screen of "Write new letter", as "3 of 8 Who is ...?". */
 const question = p => p.evaluate(() => document.querySelector('.ls-count').textContent + ' ' + document.querySelector('#nlBody h3').textContent);
 const asks = async (p, text) => {
@@ -243,6 +256,10 @@ job('New letter, question by question, with AI', 'owner coord', ['draftLetterWit
   must(pdf.pages > 0 && pdf.save && !pdf.says, 'The PDF does not open: ' + pdf.says);
   await p.evaluate(() => window.letterBack());
   must(!(await viewer(p)).open, 'Back does not close the PDF.');
+  await press(p, 'View PDF', WIN);
+  await viewed(p);
+  await p.click('#dvBack');
+  must(!(await viewer(p)).open, '“Back” below the PDF does not close it.');
   await asks(p, '6 of 6 Check the letter');
   must(!(await p.locator('[data-change=kind]').count()), 'It shows the kind of letter.');
   // A changed answer: straight back; other recipients are put in, other words need the AI again.
@@ -268,7 +285,7 @@ job('New letter, question by question, with AI', 'owner coord', ['draftLetterWit
   await written(p);
   must(await box('aiSignPhone').inputValue() === '01899-222222' && await box('aiRef').inputValue() === '2026/77', 'Writing it again loses the details.');
   must(/goes to Dee Pee Oh, District Project Officer, for approval/.test(await p.innerText('#nlGoesTo')), 'It does not say that the DPO approves.');
-  await press(p, 'Send for review', WIN);
+  await sendBelowPdf(p, 'Send for review/signature');
   await p.waitForFunction(() => !document.querySelector('#ltDialog').open);
   const sent = Object.values(W.run('documentsById_')).pop();
   must(sent && /BPO|Project Officer/i.test(JSON.stringify(sent)), 'The saved letter is not to the BPOs.');
@@ -294,7 +311,7 @@ const writtenFrom = async (p, post) => {
 job('New letter: the Principal approves what is in their name', 'coord', ['createNewLetter'], async p => {
   await writtenFrom(p, 'Principal, DIET');
   must(/goes to Prin Cipal, Officiating Principal/.test(await p.innerText('#nlGoesTo')), 'It does not say who approves.');
-  await press(p, 'Send for review', WIN);
+  await sendBelowPdf(p, 'Send for review/signature');
   await p.waitForFunction(() => !document.querySelector('#ltDialog').open);
   const sent = Object.values(W.run('documentsById_')).pop();
   const item = W.as('principal@example.com', 'getMyLetters', []).items.find(x => x.docId === sent.id);
@@ -307,7 +324,7 @@ job('New letter: from me, on plain paper', 'coord', ['createNewLetter'], async p
   must(!(await p.locator('[data-of=aiRef]').count()), 'It asks for a despatch number.');
   must(await p.inputValue('[data-of=aiSignName]') === 'Co Ordinator', 'The person is not the signing officer.');
   must(/No approval/.test(await p.innerText('#nlGoesTo')), 'It does not say that nobody approves.');
-  await press(p, 'Save my letter', WIN);
+  await sendBelowPdf(p, 'Save my letter');
   await p.waitForFunction(() => !document.querySelector('#ltDialog').open);
   const sent = Object.values(W.run('documentsById_')).pop();
   const words = W.run('letterSourceFor_', [sent.id]).p;
@@ -328,7 +345,7 @@ job('New letter: from me, on plain paper', 'coord', ['createNewLetter'], async p
 job('New letter: written by the Principal, approved by them', 'principal', ['createNewLetter', 'reviewLetterAction'], async p => {
   await writtenFrom(p, 'Principal, DIET');
   must(/for you to approve/.test(await p.innerText('#nlGoesTo')), 'It does not say that they approve it themselves.');
-  await press(p, 'Send for review', WIN);
+  await sendBelowPdf(p, 'Send for review/signature');
   await p.waitForFunction(() => !document.querySelector('#ltDialog').open);
   await press(p, /^To review/);
   await press(p, /^.{0,3}Close/);
@@ -347,13 +364,13 @@ job('New letter: asks who approves when a post has several people, or nobody', '
   person('dpo2@example.com', 'Deputy Director-cum-District Project Officer');
   await again();
   must((await names()).length === 2, 'It offers ' + (await names()));
-  must(!(await p.isVisible('#nlSend')), 'It can be sent to nobody.');
+  must(!(await p.isVisible('#nlSend')) && !(await p.isVisible('#nlNext')), 'It can be sent to nobody.');
   W.as('owner@example.com', 'removePerson', ['dpo2@example.com']);
   W.as('owner@example.com', 'removePerson', ['dpo@example.com']);
   await again();
   must((await names()).includes('Admin Two'), 'It offers ' + (await names()));
   await press(p, 'Admin Two', WIN);
-  await press(p, 'Send for review', WIN);
+  await sendBelowPdf(p, 'Send for review/signature');
 });
 job('New letter, question by question, from a file', 'coord deo', ['createNewLetter'], async (p, c) => {
   await menu(p, 'New letter');
