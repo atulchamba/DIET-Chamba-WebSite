@@ -3206,7 +3206,7 @@ document.addEventListener('DOMContentLoaded', function() {
   const peopleOptions = () => '<option value="">Choose…</option>' + assignPeople().map(c =>
     `<option value="${e(c.value)}">${e(c.name)}${c.designation ? ' (' + e(c.designation) + ')' : ''}${(c.interventions || []).length ? ' – ' + e(c.interventions.join(', ')) : ''}</option>`).join('');
   // The head of a school adds its staff (SchoolStaff.gs): opens that page, else null.
-  const addStaff = () => LetterPage.addStaff && officeWord() === 'school' ? LetterPage.addStaff() : null;
+  const addStaff = () => LetterPage.addStaff ? LetterPage.addStaff() : null;
   const noPeopleHtml = () => assignPeople().length ? '' : `<p class="lt-msg bad">${isSchoolHead()
     ? 'No other staff of your ' + officeWord() + ' are in the list yet. ' +
       (addStaff() ? 'Add them first.' : 'Please ask the DIET Administrator to add them.')
@@ -8388,7 +8388,7 @@ var ListTools = (function() {
     function toggleBlockCharge() {
       const p = pdEditing, on = !p.chargeOf, who = p.name || p.email;
       DocWindows.ask({ title: on ? 'Also make this person the Block Project Officer?' : 'End the Block Project Officer charge?', name: who, yes: on ? 'Give the charge' : 'End the charge', text: on
-        ? 'Block: ' + (p.block || 'none chosen yet') + '. They stay the head of their school, and also get the letters written to the BPO office of this block and the documents shared with BPOs. They can assign the letters of both offices to the BPO staff.'
+        ? 'Block: ' + (p.block || 'none chosen yet') + '. They stay the head of their school, and also get the letters written to the BPO office of this block and the documents shared with BPOs. They can assign the letters of both offices to the BPO staff and to the teachers of their school.'
         : 'They stay the head of their school. The letters of the BPO office are no longer shown to them.' }, () => {
       const button = document.getElementById('pdCharge');
       button.disabled = true;
