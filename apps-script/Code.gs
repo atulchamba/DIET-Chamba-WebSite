@@ -925,6 +925,8 @@ function deleteDocument(id) {
       }
     }
 
+    try { forgetUnsigned_(gone); } catch (e) { console.warn('Letters to sign not changed: ' + e.message); }
+
     let restricted = false;
     let titles = '';
     let files = 0;
@@ -2798,7 +2800,10 @@ function getMembersPageData_() {
   const byId = {};
   markWaiting_(allDocuments);
   allDocuments.forEach(function(d) { byId[d.id] = d; });
-  documents.forEach(function(d) { if ((byId[d.id] || {}).waiting) d.waiting = true; });
+  documents.forEach(function(d) {
+    if ((byId[d.id] || {}).waiting) d.waiting = true;
+    if ((byId[d.id] || {}).unsigned) d.unsigned = true;
+  });
   const visible = {};
   documents.forEach(function(d) { visible[d.id] = true; });
   documents = attachReaderTrails_(documents, byId, function(d) { return !!visible[d.id]; }, email);
