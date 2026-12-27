@@ -4186,7 +4186,7 @@ document.addEventListener('DOMContentLoaded', function() {
     p.hidden = false;
     const kinds = fresh ? (data.newKinds || []) : opts.steps ? (data.kinds || []) : (data.aiKinds || []);
     const blocks = data.blocks || [];
-    const senders = opts.steps && fresh ? letterSenders() : data.aiSenders || [];
+    const senders = opts.steps ? letterSenders() : data.aiSenders || [];
     p.innerHTML = `<fieldset class="lt-box" style="border:1px solid var(--info-200);margin:0;background:var(--info-50)">
       <legend><strong>Tell the AI about the letter</strong></legend>
       <div class="lt-form">
@@ -4513,7 +4513,6 @@ The Principal, GSSS Tissa"></textarea></label>
     const field = id => $(id).closest('label');
     const reply = o.reply || null;   // the letter that is answered
     const ways = o.ways || (data.canUseAi ? ['ai', 'upload'] : ['upload']);
-    const senders = () => reply ? data.aiSenders || [] : letterSenders();
     let way = ways.length > 1 ? '' : ways[0];
     let at = way ? 'file' : 'way';
     let changing = false;   // "Change" on the check screen: the answer goes straight back there
@@ -4588,20 +4587,20 @@ The Principal, GSSS Tissa"></textarea></label>
     };
     // The Principal or the DPO approves the letters in their name (user, 27 Dec 2026). The writer is
     // asked only when Staff has nobody, or several, with that post; an uploaded letter always asks.
-    const signers = () => (senders().find(x => !$('aiSender') || x.name === $('aiSender').value) || {}).people || [];
+    const signers = () => (letterSenders().find(x => !$('aiSender') || x.name === $('aiSender').value) || {}).people || [];
     const asksWho = () => !reply && (way === 'upload' || (!plain() && signers().length !== 1));   // “From me”: nobody approves
     const approver = () => {
       const some = way === 'ai' ? signers() : [];
       return some.length ? some.map(p => ({ email: p.email, name: p.name, role: p.designation })) : o.reviewers;
     };
     const linkBox = $('ltLinkText').closest('.lt-full');
-    const prefix = () => (senders().find(x => x.name === $('aiSender').value) || {}).prefix || '';
+    const prefix = () => (letterSenders().find(x => x.name === $('aiSender').value) || {}).prefix || '';
 
-    const plain = () => !!$('aiSender') && !!(senders().find(x => x.name === $('aiSender').value) || {}).plain;   // “From me”: no letterhead, no number
+    const plain = () => way === 'ai' && !!$('aiSender') && !!(letterSenders().find(x => x.name === $('aiSender').value) || {}).plain;   // “From me”: no letterhead, no number
 
     const postHolder = name => {
-      const some = (senders().find(x => x.name === name) || {}).people || [];
-      return (senders().find(x => x.name === name) || {}).plain ? 'Plain paper: no letterhead, no number'
+      const some = (letterSenders().find(x => x.name === name) || {}).people || [];
+      return (letterSenders().find(x => x.name === name) || {}).plain ? 'Plain paper: no letterhead, no number'
         : some.length !== 1 ? '' : reply ? some[0].name : some[0].name + ' approves the letter';
     };
 
@@ -4768,8 +4767,8 @@ The Principal, GSSS Tissa"></textarea></label>
     // The end of a reply: the Dispatch Clerk, and who approves it (never asked: it is settled by the letter).
     let ownNote = '';   // “What was done” as filled in here, until the person changes it
     function ending() {
-      if (way !== 'none' && $('ltEmailDespatch')) form([field('ltEmailDespatch')]);
-      body.insertAdjacentHTML('beforeend', `<p class="ls-label" id="nlGoesTo">${e(o.goesTo)}</p>`);
+      if (way !== 'none' && !plain() && $('ltEmailDespatch')) form([field('ltEmailDespatch')]);
+      body.insertAdjacentHTML('beforeend', `<p class="ls-label" id="nlGoesTo">${e(o.goesTo(plain()))}</p>`);
     }
 
     // The people the letter can go to now; one chosen before stays chosen.
@@ -4789,9 +4788,9 @@ The Principal, GSSS Tissa"></textarea></label>
       $('nlFoot').hidden = n === 1 && $('nlNext').hidden;
       $('nlBack').hidden = n === 1;
       if (!reply && at === 'check' && !asksWho()) { offer(approver()); $('nlReviewer').value = (signers()[0] || {}).email || ''; }
-      const own = at === 'check' && plain();
+      const own = !reply && at === 'check' && plain();
       $('nlSend').hidden = !own && (at !== all[all.length - 1] || !(reply || $('nlReviewer').value));
-      $('nlSend').textContent = own ? 'Save my letter' : way === 'none' ? 'Send for review' : 'Send for review/signature';
+      $('nlSend').textContent = own ? 'Save my letter' : reply && plain() ? 'Send reply' : way === 'none' ? 'Send for review' : 'Send for review/signature';
     }
     // Apply in one of the two lists. Schools: the blocks are asked on the same screen first.
     function picked(which) {
@@ -4862,8 +4861,10 @@ The Principal, GSSS Tissa"></textarea></label>
     const ways = (data.canUseAi && !i.isSchool ? ['ai'] : []).concat(['upload', 'none']);
     const by = i.assignedBy || '';
     const byName = ((data.reviewers || []).find(x => x.email === by) || {}).name || by;
-    const goesTo = i.isReply ? (i.isSchool && !i.ownOffice ? 'Your reply goes to DIET Chamba, who will accept it or return it with a comment.' : 'The reply waits under “To review” for you to approve it.')
-      : by === data.email ? 'The reply waits under “To review” for you to approve it.' : `The reply goes to ${byName}, who gave you this letter, for approval.`;
+    // “From me”: nobody approves the letter, but who gave it for action still sees the reply and closes it.
+    const goesTo = plain => i.isReply && i.isSchool && !i.ownOffice ? 'Your reply goes to DIET Chamba, who will accept it or return it with a comment.'
+      : i.isReply || by === data.email ? `The reply waits under “To review” for you to ${plain ? 'close' : 'approve'} it.`
+      : `The reply goes to ${byName}, who gave you this letter, ${plain ? 'to see it and close the letter' : 'for approval'}.`;
     const notes = (i.status === 'Returned' && i.reviewComment ? `<p class="ls-again"><strong>Returned:</strong> ${e(i.reviewComment)}</p>` : '') +
       (i.unassigns ? `<p class="ls-again">This letter is with <strong>${e(i.unassigns)}</strong>. When you send your reply it is unassigned from them, and they are told by email.</p>` : '') +
       (i.staysWith ? `<p class="ls-again">This letter stays with <strong>${e(i.staysWith)}</strong>${isSchoolHead() ? '' : ': the action is already reported and waits for review, or someone else assigned it'}.</p>` : '');
@@ -4912,7 +4913,7 @@ The Principal, GSSS Tissa"></textarea></label>
           .withFailureHandler(err => { busy = false; $('nlSend').disabled = false; dlgMsg(errText(err), false); })
           .submitLetterAction({ itemId: i.id, reply: !!i.fromList, note: $('ltActNote').value, files: files, noFile: way === 'none',
             linkedIds: linked.map(d => d.id), orders: $('ltOrders').value, delayReason: i.overdue ? $('ltDelay').value : '',
-            emailDespatchClerk: way !== 'none' && !!($('ltEmailDespatch') && $('ltEmailDespatch').checked) });
+            emailDespatchClerk: way !== 'none' && !(way === 'ai' && ai.own()) && !!($('ltEmailDespatch') && $('ltEmailDespatch').checked) });
       } catch (err) { busy = false; $('nlSend').disabled = false; dlgMsg(errText(err), false); }
     });
   }
