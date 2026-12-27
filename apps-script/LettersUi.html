@@ -219,7 +219,7 @@ document.addEventListener('DOMContentLoaded', function() {
     load(null, true);
   });
 
-  function byId(id) { return (data.items || []).concat(officeItems()).find(i => i.id === id); }
+  function byId(id) { return (data.items || []).concat(data.owed || [], officeItems()).find(i => i.id === id); }
 
   // The status of a letter is what matters, not who assigned it (user, 27 Dec 2026). Each assigned
   // letter has one: pending, review, issue or done. A letter nobody has been given is Not assigned.
@@ -258,12 +258,16 @@ document.addEventListener('DOMContentLoaded', function() {
     return items.filter(i => i.status !== 'Unassigned' || !others.has(i.docId));
   }
 
+  // Letters whose missing enclosure this person has to upload, one for each letter (user, 27 Dec 2026).
+  const owes = i => !!i.missing && i.missing.to === data.email;
+  const owed = () => [...new Map((data.items || []).concat(data.owed || []).filter(owes).reverse().map(i => [i.docId, i])).values()];
+
   function lists() {
     const items = data.items || [];
     const now = counted();
     const at = s => now.filter(i => statusOf(i) === s);
     return {
-      todo: items.filter(i => i.mine && open(i)),
+      todo: [...new Set(items.filter(i => i.mine && open(i)).concat(owed()))],
       mineToReview: items.filter(i => i.canReview || i.canRemark),
       pending: at('pending').filter(i => !i.mine),
       review: at('review'),
@@ -294,7 +298,7 @@ document.addEventListener('DOMContentLoaded', function() {
     renderBar(L, todo);
 
     // The line on top of All documents: what is waiting, each part a button that shows it.
-    const late = L.todo.filter(i => i.overdue).length + jobs.filter(d => d.job === 'despatch' && d.late).length;
+    const late = L.todo.filter(i => i.mine && i.overdue).length + jobs.filter(d => d.job === 'despatch' && d.late).length;
     const parts = [];
     if (todo) parts.push(['todo', many(todo, 'letter needs', 'letters need') + ' your action' + (late ? ' (' + late + ' overdue)' : '')]);
     if (review) parts.push(['review', many(review, 'letter waits', 'letters wait') + ' for your review']);
@@ -374,7 +378,8 @@ document.addEventListener('DOMContentLoaded', function() {
   LetterActions.html = d => {
     if (!data) return '';
     const items = counted().filter(i => i.docId === d.id).sort((a, b) => (b.mine || false) - (a.mine || false));
-    if (items.length) return items.map(statusLine).join('');
+    const missing = missingLine(owed().concat(items).find(i => i.docId === d.id && i.missing));
+    if (items.length || missing) return items.map(statusLine).join('') + missing;
     return data.assign && freeTest()(d) ? '<p class="lt-status none">Not assigned</p>' : '';
   };
   // What the person can do on one letter, the same on every card of it (user, 27 Dec 2026).
@@ -384,15 +389,17 @@ document.addEventListener('DOMContentLoaded', function() {
   const workButtons = i => (i.canAct && i.mine ? [letterButton('act', i.isNew ? 'Send the corrected letter' : 'Report ATR', i.id, i.title, PRIMARY)] : [])
     .concat(i.canAct && i.mine && !i.isNew ? [letterButton('problem', '⚠ Problem on receipt', i.id, i.title)] : [])
     .concat(i.canReview ? [letterButton('close', 'Close', i.id, i.title, PRIMARY), letterButton('return', 'Return with comment', i.id, i.title)] : []);
+  const encloseButton = i => letterButton('enclose', '📎 Add enclosure', i.id, i.title, PRIMARY);
   const diaryButton = i => keepsRegisters() && i.diary && !i.diary.no ? [letterButton('diaryno', 'Add diary no.', i.id, i.title)] : [];
   // The same for a document of the page's own list, which may have several people's items on it.
   LetterActions.ownButtons = d => {
     const items = ((data && data.items) || []).filter(i => i.docId === d.id);
-    if (!items.length) return [];
+    const ask = data && !LetterPage.addEnclosure(d.id) && owed().find(i => i.docId === d.id);
+    if (!items.length) return ask ? [encloseButton(ask)] : [];
     const review = items.filter(i => i.canReview);
     const issue = [].concat(...items.filter(i => i.mine || keepsRegisters()).map(i => unissued(i).map(x => ({ i: i, x: x }))));
     // More than one to close or to issue: the button opens the list, where each has its own card.
-    return [].concat(...items.map(i => workButtons(review.length > 1 ? Object.assign({}, i, { canReview: false }) : i)))
+    return (ask ? [encloseButton(ask)] : []).concat(...items.map(i => workButtons(review.length > 1 ? Object.assign({}, i, { canReview: false }) : i)))
       .concat(review.length > 1 ? [`<button type="button" class="btn" data-lt="review" data-doc="${e(d.id)}" aria-label="Review: ${e(d.title)}">Review</button>`] : [])
       .concat((items.map(diaryButton).find(b => b.length)) || [])
       .concat(issue.length === 1 ? [`<button type="button" class="btn secondary" data-lt="issue" data-id="${e(issue[0].i.id)}" data-doc="${e(issue[0].x.docId)}" aria-label="Record issue: ${e(d.title)}">Record issue</button>`]
@@ -442,10 +449,10 @@ document.addEventListener('DOMContentLoaded', function() {
     msg(text, ok);
     $(inRegisters() ? 'ltRegMsg' : 'ltMsg').scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
-  let shown = '[[],[]]';
+  let shown = '[[],[],[]]';
   function showOnDocuments() {
     const now = JSON.stringify([data.items.map(i => [i.id, i.docId, i.status, i.due, i.overdue, i.canAct, i.canReview,
-      i.receiptIssue, i.diary && i.diary.no, (i.history || []).length, (i.despatch || []).filter(d => d.issued).length]), clerkJobs().map(j => [j.job, j.docId])]);
+      i.receiptIssue, i.diary && i.diary.no, (i.history || []).length, (i.despatch || []).filter(d => d.issued).length]), owed().map(i => i.docId), clerkJobs().map(j => [j.job, j.docId])]);
     if (now === shown) return;
     shown = now;
     LetterPage.redraw();
@@ -490,9 +497,17 @@ document.addEventListener('DOMContentLoaded', function() {
     return `<p class="lt-status ${late ? 'late' : i.status === 'Returned' || i.status === 'Not my subject' ? 'back' : s}">${text}${late ? ' · <strong>Overdue</strong>' : ''}</p>`;
   }
 
+  // "Enclosure missing · please upload it", for the person it is asked from; the others see from whom.
+  function missingLine(i) {
+    if (!i) return '';
+    const m = i.missing;
+    return `<p class="lt-status back">Enclosure missing · ${owes(i) ? '<strong>please upload it</strong>' : 'asked from <strong>' + e(m.from) + '</strong>'}</p>` +
+      `<div class="lt-box"><strong>${e(m.who)}</strong>${m.on ? ', ' + e(m.on) : ''}${m.note ? ': ' + e(m.note) : ''}</div>`;
+  }
+
   function pills(i) {
     return (i.priority && i.priority !== 'Ordinary' ? `<span class="lt-pill prio">${e(i.priority)}</span>` : '') +
-      (i.receiptIssue ? String(i.receiptIssue).split(/;\s*/).filter(Boolean).map(x => `<span class="lt-pill chk">⚠ ${e(x)}</span>`).join('') : '');
+      (i.receiptIssue ? String(i.receiptIssue).split(/;\s*/).filter(x => x && !(i.missing && /^Enclosure missing/.test(x))).map(x => `<span class="lt-pill chk">⚠ ${e(x)}</span>`).join('') : '');
   }
 
   // doc and others: only in All documents (LetterActions.withLetters): the document, for its Saved
@@ -510,6 +525,7 @@ document.addEventListener('DOMContentLoaded', function() {
       else if (page && !page.d.waiting && !list.length) acts.push(letterButton('assign', 'Assign', i.id, i.title));
       if (page && !page.d.waiting) acts.push(letterButton('reply', 'Reply', i.id, i.title));
     }
+    if (!look && owes(i)) acts.unshift(encloseButton(i));
     const steps = i.history || [];
     const lettersCount = steps.reduce((n, st) => n + (st.letters || []).length, 0);
     const latest = steps.length ? steps[steps.length - 1] : null;
@@ -517,7 +533,7 @@ document.addEventListener('DOMContentLoaded', function() {
     return `<article class="doc lt-card${i.overdue ? ' lt-late' : ''}">
       ${doc ? Saved.button(doc) : ''}${typeof CardKit !== 'undefined' ? CardKit.serialHtml(i) : ''}
       <div class="tags">${pills(i)}${doc ? `<span class="tag vis">${doc.isPublic ? 'All users' : 'Private'}</span>` : ''}${i.isNew ? '<span class="tag">New letter</span>' : ''}${i.category ? `<span class="tag">${e(i.category)}</span>` : ''}${doc && i.intervention ? `<span class="tag soft">${e(i.intervention)}</span>` : ''}</div>
-      ${[i].concat(others || []).map(statusLine).join('')}
+      ${[i].concat(others || []).map(statusLine).join('')}${missingLine([i].concat(others || []).find(x => x.missing))}
       <h3>${e(i.title)}</h3>
       <dl class="facts">${i.isNew
         ? fact('Ref. no.', i.reference) + fact('Written by', i.assigneeName || i.assigneeEmail) + fact('Review by', i.assignedBy) + fact('On', i.assignedAt)
@@ -525,7 +541,7 @@ document.addEventListener('DOMContentLoaded', function() {
           fact('Ref. no.', i.reference) + fact('From', i.sender) + fact('Assigned by', i.assignedBy) + fact('On', i.assignedAt)}</dl>
       ${(i.enclosures || []).length ? `<details class="lt-trail"><summary>Enclosures (${i.enclosures.length})</summary><ul class="lt-encl">${i.enclosures.map(x =>
         `<li><strong class="lt-no">${e(x.no)}</strong> <a href="${e(x.url)}" target="_blank" rel="noopener">${e(x.title)}</a> <span class="lt-meta">(${e(x.visibility)})</span></li>`).join('')}</ul></details>` : ''}
-      ${look ? '' : LetterPage.addEnclosure(i.docId)}
+      ${look || owes(i) ? '' : LetterPage.addEnclosure(i.docId)}
       ${i.status === 'Returned' && i.reviewComment ? `<div class="lt-box"><strong>Returned:</strong> ${e(i.reviewComment)}</div>` : ''}
       ${despatchHtml(i, look)}
       ${latest && i.status !== 'Returned' && steps.length > 1 ? `<div class="lt-meta">Latest: ${e(latest.what)}, ${e(latest.when)}</div>` : ''}
@@ -590,7 +606,7 @@ document.addEventListener('DOMContentLoaded', function() {
       <form id="ltProbForm" class="lt-form">
         <div class="lt-full">${probs.map((p, n) => `<label style="flex-direction:row;font-weight:400;align-items:center;gap:6px"><input type="radio" name="ltProb" value="${e(p)}"${n ? '' : ' checked'}> ${e(p)}${n ? '' : ' <span class="lt-meta">(it goes back to ' + e(i.assignedBy) + ' to mark to someone else)</span>'}</label>`).join('')}</div>
         <label class="lt-full">Note<textarea id="ltProbNote" maxlength="500" placeholder="e.g. This is about scholarships: Sh. X's subject. / Annexure B is not attached."></textarea></label>
-        <p class="lt-full lt-meta" style="margin:0">For a missing enclosure, a missing signature or an illegible page, the letter stays with you and ${e(i.assignedBy)} is told, so the sender can be asked for it.</p>
+        <p class="lt-full lt-meta" style="margin:0">The letter stays with you. A missing enclosure is asked from whoever uploaded the letter; for a missing signature or an illegible page ${e(i.assignedBy)} is told.</p>
         <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltProbBtn">Report</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div>
       </form><p id="ltDlgMsg" class="lt-msg"></p>`);
     $('ltProbForm').addEventListener('submit', ev => {
@@ -1781,6 +1797,7 @@ The Principal, GSSS Tissa"></textarea></label>
     if (!i) return;
     msg('');
     if (b.dataset.lt === 'reply' || b.dataset.lt === 'assign') { const f = LetterPage.find(i.docId); if (f) LetterActions.open(b.dataset.lt, f.d, f.list); return; }
+    if (b.dataset.lt === 'enclose') { DocWindows.addEnclosure(i.docId, b); return; }
     if (b.dataset.lt === 'act') actDialog(i);
     else if (b.dataset.lt === 'close' || b.dataset.lt === 'return') reviewDialog(i, b.dataset.lt);
     else if (b.dataset.lt === 'issue') issueDialog(i, b.dataset.doc);
