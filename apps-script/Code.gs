@@ -2802,7 +2802,7 @@ function getMembersPageData_() {
   allDocuments.forEach(function(d) { byId[d.id] = d; });
   documents.forEach(function(d) {
     if ((byId[d.id] || {}).waiting) d.waiting = true;
-    if ((byId[d.id] || {}).unsigned) d.unsigned = true;
+    if ((byId[d.id] || {}).unsigned) d.unsigned = byId[d.id].unsigned;
   });
   const visible = {};
   documents.forEach(function(d) { visible[d.id] = true; });

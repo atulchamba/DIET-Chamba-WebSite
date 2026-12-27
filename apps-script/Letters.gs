@@ -434,6 +434,8 @@ function getMyLetters_() {
     isClerk: isDiaryClerk_(me.email),
     looks: looks,
     despatchClerks: clerks_().despatch,   // for "Email the Dispatch Clerk" in Reply
+    savedLetters: savedForClient_(me),   // saved without printing, for their writer only (SavedLetters.gs)
+    myHeads: myOfficeHeads_(me.email),   // named in the message before Print: the letter stays pending with them
     unsignedCopies: unsignedCopiesForClient_(docs, me),   // Administrators only (ToSign.gs)
     toSign: toSignForClient_(docs, me),   // letters printed or downloaded, whose signed copy is awaited (ToSign.gs)
     diary: registers ? diaryRegisterForClient_() : [],

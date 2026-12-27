@@ -22,6 +22,7 @@
   <p class="dv-note" id="dvNote" role="status"></p>
   <div class="dv-foot dv-go" id="dvGo" hidden>
     <button type="button" class="btn secondary" id="dvBack">← Back</button>
+    <button type="button" class="btn secondary" id="dvKeep">Save</button>
   </div>
 </dialog>
 <div id="dvPaper" aria-hidden="true"></div>
@@ -38,6 +39,7 @@
 .dv-note:empty{display:none}
 #docViewer .dv-go .btn{min-height:48px;font-size:var(--fs-base)}
 #docViewer .dv-go #dvPrint,#docViewer .dv-go #dvSave{flex:1;min-width:0}
+@media(max-width:480px){#docViewer .dv-go{flex-wrap:wrap}#docViewer .dv-go .btn.btn,#docViewer .dv-go #dvPrint.btn,#docViewer .dv-go #dvSave.btn{flex:1 1 40%}}
 #dvLess,#dvMore{min-width:var(--ctl-h);padding:0;font-size:20px}
 .dv-count{margin-right:auto;white-space:nowrap;font-size:var(--fs-sm);color:var(--n-600)}
 .dv-body{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;background:var(--n-100);outline-offset:-3px}
@@ -149,7 +151,7 @@
       if (answered) answered();
       if (mine !== turn) return null;
       now.doc = doc;
-      if (now.paper) $('dvSave').hidden = $('dvGo').hidden = false;   // there even if this phone cannot draw the PDF
+      if (now.paper) { $('dvSave').hidden = $('dvGo').hidden = false; $('dvKeep').hidden = !now.paper.keep; }   // there even if this phone cannot draw the PDF
       if (!title) $('dvTitle').textContent = doc.title || String(doc.name || 'Document').replace(/\.\w{2,5}$/, '');
       if (doc.reason) { cannotShow(doc, then); return null; }
       if (then === 'save') return save().then(() => { if (mine === turn) viewer.close(); });
@@ -404,6 +406,13 @@
     Promise.resolve(at.paper.used(how, note)).then(note, err => note((err && err.message) || String(err)));
   }
 
+  /** "Save": keeps the letter on the website without printing it. */
+  $('dvKeep').addEventListener('click', () => {
+    const at = now, note = text => { if (now === at) $('dvNote').textContent = text || ''; };
+    $('dvKeep').disabled = true;
+    Promise.resolve(at.paper.keep(note)).then(note, err => note((err && err.message) || String(err))).finally(() => { $('dvKeep').disabled = false; });
+  });
+
   /** Saves the file as it was uploaded: a Word file as Word, not as the PDF shown. */
   function save() {
     const at = now;
@@ -470,7 +479,8 @@
       paper, optional, for a letter that is signed on paper: Print and Download PDF are the big buttons below the PDF.
       { before(how, go): asks or says something first, then calls go(); used(how, note): called when it was printed or
       downloaded (how: 'print' or 'download'). The text it returns, or a Promise of it, is shown above the buttons,
-      as is note(text) while it works }. */
+      as is note(text) while it works;
+      keep(note), optional: the button Save, which keeps the letter without printing it, answered in the same way }. */
   window.DocViewer = {
     show: (title, says, get, paper) => open('', title, '', null, { says: says, paper: paper, get: () => get().then(doc => Object.assign({ canSave: true }, doc)) })
   };

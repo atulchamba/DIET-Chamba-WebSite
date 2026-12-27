@@ -19,7 +19,7 @@
 const TO_SIGN = {
   SHEET: 'Letters To Sign',
   // Key: the same letter printed again after a change updates its record instead of making a second one.
-  HEADERS: ['Document ID', 'Writer', 'Recorded At', 'Key', 'Number Prefix', 'Typed Number', 'Signed At', 'Signed By', 'Answers', 'Source'],
+  HEADERS: ['Document ID', 'Writer', 'Recorded At', 'Key', 'Number Prefix', 'Typed Number', 'Signed At', 'Signed By', 'Answers', 'Source', 'Item ID'],
   MAX: 45000,   // characters that fit in one cell
   REPLY: 'Reply made, signed copy awaited'   // the step in the history of the letter that is answered
 };
@@ -45,7 +45,7 @@ function unsignedLetters_() {
     if (!r[TS['Document ID']] || r[TS['Signed At']]) return;
     out[String(r[TS['Document ID']])] = { row: i + 2, writer: normaliseEmail_(r[TS['Writer']]), key: String(r[TS['Key']] || ''),
       prefix: String(r[TS['Number Prefix']] || ''), number: String(r[TS['Typed Number']] || ''), own: !r[TS['Number Prefix']],
-      at: r[TS['Recorded At']], source: String(r[TS['Source']] || '') };
+      at: r[TS['Recorded At']], source: String(r[TS['Source']] || ''), reply: !!r[TS['Item ID']] };
   });
   return out;
 }
@@ -96,9 +96,9 @@ function saveUnsigned_(me, payload, itemId) {
     id = saved.id;
     withScriptLock_(function() {
       const sh = ensureSheet_(db_(), TO_SIGN.SHEET, TO_SIGN.HEADERS);
-      const last = sh.getRange(1, TS['Source'] + 1);
-      if (!last.getValue()) last.setValue('Source');   // the sheet was made before this column
-      appendTextRow_(sh, [id, me.email, new Date(), key, prefix, own ? '' : number, '', '', answers, source]);
+      const heads = sh.getRange(1, 1, 1, TO_SIGN.HEADERS.length);
+      if (!heads.getValues()[0][TO_SIGN.HEADERS.length - 1]) heads.setValues([TO_SIGN.HEADERS]);   // made before the last columns
+      appendTextRow_(sh, [id, me.email, new Date(), key, prefix, own ? '' : number, '', '', answers, source, String(itemId || '')]);
     });
     // A reply is numbered under the letter that it answers (4.1), once it is in its history (recordReply).
     if (!itemId) try { assignSerials_(db_().getSheetByName(APP.SHEET)); } catch (e) { console.warn('Serial not saved yet: ' + e.message); }
@@ -121,6 +121,7 @@ function saveUnsigned_(me, payload, itemId) {
     });
   }
   withScriptLock_(function() { registerUnsigned_(id, d, prefix, String(itemId || '')); });
+  forgetSaved_(function(r) { return String(r[SL['Key']]) === key && normaliseEmail_(r[SL['Writer']]) === me.email; });   // SavedLetters.gs
   audit_(me.email, again ? 'LETTER_TO_SIGN_CHANGED' : 'LETTER_TO_SIGN', id, d.title);
   return { id: id, again: again, own: own };
 }
@@ -177,6 +178,8 @@ function getUnsignedLetter(documentId) {
   const letter = unsignedLetters_()[id];
   if (!letter) throw new Error('The signed copy of this letter is already here, so it cannot be edited. Reload the page.');
   if (letter.writer !== me.email) throw new Error('Only the person who wrote this letter can edit it.');
+  const saved = savedLetter_(me.email, letter.key);   // changed since it was printed, with “Save”
+  if (saved) return savedAnswer_(saved);
   const answers = String(db_().getSheetByName(TO_SIGN.SHEET).getRange(letter.row, TS['Answers'] + 1).getValue() || '');
   if (!answers) throw new Error('The words of this letter are not here any more. Please write it again.');
   const docs = documentsById_();
@@ -250,6 +253,7 @@ function uploadSignedLetter(payload) {
     throw e;
   }
   if (page) trashDriveFile_(page);
+  forgetSaved_(function(r) { return String(r[SL['Document ID']]) === id; });
   let reply = '';
   try { reply = finishReply_(id, fileId); } catch (e) {
     console.error('Reply not finished: ' + e.message);
@@ -368,6 +372,7 @@ function forgetUnsigned_(ids) {
   const waiting = unsignedLetters_();
   const some = Object.keys(waiting).filter(function(id) { return ids[id]; });
   if (!some.length) return;
+  forgetSaved_(function(r) { return ids[String(r[SL['Document ID']])]; });
   DESPATCH_BY_DOC_ = null;
   const by = despatchByDoc_();
   const down = function(a, b) { return b - a; };

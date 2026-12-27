@@ -202,6 +202,8 @@ const paper = async (p, how) => {
     document.querySelector('#dvSave').getBoundingClientRect().bottom <= innerHeight; }), 'The buttons below the PDF are not all on the screen.');
   await p.evaluate(() => { window.print = () => { window.printed = (window.printed || 0) + 1; }; window.printed = 0; });
   await p.click(how === 'print' ? '#dvPrint' : '#dvSave');
+  const told = await p.innerText('#askText');
+  must(/^IMPORTANT: .* pending with you until the signed copy is uploaded/.test(told), 'It does not say that the letter stays pending: ' + told);
   must(/Edit letter/.test(await p.innerText('#askText')) && /Upload signed letter/.test(await p.innerText('#askText')), 'It does not say what happens to the letter.');
   if (how === 'print') { await p.click('#askYes'); await p.waitForFunction(() => window.printed); }
   else {
@@ -412,6 +414,144 @@ const signedCopy = async (p, id, number) => {
   const kept = W.run('db_').getSheetByName('Letters To Sign').getDataRange().getValues().find(r => r[0] === id);
   must(!kept[8] && !kept[9], 'The words of the letter are still kept.');
 };
+/** From the check screen: "View PDF", "Save" below it, and back. */
+const saveOnly = async p => {
+  await press(p, 'View PDF', WIN);
+  await viewed(p);
+  must(await p.evaluate(() => { const d = document.querySelector('#docViewer'); return d.scrollWidth <= d.clientWidth &&
+    ['#dvBack', '#dvKeep', '#dvPrint', '#dvSave'].every(x => { const r = document.querySelector(x).getBoundingClientRect(); return r.width > 40 && r.right <= innerWidth && r.bottom <= innerHeight; }); }), 'The buttons below the PDF are not all on the screen.');
+  await p.click('#dvKeep');
+  await p.waitForFunction(() => /^Saved at|^Not saved/.test(document.querySelector('#dvNote').textContent));
+  must(/^Saved at/.test(await p.innerText('#dvNote')), await p.innerText('#dvNote'));
+  await p.click('#dvBack');
+  await press(p, /^✕$/, WIN);   // nothing is lost: it closes without a question
+  await p.waitForFunction(() => !document.querySelector('#ltDialog').open);
+};
+const savedNow = who => W.as(who + '@example.com', 'getMyLetters', []).savedLetters;
+job('Save a new letter, print it later', 'coord owner', ['saveLetterForLater', 'addSavedFile', 'getSavedLetter', 'getSavedFile', 'recordNewLetter', 'deleteSavedLetter'], async (p, c, who) => {
+  await p.setViewportSize({ width: 320, height: 640 });
+  await menu(p, 'New letter');
+  await press(p, 'Write it with AI', WIN);
+  await press(p, 'Principal, DIET', WIN);
+  await press(p, 'All BEEOs', PICK);
+  await press(p, 'Add selected recipients', PICK);
+  await press(p, 'None', PICK);
+  await p.setInputFiles('#nlEncl', [{ name: 'Form_A.pdf', mimeType: 'application/pdf', buffer: fs.readFileSync(LETTER) }, { name: 'List.pdf', mimeType: 'application/pdf', buffer: fs.readFileSync(LETTER) }]);
+  await press(p, 'Next', WIN);
+  await p.fill('#aiPoints', 'Send the number of students.');
+  await press(p, 'Write the letter', WIN);
+  await written(p);
+  await p.fill('#aiSubject', 'Saved subject');
+  const many = () => JSON.stringify([Object.keys(W.run('documentsById_')), W.run('despatchByDoc_'), unsigned()]);
+  const before = many();
+  await saveOnly(p);
+  // A private note of its writer: no document, no number, and nobody else gets it.
+  must(many() === before, 'Saving makes a document or a line in the register.');
+  const x = savedNow(who)[0];
+  must(x && x.title === 'Saved subject' && /BEEO/.test(x.to), 'It is not saved.');
+  for (const other of ['dpo', 'principal', who === 'owner' ? 'coord' : 'owner']) {
+    must(!JSON.stringify([W.as(other + '@example.com', 'getMyLetters', []), W.as(other + '@example.com', 'getMembersPageData', [])]).includes('Saved subject'), other + ' sees the saved letter.');
+    for (const [fn, args] of [['getSavedLetter', [x.key]], ['deleteSavedLetter', [x.key]], ['getSavedFile', [x.key, 'FILE']]]) {
+      let said = '';
+      try { W.as(other + '@example.com', fn, args); } catch (err) { said = err.message; }
+      must(/not here any more/.test(said), other + ' can use ' + fn + ' on it.');
+    }
+  }
+  // Edit letter: all as it was, with the attachments in their order; saved again, then printed.
+  await press(p, /^To do/);
+  await p.locator('#ltList [data-lt=editsaved]').click();
+  await written(p);
+  must(await p.inputValue('#aiSubject') === 'Saved subject' && await p.evaluate(() => document.querySelector('#aiEncl').value) === 'Form A\nList', 'The letter does not open as it was.');
+  await p.click('[data-change=attach]');
+  await p.locator('.ls-files button').first().click();
+  await press(p, 'Next', WIN);
+  await p.fill('#aiSubject', 'Saved twice');
+  await saveOnly(p);
+  must(savedNow(who).length === 1 && savedNow(who)[0].title === 'Saved twice', 'Saving again makes a second one.');
+  await press(p, /^To do/);
+  await p.locator('#ltList [data-lt=editsaved]').click();
+  await written(p);
+  await paper(p, 'print');
+  const id = unsigned().pop(), docs = W.run('documentsById_');
+  must(docs[id].title === 'Saved twice' && Object.values(docs).filter(d => d.enclosureOf === id).map(d => d.title).join() === 'List', 'The printed letter or its attachment is wrong.');
+  must(!savedNow(who).length, 'The saved letter is still there after printing.');
+  // Changed after printing and only saved: the record stays as printed, “Edit letter” opens the change.
+  await p.fill('#aiSubject', 'Saved after printing');
+  await saveOnly(p);
+  must(W.run('documentsById_')[id].title === 'Saved twice', 'Saving changes the printed record.');
+  await press(p, /^To do/);
+  must(/are not printed yet/.test(await p.innerText('#ltList')) && !(await p.locator('#ltList [data-lt=editsaved]').count()), 'To do does not say that changes are saved.');
+  await p.click(`#ltList [data-lt=editletter][data-doc="${id}"]`);
+  await written(p);
+  must(await p.inputValue('#aiSubject') === 'Saved after printing' && await p.evaluate(() => document.querySelector('#aiEncl').value) === 'List', 'The saved change is not opened.');
+  await paper(p, 'print');
+  const now = W.run('documentsById_');
+  must(now[id].title === 'Saved after printing' && !savedNow(who).length && Object.values(now).filter(d => d.enclosureOf === id).length === 1, 'The change is not in the record.');
+  // Delete.
+  await p.fill('#aiSubject', 'To be deleted');
+  await saveOnly(p);
+  W.as(who + '@example.com', 'uploadSignedLetter', [{ documentId: id, file: { data: fs.readFileSync(LETTER).toString('base64'), fileName: 's.pdf', mimeType: 'application/pdf' }, despatchNo: '901', issuedOn: '2026-12-01' }]);
+  must(!savedNow(who).length, 'Saved changes stay after the signed copy came.');
+  W.as(who + '@example.com', 'saveLetterForLater', [{ key: 'k9', title: 'Not needed', answers: '{}' }]);
+  await p.reload();
+  await documents(p);
+  await press(p, /^To do/);
+  await p.locator('#ltList [data-lt=deletesaved]').click();
+  await p.click('#askYes');
+  await p.waitForFunction(() => !/Not needed/.test(document.querySelector('#ltList').innerText));
+  must(!savedNow(who).length, 'It is not deleted.');
+});
+job('Save a reply, print it later', 'coord', ['saveLetterForLater', 'getSavedLetter', 'recordReply'], async p => {
+  const item = await replyOpen(p);
+  await replyWritten(p, 'Principal, DIET');
+  const steps = item().history.length;
+  await saveOnly(p);
+  must(item().status === 'Assigned' && !item().awaits && item().history.length === steps && savedNow('coord')[0].itemId === item().id, 'Saving a reply changes the letter that it answers.');
+  await press(p, /^To do/);
+  const card = p.locator('#ltList article:visible', { hasText: 'Your reply was saved' });
+  must(await card.count() === 1 && !(await card.locator('button', { hasText: /^Reply$/ }).count()), 'The saved reply is not on the card of its letter.');
+  await card.locator('[data-lt=editsaved]').click();
+  await p.waitForSelector('#nlBody .ls-answers');
+  await paper(p, 'print');
+  must(item().awaits === unsigned().pop() && !savedNow('coord').length, 'The saved reply is not recorded when it is printed.');
+  // Given to someone else meanwhile: it says so.
+  W.as('coord@example.com', 'saveLetterForLater', [{ key: 'k8', title: 'Old reply', itemId: 'gone', answers: '{"reply":true}' }]);
+  await p.reload();
+  await documents(p);
+  await press(p, /^To do/);
+  await p.locator('#ltList [data-lt=editsaved]').click();
+  await p.waitForFunction(() => /no longer with you/.test(document.querySelector('#ltMsg').innerText));
+});
+job('A printed new letter is pending for the head of the office', 'dpo owner bpo head', [], async (p, c, who) => {
+  const O = 'owner@example.com';
+  let writer = 'coord', name = 'Co Ordinator';
+  if (who === 'bpo') {
+    W.as(O, 'addPerson', ['blockclerk@example.com', 'BPOs', 'Block Clerk', 'Tissa', { designation: 'Clerk', mobile: '9811198199' }]);
+    writer = 'blockclerk'; name = 'Block Clerk';
+  }
+  if (who === 'head') { writer = 'teacher'; name = 'School Teacher'; }
+  const title = 'A new letter to be signed', w = writer + '@example.com';
+  const heads = W.as(w, 'getMyLetters', []).myHeads.join('; ');
+  const headName = W.run('peopleNames_')[(who === 'owner' ? 'dpo' : who) + '@example.com'];
+  must(heads.includes(headName) && !W.as((who === 'owner' ? 'dpo' : who) + '@example.com', 'getMyLetters', []).myHeads.length, 'The head is not named: ' + heads);
+  const all = ['owner', 'dpo', 'principal', 'bpo', 'beeo', 'head', 'nohead', 'staff'];
+  const sees = t => all.filter(x => JSON.stringify([W.as(x + '@example.com', 'getMyLetters', []), W.as(x + '@example.com', 'getMembersPageData', [])]).includes(t)).join();
+  const pdf = W.as(w, 'makeLetterPdf', [{ kind: W.run('getMyLetters').newKinds[0], to: 'All BEEOs', subject: title, body: 'Sir,\n\nPlease.', signature: 'Principal', sender: 'Principal, DIET Chamba', language: 'English', dated: W.d(0) }]);
+  const id = W.as(w, 'recordNewLetter', [{ source: pdf.source, sourceSig: pdf.sourceSig, addressedTo: 'All BEEOs', key: 'k1', answers: '{}' }]).docId;
+  // As before: its own office's head, DIET's role holders, and the DPO in the despatch register.
+  must(sees(title) === { owner: 'owner,dpo', dpo: 'owner,dpo', bpo: 'owner,dpo,bpo', head: 'owner,dpo,head' }[who], 'It is seen by: ' + sees(title));
+  await p.reload();
+  await documents(p);
+  await p.click('#ltBar [data-ltview=pending]');
+  const card = p.locator('#ltList article', { hasText: title });
+  must((await card.locator('.lt-status').allInnerTexts()).join(' / ') === 'Pending with ' + name + ' · signed copy awaited', 'It is not shown as pending: ' + (await card.locator('.lt-status').allInnerTexts()).join(' / '));
+  must(Number((await p.innerText('#ltBar [data-ltview=pending]')).match(/\((\d+)\)/)[1]) === await p.locator('#ltList article').count(), 'The number on Pending is wrong.');
+  W.as(w, 'uploadSignedLetter', [{ documentId: id, file: { data: fs.readFileSync(LETTER).toString('base64'), fileName: 's.pdf', mimeType: 'application/pdf' }, despatchNo: '955', issuedOn: '2026-12-01' }]);
+  await p.reload();
+  await documents(p);
+  if (await p.locator('#ltBar [data-ltview=pending]').count()) await p.click('#ltBar [data-ltview=pending]');
+  must(!(await p.locator('#ltList article:visible', { hasText: title }).count()), 'It is still pending after the signed copy.');
+});
 job('Unsigned copies: Administrators read a letter before it is signed', 'owner', ['getUnsignedCopy'], async p => {
   const sheet = () => W.run('db_').getSheetByName('Letters To Sign');
   const make = title => {

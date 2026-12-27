@@ -53,7 +53,7 @@ function markWaiting_(documents) {
   const unsigned = unsignedLetters_();
   documents.forEach(function(d) {
     if (waiting[d.id] || waiting[d.enclosureOf]) d.waiting = true;
-    if (unsigned[d.id]) d.unsigned = true;
+    if (unsigned[d.id]) d.unsigned = unsigned[d.id].reply ? 'reply' : 'new';
   });
 }
 
