@@ -48,7 +48,7 @@ function unsignedLetters_() {
     if (!r[TS['Document ID']] || r[TS['Signed At']]) return;
     out[String(r[TS['Document ID']])] = { row: i + 2, writer: normaliseEmail_(r[TS['Writer']]), key: String(r[TS['Key']] || ''),
       prefix: String(r[TS['Number Prefix']] || ''), number: String(r[TS['Typed Number']] || ''), own: !r[TS['Number Prefix']],
-      at: r[TS['Recorded At']], source: String(r[TS['Source']] || ''), reply: !!r[TS['Item ID']], file: ownFile_(r[TS['Source']]) };
+      at: r[TS['Recorded At']], source: String(r[TS['Source']] || ''), answers: String(r[TS['Answers']] || ''), reply: !!r[TS['Item ID']], file: ownFile_(r[TS['Source']]) };
   });
   return out;
 }
@@ -360,7 +360,8 @@ function uploadSignedLetter(payload) {
     console.error('Reply not finished: ' + e.message);
     reply = ' WARNING: the letter that it answers could not be moved on (' + e.message + ').';
   }
-  return { message: 'The signed letter is saved' + (no ? ' with despatch No. ' + (letter.file ? ref : no) : '') + '. It can be opened in “Documents and letters” now.' + reply };
+  const goes = deliverLetter_(me.email, id, recipientsOf_(letter, String(before.r[18] || '')));   // to its offices (Received.gs)
+  return { message: 'The signed letter is saved' + (no ? ' with despatch No. ' + (letter.file ? ref : no) : '') + '. It can be opened in “Documents and letters” now.' + goes + reply };
 }
 
 /* ---------- Replies ---------- */
@@ -527,5 +528,5 @@ function toSignForClient_(docs, me) {
   return Object.keys(all).filter(function(id) { return docs[id] && all[id].writer === me.email; }).map(function(id) { return unsignedForClient_(docs[id], all[id]); });
 }
 function unsignedForClient_(d, x) {
-  return { docId: d.id, title: d.title, to: d.addressedTo, serial: String(d.serial || ''), dated: d.issueDate, datedIso: d.issueDateIso || '', prefix: x.prefix, number: x.number, own: x.own, upload: !!x.file };
+  return { docId: d.id, title: d.title, to: d.addressedTo, serial: String(d.serial || ''), dated: d.issueDate, datedIso: d.issueDateIso || '', prefix: x.prefix, number: x.number, own: x.own, upload: !!x.file, goes: goesToForClient_(x, d.addressedTo) };
 }
