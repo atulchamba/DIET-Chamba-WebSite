@@ -780,6 +780,10 @@ function submitLetterAction(payload) {
   if (!note) throw new Error('Write briefly what action was taken.');
   const files = (payload.files || []).filter(function(f) { return f && f.data; });
   if (files.length > LETTERS.MAX_FILES) throw new Error('Attach at most ' + LETTERS.MAX_FILES + ' files at a time.');
+  // Attachments of an action taken report without a letter: kept like documents attached by number, so
+  // that they get no despatch number.
+  const attachments = (payload.attachments || []).filter(function(f) { return f && f.data; });
+  if (attachments.length > LETTERS.MAX_FILES) throw new Error('Attach at most ' + LETTERS.MAX_FILES + ' files at a time.');
   const linkedIds = checkLinkedIds_(me, payload.linkedIds);
   if (!files.length && !linkedIds.length && !payload.noFile) {
     throw new Error('Attach the letter(s) you wrote, or tick "No letter to attach".');
@@ -816,6 +820,14 @@ function submitLetterAction(payload) {
       addressedTo: clean_(f.addressedTo, 300), referenceNumber: clean_(f.referenceNumber, 100), actor: me.email
     });
     ids.push(saved.id);
+    fileIds.push(saved.fileId);
+  });
+  attachments.forEach(function(f) {
+    const saved = saveLetterFile_(f, {
+      title: clean_(f.title, 300) || 'Attachment', description: 'Attached to the action taken report on: ' + (doc.title || ''),
+      category: doc.category, intervention: doc.intervention, sender: who, addressedTo: '', referenceNumber: '', actor: me.email
+    });
+    linkedIds.push(saved.id);
     fileIds.push(saved.fileId);
   });
   const share = fileIds.map(function(id) { return shareFileIdWith_(id, [sender]); }).join('');
