@@ -1875,13 +1875,13 @@ function normaliseGroup_(value) {
  * are recorded but are not given access to documents yet.
  */
 function addMember(email, group, block, name, udise) {
-  const result = addMemberImpl_(email, group, block, name, udise);
+  const result = addMemberAs_(requireRole_(['Administrator']).email, email, group, block, name, udise, '');
   refreshAccessListQuietly_();
   return result;
 }
 
-function addMemberImpl_(email, group, block, name, udise) {
-  const actor = requireRole_(['Administrator']).email;
+/** The same for actor, whose right to add this person the caller has checked. source: Staff sheet column F. */
+function addMemberAs_(actor, email, group, block, name, udise, source) {
   email = normaliseEmail_(email);
   name = clean_(name, 120);
   group = normaliseGroup_(group);
@@ -1906,7 +1906,7 @@ function addMemberImpl_(email, group, block, name, udise) {
       : groupIndexFile_(group);
     access.addViewer(email);
     try {
-      putMemberRow_(sh, email, group, '', block, name);
+      putMemberRow_(sh, email, group, source, block, name);
     } catch (err) {
       try { access.removeViewer(email); } catch (ignored) {}
       throw err;
@@ -1953,7 +1953,7 @@ function setMemberGroupImpl_(email, group) {
     newAccess.addViewer(email);
 
     // Moved by hand: the Interventions sheet no longer manages this person.
-    setMemberCells_(sh, m.row, group, m.source === INTERVENTIONS_SOURCE ? '' : m.source, m.block);
+    setMemberCells_(sh, m.row, group, m.source === DIRECTORY_SOURCE ? m.source : '', m.block);
 
     let warning = '';
     try {
@@ -1976,13 +1976,13 @@ function setMemberGroupImpl_(email, group) {
 
 /** Only Administrators. */
 function removeMember(email) {
-  const result = removeMemberImpl_(email);
+  const result = removeMemberAs_(requireRole_(['Administrator']).email, email);
   refreshAccessListQuietly_();
   return result;
 }
 
-function removeMemberImpl_(email) {
-  const actor = requireRole_(['Administrator']).email;
+/** The same for actor, whose right to remove this person the caller has checked. */
+function removeMemberAs_(actor, email) {
   email = normaliseEmail_(email);
   if (!isValidEmail_(email)) throw new Error('Invalid email.');
 
@@ -2818,7 +2818,8 @@ function getMembersPageData_() {
   return { stamp: stamp, email: email, me: signedInDetails_(email), groups: myGroups, categories: categories, documents: documents,
            office: officeForClient_(email), officeDocs: officeControls_(email, allDocuments),
            manage: manageForMembers_(email, allDocuments, visibleIds_(documents)),
-           canEditDirectory: canEditDirectory, canAssign: canAssign };
+           canEditDirectory: canEditDirectory, canAssign: canAssign,
+           schoolStaff: schoolStaffForClient_(email) };   // a school head's own staff (SchoolStaff.gs)
 }
 
 /* ------------------------------------------------------------------ */
@@ -4118,6 +4119,7 @@ function renameIntervention(oldName, newName) {
     cell.setNumberFormat('@');
     cell.setValue(newName);
     linked = updateLinkedDocuments_(r => String(r[20] || '').trim().toLowerCase() === oldName.toLowerCase(), { 21: newName });
+    followInterventionName_(oldName, newName);   // schools' staff (SchoolStaff.gs)
     // Rename the intervention's Drive folders in the main and the Restricted folder.
     const props = PropertiesService.getScriptProperties();
     [props.getProperty('ROOT_FOLDER_ID'), props.getProperty('RESTRICTED_FOLDER_ID')].filter(Boolean).forEach(function(id) {
@@ -4192,6 +4194,7 @@ function removeIntervention(name) {
     const index = rows.findIndex(r => String(r[0] || '').trim().toLowerCase() === name.toLowerCase());
     if (index < 0) throw new Error('Intervention not found.');
     sh.deleteRow(index + 2);
+    followInterventionName_(name, '');
     audit_(actor, 'REMOVE_INTERVENTION', '', name);
   } finally {
     lock.releaseLock();

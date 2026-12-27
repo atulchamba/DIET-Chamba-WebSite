@@ -86,7 +86,7 @@ function assigneesFor_(by, me) {
   }
   return getPeople_().filter(function(p) {
     return (by.udise ? udiseKey_(p.udise) === by.udise : officeKeyOf_(p) === by.office) && p.email !== me.email && isValidEmail_(p.email);
-  }).map(function(p) { return { value: p.email, name: p.name || p.email, designation: p.designation, email: p.email }; });
+  }).map(function(p) { return { value: p.email, name: p.name || p.email, designation: p.designation, email: p.email, interventions: p.interventions }; });
 }
 
 /** The chosen person { name, email }, or a plain error. */
@@ -147,11 +147,11 @@ function canReassign_(r, me) {
   return by.any || normaliseEmail_(r[LC['Assigned By']]) === me.email;
 }
 
-/** For the page: { mode, people: [{ value, name, designation }] }, or null. */
+/** For the page: { mode, people: [{ value, name, designation, interventions }] }, or null. */
 function assignForClient_(me) {
   const by = assignerFor_(me.email);
   return by ? { mode: by.mode, word: by.mode === 'school' && !by.udise ? 'office' : 'school', people: assigneesFor_(by, me).map(function(p) {
-    return { value: p.value, name: p.name, designation: p.designation };
+    return { value: p.value, name: p.name, designation: p.designation, interventions: p.interventions || [] };
   }) } : null;
 }
 
