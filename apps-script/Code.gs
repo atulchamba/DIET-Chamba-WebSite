@@ -483,7 +483,8 @@ function saveDocumentAs_(ctx, payload) {
 
     const hiddenNote = (status === 'Published' && !access.live)
       ? ' It is outside the visibility period you set, so it is not visible right now.' : '';
-    return { message: 'Document uploaded successfully.' + mailNote + diaryNote + requestNote + hiddenNote + shareWarning + syncWarning, id: id };
+    const draftNote = actorRole === 'Uploader' ? ' It stays a private draft until a Publisher or Administrator publishes it.' : '';
+    return { message: 'Document uploaded successfully.' + draftNote + mailNote + diaryNote + requestNote + hiddenNote + shareWarning + syncWarning, id: id };
   } catch (err) {
     // Prevent an orphaned Drive file if saving the database row fails.
     if (file && !rowSaved) {
@@ -600,7 +601,7 @@ function statusChangeMessage_(title, oldVis, oldStat, vis, stat, audience, offic
     who = 'Everyone who can sign in can open it, whatever their role or group. The public cannot.';
   } else if ((audience || []).indexOf(OFFICE.OWN) !== -1) {
     const more = audience.filter(g => g !== OFFICE.OWN);
-    who = 'It is Private: only ' + officeWhoText_(office, officeTo).replace(/ only$/, '').replace(/^all staff/, 'the staff') + (more.length ? ', and ' + more.join(', ') + ',' : '') + ' can open it in the staff area.';
+    who = 'It is Private: only ' + officeWhoText_(office, officeTo).replace(/ only$/, '').replace(/^all staff/, 'the staff') + (more.length ? ', and ' + more.join(', ') + ',' : '') + ' can open it in the users’ area.';
   } else {
     who = 'It is Private: only these groups can open it in the users’ area: ' + (audience || [DIET_GROUP]).join(', ') + '.';
   }
@@ -878,8 +879,10 @@ function deleteDocument(id) {
     }
     const others = Object.keys(gone).length - 1;
     const warning = restricted ? trySyncMembersIndex_() : '';
-    return { message: 'Document deleted' + (others ? ', with ' + others + ' repl' + (others === 1 ? 'y or enclosure' : 'ies and enclosures') : '') +
-      (removedItems ? ' and its action record' + (removedItems === 1 ? '' : 's') : '') + '.' + warning, title: titles, files: files };
+    const what = ['The document'].concat(others ? others + (others === 1 ? ' reply or enclosure' : ' replies and enclosures') : [],
+      removedItems ? 'its action record' + (removedItems === 1 ? '' : 's') : []);
+    const last = what.pop();
+    return { message: (what.length ? what.join(', ') + ' and ' + last + ' were' : last + ' was') + ' deleted.' + warning, title: titles, files: files };
   } finally {
     lock.releaseLock();
   }
@@ -1154,7 +1157,7 @@ function setupMembers() {
     const lockNote = applySheetLocks_();
     if (lockNote) Logger.log(lockNote);
     Logger.log('Restricted folder: ' + restricted.getUrl());
-    Logger.log('Staff area and user groups are ready.');
+    Logger.log('The users’ area and the user groups are ready.');
   } finally {
     lock.releaseLock();
   }
@@ -1219,7 +1222,7 @@ function trySyncMembersIndex_(onlyGroups) {
 function rebuildMembersIndex() {
   requireRole_(['Administrator']);
   syncMembersIndex_();
-  Logger.log('Staff area index rebuilt.');
+  Logger.log('The lists of the users’ area are written again.');
 }
 
 function normaliseVisibility_(value, fallback) {

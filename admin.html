@@ -62,7 +62,7 @@
   --accent-50:#e8f6f4;--accent-100:#cdece7;--accent-600:#0f766e;--accent-700:#0b5e58;
   /* Neutrals: cool slate */
   --n-0:#ffffff;--n-25:#fbfcfd;--n-50:#f5f7fa;--n-100:#eef1f5;--n-200:#e3e8ef;--n-300:#cfd6e0;
-  --n-400:#98a2b3;--n-500:#6b7588;--n-600:#4d5769;--n-700:#364152;--n-800:#283142;--n-900:#1c2433;
+  --n-400:#98a2b3;--n-500:#5a6478;--n-600:#4d5769;--n-700:#364152;--n-800:#283142;--n-900:#1c2433;
   /* States */
   --success-50:#ebf7f0;--success-200:#bfe3cf;--success-700:#157347;
   --warning-50:#fdf6e7;--warning-200:#f3d9a4;--warning-700:#975a07;
@@ -311,7 +311,7 @@ p>.btn+.btn{margin-left:var(--s-2)}
 textarea{height:auto;min-height:96px;padding:10px var(--s-3);resize:vertical}
 select{appearance:none;-webkit-appearance:none;padding-right:34px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%236b7588' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center;background-size:16px;cursor:pointer;text-overflow:ellipsis}
 select[multiple]{height:auto;background-image:none;padding:var(--s-1)}
-input::placeholder,textarea::placeholder{color:var(--n-400)}
+input::placeholder,textarea::placeholder{color:var(--n-500)}
 :where(input:not([type=checkbox],[type=radio],[type=file],[type=range])):hover,:where(select):hover,:where(textarea):hover{border-color:var(--n-400)}
 :where(input:not([type=checkbox],[type=radio],[type=file],[type=range])):focus,:where(select,textarea):focus{outline:none;border-color:var(--primary-500);box-shadow:var(--ring)}
 input:disabled,select:disabled,textarea:disabled{background:var(--n-50);color:var(--n-500);cursor:not-allowed}
@@ -579,6 +579,8 @@ dialog p{line-height:1.55;overflow-wrap:anywhere}
 .whobox .checkline input{flex:none;margin-top:3px}
 .whopeople{display:grid;gap:var(--s-2);margin-left:var(--s-6);max-height:220px;overflow:auto}
 .whopeople[hidden]{display:none}
+#askText{white-space:pre-line}
+#askField{margin:0 0 var(--s-4)}
 dialog.msgbox,#errorDialog{width:min(460px,92vw)}
 dialog.msgbox p,#errorDialog p{margin:0 0 var(--s-4)}
 @keyframes dlg-in{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}
@@ -1004,7 +1006,10 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
       const seen = x => (x.type === 'file' ? x.form : x).getClientRects().length > 0;
       const typed = Array.from(document.querySelectorAll('form input,form textarea')).some(x =>
         !/^(checkbox|radio|hidden|search|date|button|submit)$/.test(x.type) && seen(x) && x.value.trim() && x.value !== x.defaultValue);
-      if (typed && !confirm('Go to the public website? What you have filled in on this page is lost.')) event.preventDefault();
+      if (!typed || link.dataset.leave) return;
+      event.preventDefault();
+      DocWindows.ask({ title: 'Go to the public website?', text: 'What you have filled in on this page is lost.', no: 'Stay here', yes: 'Go' },
+        () => { link.dataset.leave = '1'; link.click(); delete link.dataset.leave; });
     }));
 
     // The open page is marked on the bar: More while it is open, or for a section that is under it.
@@ -5063,8 +5068,12 @@ The Principal, GSSS Tissa"></textarea></label>
 <dialog id="askDialog" class="msgbox" aria-labelledby="askTitle">
   <h2 id="askTitle"></h2>
   <p id="askDoc" class="note"></p>
-  <p id="askText"></p>
-  <div class="dialogactions"><button type="button" class="btn gray" id="askNo"></button><button type="button" class="btn" id="askYes"></button></div>
+  <form id="askForm">
+    <p id="askText"></p>
+    <div class="field" id="askField" hidden><label for="askInput" id="askLabel"></label><input id="askInput" maxlength="300" autocomplete="off"></div>
+    <p id="askMsg" class="msg bad" role="alert" hidden></p>
+    <div class="dialogactions"><button type="button" class="btn gray" id="askNo"></button><button type="submit" class="btn" id="askYes"></button></div>
+  </form>
 </dialog>
 <script>
 // "Edit document details", "Privacy", "Publish", "Share document", "Add enclosure" and "Delete", one for both pages:
@@ -5238,8 +5247,9 @@ const DocWindows = (function() {
     };
     if (w.visibility !== 'All users' || d.visibility === 'All users') { save(); return; }
     // One wrong tap must not open a private document to everyone (user, 27 Dec 2026).
-    ask('Open this document to all users?', d, 'Everyone who can sign in can then see it, in every office, block and school.' +
-      (d.status === 'Published' ? '' : ' It is a draft now, so they see it once it is published.'), 'Keep it private', 'Open to all users', save);
+    ask({ title: 'Open this document to all users?', name: d.title, no: 'Keep it private', yes: 'Open to all users',
+      text: 'Everyone who can sign in can then see it, in every office, block and school.' +
+        (d.status === 'Published' ? '' : ' It is a draft now, so they see it once it is published.') }, save);
   });
 
   // ---- Publish and Unpublish ----
@@ -5251,10 +5261,10 @@ const DocWindows = (function() {
   function publish(d, button) {
     if (!d) return;
     const live = d.status === 'Published';
-    ask(live ? 'Unpublish this document?' : 'Publish this document?', d, live
+    ask({ title: live ? 'Unpublish this document?' : 'Publish this document?', name: d.title, yes: live ? 'Unpublish' : 'Publish', text: live
       ? 'It becomes a draft: only the Office Head and DIET\'s Uploaders, Publishers and Administrators can see it until it is published again.'
       : d.visibility === 'All users' ? 'Everyone who can sign in can then see it, in every office, block and school.'
-      : 'It is private. These can then see it: ' + page.who(d).text + '.', 'Cancel', live ? 'Unpublish' : 'Publish', () => {
+      : 'It is private. These can then see it: ' + page.who(d).text + '.' }, () => {
       button.disabled = true;
       saveStatus(d, d.visibility, live ? 'Draft' : 'Published', null, null, error => { button.disabled = false; page.showError(error); });
     });
@@ -5266,20 +5276,43 @@ const DocWindows = (function() {
     }).withFailureHandler(failed)[page.status](d.id, visibility, status, privacy);
   }
 
-  // A question before a step: no does nothing, yes goes on.
-  let onYes = null;
-  function ask(title, d, text, no, yes, go) {
-    onYes = go;
-    el('askTitle').textContent = title;
-    el('askDoc').textContent = d.title;
-    el('askText').textContent = text;
-    el('askNo').textContent = no;
-    el('askYes').textContent = yes;
+  /**
+   * A question before a step, for the whole page: no does nothing, yes calls go(what was typed).
+   * q: { title, name (what it is about), text, yes, no ('Cancel'), red: the step deletes something,
+   *      label, value: with a box to type in, word: what must be typed there to go on }
+   */
+  let asked = null;
+  function ask(q, go) {
+    asked = { q: q, go: go };
+    el('askTitle').textContent = q.title;
+    el('askDoc').textContent = q.name || '';
+    el('askDoc').hidden = !q.name;
+    el('askText').textContent = q.text || '';
+    el('askText').hidden = !q.text;
+    el('askField').hidden = !q.label;
+    el('askLabel').textContent = q.label || '';
+    el('askInput').required = !!q.label;
+    el('askInput').value = q.value || '';
+    el('askMsg').hidden = true;
+    el('askNo').textContent = q.no || 'Cancel';
+    el('askYes').textContent = q.yes;
+    el('askYes').className = 'btn' + (q.red ? ' red' : '');
     el('askDialog').showModal();
-    el('askNo').focus();
+    el(q.label ? 'askInput' : 'askNo').focus();
   }
   el('askNo').addEventListener('click', () => el('askDialog').close());
-  el('askYes').addEventListener('click', () => { el('askDialog').close(); onYes(); });
+  el('askForm').addEventListener('submit', event => {
+    event.preventDefault();
+    const typed = el('askInput').value.trim();
+    if (asked.q.word && typed !== asked.q.word) {
+      el('askMsg').textContent = 'Nothing is changed yet: type ' + asked.q.word + ' to go ahead.';
+      el('askMsg').hidden = false;
+      return;
+    }
+    if (asked.q.label && !typed) return;
+    el('askDialog').close();
+    asked.go(typed);
+  });
 
   // ---- Delete ----
   function remove(d, can, button) {
@@ -5287,11 +5320,12 @@ const DocWindows = (function() {
     const more = can.all ? '\n\nIf it is a letter, the replies and letters written in action on it, its enclosures and its action history are deleted with it.'
       : (can.withWhom ? '\n\nIt is with ' + can.withWhom + ' for action now. They will no longer see it.' : '') +
       (d.enclosureOf ? '' : '\n\nIts enclosures are deleted with it.');
-    if (!confirm('Delete "' + d.title + '"?\n\nThe file goes to the Google Drive trash and the document leaves the website.' +
-      more)) return;
-    if (button) button.disabled = true;
-    staffRun().withSuccessHandler(result => page.done(result.message))
-      .withFailureHandler(error => { if (button) button.disabled = false; page.showError(error); }).deleteDocument(d.id);
+    ask({ title: 'Delete this document?', name: d.title, yes: 'Delete', red: true,
+      text: 'The file goes to the Google Drive trash and the document leaves the website.' + more }, () => {
+      if (button) button.disabled = true;
+      staffRun().withSuccessHandler(result => page.done(result.message))
+        .withFailureHandler(error => { if (button) button.disabled = false; page.showError(error); }).deleteDocument(d.id);
+    });
   }
 
   // ---- Add enclosure ----
@@ -5371,7 +5405,7 @@ const DocWindows = (function() {
     }).withFailureHandler(error => { button.disabled = false; page.showError(error); }).toggleLike(id);
   });
 
-  return { mount, edit, privacy, publish, publishButtons, whoHtml, whoChosen, share, remove, addEnclosure };
+  return { mount, ask, edit, privacy, publish, publishButtons, whoHtml, whoChosen, share, remove, addEnclosure };
 })();
 </script>
 
@@ -6437,11 +6471,11 @@ var ListTools = (function() {
     }
 
     function runOwnerTaskUi(button) {
-      let word = '';
-      if (button.dataset.confirm) {
-        word = prompt('"' + button.dataset.label + '" cannot be undone.\n\nType ' + button.dataset.confirm + ' to go ahead:') || '';
-        if (word.trim() !== button.dataset.confirm) { if (word) showError({ message: 'Nothing was changed: the words did not match.' }); return; }
-      } else if (!confirm('Run "' + button.dataset.label + '" now?')) return;
+      const word = button.dataset.confirm;
+      DocWindows.ask(Object.assign({ title: 'Run this task now?', name: button.dataset.label, yes: 'Run' },
+        word ? { text: 'It cannot be undone.', label: 'Type ' + word + ' to go ahead', word: word, red: true } : {}), typed => runOwnerTask(button, typed));
+    }
+    function runOwnerTask(button, word) {
       const buttons = document.querySelectorAll('#ownerTasks button');
       buttons.forEach(b => b.disabled = true);
       const out = document.getElementById('ownerLog');
@@ -6498,7 +6532,7 @@ var ListTools = (function() {
         .concat(others.map(c => row('<span class="note">No intervention (staff member)</span>', c,
           `<button type="button" class="btn red" data-action="remove-staff-coord" data-coord="${esc(c.coordinator)}" data-email="${esc(c.email)}">Remove</button>`))).join('');
       document.getElementById('ivRows').innerHTML = html || `<tr><td colspan="5">${words.length ? 'Nothing matches your search.'
-        : 'No interventions yet. Run importInterventions() in the Apps Script editor, or add them above.'}</td></tr>`;
+        : 'No interventions yet. Add the first one above.'}</td></tr>`;
       document.getElementById('ivCount').textContent = list.length;
       const found = document.getElementById('ivFound');
       found.hidden = !words.length;
@@ -6723,9 +6757,9 @@ var ListTools = (function() {
     // Office Head: sees and publishes their own office's documents (Offices.gs).
     function toggleOfficeHead() {
       const p = pdEditing, on = !p.headOf, who = p.name || p.email;
-      if (!confirm(on
-        ? 'Make ' + who + ' the Office Head?\n\nThey will see every document of their own office, drafts too, and can upload, publish and unpublish them, choose who of their staff sees them, and assign letters to their staff. What they open to All users can be seen at once by everyone who can sign in.'
-        : 'End Office Head for ' + who + '?\n\nThey keep the access of their group.')) return;
+      DocWindows.ask({ title: on ? 'Make this person the Office Head?' : 'End Office Head?', name: who, yes: on ? 'Make Office Head' : 'End Office Head', text: on
+        ? 'They will see every document of their own office, drafts too, and can upload, publish and unpublish them, choose who of their staff sees them, and assign letters to their staff. What they open to All users can be seen at once by everyone who can sign in.'
+        : 'They keep the access of their group.' }, () => {
       const button = document.getElementById('pdHead');
       button.disabled = true;
       staffRun().withSuccessHandler(result => {
@@ -6733,9 +6767,7 @@ var ListTools = (function() {
         showOk(result.message);
         init();
       }).withFailureHandler(error => { button.disabled = false; showError(error); }).setOfficeHead(p.email, on);
-    }
-    function confirmEmailChange(from, to) {
-      return confirm('Change the email from ' + from + ' to ' + to + '?\n\nThe new email gets the same access at once, and ' + from + ' can no longer sign in.');
+      });
     }
     function savePersonDialog() {
       const button = document.getElementById('pdSave');
@@ -6758,9 +6790,14 @@ var ListTools = (function() {
       }, pdEditing.group === 'DEOs' ? undefined : val('pdBlock'));
       // A new email first (it moves the person's access), then the details on the same row.
       if (newEmail === pdEditing.email) { saveDetails(pdEditing.email, ''); return; }
-      if (!confirmEmailChange(pdEditing.email, newEmail)) { button.disabled = false; return; }
-      staffRun().withSuccessHandler(result => saveDetails(result.email || newEmail, result.message))
-        .withFailureHandler(fail).changePersonEmail(pdEditing.email, newEmail);
+      button.disabled = false;
+      const from = pdEditing.email;
+      DocWindows.ask({ title: 'Change this email?', name: from + ' to ' + newEmail, yes: 'Change',
+        text: 'The new email gets the same access at once, and ' + from + ' can no longer sign in.' }, () => {
+        button.disabled = true;
+        staffRun().withSuccessHandler(result => saveDetails(result.email || newEmail, result.message))
+          .withFailureHandler(fail).changePersonEmail(from, newEmail);
+      });
     }
 
     function windowNote(d) {
@@ -6928,88 +6965,60 @@ var ListTools = (function() {
         DocWindows.edit(docOf(button.dataset.id), canOf(button.dataset.id));
       } else if (action === 'delete-document') {
         DocWindows.remove(docOf(button.dataset.id), canOf(button.dataset.id), button);
-      } else if (action === 'remove-staff') {
-        const email = button.dataset.email;
-        if (!confirm('Remove website access for ' + email + '?')) return;
-        staffRun().withSuccessHandler(result => {
-          showOk(result.message);
-          init();
-        }).withFailureHandler(showError).removeAuthorisedStaff(email);
       } else if (action === 'edit-iv') {
         openInterventionDialog(button);
       } else if (action === 'owner-task') {
         runOwnerTaskUi(button);
-      } else if (action === 'approve-cat') {
-        const next = prompt('Create the category "' + button.dataset.name + '" and move the document into it?\n' +
-          'You can change the name first, or type an existing category to use that instead.', button.dataset.name);
-        if (next === null || !next.trim()) return;
-        button.disabled = true;
-        staffRun().withSuccessHandler(result => {
-          showOk(result.message);
-          init();
-        }).withFailureHandler(error => { showError(error); button.disabled = false; })
-          .approveCategoryRequest(button.dataset.id, next.trim());
-      } else if (action === 'decline-cat') {
-        if (!confirm('Decline the request for "' + button.dataset.name + '"? The document stays under Miscellaneous.')) return;
-        button.disabled = true;
-        staffRun().withSuccessHandler(result => {
-          showOk(result.message);
-          init();
-        }).withFailureHandler(error => { showError(error); button.disabled = false; })
-          .declineCategoryRequest(button.dataset.id);
-      } else if (action === 'rename-iv' || action === 'rename-cat') {
-        const name = button.dataset.name;
-        const isCat = action === 'rename-cat';
-        const next = prompt('New name for ' + (isCat ? 'category' : 'intervention') + ' "' + name + '".\n' +
-          'Documents filed under it, and their Google Drive ' + (isCat ? 'folders' : 'details') + ', will use the new name.', name);
-        if (next === null || !next.trim() || next.trim() === name) return;
-        button.disabled = true;
-        const run = staffRun().withSuccessHandler(result => {
-          showOk(result.message);
-          init();
-        }).withFailureHandler(error => { showError(error); button.disabled = false; });
-        if (isCat) run.renameCategory(name, next.trim()); else run.renameIntervention(name, next.trim());
       } else if (action === 'name-staff') {
         openPersonDialog(button.dataset.email);
+      } else {
+        askTableAction(action, button);
+      }
+    }
+
+    // The steps that ask first: Remove, Rename, and a requested category.
+    function askTableAction(action, button) {
+      const email = button.dataset.email, name = button.dataset.name;
+      const step = (q, run) => DocWindows.ask(q, typed => {
+        if (/^rename/.test(action) && typed === name) return;
+        button.disabled = true;
+        run(staffRun().withSuccessHandler(result => {
+          showOk(result.message);
+          init();
+        }).withFailureHandler(error => { button.disabled = false; showError(error); }), typed);
+      });
+      const remove = (title, name, text, run) => step({ title: title, name: name, text: text, yes: 'Remove', red: true }, run);
+
+      if (action === 'remove-staff') {
+        remove('Remove website access?', email, '', run => run.removeAuthorisedStaff(email));
+      } else if (action === 'approve-cat') {
+        step({ title: 'Create this category?', text: 'The document moves into it. You can change the name first, or type an existing category to use that instead.',
+          label: 'Category', value: name, yes: 'Create' }, (run, typed) => run.approveCategoryRequest(button.dataset.id, typed));
+      } else if (action === 'decline-cat') {
+        step({ title: 'Decline this category?', name: name, text: 'The document stays under Miscellaneous.', yes: 'Decline' },
+          run => run.declineCategoryRequest(button.dataset.id));
+      } else if (action === 'rename-iv' || action === 'rename-cat') {
+        const isCat = action === 'rename-cat';
+        step({ title: 'Rename this ' + (isCat ? 'category' : 'intervention'), name: name, label: 'New name', value: name, yes: 'Rename',
+          text: 'Documents filed under it, and their Google Drive ' + (isCat ? 'folders' : 'details') + ', will use the new name.' },
+        (run, typed) => { if (isCat) run.renameCategory(name, typed); else run.renameIntervention(name, typed); });
       } else if (action === 'remove-iv') {
-        const name = button.dataset.name;
-        if (!confirm('Remove "' + name + '" from the list? Letters already filed under it keep their value.')) return;
-        staffRun().withSuccessHandler(result => {
-          showOk(result.message);
-          init();
-        }).withFailureHandler(showError).removeIntervention(name);
+        remove('Remove this intervention?', name, 'Letters already filed under it keep their value.', run => run.removeIntervention(name));
       } else if (action === 'remove-staff-coord') {
-        const who = button.dataset.coord || button.dataset.email;
-        if (!confirm('Remove ' + who + ' from the Interventions list?' +
-          (state.interventionStaffSync ? ' They also leave the DIET group unless their email is on another row.' : ''))) return;
-        staffRun().withSuccessHandler(result => {
-          showOk(result.message);
-          init();
-        }).withFailureHandler(showError).removeStaffOnlyCoordinator(button.dataset.coord, button.dataset.email);
+        remove('Remove from the Interventions list?', button.dataset.coord || email,
+          state.interventionStaffSync ? 'They also leave the DIET group unless their email is on another row.' : '',
+          run => run.removeStaffOnlyCoordinator(button.dataset.coord, email));
+      } else if (action === 'remove-person' && button.dataset.coord) {
+        if (!button.dataset.role) {
+          showError({ message: email + ' is a coordinator: the Interventions list decides who is in the DIET group. Remove or change their email under Interventions, and they leave within 15 minutes.' });
+          return;
+        }
+        remove('End this role?', email, 'They stop being ' + button.dataset.role + '. As a coordinator in the Interventions list they stay in the DIET group.',
+          run => run.removeAuthorisedStaff(email));
       } else if (action === 'remove-person') {
-        const email = button.dataset.email;
-        if (button.dataset.coord && button.dataset.role) {
-          if (!confirm(email + ' stops being ' + button.dataset.role + '. As a coordinator in the Interventions sheet they stay in the DIET group. Continue?')) return;
-          staffRun().withSuccessHandler(result => { showOk(result.message); init(); })
-            .withFailureHandler(showError).removeAuthorisedStaff(email);
-          return;
-        }
-        if (button.dataset.coord) {
-          alert(email + ' is a coordinator: the Interventions sheet decides who is in the DIET group. Remove or change their email in the Interventions tab (or the sheet), and they leave within 15 minutes.');
-          return;
-        }
-        if (!confirm('Remove all website access for ' + email + '?')) return;
-        staffRun().withSuccessHandler(result => {
-          showOk(result.message);
-          init();
-        }).withFailureHandler(showError).removePerson(email);
+        remove('Remove all website access?', email, '', run => run.removePerson(email));
       } else if (action === 'remove-member') {
-        const email = button.dataset.email;
-        if (!confirm('Remove ' + email + ' from their group?')) return;
-        staffRun().withSuccessHandler(result => {
-          showOk(result.message);
-          init();
-        }).withFailureHandler(showError).removeMember(email);
+        remove('Remove from their group?', email, '', run => run.removeMember(email));
       }
     }
 

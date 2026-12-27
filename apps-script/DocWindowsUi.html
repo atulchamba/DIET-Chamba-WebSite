@@ -104,8 +104,12 @@
 <dialog id="askDialog" class="msgbox" aria-labelledby="askTitle">
   <h2 id="askTitle"></h2>
   <p id="askDoc" class="note"></p>
-  <p id="askText"></p>
-  <div class="dialogactions"><button type="button" class="btn gray" id="askNo"></button><button type="button" class="btn" id="askYes"></button></div>
+  <form id="askForm">
+    <p id="askText"></p>
+    <div class="field" id="askField" hidden><label for="askInput" id="askLabel"></label><input id="askInput" maxlength="300" autocomplete="off"></div>
+    <p id="askMsg" class="msg bad" role="alert" hidden></p>
+    <div class="dialogactions"><button type="button" class="btn gray" id="askNo"></button><button type="submit" class="btn" id="askYes"></button></div>
+  </form>
 </dialog>
 <script>
 // "Edit document details", "Privacy", "Publish", "Share document", "Add enclosure" and "Delete", one for both pages:
@@ -279,8 +283,9 @@ const DocWindows = (function() {
     };
     if (w.visibility !== 'All users' || d.visibility === 'All users') { save(); return; }
     // One wrong tap must not open a private document to everyone (user, 27 Dec 2026).
-    ask('Open this document to all users?', d, 'Everyone who can sign in can then see it, in every office, block and school.' +
-      (d.status === 'Published' ? '' : ' It is a draft now, so they see it once it is published.'), 'Keep it private', 'Open to all users', save);
+    ask({ title: 'Open this document to all users?', name: d.title, no: 'Keep it private', yes: 'Open to all users',
+      text: 'Everyone who can sign in can then see it, in every office, block and school.' +
+        (d.status === 'Published' ? '' : ' It is a draft now, so they see it once it is published.') }, save);
   });
 
   // ---- Publish and Unpublish ----
@@ -292,10 +297,10 @@ const DocWindows = (function() {
   function publish(d, button) {
     if (!d) return;
     const live = d.status === 'Published';
-    ask(live ? 'Unpublish this document?' : 'Publish this document?', d, live
+    ask({ title: live ? 'Unpublish this document?' : 'Publish this document?', name: d.title, yes: live ? 'Unpublish' : 'Publish', text: live
       ? 'It becomes a draft: only the Office Head and DIET\'s Uploaders, Publishers and Administrators can see it until it is published again.'
       : d.visibility === 'All users' ? 'Everyone who can sign in can then see it, in every office, block and school.'
-      : 'It is private. These can then see it: ' + page.who(d).text + '.', 'Cancel', live ? 'Unpublish' : 'Publish', () => {
+      : 'It is private. These can then see it: ' + page.who(d).text + '.' }, () => {
       button.disabled = true;
       saveStatus(d, d.visibility, live ? 'Draft' : 'Published', null, null, error => { button.disabled = false; page.showError(error); });
     });
@@ -307,20 +312,43 @@ const DocWindows = (function() {
     }).withFailureHandler(failed)[page.status](d.id, visibility, status, privacy);
   }
 
-  // A question before a step: no does nothing, yes goes on.
-  let onYes = null;
-  function ask(title, d, text, no, yes, go) {
-    onYes = go;
-    el('askTitle').textContent = title;
-    el('askDoc').textContent = d.title;
-    el('askText').textContent = text;
-    el('askNo').textContent = no;
-    el('askYes').textContent = yes;
+  /**
+   * A question before a step, for the whole page: no does nothing, yes calls go(what was typed).
+   * q: { title, name (what it is about), text, yes, no ('Cancel'), red: the step deletes something,
+   *      label, value: with a box to type in, word: what must be typed there to go on }
+   */
+  let asked = null;
+  function ask(q, go) {
+    asked = { q: q, go: go };
+    el('askTitle').textContent = q.title;
+    el('askDoc').textContent = q.name || '';
+    el('askDoc').hidden = !q.name;
+    el('askText').textContent = q.text || '';
+    el('askText').hidden = !q.text;
+    el('askField').hidden = !q.label;
+    el('askLabel').textContent = q.label || '';
+    el('askInput').required = !!q.label;
+    el('askInput').value = q.value || '';
+    el('askMsg').hidden = true;
+    el('askNo').textContent = q.no || 'Cancel';
+    el('askYes').textContent = q.yes;
+    el('askYes').className = 'btn' + (q.red ? ' red' : '');
     el('askDialog').showModal();
-    el('askNo').focus();
+    el(q.label ? 'askInput' : 'askNo').focus();
   }
   el('askNo').addEventListener('click', () => el('askDialog').close());
-  el('askYes').addEventListener('click', () => { el('askDialog').close(); onYes(); });
+  el('askForm').addEventListener('submit', event => {
+    event.preventDefault();
+    const typed = el('askInput').value.trim();
+    if (asked.q.word && typed !== asked.q.word) {
+      el('askMsg').textContent = 'Nothing is changed yet: type ' + asked.q.word + ' to go ahead.';
+      el('askMsg').hidden = false;
+      return;
+    }
+    if (asked.q.label && !typed) return;
+    el('askDialog').close();
+    asked.go(typed);
+  });
 
   // ---- Delete ----
   function remove(d, can, button) {
@@ -328,11 +356,12 @@ const DocWindows = (function() {
     const more = can.all ? '\n\nIf it is a letter, the replies and letters written in action on it, its enclosures and its action history are deleted with it.'
       : (can.withWhom ? '\n\nIt is with ' + can.withWhom + ' for action now. They will no longer see it.' : '') +
       (d.enclosureOf ? '' : '\n\nIts enclosures are deleted with it.');
-    if (!confirm('Delete "' + d.title + '"?\n\nThe file goes to the Google Drive trash and the document leaves the website.' +
-      more)) return;
-    if (button) button.disabled = true;
-    staffRun().withSuccessHandler(result => page.done(result.message))
-      .withFailureHandler(error => { if (button) button.disabled = false; page.showError(error); }).deleteDocument(d.id);
+    ask({ title: 'Delete this document?', name: d.title, yes: 'Delete', red: true,
+      text: 'The file goes to the Google Drive trash and the document leaves the website.' + more }, () => {
+      if (button) button.disabled = true;
+      staffRun().withSuccessHandler(result => page.done(result.message))
+        .withFailureHandler(error => { if (button) button.disabled = false; page.showError(error); }).deleteDocument(d.id);
+    });
   }
 
   // ---- Add enclosure ----
@@ -412,6 +441,6 @@ const DocWindows = (function() {
     }).withFailureHandler(error => { button.disabled = false; page.showError(error); }).toggleLike(id);
   });
 
-  return { mount, edit, privacy, publish, publishButtons, whoHtml, whoChosen, share, remove, addEnclosure };
+  return { mount, ask, edit, privacy, publish, publishButtons, whoHtml, whoChosen, share, remove, addEnclosure };
 })();
 </script>

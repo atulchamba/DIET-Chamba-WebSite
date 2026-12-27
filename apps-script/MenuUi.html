@@ -119,7 +119,10 @@
       const seen = x => (x.type === 'file' ? x.form : x).getClientRects().length > 0;
       const typed = Array.from(document.querySelectorAll('form input,form textarea')).some(x =>
         !/^(checkbox|radio|hidden|search|date|button|submit)$/.test(x.type) && seen(x) && x.value.trim() && x.value !== x.defaultValue);
-      if (typed && !confirm('Go to the public website? What you have filled in on this page is lost.')) event.preventDefault();
+      if (!typed || link.dataset.leave) return;
+      event.preventDefault();
+      DocWindows.ask({ title: 'Go to the public website?', text: 'What you have filled in on this page is lost.', no: 'Stay here', yes: 'Go' },
+        () => { link.dataset.leave = '1'; link.click(); delete link.dataset.leave; });
     }));
 
     // The open page is marked on the bar: More while it is open, or for a section that is under it.

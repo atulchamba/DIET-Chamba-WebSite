@@ -249,6 +249,33 @@ job('Add a person', 'owner', ['addPerson'], async p => {
   await fill(p, 'section:visible');
   await press(p, /^Add/);
 });
+job('Delete a document: asks first', 'owner', ['deleteDocument'], async (p, c) => {
+  await (await card(p, 'Date sheet of the annual examination')).getByRole('button', { name: /^Delete/ }).last().click();
+  await press(p, 'Cancel', '#askDialog');
+  must(row(W.ids.all), 'It was deleted without a yes.');
+  await (await card(p, 'Date sheet of the annual examination')).getByRole('button', { name: /^Delete/ }).last().click();
+  await press(p, 'Delete', '#askDialog');
+  await saved(p, 'were deleted.');
+  must(!row(W.ids.all), 'It is still there.');
+});
+job('Rename and remove an intervention', 'owner', ['renameIntervention', 'removeIntervention'], async p => {
+  await menu(p, 'Interventions');
+  const line = p.locator('#ivRows tr', { hasText: 'No coordinator yet' });
+  await line.getByRole('button', { name: 'Rename' }).click();
+  await p.fill('#askInput', 'Another name');
+  await press(p, 'Rename', '#askDialog');
+  const now = p.locator('#ivRows tr', { hasText: 'Another name' });
+  await now.waitFor();
+  await now.getByRole('button', { name: 'Remove' }).click();
+  await press(p, 'Remove', '#askDialog');
+  await now.waitFor({ state: 'detached' });
+});
+job('An Uploader is told that the document is a draft', 'uploader', ['saveDocument'], async p => {
+  await menu(p, 'Upload');
+  await fill(p, 'section:visible');
+  await p.locator('section:visible button[type=submit]').first().click();
+  await saved(p, 'stays a private draft');
+});
 job('Add an intervention', 'owner', ['saveIntervention'], async p => {
   await menu(p, 'Interventions');
   await p.fill('input[placeholder="Enter intervention"]', 'New one');
@@ -421,7 +448,8 @@ async function run(browser, j) {
   const p = await c.newPage();
   E.watch(p, c.S);
   p.removeAllListeners('dialog');
-  p.on('dialog', d => d.accept());
+  let phoneBox = '';
+  p.on('dialog', d => { phoneBox = d.message(); d.accept(); });
   try {
     if (j.who !== 'visitor') await E.signin(p);
     c.S.calls.length = 0;
@@ -435,6 +463,7 @@ async function run(browser, j) {
     await p.waitForTimeout(150);
     const refused = c.S.calls.find(x => x.ok === false);
     must(!refused, refused && 'The server refused ' + refused.fn + ': ' + refused.error);
+    must(!phoneBox, 'The phone\'s own question box came up: ' + phoneBox);
     must(!c.S.errs.length, 'Error on the page: ' + c.S.errs[0]);
     return '';
   } catch (err) {

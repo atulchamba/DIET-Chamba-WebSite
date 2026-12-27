@@ -890,8 +890,8 @@ var ListTools = (function() {
 
     function removeEntry(id) {
       const e = dirEntries.find(x => x.id === id);
-      if (!e || !confirm('Remove ' + e.name + ' (' + e.email + ')? They will stop getting documents.')) return;
-      staffRun()
+      if (!e) return;
+      DocWindows.ask({ title: 'Remove this entry?', name: e.name + ' (' + e.email + ')', text: 'They will stop getting documents.', yes: 'Remove', red: true }, () => staffRun()
         .withSuccessHandler(result => {
           dirEntries = result.entries || [];
           if (editingEntry === id) resetDirForm();
@@ -899,7 +899,7 @@ var ListTools = (function() {
           dirMessage(result.message, true);
         })
         .withFailureHandler(error => dirMessage(error && error.message ? error.message : String(error), false))
-        .deleteDirectoryEntry(id);
+        .deleteDirectoryEntry(id));
     }
 
     // ---- Excel upload ----
