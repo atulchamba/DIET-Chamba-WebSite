@@ -122,19 +122,20 @@
 
   /* ---------------- opening ---------------- */
 
-  /** then: '' to read it, 'print' or 'save' (the buttons of the Share window). answered: called when the server has answered. */
-  function open(id, title, then, answered) {
+  /** then: '' to read it, 'print' or 'save' (the buttons of the Share window). answered: called when the server has answered.
+      made: { get(): Promise of the document, says } for a PDF that is only being made now (DocViewer.show). */
+  function open(id, title, then, answered, made) {
     const mine = ++turn;
     clear();
     now = { id: id, zoom: 1, pages: [] };
     $('dvTitle').textContent = title || 'Document';
-    say(then === 'save' ? 'Getting the document…' : 'Opening the document…', true);
+    say(made ? made.says : then === 'save' ? 'Getting the document…' : 'Opening the document…', true);
     if (!viewer.open) viewer.showModal();
     const slow = setTimeout(() => {
-      if (mine === turn) say('Still opening. A big file takes longer on a weak internet connection.', true);
+      if (mine === turn && !made) say('Still opening. A big file takes longer on a weak internet connection.', true);
     }, 8000);
     if (then !== 'save') pdfLibrary().catch(() => { /* said below, if it is needed */ });
-    fetchDocument(id, false).then(doc => {
+    (made ? made.get() : fetchDocument(id, false)).then(doc => {
       if (answered) answered();
       if (mine !== turn) return null;
       now.doc = doc;
@@ -158,7 +159,7 @@
         sayWith(err.message + ' You can download it and open it on your device.', 'Download', () => save().catch(showSaveError));
         return;
       }
-      sayWith((err && err.message) || 'The document could not be opened.', 'Try again', () => open(id, title, then));
+      sayWith((err && err.message) || 'The document could not be opened.', 'Try again', () => open(id, title, then, null, made));
     }).finally(() => clearTimeout(slow));
   }
 
@@ -424,6 +425,11 @@
     width = body.clientWidth;
     refit();
   }).observe(body);
+
+  /** Shows a PDF that is not saved yet. get(): Promise of { data (base64), name, mimeType }; says: while it is made. */
+  window.DocViewer = {
+    show: (title, says, get) => open('', title, '', null, { says: says, get: () => get().then(doc => Object.assign({ canSave: true }, doc)) })
+  };
 
   /* ---------------- the links ---------------- */
 
