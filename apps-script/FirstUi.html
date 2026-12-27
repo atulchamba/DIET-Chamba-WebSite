@@ -65,7 +65,10 @@
     const canGoBack = !!window.STAFF_WEB;
     if (canGoBack) window.addEventListener('popstate', () => {
       if (history.state || !panel.hidden) return;
-      if (document.querySelector('dialog[open]')) history.pushState({ page: true }, '');
+      if (document.querySelector('dialog[open]')) {
+        history.pushState({ page: true }, '');
+        if (window.letterBack) window.letterBack();   // a new letter: the question before
+      }
       else item('data-home').click();
     });
 
