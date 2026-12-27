@@ -1651,7 +1651,7 @@ function letterDocxParts_(o, fit, logo, mark) {
   const signature = function(text, before) {
     const ls = linesOf(text);
     const longest = ls.reduce(function(m, l) { return Math.max(m, l.trim().length); }, 0);
-    const left = Math.max(3600, Math.min(7200, textW - longest * 102));
+    const left = Math.max(3600, Math.min(7200, textW - longest * (sender.heading ? 112 : 102)));
     return ls.map(function(l, n) {
       return para(run(l), { before: n ? 0 : before, left: left, keepNext: n < ls.length - 1, keepLines: true, line: 240 });
     }).join('');
