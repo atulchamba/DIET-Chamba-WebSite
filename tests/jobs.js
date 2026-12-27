@@ -227,7 +227,8 @@ const asks = async (p, text) => {
   must(q === text, 'It asks "' + q + '", not "' + text + '".');
   must(await p.evaluate(() => { const d = document.querySelector('#ltDialog'); return d.scrollWidth <= d.clientWidth; }), 'It moves sideways at "' + text + '".');
 };
-const written = p => p.waitForFunction(() => /Check the letter/.test(document.querySelector('#nlBody').innerText) && !document.querySelector('.ls-again'));
+// “Edit letter” shows “One moment” first, so the questions may not be there yet.
+const written = p => p.waitForFunction(() => /Check the letter/.test((document.querySelector('#nlBody') || {}).innerText) && !document.querySelector('.ls-again'));
 job('New letter, question by question, with AI', 'owner coord', ['draftLetterWithAi', 'makeLetterPdf', 'recordNewLetter', 'getUnsignedLetter', 'uploadSignedLetter'], async (p, c, who) => {
   await p.setViewportSize({ width: 320, height: 640 });
   await menu(p, 'New letter');
