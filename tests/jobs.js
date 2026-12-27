@@ -135,14 +135,14 @@ job('Record issue', 'owner despatch', ['recordLetterIssue'], async (p, c, who) =
   await fill(p, WIN);
   await press(p, 'Record issue', WIN);
 });
-job('Assign a letter', 'owner publisher dpo head', ['assignLetter'], async p => {
+job('Assign a letter', 'owner publisher dpo principal head', ['assignLetter'], async p => {
   await press(p, /^\W*Assign$/);
   await fill(p, WIN);
   // Someone who does not have the letter yet: the last one in the list.
   await p.locator('#ltAsgWho').evaluate(s => (s.selectedIndex = s.options.length - 1));
   await press(p, /^Assign$/, WIN);
 });
-job('Reply to a letter', 'owner dpo head', ['submitLetterAction'], async p => {
+job('Reply to a letter', 'owner dpo principal head', ['submitLetterAction'], async p => {
   await press(p, /^\W*Reply$/);
   await press(p, 'Upload my own', WIN);
   await fill(p, WIN);

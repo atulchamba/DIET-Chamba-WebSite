@@ -114,6 +114,7 @@ function officeForUpload_(email) {
  */
 
 const HEAD_WORDS = {
+  DIET: 'principal',
   SCHOOL: '(?:(?:centre|center|central)\\s+)?head\\s*-?\\s*(?:master|mistress|teacher)|principal|hm|cht|ht',
   BPOs: 'b\\.?\\s?p\\.?\\s?o|block\\s+(?:project|programme?)\\s+officer',
   BEEOs: 'b\\.?\\s?e\\.?\\s?(?:e\\.?\\s?)?o|block\\s+(?:(?:elementary|primary)\\s+)?education\\s+officer'
@@ -122,7 +123,7 @@ const HEAD_WORDS = {
 /** True when a designation is that of the head of an office of this group ("Officiating Principal", not "Vice Principal"). */
 function isHeadDesignation_(group, designation) {
   return new RegExp('^(?:the\\s+)?(?:(?:officiating|acting|offg\\.?|i\\s?/\\s?c|in-?\\s?charge)\\s+)*(?:' +
-    (HEAD_WORDS[group] || HEAD_WORDS.SCHOOL) + ')\\b(?!\\s*(?:office|clerk))', 'i').test(String(designation || '').trim());
+    (HEAD_WORDS[group] || HEAD_WORDS.SCHOOL) + ')\\b(?![\'’]s\\b|\\s*(?:office|clerk))', 'i').test(String(designation || '').trim());
 }
 
 let HEADS_MEMO_ = null;
