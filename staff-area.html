@@ -4994,7 +4994,7 @@ The Principal, GSSS Tissa"></textarea></label>
       reply: i, ways: ways, notes: notes,
       about: `<div class="ls-about"><span>${i.serial ? '#' + e(i.serial) + ' ' : ''}${e(i.title)}</span>${i.docUrl ? `<a href="${e(i.docUrl)}" target="_blank" rel="noopener" data-title="${e(i.title)}">Open</a>` : ''}</div>`,
       saving: () => busy,
-      view: (name, linked) => ai.view({ name: name, press: send, ready: linker.get, linked: linked }),
+      view: () => ai.view({ ready: linker.get }),
       ai: () => ai,
       makeAi: on => { ai = aiPanel(i, [], Object.assign({ steps: true, linked: linker.docs, attached: attach.names, say: dlgMsg }, on)); }
     });
