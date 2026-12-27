@@ -827,6 +827,91 @@ job('Reply, question by question, with AI', 'coord', ['recordReply', 'getUnsigne
   const lines = W.as('despatch@example.com', 'getMyLetters', []).register.filter(x => x.itemId === item().id);
   must(lines.length === 1 && lines[0].issued && /88$/.test(lines[0].no), 'The register is wrong after closing: ' + JSON.stringify(lines));
 });
+job('A table asked for in the words for the AI, in Reply and in a new letter', 'coord', ['draftLetterWithAi'], async p => {
+  const words = "Also add a table in the letter to collect name father's name email address mobile number and WhatsApp number of the heads of all the schools in their respective blocks";
+  const names = ['Name of Head of School', "Father's Name", 'Email Address', 'Mobile Number', 'WhatsApp Number'];
+  const line = cells => '| ' + cells.join(' | ') + ' |';
+  const text = t => 'Sir/Madam,\n\n1. Submit the data in the format below:\n\n' + t + '\n\n2. It is urgent.';
+  const drawn = text([line(names), line(names.map(() => ':---')), line(names.map(() => ''))].join('\n'));   // what the AI really sent, 27 Dec 2026
+  const answer = W.gemini, asked = [];
+  let says = [];
+  W.gemini = q => { asked.push(q); return says.length > 1 ? says.shift() : says[0]; };
+  const pay = { itemId: '', kind: 'Letter to an office', to: 'All BEEOs', points: words, sender: 'District Project Officer (SS)', language: 'English' };
+  const body = (...a) => { says = a; asked.length = 0; return W.as('coord@example.com', 'draftLetterWithAi', [pay]).body; };
+  const fails = (...a) => { try { body(...a); return ''; } catch (err) { return err.message; } };
+  const rows = b => b.split('\n').filter(l => /^\|/.test(l));
+  const xml = b => W.run('letterDocxParts_', [W.run('letterLayout_', [Object.assign({ subject: 'S', signature: 'x', body: b }, pay)]).o, { line: 1, gap: 6 }, '']).find(x => x.name === 'word/document.xml').text;
+  try {
+    const all = ['Sr. No.', 'Name of School'].concat(names);
+    let b = body({ subject: 'S', body: text('[TABLE 1]'), tables: [{ columns: all }] });
+    must(asked[0].generationConfig.responseSchema && JSON.stringify(asked[0]).includes('WhatsApp number of the heads'), 'The words or the shape are not sent to the AI.');
+    must(rows(b).length === 11 && rows(b)[0] === line(all) && /^\| 10 \|/.test(rows(b)[10]) && !b.includes('[TABLE 1]') && b.indexOf('below') < b.indexOf('|') && b.indexOf('urgent') > b.lastIndexOf('|'), 'The table is not in its place: ' + b);
+    const count = (x, tag) => (x.match(new RegExp('<w:' + tag + '[ >/]', 'g')) || []).length;
+    const x = xml(b), plain = xml('Sir,\n\nB.');
+    must(count(x, 'tr') === 11 + count(plain, 'tr') && count(x, 'tblHeader') === 1 && !/<w:t[^>]*>[^<]*\|/.test(x), 'It is not printed as a table.');
+    // Drawn in the text with one empty row: numbered, ten rows. A letter saved with such a table prints it as well.
+    b = body({ subject: 'S', body: drawn });
+    must(rows(b).length === 11 && rows(b)[0] === line(['Sr. No.'].concat(names)) && !/---/.test(b), 'A table drawn in the text is wrong: ' + b);
+    must(!/---|<w:t[^>]*>[^<]*\|/.test(xml(drawn)) && count(xml(drawn), 'tr') === 2 + count(plain, 'tr'), 'An older letter prints the signs.');
+    // Rows with words stay as they are; the number of rows asked for; no table, no change.
+    b = body({ subject: 'S', body: 'Sir,\n\nX.', tables: [{ columns: ['Sr. No.', 'Name'], rows: [['1', 'A|B'], ['2', 'C']] }] });
+    must(rows(b).join('\n') === '| Sr. No. | Name |\n| 1 | A B |\n| 2 | C |', 'The rows of the AI are changed: ' + b);
+    must(rows(body({ subject: 'S', body: text('[TABLE 1]'), tables: [{ columns: all, emptyRows: 25 }] })).length === 26, 'The number of rows is not kept.');
+    must(body({ subject: 'S', body: 'Sir,\n\nX.' }) === 'Sir,\n\nX.', 'A letter without a table is changed.');
+    // Any other tables: one with its details, one to fill in, in the text or beside it.
+    const staff = ['Sr. No.', 'Name of Block', 'Date of Training', 'Venue'], filled = [['1', 'Tissa', '05-01-2027', 'BRC Tissa'], ['2', 'Pangi', '06-01-2027', 'BRC Killar']];
+    const two = 'Sir,\n\n1. The training is as below:\n[TABLE 1]\n2. Send the names of the teachers:\n\n[TABLE 2]\n\n3. It is urgent.';
+    const both = [{ columns: staff, rows: filled }, { columns: ['Sr. No.', 'Name of Teacher', 'Subject'], emptyRows: 15 }];
+    b = body({ subject: 'S', body: two, tables: both });
+    must(rows(b).length === 3 + 16 && rows(b)[1] === line(filled[0]) && rows(b)[18] === line(['15', '', '']) && /below:\n\n\|[^]*\|\n\n2\. Send[^]*\|\n\n3\. It/.test(b), 'Two tables are wrong: ' + b);
+    must(count(xml(b), 'tr') === 19 + count(plain, 'tr') && count(xml(b), 'tblHeader') === 2, 'Two tables are not printed.');
+    b = body({ subject: 'S', body: two.replace('[TABLE 1]', [line(['Class', 'Strength']), '|---|---|', line(['6th', '40'])].join('\n')).replace('[TABLE 2]', [line(['Name', 'Subject']), '|---|---|', line(['', ''])].join('\n')) });
+    must(rows(b).slice(0, 3).join() === [line(['Class', 'Strength']), line(['6th', '40']), line(['Sr. No.', 'Name', 'Subject'])].join() && rows(b).length === 13, 'Two tables drawn in the text are wrong: ' + b);
+    must(rows(body({ subject: 'S', body: drawn, tables: [{ columns: all.filter(c => c !== 'Name of School') }] })).length === 11, 'The same table comes twice.');
+    must(rows(body({ subject: 'S', body: drawn, tables: [{ columns: staff, rows: filled }] })).length === 14, 'A table drawn beside another one is lost.');
+    // An answer that is cut off is asked for again; then a message in plain words, and the reason in the audit log.
+    must(rows(body('{"subject":"S","body":"Sir', { subject: 'S', body: text('[TABLE 1]'), tables: [{ columns: all }] })).length === 11 && asked.length === 2, 'It does not ask again.');
+    must(rows(body({ http: 400 }, { subject: 'S', body: text('[TABLE 1]'), tables: [{ columns: all }] })).length === 11 && !asked[1].generationConfig.responseSchema, 'It does not go on without the shape.');
+    must(/asked twice.*still here/.test(fails('{"subject":"S","body":"Sir')), 'The message is wrong for a cut answer.');
+    must(/free limit.*HTTP 429/.test(fails({ http: 429 })), 'The message is wrong for the limit: ' + fails({ http: 429 }));
+
+    const shown = async () => {
+      must(await p.locator('#aiTable th').count() === rows(await p.inputValue('#aiBody'))[0].split('|').length - 2, 'The table is not shown.');
+      must(await p.evaluate(() => { const d = document.querySelector('#ltDialog'); return d.scrollWidth <= d.clientWidth; }), 'The table moves sideways.');
+      const n = async () => rows(await p.inputValue('#aiBody')).length;
+      await press(p, 'Add a row', WIN);
+      must(await n() === 12 && /^\| 11 \|/.test(rows(await p.inputValue('#aiBody'))[11]), 'No row is added.');
+      await press(p, 'Add 5 rows', WIN);
+      await press(p, 'Remove the last row', WIN);
+      must(await n() === 16 && /\n\n2\. It is urgent\.$/.test(await p.inputValue('#aiBody')), 'The rows are wrong, or the text after them.');
+    };
+    says = [{ subject: 'Data of the heads', body: drawn }];
+    await p.setViewportSize({ width: 320, height: 640 });
+    await replyOpen(p);
+    await replyWritten(p, 'Principal, DIET', true);
+    await shown();
+    await p.reload();
+    says = [{ subject: 'Data of the heads', body: text('[TABLE 1]'), tables: [{ columns: all }] }];
+    await letterForm(p);
+    await press(p, 'Write it with AI', WIN);
+    await p.fill('#aiPoints', words);
+    await press(p, 'Send to', WIN);
+    await p.locator('.lt-pick[open] .lt-tick:visible').first().check();
+    await press(p, 'Add selected recipients', PICK);
+    await press(p, 'Write the letter', WIN);
+    await p.waitForFunction(() => !document.querySelector('#aiDraft').hidden);
+    await shown();
+    // Two tables, one with details: each has its own buttons.
+    says = [{ subject: 'Training', body: two, tables: both }];
+    await press(p, /^Write (it|the letter) again|^Write the letter/, WIN);
+    await p.waitForFunction(() => document.querySelectorAll('#aiTable table').length === 2);
+    await p.locator('#aiTable [data-table="1"][data-row="1"]').click();
+    const now = rows(await p.inputValue('#aiBody'));
+    must(now.length === 20 && now[1] === line(filled[0]) && now[19] === line(['16', '', '']), 'The row goes to the wrong table.');
+    await press(p, 'View PDF', WIN);
+    must((await viewed(p)).pages > 0, 'The PDF does not open.');
+  } finally { W.gemini = answer; }
+});
 job('Reply with AI from a block office or a school, with its own heading', 'bpo beeo head', ['draftLetterWithAi', 'recordReply', 'getOfficeLetterhead', 'saveOfficeLetterhead', 'removeOfficeLetterhead'], async (p, c, who) => {
   const O = 'owner@example.com', title = 'Letter for the block and the school';
   const name = { bpo: 'Block Project Officer, Tissa', beeo: 'Block Elementary Education Officer, Tissa', head: 'Principal, GSSS Tissa' }[who];

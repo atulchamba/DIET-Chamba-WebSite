@@ -1752,6 +1752,7 @@ The Principal, GSSS Tissa"></textarea></label>
             <label class="lt-full">Subject<input id="aiSubject" maxlength="500"></label>
             <label class="lt-full">Ref. (below the subject; optional)<input id="aiRefLine" maxlength="400" placeholder="e.g. Your letter No. EDN-H(5)2/2026 dated 12-12-2026."></label>
             <label class="lt-full">Letter<textarea id="aiBody" rows="12" maxlength="12000"></textarea></label>
+            <div class="lt-full" id="aiTable" hidden></div>
             <label class="lt-full">Signature<textarea id="aiSign" rows="3" maxlength="500"></textarea></label>
             <label>Signing officer's name (printed in brackets above the designation)<input id="aiSignName" maxlength="100"></label>
             <label>Phone (printed below the designation)<input id="aiSignPhone" maxlength="60" inputmode="tel"></label>
@@ -1876,7 +1877,8 @@ The Principal, GSSS Tissa"></textarea></label>
       if (fresh || !i.reference || ($('aiRefLine').value && $('aiRefLine').value !== ownRef)) return;
       const reply = toSenderOnly();
       $('aiRefLine').value = ownRef = (reply ? 'Your letter No. ' : 'Letter No. ') + i.reference + (i.dated ? ' dated ' + i.dated : '') +
-        (reply || !i.sender ? '' : ' of the ' + i.sender.replace(/^the\s+/i, '')) + '.';
+        (reply || !i.sender ? '' : ' of the ' + i.sender.trim().replace(/^the\s+/i, ''));
+        if (!/\.$/.test(ownRef)) $('aiRefLine').value = ownRef += '.';
     };
     const draft = () => {
       if ($('aiDraftBtn').disabled) return;
@@ -1894,7 +1896,7 @@ The Principal, GSSS Tissa"></textarea></label>
         $('aiPdfLink').hidden = true;   // it opened the letter as it was before
         // Numbered only when the AI kept one line for each recipient; otherwise the chosen lines are used.
         $('aiDTo').value = toText(whoPick.numbered() && unnumbered(d.to).length !== unnumbered(to).length ? to : d.to);
-        $('aiSubject').value = d.subject; $('aiBody').value = d.body; $('aiSign').value = d.signature;
+        $('aiSubject').value = d.subject; $('aiBody').value = d.body; $('aiSign').value = d.signature; showTable();
         $('aiDCopy').value = d.copyTo || copyTo();
         $('aiEncl').value = enclosureLines().join('\n');
         const snd = senderOf();
@@ -1912,6 +1914,40 @@ The Principal, GSSS Tissa"></textarea></label>
           language: $('aiLang').value, replyBy: $('aiByField').hidden ? '' : $('aiBy').value, copyTo: copyTo(), enclose: $('aiEnclose').checked && !fresh,
           enclosures: enclosureLines().join('\n') });
     };
+    // The tables in the letter: lines that start with "|" (LetterTable.gs). Shown as they are printed, with rows added or taken away.
+    const TABLE = /(?:^[ \t]*\|.*(?:\n|$))+/gm;
+    const cellsOf = l => l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(x => x.trim());
+    function showTable() {
+      const found = $('aiBody').value.match(TABLE) || [];
+      $('aiTable').hidden = !found.length;
+      $('aiTable').innerHTML = found.map((t, n) => {
+        const rows = t.trim().split('\n').map(cellsOf).filter(r => !r.every(c => /^:?-{2,}:?$/.test(c)));
+        if (!rows.length) return '';
+        return `<div class="lt-meta">${found.length > 1 ? 'Table ' + (n + 1) + ', as printed in the letter' : 'The lines with | are printed as this table'}:</div>
+        <div class="lt-table${rows[0].length > 5 ? ' many' : ''}"><table><thead><tr>${rows[0].map(c => `<th>${e(c)}</th>`).join('')}</tr></thead><tbody>${rows.slice(1, 5).map(r => `<tr>${rows[0].map((c, k) => `<td>${e(r[k] || '')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+        <div class="lt-acts"><span>${rows.length - 1} ${rows.length === 2 ? 'row' : 'rows'}${rows.length > 5 ? ', the first 4 are shown' : ''}</span><button type="button" class="btn secondary small" data-table="${n}" data-row="1">Add a row</button>
+        <button type="button" class="btn secondary small" data-table="${n}" data-row="5">Add 5 rows</button>
+        ${rows.length > 2 ? `<button type="button" class="btn secondary small" data-table="${n}" data-row="-1">Remove the last row</button>` : ''}</div>`;
+      }).join('');
+    }
+    $('aiTable').addEventListener('click', ev => {
+      const b = ev.target.closest('[data-row]');
+      if (!b) return;
+      const n = Number(b.dataset.row);
+      let at = 0;
+      $('aiBody').value = $('aiBody').value.replace(TABLE, t => {
+        if (at++ !== Number(b.dataset.table)) return t;
+        const lines = t.trim().split('\n'), end = t.match(/\s*$/)[0];
+        if (n < 0) lines.pop();
+        for (let k = 0; k < n; k++) {
+          const last = cellsOf(lines[lines.length - 1]);
+          lines.push('| ' + cellsOf(lines[0]).map((x, c) => c ? '' : /^\d+\.?$/.test(last[0]) ? String(parseInt(last[0], 10) + 1) : '').join(' | ') + ' |');
+        }
+        return lines.join('\n') + end;
+      });
+      $('aiBody').dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    $('aiBody').addEventListener('input', showTable);
     $('aiDraftBtn').addEventListener('click', draft);
     $('aiAgain').addEventListener('click', draft);
     // The PDF is made on the server; "View PDF" shows it before it is sent.
@@ -2025,6 +2061,7 @@ The Principal, GSSS Tissa"></textarea></label>
       putCopy: () => { $('aiDCopy').value = copyTo(); },
       summary: () => $('aiKind').value + ': ' + $('aiSubject').value,
       own: () => !!(senderOf() || {}).plain,
+      showTable: showTable,
       subject: () => $('aiSubject').value,
       priority: () => $('aiPrio').value,
       pdf: () => new Promise((resolve, reject) => makePdf(null, resolve, reject)),
@@ -2360,7 +2397,8 @@ The Principal, GSSS Tissa"></textarea></label>
         if (stale) {
           body.insertAdjacentHTML('beforeend', '<p class="ls-again">You changed an answer. The letter below is still the old one. To have it written again, press Change beside “Your words”.</p>');
         }
-        form([field('aiSubject'), field('aiBody'), $('aiPdfLink')]);
+        form([field('aiSubject'), field('aiBody'), $('aiTable'), $('aiPdfLink')]);
+        o.ai().showTable();
         const some = signers();
         body.insertAdjacentHTML('beforeend', `<p class="ls-label" id="nlGoesTo">Next: print or download the PDF${plain() ? ' and sign it' : some.length === 1 ? ' and get it signed by ' + e(some[0].name) + ', ' + e(some[0].designation) : ' and get it signed'}.</p>`);
         const parts = ['aiDTo', 'aiRefLine', 'aiSign', 'aiEncl', 'aiDCopy', 'aiEarlier'];
