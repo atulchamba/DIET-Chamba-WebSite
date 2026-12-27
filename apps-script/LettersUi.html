@@ -417,6 +417,7 @@ document.addEventListener('DOMContentLoaded', function() {
     return docs.filter(d => d.ownOffice || !written.has(d.id)).concat(letters, jobs);
   };
   LetterActions.start = setView;
+  LetterActions.reload = () => load(null, true);   // the people of Assign have changed
   LetterActions.bar = () => { if (data) { const L = lists(); renderBar(L, L.todo.length + clerkJobs().length); } };
   let shown = '[[],[]]';
   function showOnDocuments() {
@@ -615,10 +616,12 @@ document.addEventListener('DOMContentLoaded', function() {
   const isSchoolHead = () => !!data.assign && data.assign.mode === 'school';   // a school's, or a BPO or BEEO office's
   const officeWord = () => (data.assign && data.assign.word) || 'school';
   const peopleOptions = () => '<option value="">Choose…</option>' + assignPeople().map(c =>
-    `<option value="${e(c.value)}">${e(c.name)}${c.designation ? ' (' + e(c.designation) + ')' : ''}</option>`).join('');
+    `<option value="${e(c.value)}">${e(c.name)}${c.designation ? ' (' + e(c.designation) + ')' : ''}${(c.interventions || []).length ? ' – ' + e(c.interventions.join(', ')) : ''}</option>`).join('');
+  // The head of a school adds its staff (SchoolStaff.gs): opens that page, else null.
+  const addStaff = () => LetterPage.addStaff ? LetterPage.addStaff() : null;
   const noPeopleHtml = () => assignPeople().length ? '' : `<p class="lt-msg bad">${isSchoolHead()
-    ? 'Nobody else of your ' + officeWord() + ' is in the Staff list yet. Ask the DIET website administrator to add your staff with their email and ' +
-      (officeWord() === 'school' ? 'your school’s UDISE code.' : 'the same group and block as you.')
+    ? 'No other staff of your ' + officeWord() + ' are in the list yet. ' +
+      (addStaff() ? 'Add them first.' : 'Please ask the DIET Administrator to add them.')
     : 'No coordinator with an email was found in the Interventions list.'}</p>`;
 
   // The same from a dialog that a document list opened: that list shows the message and reads itself again.
@@ -632,6 +635,11 @@ document.addEventListener('DOMContentLoaded', function() {
   // d: a document of one of the lists { id, title, coordinator, uploadedAtIso, uploadedBy }.
   function assignDialog(d, done) {
     const school = isSchoolHead();
+    if (school && !assignPeople().length) {
+      openDialog(`<h2>Assign this letter</h2><p class="lt-meta">${e(d.title)}</p>${noPeopleHtml()}
+        <div class="lt-acts">${addStaff() ? '<button class="btn" type="button" data-lt="addstaff">Add staff</button>' : ''}<button class="btn secondary" type="button" data-lt="cancel">Close</button></div>`);
+      return;
+    }
     openDialog(`<h2>Assign this letter</h2><p class="lt-meta">${e(d.title)}</p>${noPeopleHtml()}
       <form id="ltAsgForm" class="lt-form">
         <label class="lt-full">${school ? 'Assign to (your ' + officeWord() + ')' : 'Coordinator'} *<select id="ltAsgWho" required>${peopleOptions()}</select></label>
@@ -642,10 +650,13 @@ document.addEventListener('DOMContentLoaded', function() {
         <label>Received by<select id="ltAsgMode">${(data.diaryModes || []).map(m => `<option>${e(m)}</option>`).join('')}</select></label>
         <label><input type="checkbox" id="ltAsgDo"> D.O. letter (separate diary)</label>`}
         <label class="lt-full">Orders / note (optional)<textarea id="ltAsgNote" maxlength="1000"></textarea></label>
-        <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltAsgBtn">Assign</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div>
+        <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltAsgBtn">Assign</button>${school && addStaff() ? '<button class="btn secondary" type="button" data-lt="addstaff">Add staff</button>' : ''}<button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div>
       </form><p id="ltDlgMsg" class="lt-msg"></p>`);
     const own = assignPeople().find(p => p.name === d.coordinator);
     if (own && !school) $('ltAsgWho').value = own.value;
+    // In a school: whoever looks after the letter's intervention, when it is one person.
+    const after = school && d.intervention ? assignPeople().filter(p => (p.interventions || []).includes(d.intervention)) : [];
+    if (after.length === 1) $('ltAsgWho').value = after[0].value;
     if (!school && d.uploadedBy === 'Drive inbox') $('ltAsgMode').value = 'Drive inbox';
     const setDue = () => { if ($('ltAsgPrio').value in PRIO_DAYS) $('ltAsgDue').value = addDays(PRIO_DAYS[$('ltAsgPrio').value]); };
     $('ltAsgPrio').addEventListener('change', setDue);
@@ -1743,6 +1754,7 @@ The Principal, GSSS Tissa"></textarea></label>
     const b = ev.target.closest('[data-lt]');
     if (!b) return;
     if (b.dataset.lt === 'cancel') { if (halfWritten()) askToClose(); else closeDialog(); return; }
+    if (b.dataset.lt === 'addstaff') { closeDialog(); addStaff()(); return; }
     if (b.dataset.lt === 'issue-reg') { msg(''); issueDialog(null, b.dataset.doc); return; }
     if (b.dataset.lt === 'final') { msg(''); finalDialog(b.dataset.doc); return; }
     if (b.dataset.lt === 'diaryno-reg') { const d = (data.diary || []).find(x => x.docId === b.dataset.doc); if (d) { msg(''); diaryNoDialog(d); } return; }
