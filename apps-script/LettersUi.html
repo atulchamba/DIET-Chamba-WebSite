@@ -51,24 +51,17 @@ window.StaffFresh = window.StaffFresh || (function() {
   return { watch: fn => { watchers.push(fn); }, check: check };
 })();
 
-// The history of one assigned letter, step by step. Also used by Manage documents (Admin.html),
-// which passes publish: true (visibility list + Publish) and edit: true (Edit) for the letters written.
+// The history of one assigned letter, step by step. Also used by both pages' document lists, which
+// pass buttons: (letter) => the buttons of each letter written.
 function renderLetterTrail(steps, opts) {
-  // edit, publish: (id) => whether that letter gets the button; buttons: (letter) => the page's own instead.
-  opts = Object.assign({ edit: () => false, publish: () => false, buttons: () => '' }, opts);
+  opts = Object.assign({ buttons: () => '' }, opts);
   return '<ol class="lt-steps">' + (steps || []).map((st, n) => {
     const cls = /^Returned/.test(st.what) ? 'ret' : /^Closed/.test(st.what) ? 'done' : '';
     const letters = (st.letters || []).map(l => '<li>' + (l.no ? '<strong class="lt-no">' + esc(l.no) + '</strong> ' : l.serial ? '<strong class="lt-no">No. ' + esc(l.serial) + '</strong> ' : '') +
       (l.url ? '<a href="' + esc(l.url) + '" target="_blank" rel="noopener">' + esc(l.title) + '</a>' : esc(l.title)) +
       (l.to ? ' · to ' + esc(l.to) : '') + ' <span class="lt-meta">(' + esc(l.visibility) + ', ' + esc(l.status) +
       (l.by ? ', uploaded by ' + esc(l.by) : '') + ')</span>' +
-      opts.buttons(l) + (l.id && (opts.publish(l.id) || opts.edit(l.id)) ? '<div class="lt-docact">' +
-        (opts.edit(l.id) ? '<button type="button" class="btn secondary small" data-action="edit" data-id="' + esc(l.id) + '" aria-label="Edit ' + esc(l.title) + '">Edit</button>' : '') +
-        (opts.publish(l.id) ? '<select class="visSelect" data-id="' + esc(l.id) + '" data-status="' + esc(l.status) + '" aria-label="Visibility of ' + esc(l.title) + '">' +
-          ['All users', 'Private'].map(v => '<option' + (v === l.visibility ? ' selected' : '') + '>' + v + '</option>').join('') + '</select>' +
-          '<button type="button" class="btn secondary small" data-action="status" data-id="' + esc(l.id) +
-          '" data-value="' + esc(l.visibility) + '" data-status="' + (l.status === 'Published' ? 'Draft' : 'Published') + '">' +
-          (l.status === 'Published' ? 'Unpublish' : 'Publish') + '</button>' : '') + '</div>' : '') + '</li>').join('');
+      (l.id ? opts.buttons(l) : '') + '</li>').join('');
     return '<li class="' + cls + '"><strong>' + (n + 1) + '. ' + esc(st.what) + '</strong> <span class="lt-meta">' +
       esc(st.when) + (st.by ? ' · ' + esc(st.by) : '') + '</span>' +
       (st.note ? '<div>' + esc(st.note) + '</div>' : '') +
@@ -144,7 +137,8 @@ window.LetterActions = {
   // reply takes the letter off the coordinator (user, 25 Dec 2026; unassignForReply_, Assign.gs).
   withHtml: list => (list || []).map(x => `<div class="lt-meta">📌 With <strong>${esc(x.coordinator)}</strong> · ${esc(x.status)} · due ${esc(x.due)}${
     x.overdue ? ' · <span style="color:var(--danger-600)">overdue</span>' : ''}</div>`).join(''),
-  buttons: (d, list) => (!(list || []).length ? [['assign', 'Assign']] : list.some(x => x.canReassign) ? [['reassign', 'Reassign']] : [])
+  // A letter still waiting for approval has none of these (user, 27 Dec 2026).
+  buttons: (d, list) => d.waiting ? [] : (!(list || []).length ? [['assign', 'Assign']] : list.some(x => x.canReassign) ? [['reassign', 'Reassign']] : [])
     .concat([['reply', 'Reply']])
     .map(([k, label]) => `<button type="button" class="btn secondary" data-letter="${k}" data-id="${esc(d.id)}" aria-label="${label}: ${esc(d.title)}">${label}</button>`)
 };
@@ -281,7 +275,7 @@ document.addEventListener('DOMContentLoaded', function() {
     if (view !== 'docs') {
       const list = sorted(L[view] || []);
       const extra = view === 'todo' ? jobs.map(clerkCard).join('') : '';
-      $('ltList').innerHTML = list.length || extra ? extra + list.map(card).join('')
+      $('ltList').innerHTML = list.length || extra ? extra + list.map(i => card(i)).join('')
         : '<div class="lt-empty">' + ({ todo: 'Nothing waiting for your action.', review: 'Nothing waiting for your review.',
           assigned: 'You have not assigned any letters.', done: 'Nothing here yet.', issue: 'Nothing waiting to be issued.' }[view] || 'Nothing here.') + '</div>';
     }
@@ -299,15 +293,17 @@ document.addEventListener('DOMContentLoaded', function() {
     $('ltBar').innerHTML = chips.map(([k, label, n]) => chip('ltview', k, label + ' (' + n + ')', view === k)).join('');
   }
 
-  // "Registers and reports", a menu item of its own: the whole office's letters for Publishers and
-  // Administrators, and the two registers for them and the diary and despatch coordinator.
+  // "Registers and reports", a menu item of its own: the whole office's letters for Publishers,
+  // Administrators and the DPO (who only looks), and the two registers for them and the diary and
+  // despatch coordinator.
+  const keepsRegisters = () => data.isManager || data.isClerk;
   function renderRegisters(L) {
-    const allowed = data.isManager || data.isClerk;
+    const allowed = keepsRegisters() || data.looks;
     document.querySelector('#tabs [data-registers]').hidden = !allowed;
     if (!allowed) return;
     const noDy = (data.diary || []).filter(d => !d.no).length;
     const toIssue = (data.register || []).filter(d => !d.issued).length;
-    const groups = data.isManager ? [['Whole office', [['all', 'All letters (' + L.all.length + ')'], ['overdue', 'Overdue (' + L.overdue.length + ')'], ['people', 'By coordinator']]]] : [];
+    const groups = data.isManager || data.looks ? [['Whole office', [['all', 'All letters (' + L.all.length + ')'], ['overdue', 'Overdue (' + L.overdue.length + ')'], ['people', 'By coordinator']]]] : [];
     groups.push(['Registers', [['diary', 'Diary' + (noDy ? ' (' + noDy + ' without no.)' : '')], ['register', 'Despatch' + (toIssue ? ' (' + toIssue + ' to issue)' : '')]]]);
     if (!groups.some(g => g[1].some(c => c[0] === reg))) reg = groups[0][1][0][0];
     $('ltRegBar').innerHTML = groups.map(([name, chips]) =>
@@ -315,7 +311,7 @@ document.addEventListener('DOMContentLoaded', function() {
     if (reg === 'people') renderPeople();
     else if (reg === 'register') renderRegister();
     else if (reg === 'diary') renderDiary();
-    else $('ltRegList').innerHTML = sorted(L[reg]).map(card).join('') || '<div class="lt-empty">Nothing here.</div>';
+    else $('ltRegList').innerHTML = sorted(L[reg]).map(i => card(i, null, null, !data.isManager)).join('') || '<div class="lt-empty">Nothing here.</div>';
   }
 
   function setView(v) {
@@ -331,7 +327,8 @@ document.addEventListener('DOMContentLoaded', function() {
   LetterActions.own = d => ownItems(d).map(i => ({ id: i.id, coordinator: i.mine ? 'you' : i.assigneeName || i.assigneeEmail, status: i.status, due: i.due, overdue: i.overdue }));
   LetterActions.ownButtons = d => ownItems(d).filter(i => i.mine && i.canAct).map(i =>
       `<button type="button" class="btn" data-lt="act" data-id="${e(i.id)}" aria-label="Report ATR: ${e(d.title)}">Report ATR</button>`)
-    .concat(ownItems(d).some(i => i.canReview) ? [`<button type="button" class="btn" data-lt="review" data-doc="${e(d.id)}" aria-label="Review: ${e(d.title)}">Review</button>`] : []);
+    .concat(ownItems(d).some(i => i.canReview) ? [`<button type="button" class="btn" data-lt="review" data-doc="${e(d.id)}" aria-label="Review: ${e(d.title)}">Review</button>`] : [])
+    .concat(...((data && data.items) || []).filter(i => i.docId === d.id && i.isNew && i.canReview).map(i => reviewButtons(i, d.title)));
   // All documents in the users' area: the documents of the list, and the letters of the other buttons
   // that are not in it, such as a Draft letter sent to the person for action (user, 26 Dec 2026).
   // Each letter is there once, and a letter written on one of them stays in its action history.
@@ -408,19 +405,23 @@ document.addEventListener('DOMContentLoaded', function() {
 
   // doc and others: only in All documents (LetterActions.withLetters): the document, for its Saved
   // button and tags, and the person's other items on the same letter.
-  function card(i, doc, others) {
+  // Close approves the letter.
+  const reviewButtons = (i, title) => [`<button type="button" class="btn" data-lt="close" data-id="${e(i.id)}" aria-label="Close: ${e(title)}">Close</button>`,
+    `<button type="button" class="btn secondary" data-lt="return" data-id="${e(i.id)}" aria-label="Return with comment: ${e(title)}">Return with comment</button>`];
+  // look: only View, in the DPO's Registers and reports.
+  function card(i, doc, others, look) {
     const acts = [];
     if (i.docUrl) acts.push(`<a class="btn secondary" href="${e(i.docUrl)}" target="_blank" rel="noopener">View letter</a>`);
     if (i.canAct && i.mine) acts.push(`<button type="button" class="btn" data-lt="act" data-id="${e(i.id)}">${i.isNew ? 'Send the corrected letter' : 'Report ATR'}</button>`);
     if (i.canAct && i.mine && !i.isNew) acts.push(`<button type="button" class="btn secondary" data-lt="problem" data-id="${e(i.id)}">⚠ Problem on receipt</button>`);
-    if ((data.isManager || data.isClerk) && i.diary && !i.diary.no) acts.push(`<button type="button" class="btn secondary" data-lt="diaryno" data-id="${e(i.id)}">Add diary no.</button>`);
+    if (keepsRegisters() && i.diary && !i.diary.no) acts.push(`<button type="button" class="btn secondary" data-lt="diaryno" data-id="${e(i.id)}">Add diary no.</button>`);
     const inList = !i.mine && !i.isNew && !isDone(i) && LetterPage.find(i.docId);
     if (inList) acts.push(`<button type="button" class="btn secondary" data-lt="reply" data-id="${e(i.id)}">Reply</button>`);
     if (i.canReassign) acts.push(`<button type="button" class="btn${i.canRemark ? '' : ' secondary'}" data-lt="remark" data-id="${e(i.id)}">Reassign</button>`);
     if (i.canReview) {
-      acts.push(`<button type="button" class="btn" data-lt="close" data-id="${e(i.id)}">Close</button>`);
-      acts.push(`<button type="button" class="btn secondary" data-lt="return" data-id="${e(i.id)}">Return with comment</button>`);
+      acts.push(...reviewButtons(i, i.title));
     }
+    if (look) acts.splice(i.docUrl ? 1 : 0);
     const steps = i.history || [];
     const lettersCount = steps.reduce((n, st) => n + (st.letters || []).length, 0);
     const latest = steps.length ? steps[steps.length - 1] : null;
@@ -437,7 +438,7 @@ document.addEventListener('DOMContentLoaded', function() {
         `<li><strong class="lt-no">${e(x.no)}</strong> <a href="${e(x.url)}" target="_blank" rel="noopener">${e(x.title)}</a> <span class="lt-meta">(${e(x.visibility)})</span></li>`).join('')}</ul></details>` : ''}
       ${i.status === 'Returned' && i.reviewComment ? `<div class="lt-box"><strong>Returned:</strong> ${e(i.reviewComment)}</div>` : ''}
       ${(others || []).length ? LetterActions.withHtml(others.map(o => ({ coordinator: o.mine ? 'you' : o.assigneeName || o.assigneeEmail, status: o.status, due: o.due, overdue: o.overdue }))) : ''}
-      ${despatchHtml(i)}
+      ${despatchHtml(i, look)}
       ${latest && i.status !== 'Returned' && steps.length > 1 ? `<div class="lt-meta">Latest: ${e(latest.what)}, ${e(latest.when)}</div>` : ''}
       ${steps.length ? `<details class="lt-trail"${i.canReview && !doc ? " open" : ""}><summary>View action history (${steps.length} step${steps.length === 1 ? '' : 's'}${lettersCount ? ', ' + lettersCount + ' letter' + (lettersCount === 1 ? '' : 's') : ''})</summary>${renderLetterTrail(steps)}</details>` : ''}
       <div class="actions lt-acts">${acts.join('')}</div>
@@ -446,10 +447,10 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 
   // Approved letters: despatch number, issue by, and "Record issue" until it is issued.
-  function despatchHtml(i) {
+  function despatchHtml(i, look) {
     const list = i.despatch || [];
     if (!list.length) return '';
-    const canIssue = i.mine || data.isManager || data.isClerk;
+    const canIssue = !look && (i.mine || keepsRegisters());
     const open = list.filter(d => !d.issued).length;
     return `<div class="lt-desp${open ? '' : ' ok'}"><strong>${open ? '📮 To issue' : '✅ Issued'}</strong><ul>${list.map(d => `<li>
       ${d.no ? `<strong class="lt-no">Despatch No. ${e(d.no)}</strong> ` : ''}<span class="lt-meta">(${e(d.office)})</span> · ${d.url ? `<a href="${e(d.url)}" target="_blank" rel="noopener">${e(d.title)}</a>` : e(d.title)}
@@ -469,7 +470,7 @@ document.addEventListener('DOMContentLoaded', function() {
     return '<div class="lt-meta">' + links.join(' · ') + '</div>';
   }
 
-  // Publishers and Administrators: the despatch register (newest first).
+  // The despatch register (newest first).
   function renderRegister() {
     const reg = data.register || [];
     $('ltRegList').innerHTML = reg.length ? `<div style="grid-column:1/-1"><table class="lt-table stack"><thead><tr><th>Despatch No.</th><th>Letter</th><th>To</th><th>Priority</th><th>Approved</th><th>Issue</th></tr></thead><tbody>` +
@@ -477,16 +478,16 @@ document.addEventListener('DOMContentLoaded', function() {
         <td data-label="Letter"><div>${d.url ? `<a href="${e(d.url)}" target="_blank" rel="noopener">${e(d.title)}</a>` : e(d.title)}${d.reference ? `<div class="lt-meta">No. ${e(d.reference)}</div>` : ''}</div></td>
         <td data-label="To"><div>${e(d.to)}</div></td><td data-label="Priority"><div>${e(d.priority)}</div></td><td data-label="Approved"><div>${e(d.allotted)}<div class="lt-meta">${e(d.approvedBy || 'not yet approved')}</div></div></td>
         <td data-label="Issue"${d.late && !d.issued ? ' style="color:var(--danger-600);font-weight:700"' : ''}><div>${d.issued ? e(d.issued) + '<div class="lt-meta">' + e(d.mode) + '</div>' + issuedCopiesHtml(d) +
-            (d.signed ? '' : '<div><button type="button" class="btn small" data-lt="final" data-doc="' + e(d.docId) + '">✍ Upload final letter</button></div>')
-          : 'Not yet (by ' + e(d.issueBy) + ')<div><button type="button" class="btn small" data-lt="issue-reg" data-doc="' + e(d.docId) + '">📮 Record issue</button></div>'}</div></td></tr>`).join('') +
+            (d.signed || !keepsRegisters() ? '' : '<div><button type="button" class="btn small" data-lt="final" data-doc="' + e(d.docId) + '">✍ Upload final letter</button></div>')
+          : 'Not yet (by ' + e(d.issueBy) + ')' + (keepsRegisters() ? '<div><button type="button" class="btn small" data-lt="issue-reg" data-doc="' + e(d.docId) + '">📮 Record issue</button></div>' : '')}</div></td></tr>`).join('') +
       '</tbody></table></div>' : '<div class="lt-empty">No letters to issue yet. A letter appears here when its action is reported with “Email the Dispatch Clerk” ticked, or when it is approved (Closed); its dispatch number is typed when its issue is recorded.</div>';
   }
 
-  // Diary register for Publishers and Administrators (newest first).
+  // The diary register (newest first).
   function renderDiary() {
     const list = data.diary || [];
     $('ltRegList').innerHTML = list.length ? `<div style="grid-column:1/-1"><table class="lt-table stack"><thead><tr><th>Diary No.</th><th>Received</th><th>Letter</th><th>From</th><th>Marked to</th></tr></thead><tbody>` +
-      list.map(d => `<tr><td data-label="Diary No."><div>${d.no ? `<strong class="lt-no">${e(d.no)}</strong>` : `<button type="button" class="btn small" data-lt="diaryno-reg" data-doc="${e(d.docId)}">Add diary no.</button>`}<div class="lt-meta">${e(d.register)}</div></div></td>
+      list.map(d => `<tr><td data-label="Diary No."><div>${d.no ? `<strong class="lt-no">${e(d.no)}</strong>` : keepsRegisters() ? `<button type="button" class="btn small" data-lt="diaryno-reg" data-doc="${e(d.docId)}">Add diary no.</button>` : '<span class="lt-meta">not given yet</span>'}<div class="lt-meta">${e(d.register)}</div></div></td>
         <td data-label="Received"><div>${e(d.receivedOn)}<div class="lt-meta">${e(d.mode)}</div></div></td>
         <td data-label="Letter"><div>${d.serial ? '<strong class="lt-no">#' + e(d.serial) + '</strong> ' : ''}${e(d.subject)}${d.letterNo ? `<div class="lt-meta">No. ${e(d.letterNo)}${d.dated ? ' dated ' + e(d.dated) : ''}</div>` : ''}</div></td>
         <td data-label="From"><div>${e(d.from)}</div></td><td data-label="Marked to"><div>${e(d.markedTo)}</div></td></tr>`).join('') +

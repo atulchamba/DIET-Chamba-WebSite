@@ -19,7 +19,7 @@ On a computer with Node:
     npm install && npx playwright install chromium
     node access.js
     node jobs.js            # or: node jobs.js share
-    node buttons.js coord   # owner publisher uploader dpo head coord deo diary despatch teacher staff letteronly
+    node buttons.js coord   # owner publisher uploader dpo principal head coord deo diary despatch teacher staff letteronly
 
 **A new feature needs its job here**: add a `job(...)` to `jobs.js`. A Google function that `google.js`
 does not know yet must be added there.

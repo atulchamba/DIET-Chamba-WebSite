@@ -29,6 +29,7 @@ jobs:
           - buttons.js publisher
           - buttons.js uploader
           - buttons.js dpo
+          - buttons.js principal
           - buttons.js head
           - buttons.js coord
           - buttons.js deo

@@ -5,7 +5,8 @@
  *   Administrators, Publishers and the DIET Principal -> any coordinator ("office")
  *   The head of a school                              -> people of the same school ("school")
  *
- * The DIET Principal: group DIET, designation starting "Principal", no UDISE code.
+ * The DIET Principal: group DIET, designation "Principal", also officiating or in-charge
+ * (isHeadDesignation_, Offices.gs; user, 27 Dec 2026), no UDISE code.
  * A school head: in a school group (GSSS, GHS, GMS, GPS) with a UDISE code. The directory keeps
  * one entry per school and no designation, so an entry without a designation counts as the head;
  * with one, it must be a head's (Principal, Headmaster, Head Teacher ...). The people of a school
@@ -26,7 +27,6 @@ const ASSIGN = {
   OWN_REPLY: 'Own reply',           // a reply by an office assigner, approved by themselves
   REPLY_ID: 'doc:',                 // item id of a reply that is not saved yet: 'doc:<document id>'
   REPLY_DAYS: 3,
-  DIET_HEAD: /^(the\s+)?principal\b/i,
   SCHOOL_HEAD: /\bprincipal\b|\bhead\s*-?\s*(master|mistress|teacher)\b|\bin-?\s?charge\b|\bhm\b|\bcht\b/i,
   NOT_HEAD: /\b(vice|deputy|asst|assistant)\b/i
 };
@@ -60,12 +60,13 @@ function findAssigner_(email) {
   }
   const m = memberMap_()[email];
   const designation = m ? String(m.designation || '') : '';
-  if (m && m.group === DIET_GROUP && !udiseKey_(m.udise) && ASSIGN.DIET_HEAD.test(designation)) {
+  if (m && m.group === DIET_GROUP && !udiseKey_(m.udise) && isHeadDesignation_('DIET', designation)) {
     return { mode: 'office', any: true, udise: '', office: OFFICE.DIET };
   }
   if (role === 'Publisher') return { mode: 'office', any: false, udise: '', office: OFFICE.DIET };
   if (!m || DIRECTORY_SCHOOL_GROUPS.indexOf(m.group) === -1) return null;
-  if (designation && (!ASSIGN.SCHOOL_HEAD.test(designation) || ASSIGN.NOT_HEAD.test(designation))) return null;
+  if (designation && !isHeadDesignation_(m.group, designation) &&
+    (!ASSIGN.SCHOOL_HEAD.test(designation) || ASSIGN.NOT_HEAD.test(designation))) return null;
   const udise = udiseKey_(m.udise || (personDetailSources_()[email] || {}).udise);
   const office = 'SCHOOL:' + udise;
   return udise && !officeHasHead_(office) ? { mode: 'school', any: false, udise: udise, office: office } : null;

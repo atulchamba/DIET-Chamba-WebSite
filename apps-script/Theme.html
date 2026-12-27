@@ -558,6 +558,13 @@ dialog .dlgtitle .serial{display:inline-flex;align-items:center;justify-content:
 dialog .dlgtitle a.serial[href]:hover,dialog .dlgtitle a.serial[href]:focus-visible{background:var(--fill-danger);color:#fff}
 dialog .dlgtitle .serial[hidden]{display:none}
 dialog p{line-height:1.55;overflow-wrap:anywhere}
+/* Who can see it: the Privacy window and the Office Heads' upload form (DocWindowsUi.html) */
+.whobox{display:grid;gap:var(--s-2)}
+#prWho .whobox{margin:0 0 var(--s-4)}
+.whobox .checkline{display:flex;align-items:flex-start;gap:var(--s-2)}
+.whobox .checkline input{flex:none;margin-top:3px}
+.whopeople{display:grid;gap:var(--s-2);margin-left:var(--s-6);max-height:220px;overflow:auto}
+.whopeople[hidden]{display:none}
 dialog.msgbox,#errorDialog{width:min(460px,92vw)}
 dialog.msgbox p,#errorDialog p{margin:0 0 var(--s-4)}
 @keyframes dlg-in{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}
@@ -754,8 +761,8 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
   dialog{padding:var(--s-5)}
   .dialogactions{flex-wrap:nowrap}
   .dialogactions .btn{flex:1 1 0}
-  #ltAsk .dialogactions{flex-direction:column-reverse;align-items:stretch}
-  #ltAsk .btn{flex:none}
+  #ltAsk .dialogactions,#askDialog .dialogactions{flex-direction:column-reverse;align-items:stretch}
+  #ltAsk .btn,#askDialog .btn{flex:none}
   .formactions .btn{flex:1 1 auto}
   #uploadForm>.btn{width:100%}
   .managebar{justify-content:space-between}

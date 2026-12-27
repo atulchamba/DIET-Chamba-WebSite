@@ -8,9 +8,6 @@
   <style>
     /* Page-specific additions to Theme.html */
     #message{display:none;margin:0 0 var(--s-4)}
-    .officewho{display:grid;gap:var(--s-3);padding:var(--s-3) var(--s-4);border:1px solid var(--n-200);border-radius:var(--r-md);background:var(--n-25)}
-    .officepeople{display:grid;gap:var(--s-2);margin-left:var(--s-6);max-height:200px;overflow:auto}
-    .officepeople[hidden]{display:none}
     .headrow{flex:1 0 100%;display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2) var(--s-5);padding-top:var(--s-2);border-top:1px solid var(--n-200)}
     .headrow[hidden]{display:none}
     .headrow>strong{flex:0 0 64px}
@@ -640,7 +637,8 @@ var ListTools = (function() {
     });
     // The windows Edit, Share and Delete are one piece for both pages too (DocWindowsUi.html).
     DocWindows.mount({
-      who: { show: showEditWho, read: readEditWho },
+      status: 'updateDocumentStatus',
+      who: privacyOf,
       categories: () => state.categories || [],
       likes: () => state.likes || (state.likes = { counts: {}, mine: {} }),
       coordinator: () => true,
@@ -897,9 +895,9 @@ var ListTools = (function() {
 
     // forAudience: "Who may open it" lists the groups and then "Concerned Coordinator" (the
     // coordinator named on the document, even when the DIET group is not ticked).
-    function groupChecks(name, selected, forAudience) {
+    function groupChecks(name, selected, forAudience, without) {
       const options = forAudience ? (state.audienceOptions || state.groups || ['DIET']) : (state.groups || ['DIET']);
-      return options.map(g =>
+      return options.filter(g => g !== without).map(g =>
         `<label class="checkline"><input type="checkbox" name="${name}" value="${esc(g)}"${selected.includes(g) || (forAudience && selected.includes(g + ' heads')) ? ' checked' : ''}> ${esc(g)}</label>`
       ).join('') + (forAudience ? headRows(name, selected) : '');
     }
@@ -941,7 +939,8 @@ var ListTools = (function() {
         `<span class="tag vis">${esc(d.visibility)}</span>`,
         d.category ? `<span class="tag">${esc(d.category)}</span>` : '',
         d.intervention ? `<span class="tag soft">${esc(d.intervention)}</span>` : '',
-        d.needsReview ? '<span class="tag review">Needs review</span>' : ''
+        d.needsReview ? '<span class="tag review">Needs review</span>' : '',
+        d.waiting ? '<span class="tag review">Waiting for approval</span>' : ''
       ].join('');
     }
     function docFacts(d) {
@@ -950,9 +949,7 @@ var ListTools = (function() {
         fact('Ref. no.', d.referenceNumber) +
         fact('From', d.sender) +
         fact('To', d.addressedTo) +
-        (d.visibility === 'Private' ? fact('For', (d.audience || ['DIET']).map(g => g !== 'Own office' ? g
-          : d.officeTo === 'Head only' ? 'Office Head only' : d.officeTo ? 'Office Head and ' + (officeChosen(d).map(x => x.name).join(', ') || 'nobody else')
-          : 'all staff of the office').join(', ')) : '') +
+        (d.visibility === 'Private' ? fact('For', privateFor(d)) : '') +
         fact('File', d.fileName);
     }
     // "Uploaded by Name (email) · 18 Dec 2026 14:11" (CardKit, same on every list)
@@ -1172,7 +1169,7 @@ var ListTools = (function() {
       return '<details class="lt-trail"><summary>View action history (' + steps + ' step' + (steps === 1 ? '' : 's') + ')</summary>' +
         items.map(it => '<div class="lt-meta" style="margin-top:6px"><strong>' + esc(it.coordinator) + '</strong> · ' + esc(it.status) +
           (it.overdue ? ' · <span style="color:var(--danger-600)">overdue</span>' : '') + ' · due ' + esc(it.due) + '</div>' +
-          renderLetterTrail(it.steps, { publish: id => canOf(id).publish, edit: id => canOf(id).edit })).join('') + '</details>';
+          renderLetterTrail(it.steps, { buttons: l => smallButtons(docOf(l.id) || l, true) })).join('') + '</details>';
     }
 
     // Who has this letter for action now (unfinished items; Assign.gs).
@@ -1194,14 +1191,9 @@ var ListTools = (function() {
       const list = (state.enclosures || {})[d.id] || [];
       const canAdd = !d.enclosureOf && canOf(d.id).edit;
       if (!list.length && !canAdd) return '';
-      const items = list.map(x => { const p = canOf(x.id); return `<li><strong class="lt-no">${esc(x.no)}</strong> <a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a>
+      const items = list.map(x => `<li><strong class="lt-no">${esc(x.no)}</strong> <a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a>
         <span class="lt-meta">(${esc(x.visibility)}, ${esc(x.status)})</span>
-        ${p.edit ? `<div class="lt-docact">
-          <button type="button" class="btn secondary small" data-action="edit" data-id="${esc(x.id)}" aria-label="Edit ${esc(x.title)}">Edit</button>
-          ${p.publish ? `${visToggle(x, ' small')}
-            <button type="button" class="btn secondary small" data-action="status" data-id="${esc(x.id)}" data-value="${esc(x.visibility)}" data-status="${x.status === 'Published' ? 'Draft' : 'Published'}">${x.status === 'Published' ? 'Unpublish' : 'Publish'}</button>` : ''}
-          ${p.remove ? `<button type="button" class="btn red small" data-action="delete-document" data-id="${esc(x.id)}" aria-label="Delete ${esc(x.title)}">Delete</button>` : ''}
-        </div>` : ''}</li>`; }).join('');
+        ${smallButtons(docOf(x.id) || x)}</li>`).join('');
       return `<details class="lt-trail"${list.length ? '' : ' hidden'}><summary>Enclosures (${list.length})</summary><ul class="lt-encl">${items}</ul></details>` +
         (canAdd ? `<div><button type="button" class="btn secondary small" data-action="add-enclosure" data-id="${esc(d.id)}" aria-label="Add an enclosure to ${esc(d.title)}">📎 Add enclosure</button></div>` : '');
     }
@@ -1213,11 +1205,14 @@ var ListTools = (function() {
           d.description, d.issueDate, d.uploadedBy, d.uploadedByName].join(' '));
     }
 
-    // All users/Private is one button that switches to the other, like Publish/Unpublish.
-    function visToggle(d, size) {
-      const next = d.visibility === 'All users' ? 'Private' : 'All users';
-      const label = next === 'Private' ? 'Make Private' : 'To all users';
-      return `<button type="button" class="btn secondary${size}" data-action="status" data-id="${esc(d.id)}" data-value="${next}" data-status="${esc(d.status)}" aria-label="${next === 'Private' ? 'Make' : 'Open'} ${esc(d.title)} ${next === 'Private' ? 'Private' : 'to all users'}">${label}</button>`;
+    // Edit, Privacy, Publish / Unpublish and Delete of a letter or enclosure inside a card.
+    function smallButtons(d, noDelete) {
+      const can = canOf(d.id);
+      const button = (action, label, look) => `<button type="button" class="btn ${look || 'secondary'} small" data-action="${action}" data-id="${esc(d.id)}" aria-label="${label}: ${esc(d.title)}">${label}</button>`;
+      const html = (can.edit ? button('edit', 'Edit') : '') +
+        (can.publish ? DocWindows.publishButtons(d, label => button(label === 'Privacy' ? 'privacy' : 'status', label)) : '') +
+        (can.remove && !noDelete ? button('delete-document', 'Delete', 'red') : '');
+      return html ? `<div class="lt-docact">${html}</div>` : '';
     }
 
     // What the letters (LettersUi.html) need of this page.
@@ -1242,7 +1237,7 @@ var ListTools = (function() {
 
       const list = document.getElementById('docRows');
       LetterActions.keepOpen(list, () => { list.innerHTML = slice.map(d => {
-        // Order agreed with the user (20 Dec 2026): View, Edit, All users/Private, Publish/Unpublish,
+        // Order agreed with the user (20 Dec 2026): View, Edit, Privacy, Publish/Unpublish,
         // Share, Delete, then Assign (or Reassign, once assigned) and Reply (25 Dec 2026).
         const can = canOf(d.id);
         const actions = [
@@ -1252,11 +1247,10 @@ var ListTools = (function() {
           actions.push(`<button type="button" class="btn secondary" data-action="edit" data-id="${esc(d.id)}" aria-label="Edit ${esc(d.title)}">Edit</button>`);
         }
         if (can.publish) {
-          actions.push(visToggle(d, ''));
-          actions.push(`<button type="button" class="btn secondary" data-action="status" data-id="${esc(d.id)}" data-value="${esc(d.visibility)}" data-status="${d.status === 'Published' ? 'Draft' : 'Published'}">${d.status === 'Published' ? 'Unpublish' : 'Publish'}</button>`);
+          actions.push(DocWindows.publishButtons(d, label => `<button type="button" class="btn secondary" data-action="${label === 'Privacy' ? 'privacy' : 'status'}" data-id="${esc(d.id)}" aria-label="${label}: ${esc(d.title)}">${label}</button>`));
         }
         // Private documents must not be passed on: no Share (and so no Download) for them.
-        if (d.visibility !== 'Private') {
+        if (d.visibility !== 'Private' && !d.waiting) {
           actions.push(`<button type="button" class="btn secondary" data-action="share" data-id="${esc(d.id)}" aria-label="Share ${esc(d.title)}">Share</button>`);
         }
         if (can.remove) {
@@ -1311,12 +1305,9 @@ var ListTools = (function() {
       const action = button.dataset.action;
 
       if (action === 'status') {
-        button.disabled = true;
-        staffRun().withSuccessHandler(result => {
-          showOk(result.message);
-          init();
-        }).withFailureHandler(error => { button.disabled = false; showError(error); })
-          .updateDocumentStatus(button.dataset.id, button.dataset.value, button.dataset.status);
+        DocWindows.publish(docOf(button.dataset.id), button);
+      } else if (action === 'privacy') {
+        DocWindows.privacy(docOf(button.dataset.id));
       } else if (action === 'share') {
         DocWindows.share(docOf(button.dataset.id));
       } else if (action === 'add-enclosure') {
@@ -1410,82 +1401,34 @@ var ListTools = (function() {
       }
     }
 
-    // ---- An office's own private document: who of its staff may open it (Offices.gs) ----
-    let editOffice = null;   // { isDiet, was } while such a document is edited, else null
+    // ---- Who can see a document: its own office (Offices.gs) and other groups ----
     function officeOf(d) { return (state.offices || {})[d.office] || { name: d.officeName || 'the office', heads: [], staff: [] }; }
     // The chosen staff who are still in the office.
     function officeChosen(d) {
       const to = String(d.officeTo || '').toLowerCase().split(',').map(e => e.trim());
       return officeOf(d).staff.filter(x => to.includes(x.email));
     }
-    function renderEditOffice(d) {
-      const own = (d.audience || []).includes('Own office');
-      document.getElementById('editOfficeField').hidden = !own;
-      document.getElementById('editAudienceLabel').textContent = own ? 'Also show it to (when Private)' : 'Who may open it (when Private)';
-      editOffice = null;
-      if (!own) return;
+    // Who can see it when Private, in words.
+    function privateFor(d) {
+      return (d.audience || ['DIET']).map(g => g !== 'Own office' ? g
+        : d.officeTo === 'Head only' ? 'Office Head only' : d.officeTo ? 'Office Head and ' + (officeChosen(d).map(x => x.name).join(', ') || 'nobody else')
+        : 'all staff of the office').join(', ');
+    }
+    // For the Privacy window (DocWindowsUi.html).
+    function privacyOf(d) {
       const o = officeOf(d);
+      const audience = d.audience || ['DIET'];
       const chosen = officeChosen(d).map(x => x.email);
-      // People with a role can open every document anyway, so they are not offered below.
       // In the DIET office "all staff" is the DIET group, so that tick is not shown twice.
-      const now = !d.officeTo || (o.isDiet && d.audience.includes('DIET')) ? 'staff' : d.officeTo === 'Head only' ? 'head' : 'chosen';
-      document.getElementById('editOfficeLabel').textContent = 'Who in ' + o.name + ' may open it (when Private)';
-      const row = (value, label) => `<label class="checkline"><input type="radio" name="editOw" value="${value}"${now === value ? ' checked' : ''}> <span>${label}</span></label>`;
-      document.getElementById('editOfficeWho').innerHTML = row('staff', 'All staff') +
-        row('head', 'Office Head only' + (o.heads.length ? ' (' + esc(o.heads.join(', ')) + ')' : '')) +
-        row('chosen', 'Office Head and chosen staff') +
-        `<div class="officepeople"${now === 'chosen' ? '' : ' hidden'}>` + (o.staff.filter(x => !x.role || chosen.includes(x.email)).map(x =>
-          `<label class="checkline"><input type="checkbox" value="${esc(x.email)}"${chosen.includes(x.email) ? ' checked' : ''}> <span>${esc(x.name)}${x.designation ? ' <span class="note">· ' + esc(x.designation) + '</span>' : ''}</span></label>`).join('') ||
-          '<span class="note">Nobody else of this office is in the Staff list yet.</span>') + '</div>';
-      editOffice = { isDiet: o.isDiet };
-      editOffice.was = JSON.stringify(officeChoice());
-    }
-    function officeChoice() {
-      const box = document.getElementById('editOfficeWho');
-      const who = box.querySelector('input[type=radio]:checked').value;
-      return { who: who, emails: who === 'chosen' ? Array.from(box.querySelectorAll('.officepeople input:checked')).map(x => x.value) : [] };
-    }
-
-    // The groups (and the office's own staff) in "Edit document details".
-    function showEditWho(d) {
-      document.getElementById('editAudienceChecks').innerHTML = groupChecks('editAud', d.audience || ['DIET'], true);
-      document.getElementById('editAudienceField').hidden = !canOf(d.id).publish;
-      document.getElementById('editOfficeField').hidden = true;
-      editOffice = null;
-      if (!canOf(d.id).publish) return;   // an Uploader's own document: a Publisher decides this
-      renderEditOffice(d);
-      if (editOffice && editOffice.isDiet) {
-        const staffTick = document.querySelector('#editAudienceChecks input[value="DIET"]');
-        if (staffTick) staffTick.closest('label').remove();
-      }
-      document.getElementById('editAudienceNote').textContent = (d.audience || []).includes('Own office')
-        ? 'The ticked groups can open it too. DIET\'s Uploaders, Publishers and Administrators always can.' +
-          (d.visibility !== 'Private' ? ' This document is ' + d.visibility + ' now: these choices are used if you make it Private.'
-            : d.status !== 'Published' ? ' It is a Draft now: nobody else sees it until it is published.' : '')
-        : d.visibility !== 'Private'
-        ? 'This document is ' + d.visibility + ' now. The ticked groups are used if you make it Private.'
-        : d.status !== 'Published'
-          ? 'Tick at least one group. Not visible yet: this document is a ' + (d.status || 'Draft') +
-            '. Publish it so the ticked groups can see it.'
-          : 'Tick at least one group.';
-    }
-    function readEditWho() {
-      if (document.getElementById('editAudienceField').hidden) return {};
-      const audience = checkedGroups('editAudienceChecks');
-      let officePrivacy = null;   // sent only when changed, so that other edits leave it alone
-      if (editOffice) {
-        const choice = officeChoice();
-        if (JSON.stringify(choice) !== editOffice.was) {
-          if (choice.who === 'chosen' && !choice.emails.length) {
-            const first = document.querySelector('#editOfficeWho .officepeople input') || document.querySelector('#editOfficeWho input');
-            first.setCustomValidity('Tick at least one person, or choose Office Head only.');
-            first.reportValidity();
-            return null;
-          }
-          officePrivacy = choice;
-        } else if (editOffice.isDiet && choice.who === 'staff') audience.push('DIET');
-      }
-      return { audience: audience, officePrivacy: officePrivacy };
+      const staff = o.isDiet && audience.includes('DIET');
+      const own = audience.includes('Own office');
+      return {
+        now: { visibility: d.visibility, emails: chosen, who: staff || own && !d.officeTo ? 'staff' : own && d.officeTo !== 'Head only' ? 'chosen' : 'head' },
+        // People with a role can see every document anyway, so they are not offered.
+        office: { name: o.name, isDiet: o.isDiet, staff: o.staff.filter(x => !x.role || chosen.includes(x.email)) },
+        groups: { html: groupChecks('prg', audience, true, o.isDiet ? 'DIET' : ''), read: () => checkedGroups('prGroups') },
+        text: privateFor(d)
+      };
     }
 
     function addMemberUi() {
@@ -1580,17 +1523,6 @@ var ListTools = (function() {
 
     document.getElementById('visibility').addEventListener('change', updateAudienceField);
     document.getElementById('docRows').addEventListener('click', handleTableAction);
-    document.getElementById('docRows').addEventListener('change', event => {
-      const sel = event.target.closest('select.visSelect');
-      if (!sel) return;
-      staffRun().withSuccessHandler(result => {
-        showOk(result.message);
-        init();
-      }).withFailureHandler(error => {
-        showError(error);
-        init();   // reset the dropdown to the saved value
-      }).updateDocumentStatus(sel.dataset.id, sel.value, sel.dataset.status);
-    });
     document.getElementById('memberRows').addEventListener('click', handleTableAction);
     document.getElementById('memberRows').addEventListener('change', event => {
       const blockSel = event.target.closest('select.blockSelect');
@@ -1626,7 +1558,7 @@ var ListTools = (function() {
     });
     document.getElementById('addMemberBtn').addEventListener('click', addMemberUi);
     document.getElementById('memberGroup').addEventListener('change', updateAccessHelp);
-    ['audienceChecks', 'editAudienceChecks'].forEach(id => {
+    ['audienceChecks', 'prGroups'].forEach(id => {
       document.getElementById(id).addEventListener('change', event => showHeadRows(event.currentTarget));
     });
     document.getElementById('addCategoryBtn').addEventListener('click', addCat);
@@ -1658,11 +1590,6 @@ var ListTools = (function() {
     document.getElementById('ivDlgCancel').addEventListener('click', () => document.getElementById('ivDialog').close());
     document.getElementById('pdSave').addEventListener('click', savePersonDialog);
     document.getElementById('pdHead').addEventListener('click', toggleOfficeHead);
-    document.getElementById('editOfficeWho').addEventListener('change', event => {
-      const box = event.currentTarget;
-      box.querySelectorAll('input').forEach(x => x.setCustomValidity(''));
-      box.querySelector('.officepeople').hidden = box.querySelector('input[type=radio]:checked').value !== 'chosen';
-    });
     document.getElementById('pdCancel').addEventListener('click', () => document.getElementById('personDialog').close());
 
     document.getElementById('errorOk').addEventListener('click', () => document.getElementById('errorDialog').close());
