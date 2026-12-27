@@ -24,7 +24,8 @@
         <nav class="menulist" id="tabs" aria-label="Menu" hidden>
           <div class="menuhead"><strong>More</strong></div>
           <div class="menugroup" aria-label="Daily work">
-            <button type="button" class="menuitem" data-tab="manage" data-icon="home" data-bar="Home" data-home>Documents and letters</button>
+            <button type="button" class="menuitem" data-tab="firstPanel" data-icon="home" data-bar="Home" data-home>Home</button>
+            <button type="button" class="menuitem" data-tab="manage" data-icon="docs" data-docs data-hint="The list, latest first">Documents and letters</button>
             <button type="button" class="menuitem" data-tab="upload" data-icon="upload" data-bar="Upload">Upload document</button>
             <button type="button" class="menuitem" data-tab="manage" data-newletter data-icon="write" data-bar="New letter">New letter</button>
             <button type="button" class="menuitem" data-tab="registers" data-registers hidden data-icon="registers" data-hint="Diary, Despatch, Overdue, By coordinator">Registers and reports</button>
@@ -52,6 +53,8 @@
   <div class="wrap">
     <div id="message" class="msg" role="status" aria-live="polite"></div>
     <div id="firstLoading" class="empty">Loading documents…</div>
+
+    <?!= include_('FirstUi') ?>
 
     <section id="upload" class="panel" hidden>
       <?!= include_('UploadUi') ?>
@@ -469,6 +472,16 @@ var ListTools = (function() {
     };
   }
   function clearSearch() { q('q').value = ''; q('year').value = ''; q('sort').value = 'new'; CardKit.reset(); }
+  // From the first screen: the whole list, with the search open (find) or closed.
+  function startAgain(find) {
+    clearSearch();
+    FIELDS.forEach(function(f) { picks[f[0]] = ''; });
+    tiles();
+    q('more').hidden = true;
+    q('spanel').hidden = !find;
+    changed();
+    if (find) q('q').focus();
+  }
   // Search pressed, here or on the phone's keyboard: the keyboard goes and the results come up.
   function go() {
     if (!q('q').value.trim() && !extras().length) { q('q').focus(); return; }
@@ -568,7 +581,7 @@ var ListTools = (function() {
       return diff || (sort === 'old' ? 1 : -1) * ((Number(a.serial) || 0) - (Number(b.serial) || 0));
     });
   }
-  return { mount: mount, setData: setData, apply: apply, result: result };
+  return { mount: mount, setData: setData, startAgain: startAgain, apply: apply, result: result };
 })();
 
     // Every call to the server carries this page's sign-in session (StaffSignIn.gs), so the
@@ -633,7 +646,7 @@ var ListTools = (function() {
         reset() { showHeadRows(document.getElementById('audienceChecks')); updateAudienceField(); }
       },
       showOk: showOk, showError: showError, uploaded: init,
-      cancelled() { activateTab('manage'); }
+      cancelled() { activateTab('firstPanel'); }
     });
     // The windows Edit, Share and Delete are one piece for both pages too (DocWindowsUi.html).
     DocWindows.mount({
@@ -694,8 +707,9 @@ var ListTools = (function() {
           : 'You can view document records. New uploads under the Uploader role are automatically saved as Private Drafts for review by a Publisher or Administrator. You can edit or delete the ones you uploaded.';
 
       // Stay on the tab the user was using; only choose a default the first time.
-      // Signing in opens the latest documents, as on the public website (user, 25 Dec 2026).
-      activateTab(activeTab || 'manage');
+      // Signing in opens the first screen, with a few large buttons (user, 27 Dec 2026).
+      FirstScreen.draw();
+      activateTab(activeTab || 'firstPanel');
     }
 
     function refresh() {
@@ -1299,6 +1313,7 @@ var ListTools = (function() {
       activeTab = id;
       document.querySelectorAll('.panel').forEach(panel => panel.hidden = panel.id !== id);
       markMenu(id);
+      FirstScreen.shown(id === 'firstPanel');
     }
 
     function docOf(id) { return (state.documents || []).find(x => x.id === id); }
@@ -1498,7 +1513,7 @@ var ListTools = (function() {
     document.getElementById('tabs').addEventListener('click', event => {
       const button = event.target.closest('button[data-tab]');
       if (!button || button.hidden) return;
-      if ('home' in button.dataset) LetterActions.start('docs');   // Home opens on All documents
+      if ('docs' in button.dataset) LetterActions.start('docs');   // it opens on All documents
       activateTab(button.dataset.tab);
       setMenuOpen(false, true);
     });
