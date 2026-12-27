@@ -167,10 +167,10 @@ job('New letter, question by question, with AI', 'owner coord', ['draftLetterWit
   await menu(p, 'New letter');
   await asks(p, '1 of 8 How do you want to make the letter?');
   await press(p, 'Write it with AI', WIN);
-  await asks(p, '2 of 8 What kind of letter is it?');
-  await press(p, 'Request for information', WIN);
-  await asks(p, '3 of 9 Who is the letter from?');
+  await asks(p, '2 of 8 Who is the letter from?');
   await press(p, 'District Project Officer', WIN);
+  await asks(p, '3 of 8 What kind of letter is it?');
+  await press(p, 'Request for information', WIN);
   await asks(p, '4 of 9 Who is it to?');
   await press(p, 'All BEEOs', WIN);
   await asks(p, '5 of 9 By which date do you need the information?');

@@ -4388,7 +4388,7 @@ The Principal, GSSS Tissa"></textarea></label>
     const given = {};       // questions answered by a tap
 
     const order = () => (data.canUseAi ? ['way'] : []).concat(way === 'upload' ? ['file', 'kind', 'about', 'review']
-      : ['kind', 'from', 'to'].concat(way && $('aiKind').value === REQUEST ? ['by'] : [], ['copy', 'say', 'check', 'review']));
+      : ['from', 'kind', 'to'].concat(way && $('aiKind').value === REQUEST ? ['by'] : [], ['copy', 'say', 'check', 'review']));
     const go = step => { at = step; dlgMsg('', true); draw(); $('ltDialog').scrollTop = 0; body.querySelector('h3').focus({ preventScroll: true }); };
     const next = () => {
       if (!changing) { const all = order(); go(all[all.indexOf(at) + 1]); return; }
@@ -4527,7 +4527,7 @@ The Principal, GSSS Tissa"></textarea></label>
       check() {
         const words = $('aiPoints').value.trim();
         ask('Check the letter');
-        body.insertAdjacentHTML('beforeend', '<div class="ls-answers">' + [['kind', 'Kind', $('aiKind').value], ['from', 'From', $('aiSender').value], ['to', 'To', o.ai().whoText()]]
+        body.insertAdjacentHTML('beforeend', '<div class="ls-answers">' + [['from', 'From', $('aiSender').value], ['kind', 'Kind', $('aiKind').value], ['to', 'To', o.ai().whoText()]]
           .concat($('aiKind').value === REQUEST ? [['by', 'Needed by', dayName($('aiBy').value) || 'No fixed date']] : [],
             [['copy', 'Copy to', o.ai().copyText() || 'No copy'], ['say', 'Your words', words.length > 60 ? words.slice(0, 58) + '…' : words]])
           .map(a => `<div><span>${a[1]}</span><strong>${e(a[2])}</strong><button type="button" data-change="${a[0]}" aria-label="Change: ${a[1]}">Change</button></div>`).join('') + '</div>');
