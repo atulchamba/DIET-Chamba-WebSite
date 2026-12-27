@@ -84,6 +84,13 @@ function officeHead_(email) {
   return p && p.head ? p : null;
 }
 
+/** The heads of this person's own office as people call them: "Dr. X, District Project Officer". [] for the head. */
+function myOfficeHeads_(email) {
+  const me = officePeople_().byEmail[normaliseEmail_(email)];
+  if (!me || me.head) return [];
+  return officeStaff_(me.office).filter(function(p) { return p.head; }).map(function(p) { return p.name + (p.designation ? ', ' + p.designation : ''); });
+}
+
 function officeStaff_(office) { return officePeople_().byOffice[office] || []; }
 function officeHasHead_(office) { return officeStaff_(office).some(function(p) { return p.head; }); }
 
