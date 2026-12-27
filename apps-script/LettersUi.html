@@ -1726,6 +1726,7 @@ The Principal, GSSS Tissa"></textarea></label>
       putWho: () => { $('aiDTo').value = toText(recipients()); },
       putCopy: () => { $('aiDCopy').value = copyTo(); },
       summary: () => $('aiKind').value + ': ' + $('aiSubject').value,
+      own: () => !!(senderOf() || {}).plain,
       subject: () => $('aiSubject').value,
       priority: () => $('aiPrio').value,
       pdf: () => new Promise((resolve, reject) => makePdf(null, resolve, reject)),
@@ -1842,7 +1843,7 @@ The Principal, GSSS Tissa"></textarea></label>
     // The Principal or the DPO approves the letters in their name (user, 27 Dec 2026). The writer is
     // asked only when Staff has nobody, or several, with that post; an uploaded letter always asks.
     const signers = () => (letterSenders().find(x => !$('aiSender') || x.name === $('aiSender').value) || {}).people || [];
-    const asksWho = () => way === 'upload' || signers().length !== 1;
+    const asksWho = () => way === 'upload' || (!plain() && signers().length !== 1);   // “From me”: nobody approves
     const approver = () => {
       const some = way === 'ai' ? signers() : [];
       return some.length ? some.map(p => ({ email: p.email, name: p.name, role: p.designation })) : o.reviewers;
@@ -1850,7 +1851,7 @@ The Principal, GSSS Tissa"></textarea></label>
     const linkBox = $('ltLinkText').closest('.lt-full');
     const prefix = () => (letterSenders().find(x => x.name === $('aiSender').value) || {}).prefix || '';
 
-    const plain = () => !!(letterSenders().find(x => x.name === $('aiSender').value) || {}).plain;   // “From me”: no letterhead, no number
+    const plain = () => !!$('aiSender') && !!(letterSenders().find(x => x.name === $('aiSender').value) || {}).plain;   // “From me”: no letterhead, no number
 
     const postHolder = name => {
       const some = (letterSenders().find(x => x.name === name) || {}).people || [];
@@ -1966,10 +1967,10 @@ The Principal, GSSS Tissa"></textarea></label>
         }
         form([field('aiSubject'), field('aiBody'), $('aiActs'), $('aiPdfLink')]);
         if (!asksWho()) {
-          const who = signers()[0];
-          body.insertAdjacentHTML('beforeend', `<p class="ls-label" id="nlGoesTo">${who.email === data.email
+          const who = signers()[0] || {};
+          body.insertAdjacentHTML('beforeend', `<p class="ls-label" id="nlGoesTo">${plain() ? 'No approval is needed. The letter is saved as your own private document.' : who.email === data.email
             ? 'The letter waits under “To review” for you to approve it.' : `The letter goes to ${e(who.name)}, ${e(who.designation)}, for approval.`}</p>`);
-          more('Add a note for them', !!$('nlNote').value, [field('nlNote')]);
+          if (!plain()) more('Add a note for them', !!$('nlNote').value, [field('nlNote')]);
         }
         more('More: address, reference, signature, enclosures', false, ['aiDTo', 'aiRefLine', 'aiSign', 'aiEncl', 'aiDCopy', 'aiEarlier', 'nlCategory', 'nlEncl'].map(field).concat([linkBox]));
         showNext(asksWho(), 'Next', next);
@@ -2016,8 +2017,10 @@ The Principal, GSSS Tissa"></textarea></label>
       if (n === 1) body.insertAdjacentHTML('beforeend', '<p class="ls-other"><button type="button" class="linkbtn" data-lt="newform">Use the form on one page</button></p>');
       $('nlFoot').hidden = n === 1 && $('nlNext').hidden;
       $('nlBack').hidden = n === 1;
-      if (at === 'check' && !asksWho()) { offer(approver()); $('nlReviewer').value = signers()[0].email; }
-      $('nlSend').hidden = at !== all[all.length - 1] || !$('nlReviewer').value;
+      if (at === 'check' && !asksWho()) { offer(approver()); $('nlReviewer').value = (signers()[0] || {}).email || ''; }
+      const own = at === 'check' && plain();
+      $('nlSend').hidden = !own && (at !== all[all.length - 1] || !$('nlReviewer').value);
+      $('nlSend').textContent = own ? 'Save my letter' : 'Send for review/signature';
     }
     // Apply in one of the two lists. Schools: the blocks are asked on the same screen first.
     function picked(which) {
@@ -2150,7 +2153,7 @@ The Principal, GSSS Tissa"></textarea></label>
         const notes = [res.message];
         const next = () => {
           const f = files.shift();
-          if (!f) { view = 'review'; saved({ message: notes.join(' ') }); return; }
+          if (!f) { if (!res.own) view = 'review'; saved({ message: notes.join(' ') }); return; }
           dlgMsg('Adding enclosure ' + f.name + '…', true);
           readFile(f).then(r => staffRun().withSuccessHandler(x => { notes.push(x.message); next(); })
             .withFailureHandler(err => { notes.push(f.name + ': ' + errText(err)); next(); })
@@ -2169,7 +2172,7 @@ The Principal, GSSS Tissa"></textarea></label>
         if (!$('nlFile').files[0]) { dlgMsg('Choose the letter\'s file.', false); return; }
         if (!$('nlSubject').value.trim() || !$('nlTo').value.trim()) { dlgMsg('Write the subject and whom the letter is addressed to.', false); return; }
       }
-      if (!$('nlReviewer').value) { dlgMsg('Choose who should review the letter.', false); $('nlReviewer').focus(); return; }
+      if (!$('nlReviewer').value && !(withAi && getAi().own())) { dlgMsg('Choose who should review the letter.', false); $('nlReviewer').focus(); return; }
       busy = true; $('nlSend').disabled = true;
       try {
         const linked = await linker.get();   // before the PDF: they are listed as its enclosures

@@ -289,7 +289,8 @@ job('New letter: from me, on plain paper', 'coord', ['createNewLetter'], async p
   await writtenFrom(p, 'From me (Co Ordinator, Lecturer');
   must(!(await p.locator('[data-of=aiRef]').count()), 'It asks for a despatch number.');
   must(await p.inputValue('[data-of=aiSignName]') === 'Co Ordinator', 'The person is not the signing officer.');
-  await press(p, 'Send for review', WIN);
+  must(/No approval/.test(await p.innerText('#nlGoesTo')), 'It does not say that nobody approves.');
+  await press(p, 'Save my letter', WIN);
   await p.waitForFunction(() => !document.querySelector('#ltDialog').open);
   const sent = Object.values(W.run('documentsById_')).pop();
   const words = W.run('letterSourceFor_', [sent.id]).p;
@@ -297,10 +298,13 @@ job('New letter: from me, on plain paper', 'coord', ['createNewLetter'], async p
   const o = W.run('letterLayout_', [words]).o;
   const paper = W.run('letterDocxParts_', [o, { line: 1, gap: 6 }, '']).find(x => x.name === 'word/document.xml').text;
   must(!/O\/o the|No\.|EDN-/.test(paper) && /Date:/.test(paper) && /\(Co Ordinator\)/.test(paper), 'The paper has a letterhead or a number.');
-  must(!sent.referenceNumber, 'The document has a number: ' + sent.referenceNumber);
-  const item = W.as('principal@example.com', 'getMyLetters', []).items.find(x => x.docId === sent.id);
-  W.as('principal@example.com', 'reviewLetterAction', [item.id, 'close', '', '']);
-  must(!W.run('despatchByDoc_')[sent.id], 'It is in the despatch register.');
+  must(!sent.referenceNumber && sent.visibility === 'Private', 'The document is not a private one without a number.');
+  // Nobody reviews or issues it; the writer has it in their list, their colleagues do not.
+  const letters = who => W.as(who, 'getMyLetters', []).items.some(x => x.docId === sent.id);
+  must(!letters('coord@example.com') && !letters('principal@example.com') && !W.run('despatchByDoc_')[sent.id], 'It waits for review or issue.');
+  const sees = who => W.as(who, 'getMembersPageData', []).documents.some(d => d.id === sent.id);
+  must(sees('coord@example.com') && !sees('staff@example.com') && !sees('teacher@example.com'), 'The wrong people see the letter.');
+  W.as('coord@example.com', 'deleteDocument', [sent.id]);
   const mine = who => (W.as(who, 'getMyLetters', []).aiMe || {}).signature || '';
   must(/faithfully/.test(mine('teacher@example.com')) && !/District Institute/.test(mine('teacher@example.com')), 'A teacher signs for DIET: ' + mine('teacher@example.com'));
 });

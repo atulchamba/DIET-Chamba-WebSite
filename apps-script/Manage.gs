@@ -115,7 +115,7 @@ function checkDelete_(me, r, data) {
   if (me.role === 'Administrator') return;
   const may = documentRights_(me, ownerOfRow_(r));
   if (!may.own) throw new Error('You can delete only documents that you uploaded yourself. An Administrator can delete the others.');
-  if (!may.publish && String(r[10]) === 'Published') {
+  if (!may.publish && String(r[10]) === 'Published' && officeOfRow_(r).to !== me.email) {   // shown to nobody else: their own letter
     throw new Error('This document is published. Ask a Publisher, an Administrator or your Office Head to unpublish it first.');
   }
   const stops = deleteStops_(stopRows_(data));

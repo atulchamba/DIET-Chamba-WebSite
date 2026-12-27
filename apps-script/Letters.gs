@@ -1946,20 +1946,27 @@ function signatories_(post) {
 
 /**
  * "From me" in Write new letter (user, 27 Dec 2026): the person's own letter, signed with their name
- * and designation from Staff, on plain paper: no letterhead, no number, not in the despatch register.
- * null when Staff has no name for them.
+ * and designation from Staff, on plain paper: no letterhead, no number, no approval, not in the
+ * despatch register. null when Staff does not have their name and office.
  */
 const OWN_LETTER = /^From me \(/;
 function ownSender_(email) {
   const p = getPeople_().find(function(x) { return x.email === email; });
   const clean = function(x) { return String(x || '').replace(/\s+/g, ' ').trim(); };
   const name = clean(p && p.name), designation = clean(p && p.designation);
-  if (!name) return null;
   const office = officeKeyOf_(p);
+  if (!name || !office) return null;
   const place = office === OFFICE.DIET ? 'District Institute of Education and Training,\nChamba at Saru, District Chamba,\nHimachal Pradesh.'
-    : clean(p.school) || (office ? officeName_(office) : '');
+    : clean(p.school) || officeName_(office);
   return { name: 'From me (' + name + (designation ? ', ' + designation : '') + ')', officer: name, designation: designation, plain: true, prefix: '',
-    signature: ['Yours faithfully,\n\n\n', designation, place].filter(function(x, n) { return !n || x; }).join('\n'), people: signatories_(LETTERS.SENDERS[0].post) };
+    signature: ['Yours faithfully,\n\n\n', designation, place].filter(function(x, n) { return !n || x; }).join('\n') };
+}
+
+/** True when this file is a letter that the person made here "From me" (its words are signed by the server). */
+function ownLetterFile_(me, f) {
+  const own = ownSender_(me.email);
+  const source = own && checkedLetterSource_(f, Utilities.base64Decode(String(f.data)));
+  return !!source && String(JSON.parse(source).p.sender) === own.name;
 }
 
 /** True for a letter made here on plain paper, in the writer's own name. */
@@ -1973,6 +1980,8 @@ function isOwnLetter_(docId) {
  * draft document with its own serial number, and goes to the chosen Publisher or Administrator,
  * or to the Principal or DPO in whose name it is written (signatories_),
  * for review (Close = approved, Return = needs changes), like a reply does.
+ * A letter "From me" needs no approval (user, 27 Dec 2026): it is saved as a private document that is
+ * shown to the writer only (and, like all documents, to their Office Head and DIET's role holders).
  * payload: { file: { data, fileName, mimeType }, kind, subject, addressedTo, referenceNumber,
  *            reviewer (email), note, linkedIds, category, priority }
  * Enclosure files are added afterwards with addEnclosure({ parentId: docId, ... }).
@@ -1986,7 +1995,8 @@ function createNewLetter(payload) {
   if (!f || !f.data) throw new Error('Make the PDF of the letter first (or choose the letter\'s file).');
   const reviewer = normaliseEmail_(payload.reviewer);
   const rev = LETTERS.SENDERS.reduce(function(all, x) { return all.concat(signatories_(x.post)); }, letterReviewers_()).find(function(x) { return x.email === reviewer; });
-  if (!rev) throw new Error('Choose who should review the letter.');
+  const own = ownLetterFile_(me, f);
+  if (!rev && !own) throw new Error('Choose who should review the letter.');
   const addressedTo = clean_(payload.addressedTo, 300);
   if (!addressedTo) throw new Error('Write whom the letter is addressed to.');
   const linkedIds = checkLinkedIds_(me, payload.linkedIds);
@@ -1996,8 +2006,15 @@ function createNewLetter(payload) {
   const who = peopleNames_()[me.email] || me.email;
   const saved = saveLetterFile_(f, {
     title: subject, description: note || (kind + ', written by ' + who), category: category,
-    sender: who, addressedTo: addressedTo, referenceNumber: clean_(payload.referenceNumber, 100), actor: me.email
+    sender: who, addressedTo: addressedTo, referenceNumber: own ? '' : clean_(payload.referenceNumber, 100), actor: me.email,
+    status: own ? 'Published' : '', audience: own ? [OFFICE.OWN] : [], officeTo: own ? me.email : '',
+    office: own ? officePeople_().byEmail[me.email].office : ''
   });
+  if (own) {
+    audit_(me.email, 'OWN_LETTER', saved.id, subject);
+    try { assignSerials_(db_().getSheetByName(APP.SHEET)); } catch (e) { console.warn('Serial not saved yet: ' + e.message); }
+    return { docId: saved.id, own: true, message: 'Your letter is saved as your private document. Open it in “Documents and letters” to print or download it.' };
+  }
 
   const sh = lettersSheet_();
   const due = startOfToday_();
