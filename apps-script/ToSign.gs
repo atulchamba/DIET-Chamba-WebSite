@@ -12,27 +12,36 @@
  *   "Upload signed letter": the signed copy and its despatch number, given together. Only then is
  *     there a letter to open, and the words kept for "Edit letter" are deleted.
  *
- * saveUnsigned_ and uploadSignedLetter are for a new letter and for a reply alike; they know nothing
- * of "Letter Actions".
+ * saveUnsigned_ is for a new letter and for a reply alike. A reply (recordReply) also adds a step to the
+ * history of the letter that it answers. That letter stays with the person who replied until the signed
+ * copy is here; only then does it go to whoever assigned it, to close (finishReply_).
  */
 const TO_SIGN = {
   SHEET: 'Letters To Sign',
   // Key: the same letter printed again after a change updates its record instead of making a second one.
   HEADERS: ['Document ID', 'Writer', 'Recorded At', 'Key', 'Number Prefix', 'Typed Number', 'Signed At', 'Signed By', 'Answers', 'Source'],
-  MAX: 45000   // characters that fit in one cell
+  MAX: 45000,   // characters that fit in one cell
+  REPLY: 'Reply made, signed copy awaited'   // the step in the history of the letter that is answered
 };
 const TS = {};
 TO_SIGN.HEADERS.forEach(function(h, i) { TS[h] = i; });
 
+function toSignRows_() {
+  const rows = snapRows_(TO_SIGN.SHEET, TO_SIGN.HEADERS.length);
+  if (rows) return rows;
+  const sh = db_().getSheetByName(TO_SIGN.SHEET);   // made with the first letter
+  return sh && sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, TO_SIGN.HEADERS.length).getValues() : [];
+}
+
+/** True for a letter "From me" that was recorded here, signed or not: it never gets a number. */
+function ownToSign_(id) {
+  return toSignRows_().some(function(r) { return String(r[TS['Document ID']]) === String(id) && !r[TS['Number Prefix']]; });
+}
+
 /** The letters whose signed copy is not here yet: { docId: { row, writer, key, prefix, number, own } }. own: no number. */
 function unsignedLetters_() {
-  let rows = snapRows_(TO_SIGN.SHEET, TO_SIGN.HEADERS.length);
-  if (!rows) {
-    const sh = db_().getSheetByName(TO_SIGN.SHEET);   // made with the first letter
-    rows = sh && sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, TO_SIGN.HEADERS.length).getValues() : [];
-  }
   const out = {};
-  rows.forEach(function(r, i) {
+  toSignRows_().forEach(function(r, i) {
     if (!r[TS['Document ID']] || r[TS['Signed At']]) return;
     out[String(r[TS['Document ID']])] = { row: i + 2, writer: normaliseEmail_(r[TS['Writer']]), key: String(r[TS['Key']] || ''),
       prefix: String(r[TS['Number Prefix']] || ''), number: String(r[TS['Typed Number']] || ''), own: !r[TS['Number Prefix']],
@@ -91,7 +100,8 @@ function saveUnsigned_(me, payload, itemId) {
       if (!last.getValue()) last.setValue('Source');   // the sheet was made before this column
       appendTextRow_(sh, [id, me.email, new Date(), key, prefix, own ? '' : number, '', '', answers, source]);
     });
-    try { assignSerials_(db_().getSheetByName(APP.SHEET)); } catch (e) { console.warn('Serial not saved yet: ' + e.message); }
+    // A reply is numbered under the letter that it answers (4.1), once it is in its history (recordReply).
+    if (!itemId) try { assignSerials_(db_().getSheetByName(APP.SHEET)); } catch (e) { console.warn('Serial not saved yet: ' + e.message); }
   } else {
     withScriptLock_(function() {
       const found = documentRow_(id);
@@ -240,7 +250,117 @@ function uploadSignedLetter(payload) {
     throw e;
   }
   if (page) trashDriveFile_(page);
-  return { message: 'The signed letter is saved' + (no ? ' with despatch No. ' + no : '') + '. It can be opened in “Documents and letters” now.' };
+  let reply = '';
+  try { reply = finishReply_(id, fileId); } catch (e) {
+    console.error('Reply not finished: ' + e.message);
+    reply = ' WARNING: the letter that it answers could not be moved on (' + e.message + ').';
+  }
+  return { message: 'The signed letter is saved' + (no ? ' with despatch No. ' + no : '') + '. It can be opened in “Documents and letters” now.' + reply };
+}
+
+/* ---------- Replies ---------- */
+
+/**
+ * A reply was printed or downloaded. payload: that of saveUnsigned_, and { itemId, reply (as in
+ * submitLetterAction), note (what was done), orders, delayReason }. The letter stays with this person.
+ */
+function recordReply(payload) {
+  const me = letterUser_();
+  payload = payload || {};
+  const note = clean_(payload.note, 2000);
+  if (!note) throw new Error('Write briefly what action was taken.');
+  const found = isReplyId_(payload.itemId) ? startReply_(me, payload.itemId)
+    : readLetterItems_().find(function(x) { return String(x.r[LC['ID']]) === String(payload.itemId); });
+  if (!found) throw new Error('That letter is no longer in the list. Reload the page.');
+  const itemId = String(found.r[LC['ID']]);
+  const check = function(r) {
+    if (normaliseEmail_(r[LC['Assignee Email']]) !== me.email) throw new Error('This letter is no longer with you for action. Reload the page.');
+    requireOpen_(r[LC['Status']]);
+  };
+  check(found.r);
+  const delay = clean_(payload.delayReason, 500);
+  const waits = awaitedReply_(found.r);
+  // Changed after it was recorded in time: no reason is asked.
+  if (isOverdue_(found.r) && !delay && !waits) throw new Error('This letter is past its due date. Write the reason for the delay.');
+  if (waits && unsignedLetters_()[waits.docs[0]].key !== clean_(payload.key, 60)) {
+    throw new Error('You have already made a reply to this letter. Change it with “Edit letter” in To do.');
+  }
+
+  const saved = saveUnsigned_(me, payload, itemId);
+  let first = false;
+  withScriptLock_(function() {
+    const now = readLetterItems_().find(function(x) { return String(x.r[LC['ID']]) === itemId; });
+    if (!now) throw new Error('That letter is no longer in the list. Reload the page.');
+    const r = now.r;
+    check(r);
+    const list = historyList_(r);
+    const step = list.find(function(h) { return isReplyStep_(h, saved.id); });
+    first = !step;
+    if (step) r[LC['History']] = JSON.stringify(list.filter(function(h) { return h !== step; }));   // the changed one takes its place
+    addHistory_(r, me.email, TO_SIGN.REPLY, note, [saved.id], checkLinkedIds_(me, payload.linkedIds), { orders: payload.orders, delay: delay });
+    const ids = splitIds_(r[LC['Reply Document ID']]);
+    if (ids.indexOf(saved.id) === -1) r[LC['Reply Document ID']] = ids.concat(saved.id).join(', ');
+    writeLetterItem_(lettersSheet_(), now.row, r);
+  });
+  let unassigned = '';
+  if (first) {
+    audit_(me.email, 'REPLY_TO_SIGN', itemId, saved.id);
+    PropertiesService.getScriptProperties().setProperty('REPLY_NUMBERS_PENDING', '1');
+    try { assignSerials_(db_().getSheetByName(APP.SHEET)); } catch (e) { console.warn('Reply number not saved yet: ' + e.message); }
+    if (payload.reply === true || isReplyId_(payload.itemId)) unassigned = unassignForReply_(me, found.r);
+  }
+  return { docId: saved.id, message: 'Recorded. When the reply is signed, open To do and press “Upload signed letter”.' + unassigned };
+}
+
+function historyList_(r) {
+  try { return JSON.parse(String(r[LC['History']] || '[]')); } catch (e) { return []; }
+}
+function isReplyStep_(h, id) { return h.what === TO_SIGN.REPLY && (h.docs || []).indexOf(id) !== -1; }
+
+/** The step of a reply that waits for its signed copy, made by the person who has the letter; or null. */
+function awaitedReply_(r) {
+  if (!isOpenStatus_(r[LC['Status']]) || String(r[LC['History']]).indexOf(TO_SIGN.REPLY) === -1) return null;
+  const waiting = unsignedLetters_();
+  return historyList_(r).filter(function(h) {
+    return h.what === TO_SIGN.REPLY && (h.docs || []).length && waiting[h.docs[0]] && normaliseEmail_(h.by) === normaliseEmail_(r[LC['Assignee Email']]);
+  }).pop() || null;
+}
+
+/** The signed copy of a letter is here: when it is a reply, its action is reported now. Returns text for the message. */
+function finishReply_(id, fileId) {
+  let r = null, step = null, reported = false;
+  withScriptLock_(function() {
+    const found = readLetterItems_().find(function(x) { return historyList_(x.r).some(function(h) { return isReplyStep_(h, id); }); });
+    if (!found) return;
+    r = found.r;
+    const list = historyList_(r);
+    const at = list.findIndex(function(h) { return isReplyStep_(h, id); });
+    step = list[at];
+    list[at] = { t: step.t, by: step.by, what: step.what, note: '' };   // the letter and the words go with the step below
+    r[LC['History']] = JSON.stringify(list);
+    // Not when it was given to someone else or closed in the meantime: then the letter is only added.
+    reported = isOpenStatus_(r[LC['Status']]) && normaliseEmail_(r[LC['Assignee Email']]) === normaliseEmail_(step.by);
+    if (reported) {
+      r[LC['Action Note']] = step.note;
+      r[LC['Action At']] = new Date();
+      r[LC['Status']] = LETTERS.WAITING_REVIEW;
+      r[LC['Receipt Issue']] = receiptIssues_(r[LC['Receipt Issue']], true);
+    }
+    addHistory_(r, step.by, reported ? 'Action taken' : 'Signed copy of the reply uploaded', step.note, step.docs, step.linked, { orders: step.orders, delay: step.delay });
+    writeLetterItem_(lettersSheet_(), found.row, r);
+    if (reported) audit_(step.by, 'LETTER_ACTION_TAKEN', String(r[LC['ID']]), clean_(step.note, 200));
+  });
+  if (!r) return '';
+  const sender = normaliseEmail_(r[LC['Assigned By']]);
+  const share = shareFileIdWith_(fileId, [sender]);
+  if (!reported) return share;
+  if (sender === normaliseEmail_(step.by)) return ' The letter that it answers is in “To review”: press Close there.' + share;
+  const doc = documentsById_()[String(r[LC['Document ID']])] || {};
+  sendLetterMail_(sender, 'Action taken: ' + (doc.title || 'letter'),
+    String(r[LC['Assignee Name']] || step.by) + ' has replied to a letter you assigned, and the signed reply is on the website.\n\n' + letterSummary_(doc, r) +
+    '\nAction taken: ' + step.note + '\n' + (step.orders ? 'Verbal orders: ' + step.orders + '\n' : '') + (step.delay ? 'Reason for the delay: ' + step.delay + '\n' : '') +
+    '\nSign in and press "To review" to Close it, or Return it with a comment.');
+  return ' The letter that it answers is now with ' + (peopleNames_()[sender] || sender) + ' to close.' + share;
 }
 
 /** Documents were deleted (ids: { id: true }): their open lines here and in the register go too. Holding the lock. */

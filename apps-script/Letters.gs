@@ -551,10 +551,11 @@ function itemForClient_(r, docs, me) {
     due: fmt(r[LC['Due Date']]),
     status: String(r[LC['Status']] || ''),
     overdue: isOverdue_(r),
+    awaits: ((awaitedReply_(r) || {}).docs || [])[0] || '',   // the reply whose signed copy is awaited (ToSign.gs)
     note: String(r[LC['Action Note']] || ''),
     actionAt: fmt(r[LC['Action At']]),
     letters: splitIds_(r[LC['Reply Document ID']]).map(function(id) { return docs[id]; }).filter(Boolean)
-      .map(function(d) { return { title: d.title, to: d.addressedTo, url: link(d.fileId), status: d.status, visibility: d.visibility, no: letterNumbers_(docs)[d.id] || '' }; }),
+      .map(function(d) { return { title: d.title, to: d.addressedTo, url: unsignedLetters_()[d.id] ? '' : link(d.fileId), status: d.status, visibility: d.visibility, no: letterNumbers_(docs)[d.id] || '' }; }),
     // Approved letters with their despatch numbers: still to issue, or issued (Despatch.gs).
     despatch: despatchForItem_(r, docs, me),
     reviewComment: String(r[LC['Review Comment']] || ''),
@@ -638,6 +639,7 @@ function letterNumbers_(docs) {
 function trailSteps_(r, docs, viewerEmail) {
   const tz = Session.getScriptTimeZone();
   const numbers = letterNumbers_(docs);
+  const unsigned = unsignedLetters_();   // no letter to open yet (ToSign.gs)
   let round = 0;
   return historyOf_(r).map(function(step) {
     const h = step.h;
@@ -670,7 +672,7 @@ function trailSteps_(r, docs, viewerEmail) {
           by: d.uploadedByName || d.uploadedBy || '',
           serial: d.serial || 0,
           no: numbers[d.id] || '',
-          url: d.fileId ? 'https://drive.google.com/file/d/' + encodeURIComponent(d.fileId) + '/view' +
+          url: d.fileId && !unsigned[d.id] ? 'https://drive.google.com/file/d/' + encodeURIComponent(d.fileId) + '/view' +
             (viewerEmail ? '?authuser=' + encodeURIComponent(viewerEmail) : '') : '' };
       })
     };
@@ -782,6 +784,10 @@ function submitLetterAction(payload) {
   if (!note) throw new Error('Write briefly what action was taken.');
   const files = (payload.files || []).filter(function(f) { return f && f.data; });
   if (files.length > LETTERS.MAX_FILES) throw new Error('Attach at most ' + LETTERS.MAX_FILES + ' files at a time.');
+  // Attachments of an action taken report without a letter: kept like documents attached by number, so
+  // that they get no despatch number.
+  const attachments = (payload.attachments || []).filter(function(f) { return f && f.data; });
+  if (attachments.length > LETTERS.MAX_FILES) throw new Error('Attach at most ' + LETTERS.MAX_FILES + ' files at a time.');
   const linkedIds = checkLinkedIds_(me, payload.linkedIds);
   if (!files.length && !linkedIds.length && !payload.noFile) {
     throw new Error('Attach the letter(s) you wrote, or tick "No letter to attach".');
@@ -818,6 +824,14 @@ function submitLetterAction(payload) {
       addressedTo: clean_(f.addressedTo, 300), referenceNumber: clean_(f.referenceNumber, 100), actor: me.email
     });
     ids.push(saved.id);
+    fileIds.push(saved.fileId);
+  });
+  attachments.forEach(function(f) {
+    const saved = saveLetterFile_(f, {
+      title: clean_(f.title, 300) || 'Attachment', description: 'Attached to the action taken report on: ' + (doc.title || ''),
+      category: doc.category, intervention: doc.intervention, sender: who, addressedTo: '', referenceNumber: '', actor: me.email
+    });
+    linkedIds.push(saved.id);
     fileIds.push(saved.fileId);
   });
   const share = fileIds.map(function(id) { return shareFileIdWith_(id, [sender]); }).join('');
@@ -881,7 +895,7 @@ function submitLetterAction(payload) {
     }
   }
   const unassigned = payload.reply === true || isReplyId_(payload.itemId) ? unassignForReply_(me, r) : '';
-  return { message: (own ? 'Saved. It is in "To review": press Close there to approve it.'
+  return { docIds: ids, message: (own ? 'Saved. It is in "To review": press Close there to approve it.'
     : 'Action reported. ' + sender + ' has been told and will review it.') +
     (files.length ? ' Your letter(s) are saved as private drafts linked to this letter.' : '') + unassigned + despatchNote + share };
 }
@@ -1189,7 +1203,8 @@ function draftLetterWithAi(payload) {
   const kind = String(payload.kind || '');
   const fresh = !payload.itemId;   // a new letter, not written in action on a letter
   // The questions of Write new letter do not ask for the kind (user, 27 Dec 2026): the AI says which it is.
-  const anyKind = fresh && !kind;
+  const anyKind = !kind;
+  const anyOf = fresh ? LETTERS.NEW_KINDS : LETTERS.LETTER_KINDS.slice(0, 4);   // a reply asked question by question: not “Other”
   if (!anyKind && (fresh ? LETTERS.NEW_KINDS : LETTERS.AI_KINDS).indexOf(kind) === -1) throw new Error('Choose what kind of letter to write.');
   const points = clean_(payload.points, 3000);
   if (!points) throw new Error('Write in simple words what the letter should say.');
@@ -1204,11 +1219,11 @@ function draftLetterWithAi(payload) {
   const r = fresh ? null : openItemFor_(me, payload.itemId).r;
   const doc = fresh ? {} : documentsById_()[String(r[LC['Document ID']])] || {};
   const name = fresh ? (peopleNames_()[me.email] || me.email) : String(r[LC['Assignee Name']] || me.email);
-  const own = fresh && OWN_LETTER.test(String(payload.sender)) ? ownSender_(me.email) : null;   // in their own name
+  const own = OWN_LETTER.test(String(payload.sender)) ? ownSender_(me.email) : null;   // in their own name
   const person = own || findCoordinator_(name) || {};
   const tz = Session.getScriptTimeZone();
 
-  const task = anyKind ? 'the formal letter that the points ask for, to the recipients named below: giving information, giving DIRECTIONS (say clearly what they must do), ' +
+  const task = anyKind ? 'the formal letter that the points ask for' + (fresh ? '' : ', in action on the original letter') + ', to the recipients named below: giving information, giving DIRECTIONS (say clearly what they must do), ' +
     'or ASKING for information or data' + (replyBy ? '. The answer is needed by ' + Utilities.formatDate(new Date(replyBy + 'T12:00:00'), tz, 'dd-MM-yyyy') : '') + '.'
   : fresh ? {
     'Letter to an office': 'a formal letter to the office(s) named below about the matter in the points.',
@@ -1242,7 +1257,7 @@ function draftLetterWithAi(payload) {
     '- subject: the subject line (without the word "Subject").',
     '- body: the letter body: first the salutation alone on its line ("Sir/Madam," or "महोदय/महोदया,"), then the paragraphs, separated by a blank line. No letterhead, no address block, no "Yours faithfully" and no signature (they are added separately).',
     '- to: the address block, one line per line, based on: ' + to + ' (keep each recipient on its own line; each line ends with a comma).',
-    anyKind ? '- kind: what kind of letter it is, exactly one of: ' + LETTERS.NEW_KINDS.join(' | ') + '.' : '',
+    anyKind ? '- kind: what kind of letter it is, exactly one of: ' + anyOf.join(' | ') + '.' : '',
     '',
     fresh ? '' : 'Original letter: ' + JSON.stringify({
       subject: doc.title || '', referenceNumber: doc.referenceNumber || '', dated: doc.issueDate || '',
@@ -1284,7 +1299,7 @@ function draftLetterWithAi(payload) {
     signature: '',
     copyTo: copyTo,
     referenceNumber: '',
-    kind: kind || (LETTERS.NEW_KINDS.indexOf(String(out.kind)) !== -1 ? String(out.kind) : LETTERS.NEW_KINDS[0]),
+    kind: kind || (anyOf.indexOf(String(out.kind)) !== -1 ? String(out.kind) : 'Letter to an office'),
     model: gem.model
   };
 }
@@ -1991,6 +2006,7 @@ function ownLetterFile_(me, f) {
 
 /** True for a letter made here on plain paper, in the writer's own name. */
 function isOwnLetter_(docId) {
+  if (ownToSign_(docId)) return true;
   const src = letterSourceIds_()[String(docId)] && letterSourceFor_(docId);
   return !!(src && src.p && OWN_LETTER.test(String(src.p.sender)));
 }
