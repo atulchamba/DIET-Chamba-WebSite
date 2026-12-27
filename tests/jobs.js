@@ -1,0 +1,497 @@
+'use strict';
+/**
+ * The main jobs, done in the browser as the people who do them: sign in, upload, write a letter, assign,
+ * reply, review, issue, share, view ... Each job starts from the same sample office (seed.js).
+ *   node jobs.js            all jobs
+ *   node jobs.js 1/4        the first of four parts (to run side by side)
+ *   node jobs.js share      the jobs with "share" in their name
+ */
+const path = require('path');
+const E = require('./browser.js');
+const W = require('./seed.js')();
+global.W = W; // the "server" of browser.js
+
+const LETTER = path.join(__dirname, 'files/letter.pdf');
+const WIN = 'dialog[open]';
+const jobs = [];
+/** who: the people who do it. calls: what the server must have done, in any order. work(p, c, who) does it; throws when something is wrong. */
+const job = (name, who, calls, work) => who.split(' ').forEach(w => jobs.push({ name: name, who: w, calls: calls, work: work }));
+const must = (ok, text) => {
+  if (!ok) throw new Error(text);
+};
+
+/* ---------- what a person does ---------- */
+const press = (p, text, inside) =>
+  p.locator((inside || '') + ' button:visible', { hasText: text }).first().click();
+const menu = async (p, text) => {
+  await p.evaluate(t => {
+    const item = [...document.querySelectorAll('.menuitem')].find(m => !m.hidden && m.textContent.includes(t));
+    if (!item) throw new Error('No "' + t + '" in the menu');
+    item.click();
+  }, text);
+  await p.waitForTimeout(200);
+};
+/** Fills every empty box that is shown, as the form asks. */
+async function fill(p, form) {
+  for (let pass = 0; pass < 2; pass++) {
+    for (const box of await p.locator(form + ' :is(input,select,textarea)').all()) {
+      if (!(await box.isVisible()) || (await box.isDisabled())) continue;
+      const i = await box.evaluate(x => ({
+        type: x.type, value: x.value, fixed: x.readOnly, required: x.required, checked: x.checked, max: x.max,
+        hint: x.id + ' ' + x.placeholder, options: x.options && [...x.options].map(o => !!o.value && !o.disabled)
+      }));
+      if (i.fixed || i.type === 'radio' || i.type === 'search' || i.type === 'datetime-local') continue;
+      if (i.options) {
+        if (!i.value && i.options.includes(true)) await box.selectOption({ index: i.options.indexOf(true) });
+      } else if (i.type === 'file') {
+        if (!pass) await box.setInputFiles(LETTER);
+      } else if (i.type === 'checkbox') {
+        if (i.required && !i.checked) await box.check();
+      } else if (!i.value) {
+        await box.fill(i.type === 'date' ? i.max || W.d(2)
+          : i.type === 'tel' || /10-digit|WhatsApp/i.test(i.hint) ? '9811198111'
+          : i.type === 'email' || /@/.test(i.hint) ? 'newperson@example.com'
+          : /udise|0201/i.test(i.hint) ? '02010100199' : 'Test words 12');
+      }
+    }
+  }
+}
+const viewer = p => p.evaluate(() => ({
+  open: document.querySelector('#docViewer').open,
+  busy: document.querySelector('#dvState').classList.contains('busy'),
+  says: document.querySelector('#dvState').innerText,
+  pages: document.querySelectorAll('.dv-page').length,
+  save: document.querySelector('#dvSave').checkVisibility()
+}));
+const viewed = async p => {
+  await p.waitForFunction(() => document.querySelector('#docViewer').open && !document.querySelector('#dvState').classList.contains('busy'));
+  return viewer(p);
+};
+const view = (p, title) => p.evaluate(t => {
+  const a = [...document.querySelectorAll('a[data-title]')].find(x => x.dataset.title === t);
+  if (!a) throw new Error('No View button for "' + t + '"');
+  a.click();
+}, title);
+
+/* ---------- the jobs ---------- */
+job('Upload a document', 'owner publisher uploader dpo head', [/^save(Office)?Document$/], async p => {
+  await menu(p, 'Upload');
+  await fill(p, 'form:visible');
+  await p.locator('form:visible button[type=submit]:visible').first().click();
+});
+job('New letter from a file', 'owner coord deo', ['createNewLetter'], async p => {
+  await menu(p, 'New letter');
+  await press(p, 'Upload my own', WIN);
+  await fill(p, WIN);
+  await press(p, 'Send for review', WIN);
+});
+job('New letter with AI', 'owner coord', ['draftLetterWithAi'], async p => {
+  await menu(p, 'New letter');
+  await press(p, 'Write it with AI', WIN);
+  await p.fill('#aiPoints', 'All BEEOs to send the number of students.');
+  await press(p, 'Send to', WIN);
+  await p.locator('.lt-pick[open] .lt-tick:visible').first().check();
+  await press(p, 'Apply', '.lt-pick[open]');
+  await press(p, 'Write the letter', WIN);
+  await p.waitForFunction(() => !document.querySelector('#aiDraft').hidden);
+  must((await p.inputValue('#aiSubject')) !== '', 'The draft has no subject.');
+});
+job('Report ATR with a letter', 'coord teacher letteronly', ['submitLetterAction'], async p => {
+  await press(p, /^To do/);
+  await press(p, 'Report ATR');
+  await press(p, 'Upload my own', WIN);
+  await fill(p, WIN);
+  await press(p, 'Send for review', WIN);
+});
+job('Report ATR without a letter', 'coord teacher', ['submitLetterAction'], async p => {
+  await press(p, /^To do/);
+  await press(p, 'Report ATR');
+  await press(p, 'No letter needed', WIN);
+  await fill(p, WIN);
+  await press(p, 'Send for review', WIN);
+});
+job('Problem on receipt', 'coord teacher', [], async (p, c) => {
+  await press(p, /^To do/);
+  await press(p, 'Problem on receipt');
+  await p.locator(WIN + ' input[type=radio]').first().check();
+  await fill(p, WIN);
+  await press(p, /^Report/, WIN);
+  await p.waitForFunction(() => !document.querySelector('#ltDialog').open);
+});
+job('Review: close', 'owner', ['reviewLetterAction'], async p => {
+  await press(p, /^To review/);
+  await press(p, /^.{0,3}Close/);
+  await press(p, /Close/, WIN);
+});
+job('Review: return', 'owner', ['reviewLetterAction'], async p => {
+  await press(p, /^To review/);
+  await press(p, /Return/);
+  await fill(p, WIN);
+  await p.click('#ltRevBtn');
+});
+job('Record issue', 'owner despatch', ['recordLetterIssue'], async (p, c, who) => {
+  await press(p, who === 'despatch' ? /^To do/ : /^To issue/);
+  await press(p, 'Record issue');
+  await fill(p, WIN);
+  await press(p, 'Record issue', WIN);
+});
+/** Connects the office address in Owner tools, as the owner does. */
+async function connectOfficeAddress(p) {
+  await menu(p, 'Owner tools');
+  await p.fill('#omUrl', 'https://script.google.com/macros/s/AKfymailhelper00000000000000/exec');
+  await p.fill('#omKey', 'ab'.repeat(32));
+  await p.click('#omSave');
+  await p.locator('#omActions').waitFor();
+}
+job('Email this letter from the office address', 'owner', ['connectOfficeMail', 'recordLetterIssue', 'emailLetter'], async p => {
+  await connectOfficeAddress(p);
+  await p.reload();
+  await p.waitForFunction(() => document.querySelector('article.doc'));
+  await press(p, /^To issue/);
+  await press(p, 'Record issue');
+  await fill(p, WIN);
+  await p.selectOption('#ltIssueMode', 'Email');
+  await press(p, 'Record issue', WIN);
+  await p.locator('#ltMailForm').waitFor(); // the email window opens by itself
+  const first = p.locator('.lt-mailrow').first();
+  await first.locator('.lt-mailto').fill('someoffice@example.com');
+  must(await first.locator('.lt-mailon').isChecked(), 'A typed address does not tick its office.');
+  const before = W.mails.length;
+  await p.click('#ltMailBtn');
+  await p.locator('.lt-msg.ok:visible', { hasText: 'emailed to' }).waitFor();
+  const sent = W.mails.slice(before).filter(m => m.from === 'office@example.com' && [].concat(m.to).includes('someoffice@example.com'));
+  must(sent.length === 1 && sent[0].attachments.length > 0, 'One email with the letter was expected: ' + sent.length);
+  must(/someoffice@example.com/.test(W.rows('Despatch Register').map(r => r['Emailed To']).join()), 'It is not in the despatch register.');
+});
+job('Without the office address no letter can be emailed', 'owner', [], async p => {
+  await menu(p, 'Registers');
+  await press(p, /^Despatch/);
+  must(!(await p.locator('[data-lt=email]').count()), 'Email this letter is offered.');
+});
+job('Assign a letter', 'owner publisher dpo principal head', ['assignLetter'], async p => {
+  await press(p, /^\W*Assign$/);
+  await fill(p, WIN);
+  // Someone who does not have the letter yet: the last one in the list.
+  await p.locator('#ltAsgWho').evaluate(s => (s.selectedIndex = s.options.length - 1));
+  await press(p, /^Assign$/, WIN);
+});
+job('Reply to a letter', 'owner dpo principal head', ['submitLetterAction'], async p => {
+  await press(p, /^\W*Reply$/);
+  await press(p, 'Upload my own', WIN);
+  await fill(p, WIN);
+  await press(p, 'Send reply', WIN);
+});
+job('Add diary number', 'diary', [/iary/], async p => {
+  await menu(p, 'Registers');
+  await press(p, 'Add diary no');
+  await fill(p, WIN);
+  await press(p, /Save|Add/, WIN);
+});
+job('Edit a document', 'owner dpo head', [/^(update|save|edit)/], async p => {
+  await press(p, /^\W*Edit$/);
+  await p.waitForTimeout(200);
+  await press(p, /Save/, WIN);
+});
+job('Publish or unpublish', 'owner dpo head', [/^(set|update)/], async p => {
+  await press(p, /^(Unpublish|Publish)$/);
+  await press(p, /^(Unpublish|Publish)$/, '#askDialog');
+});
+/** The card of the document with this title. */
+const card = async (p, title) => {
+  await p.locator('[data-k=q]').evaluate((box, text) => { box.value = text; box.dispatchEvent(new Event('input', { bubbles: true })); }, title);
+  const one = p.locator('article.doc:visible', { has: p.locator('h3', { hasText: title }) }).first();
+  await one.waitFor();
+  return one;
+};
+const row = id => W.rows('Documents').find(r => r.ID === id);
+const saved = async (p, text) => {
+  const now = await p.locator('.msg.ok:visible', { hasText: text }).first();
+  await now.waitFor();
+};
+job('Open a private document to all users: asks first', 'owner publisher dpo head', [/^(set|update)/], async (p, c, who) => {
+  const [title, id] = { dpo: ['DPO private letter', W.ids.dpop], head: ['School private letter', W.ids.schoolp] }[who] || ['Private to DIET staff', W.ids.priv];
+  await (await card(p, title)).getByRole('button', { name: /^Privacy/ }).last().click();
+  await p.locator('#prWho input[value=all]').check();
+  await press(p, 'Save', '#privacyDialog');
+  must(await p.evaluate(() => { const box = document.querySelector('#askDialog').getBoundingClientRect();
+    return [...document.querySelectorAll('#askDialog button')].every(b => b.getBoundingClientRect().left >= box.left && b.getBoundingClientRect().right <= box.right); }), 'A button of the question is cut off.');
+  await press(p, 'Keep it private', '#askDialog');
+  await p.waitForTimeout(200);
+  must(!c.S.calls.some(x => /^(set|update)/.test(x.fn)) && row(id).Visibility === 'Private', 'It was opened without a yes.');
+  await press(p, 'Save', '#privacyDialog');
+  await press(p, 'Open to all users', '#askDialog');
+  await saved(p, 'All users');
+  must(row(id).Visibility === 'All users', 'It is not open to all users.');
+});
+job('Choose who can see a private document', 'owner publisher dpo head', [/^(set|update)/], async (p, c, who) => {
+  const [title, id] = { dpo: ['DPO private letter', W.ids.dpop], head: ['School private letter', W.ids.schoolp] }[who] || ['Private to DIET staff', W.ids.priv];
+  const open = async () => (await card(p, title)).getByRole('button', { name: /^Privacy/ }).last().click();
+  await open();
+  must((await p.locator('#prWho input:checked').first().inputValue()) === 'staff', 'The window does not show who can see it now.');
+  await p.locator('#prWho input[value=chosen]').check();
+  const person = p.locator('#prWho .whopeople input').first();
+  await person.check();
+  const email = await person.inputValue();
+  const groups = await p.locator('#prGroups').isVisible();
+  must(groups === (who === 'owner' || who === 'publisher'), 'Other groups are ' + (groups ? '' : 'not ') + 'offered.');
+  if (groups) await p.locator('#prGroups input[value=GSSS]').check();
+  await press(p, 'Save', '#privacyDialog');
+  await saved(p, 'Who can see');
+  const values = Object.values(row(id)).map(String);
+  must(values.includes(email), 'The chosen person is not saved.');
+  must(values.includes(groups ? 'GSSS heads, Own office' : 'Own office'), 'The groups are not saved: ' + values.filter(v => /office|GSSS/.test(v)));
+  await p.waitForTimeout(400);
+  await open();
+  must((await p.locator('#prWho input[type=radio]:checked').inputValue()) === 'chosen' && (await person.isChecked()), 'The window does not show the new choice.');
+});
+job('Privacy in the action history', 'owner', [], async p => {
+  const doc = await card(p, 'DPO office letter');
+  await doc.locator('summary', { hasText: 'action history' }).click();
+  await doc.locator('.lt-steps').getByRole('button', { name: /^Privacy/ }).first().click();
+  must(await p.locator('#privacyDialog').isVisible(), 'The Privacy window did not open.');
+});
+job('A letter waiting for approval: published and assigned only after it', 'owner publisher', ['reviewLetterAction', 'updateDocumentStatus'], async (p, c, who) => {
+  const title = 'New letter by coordinator';
+  const names = async () => (await (await card(p, title)).locator('.rowactions').innerText()).replace(/\s+/g, ' ');
+  let now = await names();
+  must(who !== 'owner' || /Close/.test(now) && /Return/.test(now), 'The reviewer cannot close or return it here: ' + now);
+  must(/View/.test(now) && /Edit/.test(now) && !/Publish|Privacy|Assign|Reply|Share/.test(now), 'Before the approval it offers: ' + now);
+  const id = W.rows('Documents').find(r => r.Title === title).ID;
+  for (const [fn, args] of [['updateDocumentStatus', [id, 'Private', 'Published']], ['updateDocumentStatus', [id, 'All users', 'Draft']],
+    ['assignLetter', [{ documentId: id, coordinator: 'Co Ordinator', dueDate: W.d(3) }]]]) {
+    let said = '';
+    try { W.as(who + '@example.com', fn, args); } catch (err) { said = err.message; }
+    must(/waiting for approval/.test(said), 'The server did not stop ' + fn + ': ' + said);
+  }
+  W.as('owner@example.com', 'reviewLetterAction', [W.as('coord@example.com', 'getMyLetters', []).items.find(i => i.title === title).id, 'close', 'Good', '']);
+  c.S.calls.push({ fn: 'reviewLetterAction', ok: true });
+  await p.reload();
+  await p.waitForFunction(() => document.querySelector('article.doc'));
+  now = await names();
+  must(/Privacy/.test(now) && /Publish/.test(now) && /Assign/.test(now), 'After the approval it offers: ' + now);
+  await (await card(p, title)).getByRole('button', { name: /^Publish/ }).click();
+  await press(p, 'Publish', '#askDialog');
+});
+job('Add an enclosure', 'owner dpo', ['addEnclosure'], async p => {
+  const [files] = await Promise.all([p.waitForEvent('filechooser'), press(p, /Add enclosure/)]);
+  await files.setFiles(LETTER);
+});
+job('Add a person', 'owner', ['addPerson'], async p => {
+  await menu(p, 'Staff');
+  await p.locator('input[placeholder*="Ramesh"]:visible').first().fill('New Person');
+  await fill(p, 'section:visible');
+  await press(p, /^Add/);
+});
+job('Add an intervention', 'owner', ['saveIntervention'], async p => {
+  await menu(p, 'Interventions');
+  await p.fill('input[placeholder="Enter intervention"]', 'New one');
+  await press(p, 'Add intervention');
+});
+job('Add a DEO directory entry', 'deo', ['saveDirectoryEntry'], async p => {
+  await menu(p, 'DEO directory');
+  await fill(p, 'form:visible');
+  await press(p, 'Add entry');
+});
+job('Edit website', 'owner', ['saveSite'], async p => {
+  await menu(p, 'Edit website');
+  await p.fill('#seHeroTitle', 'New heading');
+  await press(p, /^Save$/);
+});
+
+job('View opens inside the website', 'owner staff coord teacher', ['openDocument'], async (p, c) => {
+  await view(p, 'Circular number 19');
+  const v = await viewed(p);
+  must(v.pages === 12 && v.save, 'The document was not shown with Print and Download: ' + JSON.stringify(v));
+  await p.keyboard.press('Escape');
+  await p.waitForFunction(() => !document.querySelector('#docViewer').open);
+  must(!c.S.blocked.some(x => /drive\.google/.test(x)), 'It went to Google Drive.');
+});
+job('A Private document can only be read', 'staff', ['openDocument'], async p => {
+  await view(p, 'Private to DIET staff');
+  const v = await viewed(p);
+  must(v.pages > 0 && !v.save, 'Expected the pages without Download: ' + JSON.stringify(v));
+});
+job('Share, and open the shared link', 'owner dpo', [], async (p, c) => {
+  await press(p, /^Share/);
+  const texts = await p.evaluate(() => ['shLink', 'shWhatsApp', 'shEmail'].map(id => decodeURIComponent(document.getElementById(id).value || document.getElementById(id).href)));
+  must(!/@|authuser|drive\.google/.test(texts.join(' ').replace('mailto:', '')), 'The link carries an email address or goes to Drive: ' + texts[0]);
+  const other = await E.context(c.browser(), W, { email: 'teacher@example.com' });
+  const q = await other.newPage();
+  await q.goto(texts[0]);
+  await q.click('#gbutton');
+  await q.waitForURL(/staff-area\.html/);
+  must((await viewed(q)).pages > 0, 'The shared document did not open after signing in.');
+  await other.close();
+});
+job('A shared Private link is refused to others', 'deo', [], async (p, c) => {
+  const id = W.run('getAllDocuments_').find(d => d.title === 'Private to DIET staff').fileId;
+  await p.goto(E.BASE + 'staff.html?open=' + id);
+  await p.waitForURL(/staff-area\.html/);
+  const v = await viewed(p);
+  must(!v.pages && /cannot open this document/.test(v.says), 'Expected a refusal: ' + JSON.stringify(v));
+  c.S.calls.length = 0; // the refusal is what this job wants
+});
+job('No internet is not "no access"', 'owner coord', [], async (p, c) => {
+  c.S.offline = true;
+  await p.reload();
+  await p.waitForFunction(() => document.querySelector('#noNet').open);
+  must(!/access not available|access problem/i.test(await p.innerText('body')), 'It speaks of access.');
+  c.S.offline = false;
+  await p.click('#noNetAgain');
+  await p.waitForSelector('article.doc');
+  c.S.errs = c.S.errs.filter(x => !/ERR_FAILED/.test(x));
+});
+job('A half-written letter is not lost', 'coord', [], async p => {
+  const open = id => p.evaluate(i => document.getElementById(i).open, id);
+  await menu(p, 'New letter');
+  await press(p, 'Cancel', WIN);
+  must(!(await open('ltAsk')) && !(await open('ltDialog')), 'It asks although nothing was typed.');
+  await menu(p, 'New letter');
+  await press(p, 'Upload my own', WIN);
+  await p.fill('#nlSubject', 'Half a letter');
+  for (let n = 0; n < 3; n++) {
+    await p.keyboard.press('Escape');
+    await p.waitForFunction(() => document.querySelector('#ltAsk').open);
+    await p.click('#ltAskKeep');
+  }
+  must((await p.inputValue('#nlSubject')) === 'Half a letter', 'The words are gone.');
+  await press(p, 'Cancel', WIN);
+  await p.click('#ltAskClose');
+  must(!(await open('ltDialog')), 'The letter did not close.');
+});
+job('Open boxes stay open when the list refreshes', 'owner dpo', [], async p => {
+  await p.evaluate(() => {
+    const box = [...document.querySelectorAll('article.doc details.lt-trail')].find(d => d.checkVisibility());
+    box.open = true;
+    window.oldCard = box.closest('article');
+    window.boxOf = [box.closest('article').dataset.doc, box.querySelector('summary').textContent];
+  });
+  W.as('admin2@example.com', 'saveDocument', [{ title: 'Saved on another phone', category: W.run('getCategories_')[0], data: 'JVBERi0=', fileName: 'x.pdf',
+    mimeType: 'application/pdf', visibility: 'All users', status: 'Published' }]);
+  await p.evaluate(() => (window.clockAhead = 120000)); // two minutes later
+  await p.waitForFunction(() => !window.oldCard.isConnected && /Saved on another phone/.test(document.body.innerText));
+  must(await p.evaluate(() => [...document.querySelectorAll(`article[data-doc="${window.boxOf[0]}"] details.lt-trail`)]
+    .find(d => d.querySelector('summary').textContent === window.boxOf[1]).open), 'The box closed.');
+});
+job('Assign at 1:15 at night', 'owner', ['assignLetter'], async p => {
+  await press(p, /^\W*Assign$/);
+  must((await p.getAttribute('#ltAsgOn', 'max')) === '2027-01-01', 'The form has the date of world time.');
+  await p.locator('#ltAsgWho').evaluate(s => (s.selectedIndex = s.options.length - 1));
+  await press(p, /^Assign$/, WIN);
+});
+
+job('Registers and reports: the DPO looks', 'dpo', [], async (p, c) => {
+  await menu(p, 'Registers');
+  const list = p.locator('#ltRegList');
+  must(!/With Co Ordinator[^]*With Letter Only/.test(await list.locator('article').first().innerText()), 'A card names the people of other letters.');
+  for (const [chip, text] of [[/^All letters/, 'Letter Only'], [/^Overdue/, ''], [/^By coordinator/, 'Co Ordinator'], [/^Diary/, 'Date sheet'], [/^Despatch/, '']]) {
+    await press(p, chip);
+    const now = await list.innerText();
+    must(now.includes(text), 'No "' + text + '" under ' + chip);
+    must(!/School private letter/.test(now), 'A letter of a school is shown under ' + chip);
+    must(!(await list.locator('button:visible', { hasText: /diary no|Record issue|final letter|Reassign|Reply|Report ATR|Close|Return/ }).count()), 'It is not for looking only: ' + chip);
+  }
+});
+job('Letter lists: each card shows its own letter only', 'owner', [], async p => {
+  await press(p, /^Assigned by me/);
+  const cards = await p.locator('#ltList article').allInnerTexts();
+  must(cards.length > 2 && !cards.some(t => /📌/.test(t)), 'A card names the people of other letters.');
+});
+job('Registers and reports: not for others', 'head coord teacher staff', [], async p => {
+  must(await p.evaluate(() => document.querySelector('#tabs [data-registers]').hidden), 'The menu is shown.');
+});
+job('Lists fit the computer screen', 'deo diary dpo owner', [], async (p, c, who) => {
+  await menu(p, who === 'deo' ? 'DEO directory' : 'Registers');
+  if (who !== 'deo') await press(p, /^Diary/);
+  for (const width of [980, 1180, 1280, 1366]) {
+    await p.setViewportSize({ width: width, height: 800 });
+    await p.waitForTimeout(100);
+    const wide = await p.evaluate(() => document.documentElement.scrollWidth > innerWidth ||
+      [...document.querySelectorAll('table')].some(t => t.checkVisibility() && t.getBoundingClientRect().width > t.parentElement.clientWidth + 1));
+    must(!wide, 'A list is too wide at ' + width + ' points.');
+  }
+});
+job('Pages of the public website', 'visitor', [], async (p, c) => {
+  await p.goto(E.BASE);
+  await p.waitForSelector('a[href^="#"]', { state: 'attached' });
+  const pages = await p.evaluate(() => [...new Set([...document.querySelectorAll('a[href^="#"]')].map(a => a.getAttribute('href')))].filter(h => h.length > 1));
+  must(pages.length > 5, 'The menu has only ' + pages.length + ' pages.');
+  for (const page of pages) {
+    await p.evaluate(h => (location.hash = h), page);
+    await p.waitForTimeout(120);
+    must((await p.innerText('main')).trim().length > 20, 'The page ' + page + ' is empty.');
+    must(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'The page ' + page + ' moves sideways.');
+  }
+});
+
+/* ---------- doing them ---------- */
+const RealDate = Date;
+/** The whole test copy, server and browser, at another time of the day. */
+function clock(at) {
+  const ahead = at ? new RealDate(at).getTime() - RealDate.now() : 0;
+  global.Date = !ahead ? RealDate : class extends RealDate {
+    constructor(...a) { a.length ? super(...a) : super(RealDate.now() + ahead); }
+    static now() { return RealDate.now() + ahead; }
+    static [Symbol.hasInstance](x) { return x instanceof RealDate; }   // dates written before count too
+  };
+  return ahead;
+}
+
+async function run(browser, j) {
+  const before = W.snapshot();
+  const ahead = clock(/at night/.test(j.name) ? '2027-01-01T01:15:00+05:30' : '');
+  const c = await E.context(browser, W, { email: j.who + '@example.com' });
+  c.setDefaultTimeout(6000);
+  await c.addInitScript(start => {
+    window.clockAhead = start;
+    const Real = Date, every = window.setInterval;
+    window.Date = class extends Real {
+      constructor(...a) { a.length ? super(...a) : super(Real.now() + window.clockAhead); }
+      static now() { return Real.now() + window.clockAhead; }
+    };
+    window.setInterval = (f, ms, ...a) => every(f, ms >= 10000 ? 1000 : ms, ...a); // the quiet refresh, without the wait
+  }, ahead);
+  const p = await c.newPage();
+  E.watch(p, c.S);
+  p.removeAllListeners('dialog');
+  p.on('dialog', d => d.accept());
+  try {
+    if (j.who !== 'visitor') await E.signin(p);
+    c.S.calls.length = 0;
+    await j.work(p, c, j.who);
+    const is = want => x => x.ok && (want.test ? want.test(x.fn) : x.fn === want);
+    for (const want of j.calls) {
+      for (let n = 0; n < 60 && !c.S.calls.some(is(want)) && !c.S.calls.some(x => x.ok === false); n++) await p.waitForTimeout(50);
+      const no = c.S.calls.find(x => x.ok === false);
+      must(c.S.calls.some(is(want)), no ? 'The server refused ' + no.fn + ': ' + no.error : 'The server was never asked for ' + want);
+    }
+    await p.waitForTimeout(150);
+    const refused = c.S.calls.find(x => x.ok === false);
+    must(!refused, refused && 'The server refused ' + refused.fn + ': ' + refused.error);
+    must(!c.S.errs.length, 'Error on the page: ' + c.S.errs[0]);
+    return '';
+  } catch (err) {
+    if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT }).catch(() => {});
+    return String(err.message).split('\n').slice(0, 2).join(' ');
+  } finally {
+    await c.close();
+    clock('');
+    W.restore(before);
+  }
+}
+
+(async () => {
+  const [part, parts] = /^\d+\/\d+$/.test(process.argv[2] || '') ? process.argv[2].split('/').map(Number) : [1, 1];
+  const word = parts === 1 && process.argv[2] ? process.argv[2].toLowerCase() : '';
+  const mine = jobs.filter((j, n) => n % parts === part - 1 && j.name.toLowerCase().includes(word));
+  const browser = await E.launch();
+  let bad = 0;
+  for (const j of mine) {
+    let fault = await run(browser, j);
+    if (fault) fault = await run(browser, j); // once more: a busy computer is not a fault of the website
+    if (fault) bad++;
+    console.log((fault ? '✗ ' : '✓ ') + j.name + ' (' + j.who + ')' + (fault ? ': ' + fault : ''));
+  }
+  console.log(bad ? '\n' + bad + ' of ' + mine.length + ' jobs failed.' : '\nAll ' + mine.length + ' jobs work.');
+  process.exit(bad || !mine.length ? 1 : 0);
+})();

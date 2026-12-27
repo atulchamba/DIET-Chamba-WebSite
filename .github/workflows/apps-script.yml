@@ -23,7 +23,44 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Nothing is put live when a button or a main job is broken (tests/README.md).
+  # The pull request has usually checked exactly these files already; then this takes no time.
+  checked:
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy || vars.AUTO_DEPLOY == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+    outputs:
+      passed: ${{ steps.look.outputs.passed }}
+    steps:
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: repos/${{ github.repository }}
+        run: |
+          passed=false
+          tree=$(gh api "$REPO/commits/$GITHUB_SHA" --jq .commit.tree.sha)
+          for head in $(gh api "$REPO/commits/$GITHUB_SHA/pulls" --jq '.[].head.sha'); do
+            same=$(gh api "$REPO/commits/$head" --jq .commit.tree.sha)
+            result=$(gh api "$REPO/commits/$head/check-runs?check_name=Buttons%20work" --jq '.check_runs[0].conclusion')
+            if [ "$same" = "$tree" ] && [ "$result" = success ]; then passed=true; fi
+          done
+          echo "Checked in the pull request: $passed"
+          echo "passed=$passed" >> "$GITHUB_OUTPUT"
+
+  check:
+    needs: checked
+    if: needs.checked.outputs.passed != 'true'
+    uses: ./.github/workflows/check-buttons.yml
+
+  # Without "put live" nothing is checked and the code is only copied.
   sync:
+    needs: [checked, check]
+    if: >-
+      ${{ !cancelled() && (needs.checked.result == 'skipped' ||
+      needs.checked.outputs.passed == 'true' || needs.check.result == 'success') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

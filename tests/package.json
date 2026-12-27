@@ -1,0 +1,13 @@
+{
+  "name": "diet-chamba-check",
+  "private": true,
+  "description": "The automatic check of the website's buttons. See README.md.",
+  "scripts": {
+    "access": "node access.js",
+    "jobs": "node jobs.js",
+    "buttons": "node buttons.js"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}

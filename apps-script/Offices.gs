@@ -114,6 +114,7 @@ function officeForUpload_(email) {
  */
 
 const HEAD_WORDS = {
+  DIET: 'principal',
   SCHOOL: '(?:(?:centre|center|central)\\s+)?head\\s*-?\\s*(?:master|mistress|teacher)|principal|hm|cht|ht',
   BPOs: 'b\\.?\\s?p\\.?\\s?o|block\\s+(?:project|programme?)\\s+officer',
   BEEOs: 'b\\.?\\s?e\\.?\\s?(?:e\\.?\\s?)?o|block\\s+(?:(?:elementary|primary)\\s+)?education\\s+officer'
@@ -122,7 +123,7 @@ const HEAD_WORDS = {
 /** True when a designation is that of the head of an office of this group ("Officiating Principal", not "Vice Principal"). */
 function isHeadDesignation_(group, designation) {
   return new RegExp('^(?:the\\s+)?(?:(?:officiating|acting|offg\\.?|i\\s?/\\s?c|in-?\\s?charge)\\s+)*(?:' +
-    (HEAD_WORDS[group] || HEAD_WORDS.SCHOOL) + ')\\b(?!\\s*(?:office|clerk))', 'i').test(String(designation || '').trim());
+    (HEAD_WORDS[group] || HEAD_WORDS.SCHOOL) + ')\\b(?![\'’]s\\b|\\s*(?:office|clerk))', 'i').test(String(designation || '').trim());
 }
 
 let HEADS_MEMO_ = null;
@@ -264,7 +265,7 @@ function officePrivacy_(head, privacy) {
   const staff = officeStaff_(head.office).map(function(p) { return p.email; });
   if (!emails.length) throw new Error('Tick at least one person of your staff.');
   if (emails.some(function(e) { return staff.indexOf(e) === -1; })) {
-    throw new Error('You can only choose people of your own office. Reload the page and try again.');
+    throw new Error('You can only choose people of the document’s own office. Reload the page and try again.');
   }
   return { audience: OFFICE.OWN, to: emails.filter(function(e, i) { return emails.indexOf(e) === i; }).join(', ') };
 }
@@ -279,13 +280,14 @@ function officeWhoText_(office, to) {
 }
 
 /**
- * For "Edit document details": the offices with a document shown to their own staff,
+ * For the cards and the Privacy window: the offices with a document (all: false = only those with a
+ * document shown to their own staff),
  * { office: { name, isDiet, heads: [name], staff: [{ email, name, designation, role }] } }.
  */
-function officesForEdit_(documents) {
+function officesForEdit_(documents, all) {
   const out = {};
   documents.forEach(function(d) {
-    if (out[d.office] || d.audience.indexOf(OFFICE.OWN) === -1) return;
+    if (out[d.office] || (!all && d.audience.indexOf(OFFICE.OWN) === -1)) return;
     const people = officeStaff_(d.office);
     out[d.office] = { name: officeName_(d.office), isDiet: d.office === OFFICE.DIET,
       heads: people.filter(function(p) { return p.head; }).map(function(p) { return p.name; }),
@@ -332,7 +334,14 @@ function officeChange_(who, r, vis, privacy, data) {
   // Empty means the DIET group, which is never meant for another office's document.
   if (now.office !== OFFICE.DIET && !matchGroups_(out.audience).length) out.audience = OFFICE.OWN;
   if (!who.head) {
-    out.privateBy = vis === 'Private' ? OFFICE.BY_ROLE : '';
+    // Choosing who sees a document that is private already does not change who made it private.
+    if (!privacy || isAllUsers_(r[9])) out.privateBy = vis === 'Private' ? OFFICE.BY_ROLE : '';
+    if (vis === 'Private' && privacy) {
+      choosePrivacy_(out, r, now.office, privacy);
+      // Besides the office itself, other groups can be ticked. DIET's "all staff" is the DIET group.
+      out.audience = matchGroups_([out.audience].concat(matchGroups_(privacy.groups)
+        .filter(function(g) { return g !== OFFICE.OWN && (g !== DIET_GROUP || now.office !== OFFICE.DIET); }))).join(', ');
+    }
     return out;
   }
   if (now.office !== who.head.office) throw new Error('This document belongs to another office. Only that office or DIET can change it.');
@@ -349,13 +358,16 @@ function officeChange_(who, r, vis, privacy, data) {
   } else if (isAllUsers_(r[9])) {
     out.privateBy = OFFICE.BY_OFFICE;   // the office itself makes an All users document private
   }
-  if (vis === 'Private' && privacy) {
-    const p = officePrivacy_(who.head, privacy);
-    if (parseAudience_(r[AUDIENCE_COL - 1]).indexOf(OFFICE.OWN) !== -1) out.ex = officeAllowed_(now.office, now.to);
-    out.audience = p.audience;
-    out.to = p.to;
-  }
+  if (vis === 'Private' && privacy) choosePrivacy_(out, r, now.office, privacy);
   return out;
+}
+
+/** Puts what was chosen in the Privacy window for row r into out (officeChange_). */
+function choosePrivacy_(out, r, office, privacy) {
+  const p = officePrivacy_({ office: office }, privacy);
+  if (parseAudience_(r[AUDIENCE_COL - 1]).indexOf(OFFICE.OWN) !== -1) out.ex = officeAllowed_(office, out.to);
+  out.audience = p.audience;
+  out.to = p.to;
 }
 
 /** Office Heads: publish, unpublish, open to all users or make private, and choose who may open a private one. */
@@ -443,9 +455,10 @@ function officeControls_(email, documents) {
     const own = d.audience.indexOf(OFFICE.OWN) !== -1;
     out[d.id] = { status: d.status, visibility: d.visibility, locked: locked(d, {}),
       period: [d.visibleFrom && 'from ' + d.visibleFrom, d.visibleUntil && 'until ' + d.visibleUntil].filter(Boolean).join(' '),
-      who: !own ? (d.audience.length === 1 && d.audience[0] === DIET_GROUP ? 'staff' : 'groups')
-        : d.officeTo === OFFICE.HEAD_ONLY ? 'head' : d.officeTo ? 'chosen' : 'staff',
-      groups: d.audience.filter(function(g) { return g !== OFFICE.OWN; }),
+      // Shown to other groups too (a DIET role holder chose them): the head can keep it as it is.
+      who: d.audience.length > 1 || (!own && d.audience[0] !== DIET_GROUP) ? 'groups'
+        : !own ? 'staff' : d.officeTo === OFFICE.HEAD_ONLY ? 'head' : d.officeTo ? 'chosen' : 'staff',
+      groups: d.audience.map(function(g) { return g === OFFICE.OWN ? officeWhoText_(d.office, d.officeTo) : g; }),
       emails: own && d.officeTo && d.officeTo !== OFFICE.HEAD_ONLY ? officeAllowed_(d.office, d.officeTo) : [] };
   });
   return out;

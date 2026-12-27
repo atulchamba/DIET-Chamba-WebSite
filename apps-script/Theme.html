@@ -130,6 +130,7 @@ header .hlogo{flex:0 0 auto;width:36px;height:36px;margin:0;border-radius:var(--
 #who::before{content:"";width:8px;height:8px;border-radius:50%;background:#5fd3a3;box-shadow:0 0 0 3px rgba(95,211,163,.2)}
 /* The signed-in person (SignedInUi.html): name, designation and office, email */
 #who.me{display:block;position:relative;max-width:100%;min-width:0;padding-left:20px;line-height:1.45;overflow-wrap:anywhere}
+#who.off::before{background:var(--n-400);box-shadow:none}
 #who.me::before{position:absolute;left:3px;top:9px}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .me-top{display:flex;flex-wrap:wrap;align-items:center;gap:2px var(--s-2)}
@@ -144,7 +145,9 @@ header .hlogo{flex:0 0 auto;width:36px;height:36px;margin:0;border-radius:var(--
 .acct>a.signout:hover{background:#eef2fa}
 .acct>a:focus-visible{outline-color:#fff}
 /* Menu of the staff pages (MenuUi.html): on the left on computers, a bar at the bottom and a More
-   page on phones and tablets. While #menu is hidden (not signed in yet) the account links show. */
+   page on phones and tablets. It is there from the first moment, also while the page is loading (user,
+   26 Dec 2026). Where #menu is hidden (no access) there is no bar, and the account links show. */
+.tabbar{display:none}
 .acct:has(#menu:not([hidden])){margin:0}
 .acct:has(#menu:not([hidden]))>a{display:none}
 .acct .menulist .menuitem{color:var(--n-800)}
@@ -185,7 +188,7 @@ header .hlogo{flex:0 0 auto;width:36px;height:36px;margin:0;border-radius:var(--
 }
 @media(max-width:1023.98px){
   /* Phones and tablets: a bar at the bottom of the screen with the most used items; More opens a page with the
-     rest. The bar is there once the Menu is (the Staff area shows it after signing in). */
+     rest. */
   :root{--bar-h:64px}
   body:has(#menu:not([hidden])){padding-bottom:calc(var(--bar-h) + env(safe-area-inset-bottom,0px))}
   body:has(#menu:not([hidden])) .tabbar{position:fixed;z-index:92;left:0;right:0;bottom:0;display:flex;padding-bottom:env(safe-area-inset-bottom,0px);background:var(--n-0);border-top:1px solid var(--n-200);box-shadow:0 -4px 16px -8px rgba(16,24,40,.18)}
@@ -380,6 +383,41 @@ p.note.full{margin:0}
 .kpick select{width:100%;min-width:0;text-overflow:ellipsis}
 .kpick select.on{border-color:var(--primary-500);background-color:var(--primary-50);color:var(--primary-800);font-weight:600}
 
+/* The first page and the registers (user, 26 Dec 2026): no headings, and every button and dropdown
+   has one height and one shape. On a computer the dropdowns, Saved and Search share a row. */
+#manage,#docsPanel,#registers,#registersPanel{--ctl-h:32px;--ctl-h-sm:32px}
+#ltTrack{--ctl-h:40px}
+:is(#manage,#docsPanel,#registers,#registersPanel) :is(.lt-chip,.searchtoggle,.datebar button){height:var(--ctl-h);min-height:var(--ctl-h);border-radius:var(--r-md);font-size:var(--fs-sm);font-weight:600}
+:is(#manage,#docsPanel) .scope{box-sizing:border-box;height:var(--ctl-h);padding:2px}
+:is(#manage,#docsPanel) .scope button{height:100%;min-height:0}
+:is(#manage,#docsPanel) .kpick select{font-size:var(--fs-sm)}
+:is(#manage,#docsPanel) .lt-bar{margin-bottom:var(--s-2)}
+#listTools{display:flex;flex-wrap:wrap;gap:var(--s-2);margin-bottom:var(--s-3)}
+#listTools .kpick{flex:1 1 420px;margin:0}
+#listTools .khead{flex:0 0 auto;gap:var(--s-2);margin:0}
+#listTools .kspanel{flex:1 0 100%;min-width:0}
+#listTools .datebar{margin-bottom:0}
+/* Search box with its button at the right end, More filters, and the line that says what was found */
+#listTools .ktools{margin:0}
+#listTools .ksearch{display:flex}
+#listTools .ksearch input{flex:1 1 0;min-width:0;border-radius:var(--r-md) 0 0 var(--r-md)}
+#listTools .ksearch .btn{flex:none;height:var(--ctl-h);min-height:var(--ctl-h);font-size:var(--fs-sm);border-radius:0 var(--r-md) var(--r-md) 0}
+#listTools .searchtoggle[aria-expanded="true"]:not(.on){background:var(--n-0);border-color:var(--n-300);color:var(--n-700)}
+#listTools .kmore{display:grid;gap:var(--s-2);margin-top:var(--s-2)}
+#listTools .kmore[hidden]{display:none}
+:is(#count,#manageCount){scroll-margin-top:var(--s-3)}
+.kresult{display:flex;align-items:center;gap:var(--s-2);min-width:0;color:var(--n-800);font-size:var(--fs-sm)}
+.kresult>span{min-width:0;overflow-wrap:anywhere}
+.kclear{flex:none;display:inline-flex;align-items:center;justify-content:center;width:var(--ctl-h);height:var(--ctl-h);padding:0;border:1px solid var(--n-300);border-radius:var(--r-md);background:var(--n-0);color:var(--n-700);font:inherit;cursor:pointer}
+.kclear:hover{border-color:var(--n-400);color:var(--n-900)}
+@media(max-width:600px){
+  #ltTrack{--ctl-h:44px}
+  #listTools :is(.kpick,.khead,.kspanel){flex:1 0 100%;min-width:0}
+  #listTools .searchtoggle{flex:1 1 0;justify-content:center;margin:0}
+  #docsView .sectionhead{gap:var(--s-1);margin-bottom:var(--s-2)}
+  .kresult{flex:1 0 100%;justify-content:space-between}
+}
+
 /* ================================================================== */
 /*  8. Document cards                                                  */
 /* ================================================================== */
@@ -453,9 +491,15 @@ td.cellname{font-weight:550;color:var(--n-900)}
    emails anywhere (never letter by letter in a narrow column: below 900 px they become cards) */
 table.stack td,table.stack th{white-space:normal}
 table.stack td[data-label="Email"] div{overflow-wrap:anywhere}
+/* Long words in subjects and names break, so that the registers fit beside the menu. */
+table.stack td:is([data-label="Letter"],[data-label="From"],[data-label="Marked to"]){overflow-wrap:anywhere}
 table.stack td .tag{display:flex;width:max-content}
 td.cellactions{white-space:nowrap}
 td.cellactions .rowactions{flex-wrap:wrap}
+/* DEO directory: the email under the name, block and UDISE under the school, so that it fits beside the menu */
+#dRows td{white-space:normal}
+#dRows .diremail{min-width:150px;font-weight:400;color:var(--n-600);overflow-wrap:anywhere}
+#dRows [data-label="Access"]{overflow-wrap:anywhere;min-width:130px}
 table.stack td select{min-width:0;max-width:100%}
 table.stack td .wrapnote{white-space:normal;margin:2px 0 0}
 td .tag{margin:4px 4px 0 0}
@@ -514,6 +558,13 @@ dialog .dlgtitle .serial{display:inline-flex;align-items:center;justify-content:
 dialog .dlgtitle a.serial[href]:hover,dialog .dlgtitle a.serial[href]:focus-visible{background:var(--fill-danger);color:#fff}
 dialog .dlgtitle .serial[hidden]{display:none}
 dialog p{line-height:1.55;overflow-wrap:anywhere}
+/* Who can see it: the Privacy window and the Office Heads' upload form (DocWindowsUi.html) */
+.whobox{display:grid;gap:var(--s-2)}
+#prWho .whobox{margin:0 0 var(--s-4)}
+.whobox .checkline{display:flex;align-items:flex-start;gap:var(--s-2)}
+.whobox .checkline input{flex:none;margin-top:3px}
+.whopeople{display:grid;gap:var(--s-2);margin-left:var(--s-6);max-height:220px;overflow:auto}
+.whopeople[hidden]{display:none}
 dialog.msgbox,#errorDialog{width:min(460px,92vw)}
 dialog.msgbox p,#errorDialog p{margin:0 0 var(--s-4)}
 @keyframes dlg-in{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}
@@ -718,6 +769,8 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
   dialog{padding:var(--s-5)}
   .dialogactions{flex-wrap:nowrap}
   .dialogactions .btn{flex:1 1 0}
+  #ltAsk .dialogactions,#askDialog .dialogactions{flex-direction:column-reverse;align-items:stretch}
+  #ltAsk .btn,#askDialog .btn{flex:none}
   .formactions .btn{flex:1 1 auto}
   #uploadForm>.btn{width:100%}
   .managebar{justify-content:space-between}
