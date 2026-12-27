@@ -3191,7 +3191,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const name = `<strong>${e(who)}</strong>`;
     const by = unissued(i).map(d => d.issueBy).filter(Boolean)[0];
     const lateIssue = unissued(i).some(d => d.late);
-    const text = s === 'pending' ? (i.awaits ? 'Reply made by ' + name + ' · signed copy awaited' + (i.due ? ' · due ' + e(i.due) : '') : i.status === 'Returned' ? 'Returned to ' : 'Pending with ') + name + (i.due ? ' · due ' + e(i.due) : '')
+    const text = s === 'pending' ? (i.awaits ? 'Reply made by ' : i.status === 'Returned' ? 'Returned to ' : 'Pending with ') + name + (i.awaits ? ' · signed copy awaited' : '') + (i.due ? ' · due ' + e(i.due) : '')
       : s === 'issue' ? (isDone(i) ? 'To issue · approved' : 'To issue') + (by ? ' · issue by ' + e(by) : '')
       : s === 'done' ? (i.status === 'Unassigned' ? 'Done · taken back from ' + name : i.isNew ? 'Done · letter by ' + name : 'Done · action by ' + name)
       : i.status === 'Not my subject' ? 'To reassign · not the subject of ' + name
