@@ -353,7 +353,7 @@ function assignLetter(payload) {
     (pr !== LETTERS.DEFAULT_PRIORITY ? pr.toUpperCase() + ' - ' : '') + 'Action needed by ' + formatDay_(due) + ': ' + doc.title,
     'A letter has been assigned to you for action.\n\n' + letterSummary_(doc, r) +
     (String(payload.note || '').trim() ? '\nNote from ' + ctx.email + ': ' + clean_(payload.note, 1000) + '\n' : '') +
-    '\nSign in, press "To do" and then "Report ATR" to report the action taken and upload the letter(s) you wrote' +
+    '\nSign in, press "To do" and then "Reply" to report the action taken and upload the letter(s) you wrote' +
     (school ? '.' : ': your reply to the sender and/or letters to block or school officials.') +
     (fromUpload.attach && fromUpload.attach.length ? '\n\nThe letter is attached.' : ''), fromUpload.attach);
   markNotified_(r[LC['ID']], sent);
@@ -432,7 +432,7 @@ function getMyLetters_() {
     receiptProblems: DIARY.PROBLEMS,
     isClerk: isDiaryClerk_(me.email),
     looks: looks,
-    despatchClerks: clerks_().despatch,   // for "Email the Dispatch Clerk" in Report ATR
+    despatchClerks: clerks_().despatch,   // for "Email the Dispatch Clerk" in Reply
     diary: registers ? diaryRegisterForClient_() : [],
     despatchModes: DESPATCH.MODES,
     register: looks && !isDiaryClerk_(me.email) ? register.map(look) : register,

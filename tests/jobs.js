@@ -85,7 +85,7 @@ const TILE = '#firstPanel [data-first=';
 job('First screen: only the buttons for what a person may do', 'owner publisher uploader dpo head coord teacher staff letteronly', [], async (p, c, who) => {
   await p.waitForFunction(() => !/Counting/.test(document.querySelector('#firstPanel').innerText));
   const names = await p.locator('#firstPanel button:visible strong').allInnerTexts();
-  must(names.includes('Upload a document') === /owner|publisher|uploader|dpo|head/.test(who) && names.includes('Write new letter') && names.length >= 4, 'The buttons are: ' + names);
+  must(names.includes('Upload a document') === /owner|publisher|uploader|dpo|head/.test(who) && names.includes('Write new letter') && names.length >= 4 && names.includes('Reply to a letter') === (who !== 'uploader' && who !== 'staff'), 'The buttons are: ' + names);
   must(!(await p.locator('article.doc:visible').count()), 'The list shows as well.');
   const waits = await p.locator('#firstCount').isVisible() ? Number(await p.innerText('#firstCount')) : 0;
   must(waits === ({ owner: 2, coord: 2, teacher: 1, letteronly: 1 }[who] || waits), 'It counts ' + waits + ' letters.');
@@ -93,6 +93,30 @@ job('First screen: only the buttons for what a person may do', 'owner publisher 
     await p.setViewportSize({ width: width, height: 740 });
     must(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'It moves sideways at ' + width + ' points.');
   }
+});
+job('First screen: reply to a letter', 'owner dpo head coord teacher', ['submitLetterAction'], async (p, c, who) => {
+  await p.click(TILE + 'reply]');
+  await p.waitForSelector('#rpList .rp-row');
+  must(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'It moves sideways.');
+  if (/coord|teacher/.test(who)) must(!/Other letters/.test(await p.innerText('#rpList')) && /^Waiting for your reply/.test(await p.innerText('#rpList')), 'It offers letters that this person cannot reply to.');
+  await p.evaluate(() => history.back());
+  await p.waitForFunction(() => !document.querySelector('#ltDialog').open);
+  must(await p.isVisible('#firstPanel'), 'Back does not close the list of letters.');
+  await p.click(TILE + 'reply]');
+  if (who === 'owner') {
+    const before = await p.locator('.rp-row').count();
+    await p.fill('#rpFind', 'circular 19');
+    const found = await p.locator('.rp-row').allInnerTexts();
+    must(found.length > 0 && found.length < before && found.every(t => /circular/i.test(t) && /19/.test(t)), 'The search finds: ' + found);
+  }
+  const title = (await p.innerText('.rp-row strong >> nth=0')).replace(/^#\d+ /, '');
+  await p.click('.rp-row >> nth=0');
+  must((await p.innerText(WIN)).includes(title), 'Another letter opened.');
+  await press(p, 'Upload my own', WIN);
+  await fill(p, WIN);
+  await p.click('#ltActBtn');
+  await p.waitForFunction(() => !document.querySelector('#ltDialog').open);
+  must(await p.locator('.lt-msg.ok:visible').count(), 'Nothing says that it is sent.');
 });
 job('First screen: each button, and back', 'owner dpo coord staff', [], async (p, c, who) => {
   const back = async () => { await p.goBack(); await p.waitForSelector('#firstPanel:not([hidden])'); };
@@ -311,16 +335,16 @@ job('New letter, question by question, from a file', 'coord deo', ['createNewLet
   await p.locator('#nlBody .first-list button').first().click();
   await press(p, 'Send for review', WIN);
 });
-job('Report ATR with a letter', 'coord teacher letteronly', ['submitLetterAction'], async p => {
+job('Reply of a coordinator with a letter', 'coord teacher letteronly', ['submitLetterAction'], async p => {
   await press(p, /^To do/);
-  await press(p, 'Report ATR');
+  await press(p, /^Reply$/);
   await press(p, 'Upload my own', WIN);
   await fill(p, WIN);
   await press(p, 'Send for review', WIN);
 });
-job('Report ATR without a letter', 'coord teacher', ['submitLetterAction'], async p => {
+job('Reply of a coordinator without a letter', 'coord teacher', ['submitLetterAction'], async p => {
   await press(p, /^To do/);
-  await press(p, 'Report ATR');
+  await press(p, /^Reply$/);
   await press(p, 'No letter needed', WIN);
   await fill(p, WIN);
   await press(p, 'Send for review', WIN);
@@ -782,8 +806,26 @@ job('Registers and reports: the DPO looks', 'dpo', [], async (p, c) => {
     const now = await list.innerText();
     must(now.includes(text), 'No "' + text + '" under ' + chip);
     must(!/School private letter/.test(now), 'A letter of a school is shown under ' + chip);
-    must(!(await list.locator('button:visible', { hasText: /diary no|Record issue|final letter|Reassign|Reply|Report ATR|Close|Return/ }).count()), 'It is not for looking only: ' + chip);
+    must(!(await list.locator('button:visible', { hasText: /diary no|Record issue|final letter|Reassign|Reply|Close|Return/ }).count()), 'It is not for looking only: ' + chip);
   }
+});
+job('One Reply on a letter that is also with the person', 'principal dpo', ['submitLetterAction'], async (p, c, who) => {
+  const me = W.run('getPeople_').find(x => x.email === who + '@example.com');
+  W.as('owner@example.com', 'saveIntervention', ['Work of ' + who, me.name, me.designation, me.mobile, me.email, 'add']);
+  W.as('owner@example.com', 'assignLetter', [{ documentId: W.ids.long, coordinator: who === 'dpo' ? 'Dee Pee Oh' : 'Prin Cipal', dueDate: W.d(3), note: '' }]);
+  await p.reload();
+  await documents(p);
+  must(!/ATR/.test(await p.innerText('body')), 'It still says ATR.');
+  await press(p, /^To do/);
+  const one = p.locator('#ltList article', { hasText: 'UTILISATION' });
+  must(await one.locator('button', { hasText: /^Reply$/ }).count() === 1, 'Not one Reply in To do.');
+  await one.locator('button', { hasText: /^Reply$/ }).click();
+  await press(p, 'No letter needed', WIN);
+  await fill(p, WIN);
+  await p.click('#ltActBtn');
+  await p.waitForFunction(() => !document.querySelector('#ltDialog').open);
+  const mine = W.as(who + '@example.com', 'getMyLetters', []).items.filter(i => i.mine && /UTILISATION/.test(i.title));
+  must(mine.length === 1 && mine[0].status === 'Action taken', 'The reply did not go to the assigned letter: ' + mine.map(i => i.status));
 });
 job('Letter lists: each card shows its own letter only', 'owner', [], async p => {
   await press(p, /^Pending with staff/);

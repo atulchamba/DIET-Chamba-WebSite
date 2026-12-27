@@ -108,6 +108,7 @@ window.NoInternet = {
 // What the document lists show and offer for a letter (Manage documents, Staff area): who it is with,
 // Assign or Reassign, and Reply. open, html, shows, ownButtons, start, bar and withLetters are set below, once the page has loaded.
 window.LetterActions = {
+  waits: () => false,   // the letter waits for this person's own reply
   ownButtons: () => [], bar: () => {}, retry: () => {}, reload: () => {}, say: () => {}, withLetters: docs => docs, html: () => '', shows: () => () => true, empty: () => '',
   /**
    * Draws a list again and leaves every box ("View action history", "Enclosures") and every long
@@ -133,7 +134,7 @@ window.LetterActions = {
   // A letter still waiting for approval has none of these (user, 27 Dec 2026).
   buttons: (d, list) => d.waiting ? [] : (!(list || []).length ? [['assign', 'Assign']] : list.some(x => x.canReassign) ? [['reassign', 'Reassign']] : [])
     .concat([['reply', 'Reply']])
-    .map(([k, label]) => `<button type="button" class="btn secondary" data-letter="${k}" data-id="${esc(d.id)}" aria-label="${label}: ${esc(d.title)}">${label}</button>`)
+    .map(([k, label]) => `<button type="button" class="btn secondary" data-letter="${k}" data-id="${esc(d.id)}" aria-label="${label}: ${esc(d.title)}">${label}</button>`.replace('btn secondary', k === 'reply' && LetterActions.waits(d) ? 'btn' : 'btn secondary'))
 };
 
 // Runs once the page's own script (staffRun, esc) has loaded.
@@ -311,6 +312,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // The first screen says what waits; the count stands at Home in the menu too.
     FirstScreen.waiting(todo, late, review, toIssue);
+    FirstScreen.replies(mayReply());
     setMenuCount(document.querySelector('#tabs [data-home]'), pending, pending ? todo + ' to act on, ' + review + ' to review, ' + toIssue + ' to issue' : '');
 
     if (data.isManager) fillAssignForm();
@@ -376,6 +378,7 @@ document.addEventListener('DOMContentLoaded', function() {
     return d => !d.waiting && !d.cardHtml && !has.has(d.id);
   }
   LetterActions.shows = () => data && data.assign && view === 'free' ? freeTest() : () => true;
+  LetterActions.waits = d => !!data && (data.items || []).some(i => i.docId === d.id && i.mine && i.canAct && !i.isNew);
   LetterActions.empty = () => view === 'free' ? 'Every document here has been assigned.' : '';
 
   // The status of one document, one line for each person who has it: the person's own first.
@@ -390,7 +393,10 @@ document.addEventListener('DOMContentLoaded', function() {
   const letterButton = (what, label, id, title, look) =>
     `<button type="button" class="btn${look || ' secondary'}" data-lt="${what}" data-id="${e(id)}" aria-label="${e(label)}: ${e(title)}">${label}</button>`;
   const PRIMARY = ' ';
-  const workButtons = i => (i.canAct && i.mine ? [letterButton('act', i.isNew ? 'Send the corrected letter' : 'Report ATR', i.id, i.title, PRIMARY)] : [])
+  // Reporting the action is called Reply (user, 27 Dec 2026). Where the page has its own Reply, that one
+  // answers the person's item too (LetterActions.open), so there are never two.
+  const pageReplies = docId => { const f = LetterPage.find(docId); return !!f && !f.d.waiting; };
+  const workButtons = i => (i.canAct && i.mine && (i.isNew || !pageReplies(i.docId)) ? [letterButton('act', i.isNew ? 'Send the corrected letter' : 'Reply', i.id, i.title, PRIMARY)] : [])
     .concat(i.canAct && i.mine && !i.isNew ? [letterButton('problem', '⚠ Problem on receipt', i.id, i.title)] : [])
     .concat(i.canReview ? [letterButton('close', 'Close', i.id, i.title, PRIMARY), letterButton('return', 'Return with comment', i.id, i.title)] : []);
   const encloseButton = i => letterButton('enclose', '📎 Add enclosure', i.id, i.title, PRIMARY);
@@ -527,7 +533,7 @@ document.addEventListener('DOMContentLoaded', function() {
       // DIET's head may reassign every letter of the office; the page's own list says so.
       if (i.canReassign || list.some(x => x.id === i.id && x.canReassign)) acts.push(letterButton('remark', 'Reassign', i.id, i.title, i.canRemark ? PRIMARY : ''));
       else if (page && !page.d.waiting && !list.length) acts.push(letterButton('assign', 'Assign', i.id, i.title));
-      if (page && !page.d.waiting) acts.push(letterButton('reply', 'Reply', i.id, i.title));
+      if (page && !page.d.waiting) acts.push(letterButton('reply', 'Reply', i.id, i.title, i.canAct && i.mine && !i.isNew ? PRIMARY : ''));
     }
     if (!look && owes(i)) acts.unshift(encloseButton(i));
     const steps = i.history || [];
@@ -768,6 +774,57 @@ document.addEventListener('DOMContentLoaded', function() {
           reference: d.referenceNumber || '', dated: String(d.issueDateIso || '').split('-').reverse().join('-'), docUrl: d.viewUrl || '' }), done);
       }
   });
+
+  // "Reply to a letter" on the first screen (user, 27 Dec 2026): for those who have Reply on the documents,
+  // and those who are sent letters for action. First what waits for the person's own reply, then, for
+  // the first ones, every other letter that has Reply on its card.
+  const mayReply = () => !!data.assign || (data.items || []).some(i => i.mine && !i.isNew);
+  function replyList() {
+    const mine = sorted(lists().todo.filter(i => i.mine && i.canAct && !i.isNew));
+    const known = new Set(mine.map(i => i.docId));
+    counted().forEach(i => (i.history || []).forEach(st => (st.letters || []).forEach(l => known.add(l.id))));   // written in action on another
+    const when = d => Date.parse(d.uploadedAtIso || d.issueDateIso || '') || 0;
+    const rest = data.assign ? LetterPage.docs().filter(d => !d.waiting && !known.has(d.id)).sort((a, b) => when(b) - when(a)) : [];
+    return mine.map(i => ({ item: i.id, doc: i.docId, waits: true, title: i.title, serial: i.serial, ref: i.reference, from: i.sender, line: statusLine(i) }))
+      .concat(rest.map(d => ({ doc: d.id, title: d.title, serial: d.serial, ref: d.referenceNumber, from: d.sender, line: LetterActions.html(d) })));
+  }
+  function replyDialog() {
+    const all = replyList();
+    const cancel = '<button class="btn secondary" type="button" data-lt="cancel">Cancel</button>';
+    if (!all.length) {
+      openDialog(`<h2>Reply to a letter</h2><p>There is no letter for you to reply to now.</p><div class="lt-acts">${cancel}</div>`);
+      return;
+    }
+    openDialog(`<h2 id="rpTitle" tabindex="-1">Which letter do you want to reply to?</h2>
+      ${all.length > 5 ? '<input type="search" id="rpFind" class="rp-find" placeholder="Number, title or sender" aria-label="Search letters by number, title, reference or sender" autocomplete="off" enterkeyhint="search">' : ''}
+      <div id="rpList"></div><div class="lt-acts">${cancel}</div>`);
+    let room = 20;
+    const row = x => `<button type="button" class="rp-row" data-lt="replyto" data-id="${e(x.item || '')}" data-doc="${e(x.doc)}">
+      <strong>${x.serial ? '#' + e(x.serial) + ' ' : ''}${e(x.title)}</strong>${x.from || x.ref ? `<small>${[x.from && 'From ' + e(x.from), x.ref && 'Ref. ' + e(x.ref)].filter(Boolean).join(' · ')}</small>` : ''}${x.line}</button>`;
+    const draw = () => {
+      const words = $('rpFind') ? $('rpFind').value.toLowerCase().split(/\s+/).filter(Boolean) : [];
+      const found = all.filter(x => { const text = ['#' + (x.serial || ''), x.title, x.ref, x.from].join(' ').toLowerCase(); return words.every(w => text.includes(w)); });
+      const some = found.slice(0, room);
+      const part = (waits, name) => { const of = some.filter(x => !!x.waits === waits); return of.length ? `<h3>${name}</h3>${of.map(row).join('')}` : ''; };
+      $('rpList').innerHTML = part(true, 'Waiting for your reply') + part(false, 'Other letters, latest first') +
+        (found.length ? '' : '<p class="lt-empty">No letter matches.</p>') +
+        (found.length > room ? `<button type="button" class="btn secondary rp-more" id="rpMore">Show more (${found.length - room})</button>` : '');
+    };
+    if ($('rpFind')) $('rpFind').addEventListener('input', () => { room = 20; draw(); });
+    $('rpList').addEventListener('click', ev => { if (ev.target.closest('#rpMore')) { room += 20; draw(); } });
+    draw();
+    $('rpTitle').focus();   // not the search box, which would bring up the phone's keyboard
+  }
+  // The chosen letter opens its usual reply form, over Documents and letters, where the answer is told.
+  function replyTo(itemId, docId) {
+    document.querySelector('#tabs [data-docs]').click();
+    const i = itemId && byId(itemId);
+    msg('');
+    if (pageReplies(docId)) { const f = LetterPage.find(docId); LetterActions.open('reply', f.d, f.list); }
+    else if (i) actDialog(i);
+    else closeDialog();
+    $('ltDialog').scrollTop = 0;
+  }
 
   function issueDialog(i, docId) {
     const d = ((i && i.despatch) || []).concat(data.register || []).find(x => x.docId === docId);
@@ -1087,7 +1144,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
   function actDialog(i, done) {
     const ways = (data.canUseAi && !i.isSchool ? ['ai'] : []).concat(['upload', 'none']);
-    openDialog(`<h2>${i.isReply ? 'Reply to this letter' : i.isNew ? "Send the corrected letter" : "Report ATR (action taken report)"}</h2>
+    openDialog(`<h2>${i.isNew ? 'Send the corrected letter' : 'Reply to this letter'}</h2>
       <p class="lt-meta">${e(i.title)}${i.due ? ' · due ' + e(i.due) : ''}</p>
       ${i.unassigns ? `<p class="lt-box">This letter is with <strong>${e(i.unassigns)}</strong>. When you send your reply it is unassigned from them, and they are told by email.</p>` : ''}
       ${i.staysWith ? `<p class="lt-box">This letter stays with <strong>${e(i.staysWith)}</strong>${isSchoolHead() ? '' : ': the action is already reported and waits for review, or someone else assigned it'}.</p>` : ''}
@@ -2197,6 +2254,7 @@ The Principal, GSSS Tissa"></textarea></label>
   window.openNewLetter = function() {
     whenLoaded(newLetterSteps);
   };
+  window.openReply = () => whenLoaded(replyDialog);
 
   document.addEventListener('click', ev => {
     const nl = ev.target.closest('[data-newletter]');
@@ -2209,6 +2267,7 @@ The Principal, GSSS Tissa"></textarea></label>
     if (!b) return;
     if (b.dataset.lt === 'cancel') { if (halfWritten()) askToClose(); else closeDialog(); return; }
     if (b.dataset.lt === 'newform' || b.dataset.lt === 'newsteps') { if (halfWritten()) askToClose(); else if (b.dataset.lt === 'newform') newLetterForm(); else newLetterSteps(); return; }
+    if (b.dataset.lt === 'replyto') { replyTo(b.dataset.id, b.dataset.doc); return; }
     if (b.dataset.lt === 'addstaff') { closeDialog(); addStaff()(); return; }
     if (b.dataset.lt === 'issue-reg') { msg(''); issueDialog(null, b.dataset.doc); return; }
     if (b.dataset.lt === 'final') { msg(''); finalDialog(b.dataset.doc); return; }
