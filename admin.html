@@ -505,9 +505,15 @@ td.cellname{font-weight:550;color:var(--n-900)}
    emails anywhere (never letter by letter in a narrow column: below 900 px they become cards) */
 table.stack td,table.stack th{white-space:normal}
 table.stack td[data-label="Email"] div{overflow-wrap:anywhere}
+/* Long words in subjects and names break, so that the registers fit beside the menu. */
+table.stack td:is([data-label="Letter"],[data-label="From"],[data-label="Marked to"]){overflow-wrap:anywhere}
 table.stack td .tag{display:flex;width:max-content}
 td.cellactions{white-space:nowrap}
 td.cellactions .rowactions{flex-wrap:wrap}
+/* DEO directory: the email under the name, block and UDISE under the school, so that it fits beside the menu */
+#dRows td{white-space:normal}
+#dRows .diremail{min-width:150px;font-weight:400;color:var(--n-600);overflow-wrap:anywhere}
+#dRows [data-label="Access"]{overflow-wrap:anywhere;min-width:130px}
 table.stack td select{min-width:0;max-width:100%}
 table.stack td .wrapnote{white-space:normal;margin:2px 0 0}
 td .tag{margin:4px 4px 0 0}
