@@ -285,18 +285,24 @@ job('New letter: the Principal approves what is in their name', 'coord', ['creat
   must(!W.as('dpo@example.com', 'getMyLetters', []).items.some(x => x.docId === sent.id && x.canReview), 'It waits for the DPO too.');
   W.as('principal@example.com', 'reviewLetterAction', [item.id, 'close', '', '']);
 });
-job('New letter: from me, approved by the Principal', 'coord', ['createNewLetter'], async p => {
-  await writtenFrom(p, 'From me (Co Ordinator, ');
+job('New letter: from me, on plain paper', 'coord', ['createNewLetter'], async p => {
+  await writtenFrom(p, 'From me (Co Ordinator, Lecturer');
+  must(!(await p.locator('[data-of=aiRef]').count()), 'It asks for a despatch number.');
   must(await p.inputValue('[data-of=aiSignName]') === 'Co Ordinator', 'The person is not the signing officer.');
-  must(/goes to Prin Cipal, Officiating Principal/.test(await p.innerText('#nlGoesTo')), 'It does not go to the Principal.');
   await press(p, 'Send for review', WIN);
   await p.waitForFunction(() => !document.querySelector('#ltDialog').open);
   const sent = Object.values(W.run('documentsById_')).pop();
   const words = W.run('letterSourceFor_', [sent.id]).p;
   must(words.signerName === 'Co Ordinator' && /faithfully,\s+Lecturer[^\n]*\nDistrict Institute/.test(words.signature), 'The signature is not theirs: ' + words.signature);
-  must(W.as('principal@example.com', 'getMyLetters', []).items.some(x => x.docId === sent.id && x.canReview), 'It does not wait for the Principal.');
-  const has = who => !!W.as(who, 'getMyLetters', []).aiMe;
-  must(!has('principal@example.com') && !has('dpo@example.com') && !has('head@example.com') && !has('teacher@example.com') && !has('deo@example.com'), 'It is offered to the wrong people.');
+  const o = W.run('letterLayout_', [words]).o;
+  const paper = W.run('letterDocxParts_', [o, { line: 1, gap: 6 }, '']).find(x => x.name === 'word/document.xml').text;
+  must(!/O\/o the|No\.|EDN-/.test(paper) && /Date:/.test(paper) && /\(Co Ordinator\)/.test(paper), 'The paper has a letterhead or a number.');
+  must(!sent.referenceNumber, 'The document has a number: ' + sent.referenceNumber);
+  const item = W.as('principal@example.com', 'getMyLetters', []).items.find(x => x.docId === sent.id);
+  W.as('principal@example.com', 'reviewLetterAction', [item.id, 'close', '', '']);
+  must(!W.run('despatchByDoc_')[sent.id], 'It is in the despatch register.');
+  const mine = who => (W.as(who, 'getMyLetters', []).aiMe || {}).signature || '';
+  must(/faithfully/.test(mine('teacher@example.com')) && !/District Institute/.test(mine('teacher@example.com')), 'A teacher signs for DIET: ' + mine('teacher@example.com'));
 });
 job('New letter: written by the Principal, approved by them', 'principal', ['createNewLetter', 'reviewLetterAction'], async p => {
   await writtenFrom(p, 'Principal, DIET');

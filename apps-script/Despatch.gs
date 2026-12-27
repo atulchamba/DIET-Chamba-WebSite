@@ -99,7 +99,7 @@ function approvedLetterIds_(r) {
  */
 function allotDespatchNumbers_(r, approver, ids) {
   if (isSchoolItem_(r)) return [];   // a school's letters are not issued by the DIET office
-  ids = ids || approvedLetterIds_(r);
+  ids = (ids || approvedLetterIds_(r)).filter(function(id) { return !isOwnLetter_(id); });   // "From me": no number
   if (!ids.length) return [];
   const docs = documentsById_();
   const tz = Session.getScriptTimeZone();

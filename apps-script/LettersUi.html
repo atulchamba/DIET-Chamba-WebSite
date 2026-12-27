@@ -1644,7 +1644,7 @@ The Principal, GSSS Tissa"></textarea></label>
         if (!p.isConnected) return;
         $('aiDraftBtn').disabled = false; aiMsg(errText(err), false);
         if (opts.onBusy) opts.onBusy(false);
-      }).draftLetterWithAi({ itemId: i.id, kind: $('aiKind').value, points: $('aiPoints').value, to: to,
+      }).draftLetterWithAi({ itemId: i.id, kind: $('aiKind').value, sender: $('aiSender').value, points: $('aiPoints').value, to: to,
           language: $('aiLang').value, replyBy: $('aiByField').hidden ? '' : $('aiBy').value, copyTo: copyTo(), enclose: $('aiEnclose').checked && !fresh,
           enclosures: enclosureLines().join('\n') });
     };
@@ -1850,9 +1850,12 @@ The Principal, GSSS Tissa"></textarea></label>
     const linkBox = $('ltLinkText').closest('.lt-full');
     const prefix = () => (letterSenders().find(x => x.name === $('aiSender').value) || {}).prefix || '';
 
+    const plain = () => !!(letterSenders().find(x => x.name === $('aiSender').value) || {}).plain;   // “From me”: no letterhead, no number
+
     const postHolder = name => {
       const some = (letterSenders().find(x => x.name === name) || {}).people || [];
-      return some.length === 1 ? some[0].name + ' approves the letter' : '';
+      return (letterSenders().find(x => x.name === name) || {}).plain ? 'Plain paper: no letterhead, no number'
+        : some.length === 1 ? some[0].name + ' approves the letter' : '';
     };
 
     const QUESTIONS = {
@@ -1886,7 +1889,9 @@ The Principal, GSSS Tissa"></textarea></label>
         answers(Array.from($('aiSender').options).map(x => ({ icon: '🖋️', name: x.value, hint: postHolder(x.value), tag: !given.from && last === x.value ? 'Last time' : '',
           on: (given.from ? $('aiSender').value : last) === x.value,
           tap: () => {
+            const was = plain();
             $('aiSender').value = x.value;
+            if (changing && plain() !== was) stale = true;   // written as “I”, or for the office
             $('aiSender').dispatchEvent(new Event('change', { bubbles: true }));
             given.from = true;
             try { localStorage.setItem(LAST_FROM, x.value); } catch (err) {}
@@ -1935,9 +1940,9 @@ The Principal, GSSS Tissa"></textarea></label>
         const words = $('aiPoints').value.trim();
         ask('Check the letter');
         // In the order of the printed letter: number, date and priority on top, the signature below.
-        body.insertAdjacentHTML('beforeend', '<div class="ls-answers">' + [['from', 'From', $('aiSender').value], ['kind', 'Kind', $('aiKind').value],
-          ['aiRef', 'Despatch no.', 'maxlength="100" placeholder="Given at issue"', prefix()], ['aiDated', 'Date', 'type="date"'], ['aiPrio', 'Priority'], ['to', 'To', o.ai().whoText()]]
-          .concat($('aiKind').value === REQUEST ? [['by', 'Needed by', dayName($('aiBy').value) || 'No fixed date']] : [],
+        body.insertAdjacentHTML('beforeend', '<div class="ls-answers">' + [['from', 'From', $('aiSender').value], ['kind', 'Kind', $('aiKind').value]].concat(plain() ? [] : [
+          ['aiRef', 'Despatch no.', 'maxlength="100" placeholder="Given at issue"', prefix()]], [['aiDated', 'Date', 'type="date"'], ['aiPrio', 'Priority'], ['to', 'To', o.ai().whoText()]],
+            $('aiKind').value === REQUEST ? [['by', 'Needed by', dayName($('aiBy').value) || 'No fixed date']] : [],
             [['say', 'Your words', words.length > 60 ? words.slice(0, 58) + '…' : words], ['aiSignName', 'Signing officer', 'maxlength="100" placeholder="Not printed"'],
               ['aiSignPhone', 'Phone', 'maxlength="60" inputmode="tel" placeholder="Not printed"'], ['copy', 'Copy to', o.ai().copyText() || 'None']])
           .map(a => !/^ai/.test(a[0]) ? `<div><span>${a[1]}</span><strong>${e(a[2])}</strong><button type="button" data-change="${a[0]}" aria-label="Change: ${a[1]}">Change</button></div>`

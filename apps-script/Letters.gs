@@ -1200,7 +1200,8 @@ function draftLetterWithAi(payload) {
   const r = fresh ? null : openItemFor_(me, payload.itemId).r;
   const doc = fresh ? {} : documentsById_()[String(r[LC['Document ID']])] || {};
   const name = fresh ? (peopleNames_()[me.email] || me.email) : String(r[LC['Assignee Name']] || me.email);
-  const person = findCoordinator_(name) || {};
+  const own = fresh && OWN_LETTER.test(String(payload.sender)) ? ownSender_(me.email) : null;   // in their own name
+  const person = own || findCoordinator_(name) || {};
   const tz = Session.getScriptTimeZone();
 
   const task = fresh ? {
@@ -1220,6 +1221,7 @@ function draftLetterWithAi(payload) {
     'Write ' + task,
     'Write it in ' + (hindi ? 'formal Hindi (Devanagari), as used in Himachal Pradesh government offices' : 'formal Indian government English') + '.',
     'Use the coordinator\'s points below as the content. Do not add facts, figures, dates or names that are not in the points' + (fresh ? '.' : ' or the original letter.'),
+    own ? 'The letter is from the person named under "Coordinator" in their own name ("I"), on plain paper, not from the office.' : '',
     fresh ? 'This is a new letter, not a reply: there is no original letter.' : 'Refer to the original letter by its reference number and date where known.',
     'Use correct grammar, spelling and punctuation, and the usual wording of official letters (HP Office Manual 2011, 11.4): clear, concise, courteous, simple sentences, no colloquial words.',
     'If there are more than two paragraphs after the salutation, number them (1., 2., 3.).',
@@ -1239,7 +1241,7 @@ function draftLetterWithAi(payload) {
       subject: doc.title || '', referenceNumber: doc.referenceNumber || '', dated: doc.issueDate || '',
       from: doc.sender || '', to: doc.addressedTo || '', summary: doc.description || ''
     }),
-    'Coordinator: ' + JSON.stringify({ name: name, designation: person.designation || 'Lecturer' }),
+    'Coordinator: ' + JSON.stringify({ name: name, designation: person.designation || (own ? '' : 'Lecturer') }),
     'Recipients: ' + to,
     copyTo ? 'Copy to: ' + copyTo : '',
     'Coordinator\'s points (in their own words, may be Hindi or English):',
@@ -1348,7 +1350,8 @@ function letterLayout_(payload) {
   const copies = clean_(payload.copyTo, 4000).split(/\r?\n/).map(function(x) { return x.trim(); }).filter(Boolean);
   const ref = clean_(payload.referenceNumber, 100);
   if (!to || !subject || !body) throw new Error('The letter needs the address, a subject and the text.');
-  const sender = LETTERS.SENDERS.find(function(x) { return x.name === String(payload.sender); }) || LETTERS.SENDERS[0];
+  const own = OWN_LETTER.test(String(payload.sender));
+  const sender = own ? { plain: true, signature: '' } : LETTERS.SENDERS.find(function(x) { return x.name === String(payload.sender); }) || LETTERS.SENDERS[0];
   const hindi = String(payload.language) === 'Hindi';
   const tz = Session.getScriptTimeZone();
   const dated = /^\d{4}-\d{2}-\d{2}$/.test(String(payload.dated || '')) ? new Date(payload.dated + 'T12:00:00') : new Date();
@@ -1358,7 +1361,7 @@ function letterLayout_(payload) {
   const earlier = clean_(payload.earlier, 1500).split(/\r?\n/).map(function(x) { return x.trim(); }).filter(Boolean);
   const o = { to: to, subject: subject, body: body, copies: copies, copyPlain: String(payload.copyPlain || '') === '1', enclosures: enclosures,
     signature: signerBlock_(signature || sender.signature, clean_(payload.signerName, 100), clean_(payload.signerPhone, 60)),
-    number: sender.prefix + (ref || '__________'), day: day, hindi: hindi, sender: sender,
+    number: own ? '' : sender.prefix + (ref || '__________'), day: day, hindi: hindi, sender: sender,
     priority: priority === LETTERS.DEFAULT_PRIORITY ? '' : priority,
     refLine: clean_(payload.refLine, 400), earlier: earlier };
   return { o: o, name: name, to: to };
@@ -1538,7 +1541,7 @@ function endWith_(line, mark) {
 
 /** The letter as a Word (.docx) file: A4, narrow margins, spacing as in fit. */
 function letterDocx_(o, fit) {
-  const parts = letterDocxParts_(o, fit, letterheadData_(o.sender));
+  const parts = letterDocxParts_(o, fit, o.sender.plain ? '' : letterheadData_(o.sender));
   return Utilities.zip(parts.map(function(x) {
     return x.base64
       ? Utilities.newBlob(Utilities.base64Decode(x.base64), 'image/png', x.name)
@@ -1624,11 +1627,12 @@ function letterDocxParts_(o, fit, logo) {
       '<pic:blipFill><a:blip r:embed="rIdLogo"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>' +
       '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + cx + '" cy="' + cy + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>' +
       '</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>');
-  } else {
+  } else if (!sender.plain) {
     out.push(para(run('O/o the ' + sender.name, { b: 1 }), { jc: 'center' }));
     out.push(para(run('DIET Chamba at Saru, District Chamba (H.P.)'), { jc: 'center' }));
   }
-  out.push(numberLine('No.', 40));
+  if (sender.plain) out.push(para(run('Date:\u00A0' + o.day, { b: 1, arial: 1 }), { before: 40, jc: 'right', line: 240 }));
+  else out.push(numberLine('No.', 40));
   // Priority mark at the top right, underlined (Office Manual 11.4 (xv)).
   if (o.priority) out.push(para(run(o.priority.toUpperCase(), { b: 1, u: 1, arial: 1 }), { before: gap + 60, jc: 'right', keepNext: true }));
   out.push(para(run(o.hindi ? 'सेवा में,' : 'To,'), { before: gap + 80 }));
@@ -1691,9 +1695,9 @@ function letterDocxParts_(o, fit, logo) {
   }
   if (o.copies.length) {
     // A paragraph with the date at a right tab (not a table), so it stays on the page with the copy list.
-    out.push(para(run('Endst. No. ' + breakRef_(o.number) + '\t' + 'Date:\u00A0' + o.day, { b: 1, arial: 1, color: color }),
+    if (!sender.plain) out.push(para(run('Endst. No. ' + breakRef_(o.number) + '\t' + 'Date:\u00A0' + o.day, { b: 1, arial: 1, color: color }),
       { before: gap + 280, line: 240, keepNext: true, keepLines: true, tabs: '<w:tab w:val="right" w:pos="' + textW + '"/>' }));
-    out.push(para(run('Copy forwarded for information to:'), { before: gap + 40, keepNext: true }));
+    out.push(para(run('Copy forwarded for information to:'), { before: gap + (sender.plain ? 280 : 40), keepNext: true }));
     o.copies.forEach(function(c, n) {
       // Always "for n/a please" (user, 25 Dec 2026), also in letters drafted earlier with the full words.
       const line = c.replace(/\bfor\s+necessary\s+action(\s+please)?\b/i, 'for n/a please');
@@ -1941,19 +1945,27 @@ function signatories_(post) {
 }
 
 /**
- * "From me" in Write new letter (user, 27 Dec 2026): the person signs with their own name and
- * designation from Staff, on DIET's letterhead (letterLayout_ uses it for a name that is no post),
- * and the Principal approves. null for people outside the DIET office, for whom Staff has no name,
- * and for the Principal and the DPO, whose own letters are the two posts.
+ * "From me" in Write new letter (user, 27 Dec 2026): the person's own letter, signed with their name
+ * and designation from Staff, on plain paper: no letterhead, no number, not in the despatch register.
+ * null when Staff has no name for them.
  */
+const OWN_LETTER = /^From me \(/;
 function ownSender_(email) {
-  const p = officePeople_().byEmail[email];
-  const posts = LETTERS.SENDERS.some(function(x) { return signatories_(x.post).some(function(s) { return s.email === email; }); });
-  if (!p || p.office !== OFFICE.DIET || p.name === p.email || posts) return null;
+  const p = getPeople_().find(function(x) { return x.email === email; });
   const clean = function(x) { return String(x || '').replace(/\s+/g, ' ').trim(); };
-  const name = clean(p.name), designation = clean(p.designation), diet = LETTERS.SENDERS[0];
-  return { name: 'From me (' + name + (designation ? ', ' + designation : '') + ')', officer: name, prefix: diet.prefix,
-    signature: diet.signature.replace('\nPrincipal\n', '\n' + (designation ? designation + '\n' : '')), people: signatories_(diet.post) };
+  const name = clean(p && p.name), designation = clean(p && p.designation);
+  if (!name) return null;
+  const office = officeKeyOf_(p);
+  const place = office === OFFICE.DIET ? 'District Institute of Education and Training,\nChamba at Saru, District Chamba,\nHimachal Pradesh.'
+    : clean(p.school) || (office ? officeName_(office) : '');
+  return { name: 'From me (' + name + (designation ? ', ' + designation : '') + ')', officer: name, designation: designation, plain: true, prefix: '',
+    signature: ['Yours faithfully,\n\n\n', designation, place].filter(function(x, n) { return !n || x; }).join('\n'), people: signatories_(LETTERS.SENDERS[0].post) };
+}
+
+/** True for a letter made here on plain paper, in the writer's own name. */
+function isOwnLetter_(docId) {
+  const src = letterSourceIds_()[String(docId)] && letterSourceFor_(docId);
+  return !!(src && src.p && OWN_LETTER.test(String(src.p.sender)));
 }
 
 /**
