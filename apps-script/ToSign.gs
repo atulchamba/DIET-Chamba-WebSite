@@ -1,0 +1,262 @@
+/**
+ * DIET Chamba WebSite - letters that wait for their signed copy (user, 27 Dec 2026).
+ *
+ * A letter made here question by question is printed or downloaded and signed on paper; nobody
+ * approves it on the website. The first Print or Download records it: number in the list, subject,
+ * recipients, date, writer, attachments, and a line in the despatch register. The PDF itself is NOT
+ * kept, so nobody can open the unsigned letter later, neither here nor in Google Drive: the
+ * document's file is a page that says so. The writer then finds in To do:
+ *   "Edit letter": the letter with all its answers, for the writer only (getUnsignedLetter). Printed
+ *     again, it takes the place of the one before in the same record.
+ *   "Upload signed letter": the signed copy and its despatch number, given together. Only then is
+ *     there a letter to open, and the words kept for "Edit letter" are deleted.
+ *
+ * saveUnsigned_ and uploadSignedLetter are for a new letter and for a reply alike; they know nothing
+ * of "Letter Actions".
+ */
+const TO_SIGN = {
+  SHEET: 'Letters To Sign',
+  // Key: the same letter printed again after a change updates its record instead of making a second one.
+  HEADERS: ['Document ID', 'Writer', 'Recorded At', 'Key', 'Number Prefix', 'Typed Number', 'Signed At', 'Signed By', 'Answers'],
+  MAX: 45000   // characters that fit in one cell
+};
+const TS = {};
+TO_SIGN.HEADERS.forEach(function(h, i) { TS[h] = i; });
+
+/** The letters whose signed copy is not here yet: { docId: { row, writer, key, prefix, number, own } }. own: no number. */
+function unsignedLetters_() {
+  let rows = snapRows_(TO_SIGN.SHEET, TO_SIGN.HEADERS.length);
+  if (!rows) {
+    const sh = db_().getSheetByName(TO_SIGN.SHEET);   // made with the first letter
+    rows = sh && sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, TO_SIGN.HEADERS.length).getValues() : [];
+  }
+  const out = {};
+  rows.forEach(function(r, i) {
+    if (!r[TS['Document ID']] || r[TS['Signed At']]) return;
+    out[String(r[TS['Document ID']])] = { row: i + 2, writer: normaliseEmail_(r[TS['Writer']]), key: String(r[TS['Key']] || ''),
+      prefix: String(r[TS['Number Prefix']] || ''), number: String(r[TS['Typed Number']] || ''), own: !r[TS['Number Prefix']] };
+  });
+  return out;
+}
+
+const UNSIGNED_TEXT = 'This letter cannot be opened: its signed copy has not been uploaded yet.';
+
+/**
+ * Records a letter that was made here (makeLetterPdf), without the letter itself.
+ * payload: { source, sourceSig (from makeLetterPdf: they prove what the letter says, so the PDF is not
+ *   sent), key (one for each letter being written), addressedTo, category, linkedIds,
+ *   answers (text: what the page needs to open the letter again; only its writer gets it back),
+ *   enclosures: [{ id, title }] of its enclosures that stay }.
+ * itemId: the "Letter Actions" item it answers, for the despatch register; '' for a new letter.
+ * Returns { id, again (true: it was recorded before and is changed now), own }.
+ */
+function saveUnsigned_(me, payload, itemId) {
+  const source = String(payload.source || '');
+  if (!source || source.length > LETTER_SOURCES.MAX || String(payload.sourceSig || '') !== letterSourceSig_(source)) {
+    throw new Error('The letter could not be recorded: make its PDF again.');
+  }
+  const p = JSON.parse(source).p;
+  const own = OWN_LETTER.test(String(p.sender));
+  if (own && p.sender !== (ownSender_(me.email) || {}).name) throw new Error('A letter “From me” can only be recorded by the person who wrote it.');
+  const prefix = own ? '' : (LETTERS.SENDERS.find(function(x) { return x.name === p.sender; }) || LETTERS.SENDERS[0]).prefix;
+  const key = clean_(payload.key, 60);
+  if (!key) throw new Error('The letter could not be recorded. Reload the page.');
+  const answers = String(payload.answers || '');
+  if (answers.length > TO_SIGN.MAX) throw new Error('This letter is too long to be kept for editing.');
+  const linkedIds = checkLinkedIds_(me, payload.linkedIds);
+  const who = peopleNames_()[me.email] || me.email;
+  const number = clean_(p.referenceNumber, 100);
+  const d = {
+    title: clean_(p.subject, 400) || p.kind, sender: who, addressedTo: clean_(payload.addressedTo, 300),
+    description: p.kind + ', written by ' + who + (linkedIds.length ? '. Attached: ' + linkedList_(linkedIds) : ''),
+    category: getCategories_().find(function(c) { return c === String(payload.category || ''); }) || miscellaneousCategory_(),
+    referenceNumber: own || !number ? '' : letterNumber_(prefix, number),
+    issueDate: /^\d{4}-\d{2}-\d{2}$/.test(p.dated) ? new Date(p.dated + 'T12:00:00') : new Date(),
+    priority: letterPriority_(p.priority)
+  };
+
+  const waiting = unsignedLetters_();
+  let id = Object.keys(waiting).find(function(k) { return waiting[k].key === key && waiting[k].writer === me.email; });
+  const again = !!id;
+  if (!again) {
+    // Shown to its writer only, and like every document to their Office Head and DIET's role holders.
+    const saved = saveLetterFile_({ data: Utilities.base64Encode(unsignedPage_().getBytes()), fileName: 'letter.pdf', mimeType: 'application/pdf' },
+      Object.assign({ actor: me.email, status: 'Published', audience: [OFFICE.OWN], officeTo: me.email }, d));
+    id = saved.id;
+    withScriptLock_(function() {
+      appendTextRow_(ensureSheet_(db_(), TO_SIGN.SHEET, TO_SIGN.HEADERS), [id, me.email, new Date(), key, prefix, own ? '' : number, '', '', answers]);
+    });
+    try { assignSerials_(db_().getSheetByName(APP.SHEET)); } catch (e) { console.warn('Serial not saved yet: ' + e.message); }
+  } else {
+    withScriptLock_(function() {
+      const found = documentRow_(id);
+      if (!found) throw new Error('That document no longer exists.');
+      const set = documentCellSetter_(found);
+      set(2, d.title); set(3, d.category); set(4, d.referenceNumber); set(5, d.issueDate); set(6, d.description); set(19, d.addressedTo);
+      const sh = db_().getSheetByName(TO_SIGN.SHEET);
+      sh.getRange(waiting[id].row, TS['Number Prefix'] + 1, 1, 2).setNumberFormat('@').setValues([[prefix, own ? '' : number]]);
+      sh.getRange(waiting[id].row, TS['Answers'] + 1).setNumberFormat('@').setValue(answers);
+    });
+    const keep = {};
+    (Array.isArray(payload.enclosures) ? payload.enclosures : []).forEach(function(x) { keep[String(x.id)] = clean_(x.title, 300); });
+    const docs = documentsById_();
+    Object.keys(docs).filter(function(k) { return docs[k].enclosureOf === id && normaliseEmail_(docs[k].uploadedBy) === me.email; }).forEach(function(k) {
+      if (!Object.prototype.hasOwnProperty.call(keep, k)) deleteDocument(k);   // taken away since
+      else if (keep[k] && keep[k] !== docs[k].title) withScriptLock_(function() { const f = documentRow_(k); if (f) documentCellSetter_(f)(2, keep[k]); });
+    });
+  }
+  withScriptLock_(function() { registerUnsigned_(id, d, prefix, String(itemId || '')); });
+  audit_(me.email, again ? 'LETTER_TO_SIGN_CHANGED' : 'LETTER_TO_SIGN', id, d.title);
+  return { id: id, again: again, own: own };
+}
+
+/** The page that stands in for the unsigned letter, in case anybody finds its file. */
+function unsignedPage_() {
+  return Utilities.newBlob('<html><body style="font-family:Arial;font-size:16pt"><p>The signed copy of this letter has not been uploaded yet.</p>' +
+    '<p>The person who wrote it can upload it on the website: To do, “Upload signed letter”.</p></body></html>', 'text/html', 'letter.html').getAs('application/pdf');
+}
+
+/** The letter number: the office's prefix and the despatch number, unless the whole number was typed. */
+function letterNumber_(prefix, no) {
+  return no.toUpperCase().indexOf(prefix.toUpperCase()) === 0 ? no : prefix + no;
+}
+
+/** Its line in the despatch register, without a number: added, changed, or taken out for a letter "From me". Holding the lock. */
+function registerUnsigned_(id, d, prefix, itemId) {
+  DESPATCH_BY_DOC_ = null;
+  const entry = despatchByDoc_()[id];
+  if (!prefix) {
+    if (entry) despatchSheet_().deleteRow(entry.row);
+    DESPATCH_BY_DOC_ = null;
+    return;
+  }
+  const now = new Date();
+  const r = entry ? entry.r : DESPATCH.HEADERS.map(function() { return ''; });
+  if (!entry) {
+    r[DC['Document ID']] = id;
+    r[DC['Allotted At']] = now;
+    r[DC['Year']] = Utilities.formatDate(now, Session.getScriptTimeZone(), 'yyyy');
+    r[DC['Item ID']] = itemId;
+    r[DC['Serial No.']] = String((documentsById_()[id] || {}).serial || '');
+  }
+  r[DC['Office']] = prefix.replace(/-+$/, '');
+  r[DC['Subject']] = clean_(d.title, 300);
+  r[DC['Addressed To']] = d.addressedTo;
+  r[DC['Reference No.']] = d.referenceNumber;
+  r[DC['Priority']] = d.priority;
+  r[DC['Issue By']] = issueByDate_(d.priority, toDate_(r[DC['Allotted At']]) || now);
+  if (entry) writeDespatchRow_(entry); else appendTextRow_(despatchSheet_(), r);
+  DESPATCH_BY_DOC_ = null;
+}
+
+/** A new letter was printed or downloaded: see saveUnsigned_. Its enclosure files follow with addEnclosure. */
+function recordNewLetter(payload) {
+  const saved = saveUnsigned_(letterUser_(), payload || {}, '');
+  return { docId: saved.id, message: 'Recorded. When the letter is signed, open To do and press “Upload signed letter”.' };
+}
+
+/** "Edit letter": what the page needs to open an unsigned letter again. For its writer only, Administrators not included. */
+function getUnsignedLetter(documentId) {
+  const me = letterUser_();
+  const id = String(documentId || '');
+  const letter = unsignedLetters_()[id];
+  if (!letter) throw new Error('The signed copy of this letter is already here, so it cannot be edited. Reload the page.');
+  if (letter.writer !== me.email) throw new Error('Only the person who wrote this letter can edit it.');
+  const answers = String(db_().getSheetByName(TO_SIGN.SHEET).getRange(letter.row, TS['Answers'] + 1).getValue() || '');
+  if (!answers) throw new Error('The words of this letter are not here any more. Please write it again.');
+  const docs = documentsById_();
+  return { docId: id, key: letter.key, answers: answers, enclosures: Object.keys(docs).filter(function(k) { return docs[k].enclosureOf === id; })
+    .map(function(k) { return { id: k, title: docs[k].title, name: docs[k].fileName }; }) };
+}
+
+/**
+ * "Upload signed letter": the signed copy and its despatch number, together.
+ * payload: { documentId, file: { data, fileName, mimeType }, despatchNo and issuedOn 'yyyy-mm-dd' (not for a letter "From me") }.
+ * For the person who wrote it, the diary and despatch coordinator, Publishers and Administrators.
+ */
+function uploadSignedLetter(payload) {
+  const me = letterUser_();
+  payload = payload || {};
+  const id = String(payload.documentId || '');
+  const letter = unsignedLetters_()[id];
+  if (!letter) throw new Error('The signed copy of this letter is already here. Reload the page.');
+  if (!(letter.writer === me.email || me.isManager || isDiaryClerk_(me.email))) {
+    throw new Error('Only the person who wrote the letter, the diary and despatch coordinator, or a Publisher, can upload its signed copy.');
+  }
+  const signed = issueUpload_(payload.file, 'signed letter');
+  if (!signed) throw new Error('Choose the file of the signed letter (scan or photo).');
+  let no = '', issuedOn = null, ref = '';
+  if (!letter.own) {
+    no = typedNumber_(payload.despatchNo);
+    if (!no) throw new Error('Type the despatch number of the letter.');
+    issuedOn = issueDay_(payload.issuedOn);
+    ref = letterNumber_(letter.prefix, no);
+  }
+  const before = documentRow_(id);
+  if (!before) throw new Error('That document no longer exists.');
+  const checkNumber = function() {
+    DESPATCH_BY_DOC_ = null;
+    const entry = despatchByDoc_()[id];
+    if (!letter.own && !entry) throw new Error('This letter is not in the despatch register.');
+    if (!letter.own) checkDespatchNo_(id, String(entry.r[DC['Office']]), no, issuedOn);
+    return entry;
+  };
+  checkNumber();
+
+  const name = composeFileName_(('Signed ' + String(before.r[1] || 'letter')).slice(0, 70), signed.fileName);
+  const fileId = saveIssueFile_(before.r, signed, name, ref, issuedOn || before.r[4]);
+  let page = '';
+  try {
+    withScriptLock_(function() {
+      const now = unsignedLetters_()[id];   // someone else may have uploaded it just now
+      const found = documentRow_(id);
+      if (!now || !found) throw new Error('The signed copy of this letter is already here. Reload the page.');
+      const entry = checkNumber();
+      page = String(found.r[8] || '');
+      const set = documentCellSetter_(found);
+      if (!letter.own) {
+        set(4, ref); set(5, issuedOn);
+        entry.r[DC['Despatch No.']] = no;
+        entry.r[DC['Year']] = Utilities.formatDate(issuedOn, Session.getScriptTimeZone(), 'yyyy');
+        entry.r[DC['Issued At']] = issuedOn;
+        entry.r[DC['Issued By']] = me.email;
+        entry.r[DC['Reference No.']] = ref;
+        entry.r[DC['Signed File ID']] = fileId;
+        writeDespatchRow_(entry);
+      }
+      set(7, name); set(8, signed.mime); set(9, fileId);
+      const cells = db_().getSheetByName(TO_SIGN.SHEET).getRange(now.row, TS['Signed At'] + 1, 1, 3);
+      cells.setNumberFormats([['yyyy-mm-dd hh:mm:ss', '@', '@']]);
+      cells.setValues([[new Date(), me.email, '']]);
+      audit_(me.email, 'SIGNED_LETTER', id, (no || 'no number') + ' | ' + fileId);
+    });
+  } catch (e) {
+    try { DriveApp.getFileById(fileId).setTrashed(true); } catch (err) {}
+    throw e;
+  }
+  if (page) trashDriveFile_(page);
+  return { message: 'The signed letter is saved' + (no ? ' with despatch No. ' + no : '') + '. It can be opened in “Documents and letters” now.' };
+}
+
+/** Documents were deleted (ids: { id: true }): their open lines here and in the register go too. Holding the lock. */
+function forgetUnsigned_(ids) {
+  const waiting = unsignedLetters_();
+  const some = Object.keys(waiting).filter(function(id) { return ids[id]; });
+  if (!some.length) return;
+  DESPATCH_BY_DOC_ = null;
+  const by = despatchByDoc_();
+  const down = function(a, b) { return b - a; };
+  some.map(function(id) { return by[id] && by[id].row; }).filter(Boolean).sort(down).forEach(function(row) { despatchSheet_().deleteRow(row); });
+  const sh = db_().getSheetByName(TO_SIGN.SHEET);
+  some.map(function(id) { return waiting[id].row; }).sort(down).forEach(function(row) { sh.deleteRow(row); });
+  DESPATCH_BY_DOC_ = null;
+}
+
+/** For "Upload signed letter" in To do: the letters this person wrote. */
+function toSignForClient_(docs, me) {
+  const all = unsignedLetters_();
+  return Object.keys(all).filter(function(id) { return docs[id] && all[id].writer === me.email; }).map(function(id) { return unsignedForClient_(docs[id], all[id]); });
+}
+function unsignedForClient_(d, x) {
+  return { docId: d.id, title: d.title, to: d.addressedTo, serial: String(d.serial || ''), dated: d.issueDate, datedIso: d.issueDateIso || '', prefix: x.prefix, number: x.number, own: x.own };
+}

@@ -10,8 +10,10 @@
  *
  * Receipt checks (11.2.2 (1)): the coordinator (who does the dealing assistant's work) can report
  *   - "Not my subject": the letter goes back to whoever marked it, to mark it to someone else;
- *   - "Enclosure missing", "Not signed", "Not legible": recorded on the letter (shown until the
- *     action is reported) and the person who marked it is told, so the sender can be asked.
+ *   - "Not signed", "Not legible": recorded on the letter (shown until the action is reported) and
+ *     the person who marked it is told, so the sender can be asked;
+ *   - "Enclosure missing": whoever uploaded the letter is told, and it stays in their To do until they
+ *     add the enclosure, or the letter is closed (user, 27 Dec 2026).
  */
 
 const DIARY = {
@@ -21,6 +23,7 @@ const DIARY = {
   REGISTERS: { GENERAL: 'General', SEPARATE: 'Time-bound / D.O.' },
   MODES: ['Email', 'Post', 'By hand', 'Drive inbox', 'Fax', 'Other'],
   PROBLEMS: ['Not my subject', 'Enclosure missing', 'Not signed', 'Not legible'],
+  MISSING: 'Enclosure missing',
   NOT_MINE: 'Not my subject',       // item status while it waits to be marked to someone else
   // The office's Diary Clerk and Dispatch Clerk (see clerks_ below). They type the diary and
   // despatch numbers and record the issue of approved letters.
@@ -246,11 +249,96 @@ function reportReceiptProblem(itemId, problem, note) {
       '\nThey wrote: ' + note + '\n\nSign in, press "To review" and mark it to the right coordinator.');
     return { message: 'Sent back to ' + to + ' to mark it to the right person.' };
   }
+  if (problem === DIARY.MISSING) return askForEnclosure_(me, r, doc, who, to, note);
   sendLetterMail_(to, problem + ': ' + (doc.title || 'letter'),
     who + ' checked this letter on receipt: ' + problem.toLowerCase() + '.' + (note ? '\n' + note : '') + '\n\n' + letterSummary_(doc, r) +
-    '\nPlease ask the sender for ' + ({ 'Enclosure missing': 'the missing enclosure', 'Not signed': 'a signed copy',
+    '\nPlease ask the sender for ' + ({ 'Not signed': 'a signed copy',
       'Not legible': 'a legible copy' }[problem] || 'a correct copy') + ' (Office Manual 11.2.2).');
   return { message: 'Recorded: ' + problem.toLowerCase() + '. ' + to + ' has been told.' };
+}
+
+/* ---------------- Missing enclosures ---------------- */
+
+/**
+ * Who has to add the missing enclosure of a letter: whoever uploaded it. When that is nobody who can
+ * (the Drive inbox, someone who has left the office) or the very person who misses it: whoever assigned it.
+ */
+function enclosureFrom_(doc, r) {
+  const up = normaliseEmail_(doc.uploadedBy);
+  const can = isValidEmail_(up) && up !== normaliseEmail_(r[LC['Assignee Email']]) && documentRights_(documentUser_(up), doc).edit;
+  return can ? up : normaliseEmail_(r[LC['Assigned By']]);
+}
+
+/** True while an item still waits for a missing enclosure. */
+function missesEnclosure_(r) {
+  return !isDoneStatus_(r[LC['Status']]) && String(r[LC['Receipt Issue']] || '').indexOf(DIARY.MISSING) !== -1;
+}
+
+/** A "Receipt Issue" cell without the missing enclosure, or with nothing else. */
+function receiptIssues_(cell, onlyMissing) {
+  return String(cell || '').split(/;\s*/).filter(function(x) { return x && (x.indexOf(DIARY.MISSING) === 0) === onlyMissing; }).join('; ');
+}
+
+/** For the pages: { to (email), from (name), who asked, note, on } of an item that misses an enclosure, else null. */
+function enclosureAsk_(r, docs) {
+  const doc = docs[String(r[LC['Document ID']])];
+  if (!doc || !missesEnclosure_(r)) return null;
+  const step = historyOf_(r).map(function(x) { return x.h; }).filter(function(h) { return h.what === 'Receipt check: ' + DIARY.MISSING; }).pop() || {};
+  const names = peopleNames_();
+  const to = enclosureFrom_(doc, r);
+  const by = normaliseEmail_(step.by) || normaliseEmail_(r[LC['Assignee Email']]);
+  return { to: to, from: names[to] || to, who: names[by] || by, note: String(step.note || ''), on: formatDay_(toDate_(step.t)) };
+}
+
+/** Tells the person who has to add the enclosure, and whoever assigned the letter. */
+function askForEnclosure_(me, r, doc, who, assigner, note) {
+  const to = enclosureFrom_(doc, r);
+  const name = peopleNames_()[to] || to;
+  const found = who + ' checked this letter on receipt: an enclosure is missing.' + (note ? '\n' + note : '') + '\n\n' + letterSummary_(doc, r);
+  sendLetterMail_(to, 'Please add the missing enclosure: ' + (doc.title || 'letter'),
+    found + '\nPlease upload the enclosure: sign in, press "To do" and then "Add enclosure". The letter stays in your To do until then.');
+  if (assigner !== to && assigner !== me.email) {
+    sendLetterMail_(assigner, DIARY.MISSING + ': ' + (doc.title || 'letter'), found + '\n' + name + ' has been asked to upload it.');
+  }
+  return { message: 'Recorded: enclosure missing. ' + (to === me.email ? 'It is in your To do until you add the enclosure.' : name + ' has been asked to upload it.') };
+}
+
+/**
+ * An enclosure was added to a letter (addEnclosure, Letters.gs): it is no longer asked for, and whoever
+ * misses it is told and can open it. nos: the numbers of the letter's enclosures. Returns a sentence for
+ * the message. Never throws: the enclosure is saved.
+ */
+function enclosureCame_(me, doc, nos) {
+  try {
+    const waited = [];
+    withScriptLock_(function() {
+      readLetterItems_().forEach(function(x) {
+        const r = x.r;
+        if (String(r[LC['Document ID']]) !== doc.id || !missesEnclosure_(r)) return;
+        r[LC['Receipt Issue']] = receiptIssues_(r[LC['Receipt Issue']], false);
+        addHistory_(r, me.email, 'Missing enclosure added', nos.length ? 'Enclosures of this letter: ' + nos.join(', ') : '');
+        writeLetterItem_(lettersSheet_(), x.row, r);
+        waited.push(r);
+      });
+    });
+    let warning = '';
+    const told = [];
+    waited.forEach(function(r) {
+      const to = normaliseEmail_(r[LC['Assignee Email']]);
+      if (!to || to === me.email) return;
+      enclosuresByParent_(documentsById_(), function(d) { return d.enclosureOf === doc.id; }, me.email)[doc.id].forEach(function(x) {
+        warning = shareDocWith_(documentsById_()[x.id], [to]) || warning;
+      });
+      sendLetterMail_(to, 'Enclosure added: ' + (doc.title || 'letter'),
+        'The missing enclosure of this letter has been uploaded.\n\n' + letterSummary_(doc, r) +
+        '\nSign in and press "To do" to open it: it is under "Enclosures" on the letter.');
+      told.push(String(r[LC['Assignee Name']] || to));
+    });
+    return (told.length ? ' ' + told.join(', ') + ' has been told.' : '') + warning;
+  } catch (e) {
+    console.error('Missing enclosure not cleared: ' + e.message);
+    return ' WARNING: the letter still says that an enclosure is missing (' + e.message + ').';
+  }
 }
 
 /** Marks a letter that came back as "Not my subject" to a coordinator (reassignLetter, Assign.gs). */

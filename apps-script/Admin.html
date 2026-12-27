@@ -24,7 +24,8 @@
         <nav class="menulist" id="tabs" aria-label="Menu" hidden>
           <div class="menuhead"><strong>More</strong></div>
           <div class="menugroup" aria-label="Daily work">
-            <button type="button" class="menuitem" data-tab="manage" data-icon="home" data-bar="Home" data-home>Documents and letters</button>
+            <button type="button" class="menuitem" data-tab="firstPanel" data-icon="home" data-bar="Home" data-home>Home</button>
+            <button type="button" class="menuitem" data-tab="manage" data-icon="docs" data-docs data-hint="The list, latest first">Documents and letters</button>
             <button type="button" class="menuitem" data-tab="upload" data-icon="upload" data-bar="Upload">Upload document</button>
             <button type="button" class="menuitem" data-tab="manage" data-newletter data-icon="write" data-bar="New letter">New letter</button>
             <button type="button" class="menuitem" data-tab="registers" data-registers hidden data-icon="registers" data-hint="Diary, Despatch, Overdue, By coordinator">Registers and reports</button>
@@ -52,6 +53,8 @@
   <div class="wrap">
     <div id="message" class="msg" role="status" aria-live="polite"></div>
     <div id="firstLoading" class="empty">Loading documents…</div>
+
+    <?!= include_('FirstUi') ?>
 
     <section id="upload" class="panel" hidden>
       <?!= include_('UploadUi') ?>
@@ -480,6 +483,16 @@ var ListTools = (function() {
     };
   }
   function clearSearch() { q('q').value = ''; q('year').value = ''; q('sort').value = 'new'; CardKit.reset(); }
+  // From the first screen: the whole list, with the search open (find) or closed.
+  function startAgain(find) {
+    clearSearch();
+    FIELDS.forEach(function(f) { picks[f[0]] = ''; });
+    tiles();
+    q('more').hidden = true;
+    q('spanel').hidden = !find;
+    changed();
+    if (find) q('q').focus();
+  }
   // Search pressed, here or on the phone's keyboard: the keyboard goes and the results come up.
   function go() {
     if (!q('q').value.trim() && !extras().length) { q('q').focus(); return; }
@@ -579,7 +592,7 @@ var ListTools = (function() {
       return diff || (sort === 'old' ? 1 : -1) * ((Number(a.serial) || 0) - (Number(b.serial) || 0));
     });
   }
-  return { mount: mount, setData: setData, apply: apply, result: result };
+  return { mount: mount, setData: setData, startAgain: startAgain, apply: apply, result: result };
 })();
 
     // Every call to the server carries this page's sign-in session (StaffSignIn.gs), so the
@@ -644,7 +657,7 @@ var ListTools = (function() {
         reset() { showHeadRows(document.getElementById('audienceChecks')); updateAudienceField(); }
       },
       showOk: showOk, showError: showError, uploaded: init,
-      cancelled() { activateTab('manage'); }
+      cancelled() { activateTab('firstPanel'); }
     });
     // The windows Edit, Share and Delete are one piece for both pages too (DocWindowsUi.html).
     DocWindows.mount({
@@ -653,7 +666,9 @@ var ListTools = (function() {
       categories: () => state.categories || [],
       likes: () => state.likes || (state.likes = { counts: {}, mine: {} }),
       coordinator: () => true,
-      done(message) { showOk(message); init(); },
+      sends: d => officeOf(d).isDiet,
+      ai: () => true,
+      done(message) { showOk(message); init(); LetterActions.reload(); },
       showError: error => showError(error)
     });
     // What this person may do with a document (Manage.gs): { edit, publish, remove, stop, withWhom }.
@@ -703,8 +718,9 @@ var ListTools = (function() {
           : 'You can view document records. New uploads under the Uploader role are automatically saved as Private Drafts for review by a Publisher or Administrator. You can edit or delete the ones you uploaded.';
 
       // Stay on the tab the user was using; only choose a default the first time.
-      // Signing in opens the latest documents, as on the public website (user, 25 Dec 2026).
-      activateTab(activeTab || 'manage');
+      // Signing in opens the first screen, with a few large buttons (user, 27 Dec 2026).
+      FirstScreen.draw();
+      activateTab(activeTab || 'firstPanel');
     }
 
     function refresh() {
@@ -865,16 +881,17 @@ var ListTools = (function() {
       });
       document.getElementById('omTest').addEventListener('click', () => run().testOfficeMail());
       document.getElementById('omOff').addEventListener('click', () => {
-        if (confirm('Disconnect the office address? Emails then go from your own account again.')) run().disconnectOfficeMail();
+        DocWindows.ask({ title: 'Disconnect the office address?', text: 'Emails then go from your own account again.', yes: 'Disconnect' },
+          () => run().disconnectOfficeMail());
       });
     })();
 
     function runOwnerTaskUi(button) {
-      let word = '';
-      if (button.dataset.confirm) {
-        word = prompt('"' + button.dataset.label + '" cannot be undone.\n\nType ' + button.dataset.confirm + ' to go ahead:') || '';
-        if (word.trim() !== button.dataset.confirm) { if (word) showError({ message: 'Nothing was changed: the words did not match.' }); return; }
-      } else if (!confirm('Run "' + button.dataset.label + '" now?')) return;
+      const word = button.dataset.confirm;
+      DocWindows.ask(Object.assign({ title: 'Run this task now?', name: button.dataset.label, yes: 'Run' },
+        word ? { text: 'It cannot be undone.', label: 'Type ' + word + ' to go ahead', word: word, red: true } : {}), typed => runOwnerTask(button, typed));
+    }
+    function runOwnerTask(button, word) {
       const buttons = document.querySelectorAll('#ownerTasks button');
       buttons.forEach(b => b.disabled = true);
       const out = document.getElementById('ownerLog');
@@ -931,7 +948,7 @@ var ListTools = (function() {
         .concat(others.map(c => row('<span class="note">No intervention (staff member)</span>', c,
           `<button type="button" class="btn red" data-action="remove-staff-coord" data-coord="${esc(c.coordinator)}" data-email="${esc(c.email)}">Remove</button>`))).join('');
       document.getElementById('ivRows').innerHTML = html || `<tr><td colspan="5">${words.length ? 'Nothing matches your search.'
-        : 'No interventions yet. Run importInterventions() in the Apps Script editor, or add them above.'}</td></tr>`;
+        : 'No interventions yet. Add the first one above.'}</td></tr>`;
       document.getElementById('ivCount').textContent = list.length;
       const found = document.getElementById('ivFound');
       found.hidden = !words.length;
@@ -985,7 +1002,7 @@ var ListTools = (function() {
         d.category ? `<span class="tag">${esc(d.category)}</span>` : '',
         d.intervention ? `<span class="tag soft">${esc(d.intervention)}</span>` : '',
         d.needsReview ? '<span class="tag review">Needs review</span>' : '',
-        d.waiting ? '<span class="tag review">Waiting for approval</span>' : ''
+        d.waiting && !d.unsigned ? '<span class="tag review">Waiting for approval</span>' : ''
       ].join('');
     }
     function docFacts(d) {
@@ -1156,9 +1173,9 @@ var ListTools = (function() {
     // Office Head: sees and publishes their own office's documents (Offices.gs).
     function toggleOfficeHead() {
       const p = pdEditing, on = !p.headOf, who = p.name || p.email;
-      if (!confirm(on
-        ? 'Make ' + who + ' the Office Head?\n\nThey will see every document of their own office, drafts too, and can upload, publish and unpublish them, choose who of their staff sees them, and assign letters to their staff. What they open to All users can be seen at once by everyone who can sign in.'
-        : 'End Office Head for ' + who + '?\n\nThey keep the access of their group.')) return;
+      DocWindows.ask({ title: on ? 'Make this person the Office Head?' : 'End Office Head?', name: who, yes: on ? 'Make Office Head' : 'End Office Head', text: on
+        ? 'They will see every document of their own office, drafts too, and can upload, publish and unpublish them, choose who of their staff sees them, and assign letters to their staff. What they open to All users can be seen at once by everyone who can sign in.'
+        : 'They keep the access of their group.' }, () => {
       const button = document.getElementById('pdHead');
       button.disabled = true;
       staffRun().withSuccessHandler(result => {
@@ -1166,9 +1183,7 @@ var ListTools = (function() {
         showOk(result.message);
         init();
       }).withFailureHandler(error => { button.disabled = false; showError(error); }).setOfficeHead(p.email, on);
-    }
-    function confirmEmailChange(from, to) {
-      return confirm('Change the email from ' + from + ' to ' + to + '?\n\nThe new email gets the same access at once, and ' + from + ' can no longer sign in.');
+      });
     }
     function savePersonDialog() {
       const button = document.getElementById('pdSave');
@@ -1191,9 +1206,14 @@ var ListTools = (function() {
       }, pdEditing.group === 'DEOs' ? undefined : val('pdBlock'));
       // A new email first (it moves the person's access), then the details on the same row.
       if (newEmail === pdEditing.email) { saveDetails(pdEditing.email, ''); return; }
-      if (!confirmEmailChange(pdEditing.email, newEmail)) { button.disabled = false; return; }
-      staffRun().withSuccessHandler(result => saveDetails(result.email || newEmail, result.message))
-        .withFailureHandler(fail).changePersonEmail(pdEditing.email, newEmail);
+      button.disabled = false;
+      const from = pdEditing.email;
+      DocWindows.ask({ title: 'Change this email?', name: from + ' to ' + newEmail, yes: 'Change',
+        text: 'The new email gets the same access at once, and ' + from + ' can no longer sign in.' }, () => {
+        button.disabled = true;
+        staffRun().withSuccessHandler(result => saveDetails(result.email || newEmail, result.message))
+          .withFailureHandler(fail).changePersonEmail(from, newEmail);
+      });
     }
 
     function windowNote(d) {
@@ -1239,13 +1259,29 @@ var ListTools = (function() {
       const items = list.map(x => `<li><strong class="lt-no">${esc(x.no)}</strong> <a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a>
         <span class="lt-meta">(${esc(x.visibility)}, ${esc(x.status)})</span>
         ${smallButtons(docOf(x.id) || x)}</li>`).join('');
-      return `<details class="lt-trail"${list.length ? '' : ' hidden'}><summary>Enclosures (${list.length})</summary><ul class="lt-encl">${items}</ul></details>` +
-        (canAdd ? `<div><button type="button" class="btn secondary small" data-action="add-enclosure" data-id="${esc(d.id)}" aria-label="Add an enclosure to ${esc(d.title)}">📎 Add enclosure</button></div>` : '');
+      return `<details class="lt-trail"${list.length ? '' : ' hidden'}><summary>Enclosures (${list.length})</summary><ul class="lt-encl">${items}</ul></details>` + addEnclosureButton(d);
+    }
+    function addEnclosureButton(d) {
+      return !d.enclosureOf && canOf(d.id).edit ? `<div><button type="button" class="btn secondary small" data-action="add-enclosure" data-id="${esc(d.id)}" aria-label="Add an enclosure to ${esc(d.title)}">📎 Add enclosure</button></div>` : '';
+    }
+
+    // The document's own buttons, the same on every card of it, also in the letter lists (LettersUi.html).
+    // Order agreed with the user (20 Dec 2026): View, Edit, Privacy, Publish/Unpublish,
+    // Share, Delete, then Assign (or Reassign, once assigned) and Reply (25 Dec 2026).
+    function docButtons(d) {
+      const can = canOf(d.id);
+      const button = (action, label, look) => `<button type="button" class="btn ${look || 'secondary'}" data-action="${action}" data-id="${esc(d.id)}" aria-label="${label}: ${esc(d.title)}">${label}</button>`;
+      return (can.edit && !d.unsigned ? button('edit', 'Edit') : '') +
+        (can.publish ? DocWindows.publishButtons(d, label => button(label === 'Privacy' ? 'privacy' : 'status', label)) : '') +
+        // Private documents must not be passed on: no Share (and so no Download) for them.
+        (d.visibility !== 'Private' && !d.waiting ? button('share', 'Share') : '') +
+        (can.remove ? button('delete-document', 'Delete', 'red') : '');
     }
 
     function filteredDocs() {
       const reviewOnly = document.getElementById('reviewOnly').checked;
-      return ListTools.apply(Saved.filter(listableDocs()).filter(d => !reviewOnly || d.needsReview), d =>
+      const shows = LetterActions.shows();   // Not assigned: only those
+      return ListTools.apply(Saved.filter(listableDocs()).filter(d => shows(d) && (!reviewOnly || d.needsReview)), d =>
         [d.title, d.category, d.referenceNumber, d.fileName, d.sender, d.addressedTo, d.intervention, d.coordinator,
           d.description, d.issueDate, d.uploadedBy, d.uploadedByName].join(' '));
     }
@@ -1263,8 +1299,11 @@ var ListTools = (function() {
     // What the letters (LettersUi.html) need of this page.
     const LetterPage = {
       count: () => state ? listableDocs().length : 0,
-      redraw: () => { if (state) renderManage(); },
+      docs: () => state && (state.permissions || {}).publish ? listableDocs() : [],
+      redraw: first => { if (first) managePage = 1; if (state) renderManage(); },
       changed: () => init(),
+      buttons: id => { const d = state && docOf(id); return d ? docButtons(d) : ''; },
+      addEnclosure: id => { const d = state && docOf(id); return d ? addEnclosureButton(d) : ''; },
       find: id => {
         const d = state && (state.permissions || {}).publish && (state.documents || []).find(x => x.id === id);
         return d ? { d: d, list: assignedOf(d) } : null;
@@ -1282,25 +1321,10 @@ var ListTools = (function() {
 
       const list = document.getElementById('docRows');
       LetterActions.keepOpen(list, () => { list.innerHTML = slice.map(d => {
-        // Order agreed with the user (20 Dec 2026): View, Edit, Privacy, Publish/Unpublish,
-        // Share, Delete, then Assign (or Reassign, once assigned) and Reply (25 Dec 2026).
-        const can = canOf(d.id);
         const actions = [
-          `<a class="btn" href="${esc(d.viewUrl)}" target="_blank" rel="noopener noreferrer" aria-label="View ${esc(d.title)}" data-title="${esc(d.title)}">View</a>`
+          d.unsigned ? '' : `<a class="btn" href="${esc(d.viewUrl)}" target="_blank" rel="noopener noreferrer" aria-label="View ${esc(d.title)}" data-title="${esc(d.title)}">View</a>`,
+          docButtons(d)
         ];
-        if (can.edit) {
-          actions.push(`<button type="button" class="btn secondary" data-action="edit" data-id="${esc(d.id)}" aria-label="Edit ${esc(d.title)}">Edit</button>`);
-        }
-        if (can.publish) {
-          actions.push(DocWindows.publishButtons(d, label => `<button type="button" class="btn secondary" data-action="${label === 'Privacy' ? 'privacy' : 'status'}" data-id="${esc(d.id)}" aria-label="${label}: ${esc(d.title)}">${label}</button>`));
-        }
-        // Private documents must not be passed on: no Share (and so no Download) for them.
-        if (d.visibility !== 'Private' && !d.waiting) {
-          actions.push(`<button type="button" class="btn secondary" data-action="share" data-id="${esc(d.id)}" aria-label="Share ${esc(d.title)}">Share</button>`);
-        }
-        if (can.remove) {
-          actions.push(`<button type="button" class="btn red" data-action="delete-document" data-id="${esc(d.id)}" aria-label="Delete ${esc(d.title)}">Delete</button>`);
-        }
         actions.push(...LetterActions.ownButtons(d));
         if (p.publish) {
           actions.push(...LetterActions.buttons(d, assignedOf(d)));
@@ -1308,17 +1332,17 @@ var ListTools = (function() {
         return `<article class="doc" data-doc="${esc(d.id)}">
           ${Saved.button(d)}${CardKit.serialHtml(d)}
           <div class="tags">${docTags(d)}</div>
+          ${LetterActions.html(d)}
           <h3>${esc(d.title)}</h3>
           <dl class="facts">${docFacts(d)}</dl>
           ${d.description ? `<p class="desc">${esc(d.description)}</p>` : ''}
           ${windowNote(d)}${coordinatorNote(d)}
           ${enclosureNote(d)}
-          ${LetterActions.html(d, p.publish ? assignedOf(d) : [])}
           ${letterTrailNote(d)}
           <div class="actions rowactions">${actions.join('')}</div>
           ${uploaderNote(d)}
         </article>`;
-      }).join('') || `<div class="empty">${Saved.emptyText(listableDocs()) || 'No documents found.'}</div>`; });
+      }).join('') || `<div class="empty">${Saved.emptyText(listableDocs()) || LetterActions.empty() || 'No documents found.'}</div>`; });
 
       ListTools.result(document.getElementById('manageCount'), docs.length);
       document.getElementById('pager').hidden = pages < 2;   // one page: nothing to turn (user, 26 Dec 2026)
@@ -1334,6 +1358,7 @@ var ListTools = (function() {
       activeTab = id;
       document.querySelectorAll('.panel').forEach(panel => panel.hidden = panel.id !== id);
       markMenu(id);
+      FirstScreen.shown(id === 'firstPanel');
     }
 
     function docOf(id) { return (state.documents || []).find(x => x.id === id); }
@@ -1361,88 +1386,60 @@ var ListTools = (function() {
         DocWindows.edit(docOf(button.dataset.id), canOf(button.dataset.id));
       } else if (action === 'delete-document') {
         DocWindows.remove(docOf(button.dataset.id), canOf(button.dataset.id), button);
-      } else if (action === 'remove-staff') {
-        const email = button.dataset.email;
-        if (!confirm('Remove website access for ' + email + '?')) return;
-        staffRun().withSuccessHandler(result => {
-          showOk(result.message);
-          init();
-        }).withFailureHandler(showError).removeAuthorisedStaff(email);
       } else if (action === 'edit-iv') {
         openInterventionDialog(button);
       } else if (action === 'owner-task') {
         runOwnerTaskUi(button);
-      } else if (action === 'approve-cat') {
-        const next = prompt('Create the category "' + button.dataset.name + '" and move the document into it?\n' +
-          'You can change the name first, or type an existing category to use that instead.', button.dataset.name);
-        if (next === null || !next.trim()) return;
-        button.disabled = true;
-        staffRun().withSuccessHandler(result => {
-          showOk(result.message);
-          init();
-        }).withFailureHandler(error => { showError(error); button.disabled = false; })
-          .approveCategoryRequest(button.dataset.id, next.trim());
-      } else if (action === 'decline-cat') {
-        if (!confirm('Decline the request for "' + button.dataset.name + '"? The document stays under Miscellaneous.')) return;
-        button.disabled = true;
-        staffRun().withSuccessHandler(result => {
-          showOk(result.message);
-          init();
-        }).withFailureHandler(error => { showError(error); button.disabled = false; })
-          .declineCategoryRequest(button.dataset.id);
-      } else if (action === 'rename-iv' || action === 'rename-cat') {
-        const name = button.dataset.name;
-        const isCat = action === 'rename-cat';
-        const next = prompt('New name for ' + (isCat ? 'category' : 'intervention') + ' "' + name + '".\n' +
-          'Documents filed under it, and their Google Drive ' + (isCat ? 'folders' : 'details') + ', will use the new name.', name);
-        if (next === null || !next.trim() || next.trim() === name) return;
-        button.disabled = true;
-        const run = staffRun().withSuccessHandler(result => {
-          showOk(result.message);
-          init();
-        }).withFailureHandler(error => { showError(error); button.disabled = false; });
-        if (isCat) run.renameCategory(name, next.trim()); else run.renameIntervention(name, next.trim());
       } else if (action === 'name-staff') {
         openPersonDialog(button.dataset.email);
+      } else {
+        askTableAction(action, button);
+      }
+    }
+
+    // The steps that ask first: Remove, Rename, and a requested category.
+    function askTableAction(action, button) {
+      const email = button.dataset.email, name = button.dataset.name;
+      const step = (q, run) => DocWindows.ask(q, typed => {
+        if (/^rename/.test(action) && typed === name) return;
+        button.disabled = true;
+        run(staffRun().withSuccessHandler(result => {
+          showOk(result.message);
+          init();
+        }).withFailureHandler(error => { button.disabled = false; showError(error); }), typed);
+      });
+      const remove = (title, name, text, run) => step({ title: title, name: name, text: text, yes: 'Remove', red: true }, run);
+
+      if (action === 'remove-staff') {
+        remove('Remove website access?', email, '', run => run.removeAuthorisedStaff(email));
+      } else if (action === 'approve-cat') {
+        step({ title: 'Create this category?', text: 'The document moves into it. You can change the name first, or type an existing category to use that instead.',
+          label: 'Category', value: name, yes: 'Create' }, (run, typed) => run.approveCategoryRequest(button.dataset.id, typed));
+      } else if (action === 'decline-cat') {
+        step({ title: 'Decline this category?', name: name, text: 'The document stays under Miscellaneous.', yes: 'Decline' },
+          run => run.declineCategoryRequest(button.dataset.id));
+      } else if (action === 'rename-iv' || action === 'rename-cat') {
+        const isCat = action === 'rename-cat';
+        step({ title: 'Rename this ' + (isCat ? 'category' : 'intervention'), name: name, label: 'New name', value: name, yes: 'Rename',
+          text: 'Documents filed under it, and their Google Drive ' + (isCat ? 'folders' : 'details') + ', will use the new name.' },
+        (run, typed) => { if (isCat) run.renameCategory(name, typed); else run.renameIntervention(name, typed); });
       } else if (action === 'remove-iv') {
-        const name = button.dataset.name;
-        if (!confirm('Remove "' + name + '" from the list? Letters already filed under it keep their value.')) return;
-        staffRun().withSuccessHandler(result => {
-          showOk(result.message);
-          init();
-        }).withFailureHandler(showError).removeIntervention(name);
+        remove('Remove this intervention?', name, 'Letters already filed under it keep their value.', run => run.removeIntervention(name));
       } else if (action === 'remove-staff-coord') {
-        const who = button.dataset.coord || button.dataset.email;
-        if (!confirm('Remove ' + who + ' from the Interventions list?' +
-          (state.interventionStaffSync ? ' They also leave the DIET group unless their email is on another row.' : ''))) return;
-        staffRun().withSuccessHandler(result => {
-          showOk(result.message);
-          init();
-        }).withFailureHandler(showError).removeStaffOnlyCoordinator(button.dataset.coord, button.dataset.email);
+        remove('Remove from the Interventions list?', button.dataset.coord || email,
+          state.interventionStaffSync ? 'They also leave the DIET group unless their email is on another row.' : '',
+          run => run.removeStaffOnlyCoordinator(button.dataset.coord, email));
+      } else if (action === 'remove-person' && button.dataset.coord) {
+        if (!button.dataset.role) {
+          showError({ message: email + ' is a coordinator: the Interventions list decides who is in the DIET group. Remove or change their email under Interventions, and they leave within 15 minutes.' });
+          return;
+        }
+        remove('End this role?', email, 'They stop being ' + button.dataset.role + '. As a coordinator in the Interventions list they stay in the DIET group.',
+          run => run.removeAuthorisedStaff(email));
       } else if (action === 'remove-person') {
-        const email = button.dataset.email;
-        if (button.dataset.coord && button.dataset.role) {
-          if (!confirm(email + ' stops being ' + button.dataset.role + '. As a coordinator in the Interventions sheet they stay in the DIET group. Continue?')) return;
-          staffRun().withSuccessHandler(result => { showOk(result.message); init(); })
-            .withFailureHandler(showError).removeAuthorisedStaff(email);
-          return;
-        }
-        if (button.dataset.coord) {
-          alert(email + ' is a coordinator: the Interventions sheet decides who is in the DIET group. Remove or change their email in the Interventions tab (or the sheet), and they leave within 15 minutes.');
-          return;
-        }
-        if (!confirm('Remove all website access for ' + email + '?')) return;
-        staffRun().withSuccessHandler(result => {
-          showOk(result.message);
-          init();
-        }).withFailureHandler(showError).removePerson(email);
+        remove('Remove all website access?', email, '', run => run.removePerson(email));
       } else if (action === 'remove-member') {
-        const email = button.dataset.email;
-        if (!confirm('Remove ' + email + ' from their group?')) return;
-        staffRun().withSuccessHandler(result => {
-          showOk(result.message);
-          init();
-        }).withFailureHandler(showError).removeMember(email);
+        remove('Remove from their group?', email, '', run => run.removeMember(email));
       }
     }
 
@@ -1471,7 +1468,7 @@ var ListTools = (function() {
         now: { visibility: d.visibility, emails: chosen, who: staff || own && !d.officeTo ? 'staff' : own && d.officeTo !== 'Head only' ? 'chosen' : 'head' },
         // People with a role can see every document anyway, so they are not offered.
         office: { name: o.name, isDiet: o.isDiet, staff: o.staff.filter(x => !x.role || chosen.includes(x.email)) },
-        groups: { html: groupChecks('prg', audience, true, o.isDiet ? 'DIET' : ''), read: () => checkedGroups('prGroups') },
+        groups: { html: name => groupChecks(name, audience, true, o.isDiet ? 'DIET' : ''), read: checkedGroups },
         text: privateFor(d)
       };
     }
@@ -1561,13 +1558,13 @@ var ListTools = (function() {
     document.getElementById('tabs').addEventListener('click', event => {
       const button = event.target.closest('button[data-tab]');
       if (!button || button.hidden) return;
-      if ('home' in button.dataset) LetterActions.start('docs');   // Home opens on All documents
+      if ('docs' in button.dataset) LetterActions.start('docs');   // it opens on All documents
       activateTab(button.dataset.tab);
       setMenuOpen(false, true);
     });
 
     document.getElementById('visibility').addEventListener('change', updateAudienceField);
-    document.getElementById('docRows').addEventListener('click', handleTableAction);
+    ['docRows', 'ltList', 'ltRegList'].forEach(id => document.getElementById(id).addEventListener('click', handleTableAction));
     document.getElementById('memberRows').addEventListener('click', handleTableAction);
     document.getElementById('memberRows').addEventListener('change', event => {
       const blockSel = event.target.closest('select.blockSelect');
@@ -1603,7 +1600,7 @@ var ListTools = (function() {
     });
     document.getElementById('addMemberBtn').addEventListener('click', addMemberUi);
     document.getElementById('memberGroup').addEventListener('change', updateAccessHelp);
-    ['audienceChecks', 'prGroups'].forEach(id => {
+    ['audienceChecks', 'prGroups', 'edGroups'].forEach(id => {
       document.getElementById(id).addEventListener('change', event => showHeadRows(event.currentTarget));
     });
     document.getElementById('addCategoryBtn').addEventListener('click', addCat);

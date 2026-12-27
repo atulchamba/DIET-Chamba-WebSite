@@ -28,7 +28,8 @@
         <nav class="menulist" id="tabs" aria-label="Menu" hidden>
           <div class="menuhead"><strong>More</strong></div>
           <div class="menugroup" aria-label="Daily work">
-            <button type="button" class="menuitem active" data-tab="docsPanel" data-icon="home" data-bar="Home" data-home>Documents and letters</button>
+            <button type="button" class="menuitem active" data-tab="firstPanel" data-icon="home" data-bar="Home" data-home>Home</button>
+            <button type="button" class="menuitem" data-tab="docsPanel" data-icon="docs" data-docs data-hint="The list, latest first">Documents and letters</button>
             <button type="button" class="menuitem" data-tab="officePanel" id="officeTab" hidden data-icon="upload" data-bar="Upload">Upload document</button>
             <!-- On a phone's bar for those without Upload; a computer has the Saved button above the list. -->
             <button type="button" class="menuitem" data-tab="docsPanel" id="savedTab" data-saved data-icon="saved" data-bar="Saved">Saved documents</button>
@@ -53,6 +54,7 @@
   <?!= include_('WhatsAppUi') ?>
 
   <main>
+    <?!= include_('FirstUi') ?>
     <section id="dirPanel" hidden>
       <div class="panel">
         <h2 id="dirFormTitle">Add a BEEO, BPO or school</h2>
@@ -118,7 +120,8 @@
     <section id="registersPanel" hidden>
       <?!= include_('LettersUi') ?>
     </section>
-    <section id="docsPanel">
+    <!-- "starting": only its Loading line shows, until the first screen takes its place -->
+    <section id="docsPanel" class="starting">
     <?!= include_('LettersTop') ?>
     <div id="docsView">
     <div id="listTools"></div>
@@ -336,6 +339,16 @@ var ListTools = (function() {
     };
   }
   function clearSearch() { q('q').value = ''; q('year').value = ''; q('sort').value = 'new'; CardKit.reset(); }
+  // From the first screen: the whole list, with the search open (find) or closed.
+  function startAgain(find) {
+    clearSearch();
+    FIELDS.forEach(function(f) { picks[f[0]] = ''; });
+    tiles();
+    q('more').hidden = true;
+    q('spanel').hidden = !find;
+    changed();
+    if (find) q('q').focus();
+  }
   // Search pressed, here or on the phone's keyboard: the keyboard goes and the results come up.
   function go() {
     if (!q('q').value.trim() && !extras().length) { q('q').focus(); return; }
@@ -435,7 +448,7 @@ var ListTools = (function() {
       return diff || (sort === 'old' ? 1 : -1) * ((Number(a.serial) || 0) - (Number(b.serial) || 0));
     });
   }
-  return { mount: mount, setData: setData, apply: apply, result: result };
+  return { mount: mount, setData: setData, startAgain: startAgain, apply: apply, result: result };
 })();
 
     // Every call to the server carries this page's sign-in session (StaffSignIn.gs), so the
@@ -492,8 +505,8 @@ var ListTools = (function() {
     // "Private" shows the documents ticked for some; "All" adds those for all users; "My office"
     // is an Office Head's own office's, drafts too.
     function scopedDocs() {
-      if (scope === 'office') return allDocs.filter(d => officeDocs[d.id]);
-      const every = LetterActions.withLetters(allDocs);   // with the letters of To do and the other buttons
+      if (scope === 'office') return allDocs.filter(d => officeDocs[d.id]).filter(LetterActions.shows());
+      const every = LetterActions.withLetters(allDocs).filter(LetterActions.shows());   // with the letters of To do and the other buttons
       return scope === 'all' ? every : every.filter(d => !d.isPublic);
     }
     function setScope(next) {
@@ -505,6 +518,7 @@ var ListTools = (function() {
     }
 
     let firstLoadDone = false;
+    let tabShown = false;   // the person, or this page, has opened a part of the menu
     let lastLoad = 0;
     let lastStamp = '';   // when the server last saved a change, as of the last read (Fresh.gs)
 
@@ -521,6 +535,7 @@ var ListTools = (function() {
             allDocs = data.documents || [];
             allCats = data.categories || [];
             setOffice(data);
+            FirstScreen.draw();
             setScope(scope);
             return;
           }
@@ -534,8 +549,10 @@ var ListTools = (function() {
             document.getElementById('dirTab').hidden = false;
             loadDirectory();
           }
-          // People who only have letters to act on start on To do.
-          if (data.lettersOnly) LetterActions.start('todo');
+          // Signing in opens the first screen, with a few large buttons (user, 27 Dec 2026).
+          FirstScreen.draw();
+          document.getElementById('docsPanel').classList.remove('starting');
+          if (!tabShown) showTab('firstPanel');
         })
         .withFailureHandler(error => {
           if (quiet) return;   // the next try comes soon
@@ -585,21 +602,21 @@ var ListTools = (function() {
         <article class="doc" data-doc="${esc(d.id)}">
           ${Saved.button(d)}${CardKit.serialHtml(d)}
           <div class="tags">${officeTags(d)}<span class="tag vis">${d.isPublic || (officeDocs[d.id] || {}).visibility === 'All users' ? 'All users' : 'Private'}</span>${d.category ? `<span class="tag">${esc(d.category)}</span>` : ''}${d.intervention ? `<span class="tag soft">${esc(d.intervention)}</span>` : ''}</div>
+          ${LetterActions.html(d)}
           <h3>${esc(d.title)}</h3>
           <dl class="facts">${fact('Office', d.office)}${fact('Dated:', d.issueDate)}${fact('Ref. no.', d.referenceNumber)}${fact('From', d.sender)}${fact('To', d.addressedTo)}${fact('For', officeFor(d.id))}${fact('Shown', (officeDocs[d.id] || {}).period)}${fact('File', managed(d.id) && managed(d.id).more.fileName)}</dl>
           ${d.description ? `<p class="desc">${esc(d.description)}</p>` : ''}
           ${coordinatorNote(d)}
-          ${LetterActions.html(d, canAssign ? d.assigned : [])}
           ${CardKit.trailHtml(d)}
           <div class="actions">
-            <a class="btn" href="${esc(d.viewUrl)}" target="_blank" rel="noopener noreferrer" aria-label="View ${esc(d.title)}" data-title="${esc(d.title)}">View</a>
+            ${d.unsigned ? '' : `<a class="btn" href="${esc(d.viewUrl)}" target="_blank" rel="noopener noreferrer" aria-label="View ${esc(d.title)}" data-title="${esc(d.title)}">View</a>`}
             ${d.altUrl ? `<a class="btn secondary" href="${esc(d.altUrl)}" data-outside target="_blank" rel="noopener noreferrer">Alternate link</a>` : ''}
             ${manageButtons(d.id)}
             ${LetterActions.ownButtons(d).join('')}${canAssign ? LetterActions.buttons(d, d.assigned).join('') : ''}
           </div>
           ${CardKit.uploaderHtml(d.uploadedBy, d.uploaderEmail, d.uploadedAt)}
         </article>`).join('') :
-        (Saved.emptyText(scopedDocs()) ? `<div class="empty">${Saved.emptyText(scopedDocs())}</div>` : scope === 'office' && !scopedDocs().length ? '<div class="empty">Your office has no documents yet. Press Upload document in the menu (on a phone, Upload below).</div>'
+        (Saved.emptyText(scopedDocs()) ? `<div class="empty">${Saved.emptyText(scopedDocs())}</div>` : LetterActions.empty() ? `<div class="empty">${LetterActions.empty()}</div>` : scope === 'office' && !scopedDocs().length ? '<div class="empty">Your office has no documents yet. Press Upload document in the menu (on a phone, Upload below).</div>'
           : scope === 'restricted' && !scopedDocs().length ? '<div class="empty">There are no Private documents for you yet. Press All to see the ones for all users.</div>' : '<div class="empty">No documents to show. Try another keyword, category or date, or check back later.</div>'); });
     }
 
@@ -619,8 +636,11 @@ var ListTools = (function() {
     // What the letters (LettersUi.html) need of this page.
     const LetterPage = {
       count: () => LetterActions.withLetters(allDocs).length,
+      docs: () => canAssign ? allDocs : [],
       redraw: () => { if (firstLoadDone) setScope(scope); },
       changed: () => load(true),
+      buttons: id => manageButtons(id),
+      addEnclosure: id => managed(id) ? addEnclosureButton(managedDoc(id)) : '',
       addStaff: () => SchoolStaff.forAssign(),
       find: id => { const d = canAssign && allDocs.find(x => x.id === id); return d ? { d: d, list: d.assigned } : null; }
     };
@@ -669,7 +689,7 @@ var ListTools = (function() {
       const c = officeDocs[d.id];
       if (!c) return '';
       return `<span class="tag ${c.status === 'Published' ? 'live' : 'draft'}">${esc(c.status || 'Draft')}</span>` +
-        (d.waiting ? '<span class="tag review">Waiting for approval</span>' : '');
+        (d.waiting && !d.unsigned ? '<span class="tag review">Waiting for approval</span>' : '');
     }
     function officeFor(id) {
       const c = officeDocs[id];
@@ -692,7 +712,7 @@ var ListTools = (function() {
       const d = managedDoc(id);
       const cls = 'btn secondary' + (small ? ' small' : '');
       const button = (what, label, look) => `<button type="button" class="${look || cls}" data-office="${what}" data-id="${esc(id)}" aria-label="${label}: ${esc(d.title)}">${label}</button>`;
-      const html = button('edit', 'Edit') +
+      const html = (d.unsigned ? '' : button('edit', 'Edit')) +
         (can.publish && officeDocs[id] ? DocWindows.publishButtons(d, label => button(label === 'Privacy' ? 'who' : 'status', label)) : '') +
         (!small && !d.waiting && d.visibility !== 'Private' ? button('share', 'Share') : '') +
         (can.remove ? button('delete', 'Delete', 'btn red' + (small ? ' small' : '')) : '');
@@ -719,6 +739,7 @@ var ListTools = (function() {
           renderLetterTrail(it.steps, { buttons: l => manageButtons(l.id, true, true) })).join('') + '</details>';
     }
     function docsSay(text, ok) {
+      if (document.getElementById('docsView').hidden || document.getElementById('docsPanel').hidden) { LetterActions.say(text, ok); return; }
       const el = document.getElementById('docsMsg');
       el.textContent = text; el.className = 'msg ' + (ok ? 'ok' : 'bad');
       el.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -729,10 +750,13 @@ var ListTools = (function() {
       categories: () => ((office || manage.lists || {}).categories) || [],
       likes: () => manage.likes || (manage.likes = { counts: {}, mine: {} }),
       coordinator: () => !!office && office.isDiet,
-      done(message) { docsSay(message, true); load(true); },
+      sends: () => !!office && office.isDiet,
+      ai: () => !!office,
+      done(message) { docsSay(message, true); load(true); LetterActions.reload(); },
       showError: error => docsSay(error && error.message ? error.message : String(error), false)
     });
-    document.getElementById('docs').addEventListener('click', ev => {
+    // On the documents and on the cards of the letter lists.
+    ['docs', 'ltList', 'ltRegList'].forEach(list => document.getElementById(list).addEventListener('click', ev => {
       const b = ev.target.closest('button[data-office]');
       const can = b && managed(b.dataset.id);
       if (!can) return;
@@ -743,7 +767,7 @@ var ListTools = (function() {
       if (!officeDocs[b.dataset.id]) return;
       if (b.dataset.office === 'status') DocWindows.publish(managedDoc(b.dataset.id), b);
       else DocWindows.privacy(managedDoc(b.dataset.id));
-    });
+    }));
     // "Upload document": the same form as in Administration (UploadUi.html), for the head's own office.
     const uploadSays = (text, ok) => {
       const el = document.getElementById('ofMsg');
@@ -764,7 +788,7 @@ var ListTools = (function() {
       showOk: text => uploadSays(text, true),
       showError: error => uploadSays(error && error.message ? error.message : String(error), false),
       uploaded: () => load(true),
-      cancelled() { document.getElementById('ofMsg').textContent = ''; showTab('docsPanel'); }
+      cancelled() { document.getElementById('ofMsg').textContent = ''; showTab('firstPanel'); }
     });
     // For chosen people or the head alone: not emailed to a coordinator unless the head ticks it.
     document.getElementById('uploadWho').addEventListener('change', ev => {
@@ -778,7 +802,10 @@ var ListTools = (function() {
     let importRows = [];
 
     function showTab(id) {
+      tabShown = true;
       markMenu(id);
+      FirstScreen.shown(id === 'firstPanel');
+      document.getElementById('firstPanel').hidden = id !== 'firstPanel';
       document.getElementById('docsPanel').hidden = id !== 'docsPanel';
       document.getElementById('dirPanel').hidden = id !== 'dirPanel';
       document.getElementById('schoolPanel').hidden = id !== 'schoolPanel';
@@ -897,8 +924,8 @@ var ListTools = (function() {
 
     function removeEntry(id) {
       const e = dirEntries.find(x => x.id === id);
-      if (!e || !confirm('Remove ' + e.name + ' (' + e.email + ')? They will stop getting documents.')) return;
-      staffRun()
+      if (!e) return;
+      DocWindows.ask({ title: 'Remove this entry?', name: e.name + ' (' + e.email + ')', text: 'They will stop getting documents.', yes: 'Remove', red: true }, () => staffRun()
         .withSuccessHandler(result => {
           dirEntries = result.entries || [];
           if (editingEntry === id) resetDirForm();
@@ -906,7 +933,7 @@ var ListTools = (function() {
           dirMessage(result.message, true);
         })
         .withFailureHandler(error => dirMessage(error && error.message ? error.message : String(error), false))
-        .deleteDirectoryEntry(id);
+        .deleteDirectoryEntry(id));
     }
 
     // ---- Excel upload ----
@@ -1023,8 +1050,8 @@ var ListTools = (function() {
     document.getElementById('tabs').addEventListener('click', ev => {
       const b = ev.target.closest('button[data-tab]');
       if (!b || b.hidden) return;
-      // Documents and letters (Home) opens on All documents; Saved on the saved ones.
-      if ('home' in b.dataset || 'saved' in b.dataset) { LetterActions.start('docs'); Saved.show('saved' in b.dataset); }
+      // Documents and letters opens on All documents; Saved on the saved ones.
+      if ('docs' in b.dataset || 'saved' in b.dataset) { LetterActions.start('docs'); Saved.show('saved' in b.dataset); }
       showTab(b.dataset.tab);
       setMenuOpen(false, true);
     });

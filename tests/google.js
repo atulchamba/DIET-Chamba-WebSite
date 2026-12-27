@@ -114,7 +114,8 @@ function World(owner) {
       },
       getDataAsString: () => Buffer.from(bytes).toString('utf8'),
       copyBlob: () => blob(bytes, mime, name),
-      getAs: m => blob(bytes, m, name),
+      // A page (HTML) becomes a real PDF, as Google makes it.
+      getAs: m => blob(/html/.test(mime) && /pdf/.test(m) ? require('fs').readFileSync(__dirname + '/files/letter.pdf') : bytes, m, name),
     };
     return b;
   }
@@ -183,7 +184,7 @@ function World(owner) {
       getSize: () => f.bytes.length,
       getMimeType: () => f.mime,
       getBlob: () => blob(f.bytes, f.mime, f.name),
-      getAs: m => blob(W.pdfOut || Buffer.from('%PDF-1.4 made by the simulator'), m, f.name),
+      getAs: m => blob(W.pdfOut || require('fs').readFileSync(__dirname + '/files/letter.pdf'), m, f.name),
       makeCopy(a, b) {
         const nm = typeof a === 'string' ? a : f.name,
           d = typeof a === 'string' ? b : a;
@@ -539,7 +540,7 @@ function World(owner) {
     sender: 'Director',
     addressedTo: 'All heads',
     fileName: 'AI name',
-    subject: 'AI subject',
+    subject: 'AI subject', kind: 'Request for information / data',
     body: 'AI body of the letter.\n\nSecond paragraph.',
   });
   const response = (code, text, b) => ({

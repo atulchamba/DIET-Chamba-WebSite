@@ -451,39 +451,14 @@ function saveDocumentAs_(ctx, payload) {
     // inside it kept everyone else waiting (user, 21 Dec 2026: "Lock timeout", slow uploads).
     if (isStaffOnly_(visibility) && status === 'Published') syncWarning = trySyncMembersIndex_(parseAudience_(audience));
 
-    // Received letter: enter it in the diary register and ask the Diary Clerk for its number (Diary.gs).
-    const diaryNote = payload.emailDiaryClerk === true ? askDiaryNumber_(actor, {
-      id: id, title: clean_(payload.title, 500), referenceNumber: clean_(payload.referenceNumber, 100),
-      issueDate: issueDate, sender: sender
-    }, blob) : '';
-
-    // Email the document to its coordinator when the person uploading left the box ticked. A
-    // Publisher or Administrator also sends it to them for action (user, 21 Dec 2026), so it shows
-    // in the coordinator's To do and the uploader's Assigned by me (Letters.gs).
-    let mailNote = '';
-    if (payload.emailCoordinator === true && actorRole !== 'Uploader' && coordinatorName &&
-        isValidEmail_(normaliseEmail_(coordinatorEmail)) && normaliseEmail_(coordinatorEmail) !== normaliseEmail_(actor)) {
-      try {
-        const attach = blob.getBytes().length <= COORDINATOR_MAIL_MAX_ATTACHMENT ? [blob] : [];
-        ASSIGN_FROM_UPLOAD_ = { attach: attach, clerkAsked: payload.emailDiaryClerk === true };
-        const res = assignLetter({ documentId: id, coordinator: coordinatorName, dueDate: payload.dueDate,
-          priority: payload.priority, receivedOn: Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd') });
-        mailNote = ' Sent for action: ' + res.message;
-      } catch (e) {
-        ASSIGN_FROM_UPLOAD_ = null;
-        mailNote = ' It was not sent for action (' + e.message + '); press Assign on the document instead.';
-      }
-    }
-    if (!mailNote && payload.emailCoordinator === true) {
-      mailNote = emailDocumentToCoordinator_(actor, coordinatorName, coordinatorEmail, blob, {
-        id: id, title: clean_(payload.title, 500), category: category, referenceNumber: clean_(payload.referenceNumber, 100),
-        issueDate: issueDate, sender: sender, intervention: interventionName, status: status, visibility: visibility
-      });
-    }
-
+    const sentNote = sendLetterOn_({ email: actor, role: actorRole }, payload, {
+      id: id, title: clean_(payload.title, 500), category: category, referenceNumber: clean_(payload.referenceNumber, 100),
+      issueDate: issueDate, sender: sender, intervention: interventionName, status: status, visibility: visibility
+    }, { name: coordinatorName, email: coordinatorEmail }, blob);
     const hiddenNote = (status === 'Published' && !access.live)
       ? ' It is outside the visibility period you set, so it is not visible right now.' : '';
-    return { message: 'Document uploaded successfully.' + mailNote + diaryNote + requestNote + hiddenNote + shareWarning + syncWarning, id: id };
+    const draftNote = actorRole === 'Uploader' ? ' It stays a private draft until a Publisher or Administrator publishes it.' : '';
+    return { message: 'Document uploaded successfully.' + draftNote + sentNote + requestNote + hiddenNote + shareWarning + syncWarning, id: id };
   } catch (err) {
     // Prevent an orphaned Drive file if saving the database row fails.
     if (file && !rowSaved) {
@@ -493,6 +468,38 @@ function saveDocumentAs_(ctx, payload) {
     }
     throw err;
   }
+}
+
+/**
+ * Sends a letter on, when its boxes are ticked in the upload form or in Edit: to the Diary Clerk for a
+ * diary number and to its coordinator. ctx: { email, role }, to: the coordinator { name, email }.
+ * Returns what to say about it. Not inside the script lock.
+ */
+function sendLetterOn_(ctx, payload, d, to, blob) {
+  // Received letter: enter it in the diary register and ask the Diary Clerk for its number (Diary.gs).
+  const diaryNote = payload.emailDiaryClerk === true ? askDiaryNumber_(ctx.email, d, blob) : '';
+
+  // Email the document to its coordinator when the person uploading left the box ticked. A
+  // Publisher or Administrator also sends it to them for action (user, 21 Dec 2026), so it shows
+  // in the coordinator's To do and the uploader's Pending with staff (Letters.gs).
+  let mailNote = '';
+  if (payload.emailCoordinator === true && ctx.role !== 'Uploader' && to.name &&
+      isValidEmail_(normaliseEmail_(to.email)) && normaliseEmail_(to.email) !== normaliseEmail_(ctx.email)) {
+    try {
+      const attach = blob.getBytes().length <= COORDINATOR_MAIL_MAX_ATTACHMENT ? [blob] : [];
+      ASSIGN_FROM_UPLOAD_ = { attach: attach, clerkAsked: payload.emailDiaryClerk === true };
+      const res = assignLetter({ documentId: d.id, coordinator: to.name, dueDate: payload.dueDate,
+        priority: payload.priority, receivedOn: Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd') });
+      mailNote = ' Sent for action: ' + res.message;
+    } catch (e) {
+      ASSIGN_FROM_UPLOAD_ = null;
+      mailNote = ' It was not sent for action (' + e.message + '); press Assign on the document instead.';
+    }
+  }
+  if (!mailNote && payload.emailCoordinator === true) {
+    mailNote = emailDocumentToCoordinator_(ctx.email, to.name, to.email, blob, d);
+  }
+  return mailNote + diaryNote;
 }
 
 /** Publisher or Administrator may change publication/visibility settings. */
@@ -600,7 +607,7 @@ function statusChangeMessage_(title, oldVis, oldStat, vis, stat, audience, offic
     who = 'Everyone who can sign in can open it, whatever their role or group. The public cannot.';
   } else if ((audience || []).indexOf(OFFICE.OWN) !== -1) {
     const more = audience.filter(g => g !== OFFICE.OWN);
-    who = 'It is Private: only ' + officeWhoText_(office, officeTo).replace(/ only$/, '').replace(/^all staff/, 'the staff') + (more.length ? ', and ' + more.join(', ') + ',' : '') + ' can open it in the staff area.';
+    who = 'It is Private: only ' + officeWhoText_(office, officeTo).replace(/ only$/, '').replace(/^all staff/, 'the staff') + (more.length ? ', and ' + more.join(', ') + ',' : '') + ' can open it in the users’ area.';
   } else {
     who = 'It is Private: only these groups can open it in the users’ area: ' + (audience || [DIET_GROUP]).join(', ') + '.';
   }
@@ -621,8 +628,11 @@ function updateDocumentMetadata(id, fields) {
 
   const title = clean_(fields.title, 500);
   if (!title) throw new Error('The subject is required.');
-  const category = getCategories_().find(c => c.toLowerCase() === clean_(fields.category, 150).toLowerCase());
-  if (!category) throw new Error('Select a valid category from the category list.');
+  const categoryRequest = clean_(fields.newCategoryRequest, 150);   // as on the upload form (saveDocumentAs_)
+  const sameCategory = getCategories_().find(c => c.toLowerCase() === (categoryRequest || clean_(fields.category, 150)).toLowerCase());
+  if (categoryRequest && sameCategory) throw new Error('"' + sameCategory + '" is already in the category list. Choose it there instead.');
+  if (!categoryRequest && !sameCategory) throw new Error('Select a valid category from the category list.');
+  const category = sameCategory || miscellaneousCategory_();
   const reference = clean_(fields.referenceNumber, 100);
   const description = clean_(fields.description, 1500);
   const issueDate = parseIssueDate_(fields.issueDate);
@@ -631,6 +641,13 @@ function updateDocumentMetadata(id, fields) {
   if (altRaw && !alternateUrl) {
     throw new Error('The alternate link must be a valid address starting with https:// (no spaces, at most 500 characters).');
   }
+  // Edit has the choices of the upload form too (user, 27 Dec 2026): publishing { visibility, status,
+  // privacy } when they are changed, and sending the letter on when its boxes are ticked.
+  const publishing = fields.publishing && typeof fields.publishing === 'object' ? fields.publishing : null;
+  const newFile = issueUpload_(fields.file, 'file');   // Replace file (Manage.gs): checked before anything is saved
+  let done = null;
+  let person = null;    // who is making the change, for updateDocumentStatusAs_
+  let sendOn = null;
   // The visibility period is only changed when the request includes it.
   let hasWindow = Object.prototype.hasOwnProperty.call(fields, 'visibleFrom') ||
     Object.prototype.hasOwnProperty.call(fields, 'visibleUntil');
@@ -663,6 +680,13 @@ function updateDocumentMetadata(id, fields) {
           throw new Error('You can change only documents that you uploaded or that belong to your own office.');
         }
         if (!may.publish) hasWindow = false;
+        if (newFile) checkReplace_(may, data[i], data);
+        if (publishing) {   // checked before anything is saved; done below, once the details are saved
+          if (!may.publish) throw new Error('Only a Publisher, an Administrator or the Office Head can publish this document or choose who can see it.');
+          checkApproved_(id, data[i][ENCLOSURE_COL - 1]);
+          person = { email: actor, head: may.any ? null : me.head };
+          officeChange_(person, data[i], normaliseVisibility_(publishing.visibility, null), publishing.privacy || null, data);
+        }
         // Only DIET's own documents have a coordinator (saveOfficeDocument in Offices.gs).
         const noCoordinator = !may.any && ownerOfRow_(data[i]).office !== OFFICE.DIET;
         if (noCoordinator) hasCoordinator = false;
@@ -757,7 +781,7 @@ function updateDocumentMetadata(id, fields) {
         // Rename the Drive file when a new File Name was given (the extension is kept).
         let renameWarning = '';
         let renamed = false;
-        if (hasFileName && requestedFileBase) {
+        if (hasFileName && requestedFileBase && !newFile) {   // a new file gets its name when it is saved
           const currentName = String(data[i][6] || '');
           const newName = composeFileName_(requestedFileBase, currentName);
           if (newName !== currentName) {
@@ -816,18 +840,57 @@ function updateDocumentMetadata(id, fields) {
         const restricted = isStaffOnly_(String(data[i][9]));
         const published = String(data[i][10]) === 'Published';
         let warning = restricted && published ? trySyncMembersIndex_() : '';
-        if (restricted && !published) {
+        if (restricted && !published && !publishing) {
           warning += ' NOTE: it is still a ' + (String(data[i][10]) || 'Draft') + (may.any
             ? ', so others cannot see it yet. Press Publish to show it in the users’ area.'
             : may.publish ? ', so nobody else sees it until you press Publish.' : ', so others see it only after it is published.');
         }
-        return { message: summary + renameWarning + windowWarning + warning };
+        if (categoryRequest) warning += recordCategoryRequest_(actor, categoryRequest, id, title);
+        // Coordinators and the diary are DIET's own (saveOfficeDocument in Offices.gs).
+        if ((fields.emailCoordinator === true || fields.emailDiaryClerk === true) && (me.role || me.head) &&
+            ownerOfRow_(data[i]).office === OFFICE.DIET) {
+          checkApproved_(id, data[i][ENCLOSURE_COL - 1]);
+          sendOn = { fileId: String(data[i][8]), coordinator: hasLetter ? { name: letterCoordinator, email: String(letterContact[2] || '') }
+              : { name: String(data[i][21] || ''), email: String(data[i][24] || '') },
+            doc: { id: id, title: title, category: category, referenceNumber: reference, issueDate: issueDate, sender: hasLetter ? newSender : String(data[i][19] || ''),
+              intervention: hasLetter ? letterName : String(data[i][20] || ''), status: String(data[i][10]), visibility: String(data[i][9]) } };
+        }
+        done = { message: summary + renameWarning + windowWarning + warning, visibility: String(data[i][9]), status: String(data[i][10]) };
+        break;
       }
     }
-    throw new Error('Document not found.');
+    if (!done) throw new Error('Document not found.');
   } finally {
     lock.releaseLock();
   }
+
+  if (newFile) {
+    try {
+      const replaced = replaceDocumentFile_(actor, id, newFile, requestedFileBase);
+      done.message += replaced.message + (isStaffOnly_(done.visibility) && done.status === 'Published' ? trySyncMembersIndex_() : '');
+      if (sendOn) sendOn.fileId = replaced.fileId;
+    } catch (e) {   // nothing is published or sent on with the wrong file
+      return { message: done.message + ' WARNING: the file is not replaced (' + e.message + ').' +
+        (publishing || sendOn ? ' So nothing was published or sent.' : '') };
+    }
+  }
+  if (publishing) {
+    try {
+      done.message += ' ' + updateDocumentStatusAs_(person, id, publishing.visibility, publishing.status, publishing.privacy || null).message;
+      if (sendOn) { sendOn.doc.status = publishing.status; sendOn.doc.visibility = publishing.visibility; }
+    } catch (e) {
+      done.message += ' WARNING: who can see it and its publication status are not changed (' + e.message + ').';
+    }
+  }
+  if (sendOn) {
+    try {
+      done.message += sendLetterOn_({ email: actor, role: me.role || 'Office Head' }, fields, sendOn.doc, sendOn.coordinator,
+        DriveApp.getFileById(sendOn.fileId).getBlob());
+    } catch (e) {
+      done.message += ' WARNING: it was not sent on (' + e.message + ').';
+    }
+  }
+  return { message: done.message };
 }
 
 /** Administrators remove any document; others only their own upload, before any action (checkDelete_, Manage.gs). */
@@ -862,6 +925,8 @@ function deleteDocument(id) {
       }
     }
 
+    try { forgetUnsigned_(gone); } catch (e) { console.warn('Letters to sign not changed: ' + e.message); }
+
     let restricted = false;
     let titles = '';
     let files = 0;
@@ -870,6 +935,7 @@ function deleteDocument(id) {
       if (!gone[did]) continue;
       const note = trashDriveFile_(String(data[i][8]));
       issueCompanionFiles_(String(data[i][8])).forEach(function(fid) { trashDriveFile_(fid); });   // its other issued copy
+      oldFiles_().forEach(function(f) { if (f.doc === did) trashDriveFile_(f.fileId); });   // files it was replaced from
       if (!note) files++;
       if (isStaffOnly_(String(data[i][9]))) restricted = true;
       if (did === id) titles = String(data[i][1]);
@@ -878,8 +944,10 @@ function deleteDocument(id) {
     }
     const others = Object.keys(gone).length - 1;
     const warning = restricted ? trySyncMembersIndex_() : '';
-    return { message: 'Document deleted' + (others ? ', with ' + others + ' repl' + (others === 1 ? 'y or enclosure' : 'ies and enclosures') : '') +
-      (removedItems ? ' and its action record' + (removedItems === 1 ? '' : 's') : '') + '.' + warning, title: titles, files: files };
+    const what = ['The document'].concat(others ? others + (others === 1 ? ' reply or enclosure' : ' replies and enclosures') : [],
+      removedItems ? 'its action record' + (removedItems === 1 ? '' : 's') : []);
+    const last = what.pop();
+    return { message: (what.length ? what.join(', ') + ' and ' + last + ' were' : last + ' was') + ' deleted.' + warning, title: titles, files: files };
   } finally {
     lock.releaseLock();
   }
@@ -1154,7 +1222,7 @@ function setupMembers() {
     const lockNote = applySheetLocks_();
     if (lockNote) Logger.log(lockNote);
     Logger.log('Restricted folder: ' + restricted.getUrl());
-    Logger.log('Staff area and user groups are ready.');
+    Logger.log('The users’ area and the user groups are ready.');
   } finally {
     lock.releaseLock();
   }
@@ -1219,7 +1287,7 @@ function trySyncMembersIndex_(onlyGroups) {
 function rebuildMembersIndex() {
   requireRole_(['Administrator']);
   syncMembersIndex_();
-  Logger.log('Staff area index rebuilt.');
+  Logger.log('The lists of the users’ area are written again.');
 }
 
 function normaliseVisibility_(value, fallback) {
@@ -2732,7 +2800,10 @@ function getMembersPageData_() {
   const byId = {};
   markWaiting_(allDocuments);
   allDocuments.forEach(function(d) { byId[d.id] = d; });
-  documents.forEach(function(d) { if ((byId[d.id] || {}).waiting) d.waiting = true; });
+  documents.forEach(function(d) {
+    if ((byId[d.id] || {}).waiting) d.waiting = true;
+    if ((byId[d.id] || {}).unsigned) d.unsigned = true;
+  });
   const visible = {};
   documents.forEach(function(d) { visible[d.id] = true; });
   documents = attachReaderTrails_(documents, byId, function(d) { return !!visible[d.id]; }, email);
@@ -3288,6 +3359,7 @@ function validateFileType_(fileName, mime, bytes) {
  */
 function suggestDocumentMetadata(payload) {
   const actor = requireUploader_();   // Office Heads too (Offices.gs)
+  if (payload && payload.documentId) payload = storedFileForAi_(actor, String(payload.documentId));   // from Edit
   if (!payload || !payload.data) throw new Error('Select a document first.');
 
   const fileName = safeFileName_(payload.fileName || 'document');
@@ -3307,6 +3379,18 @@ function suggestDocumentMetadata(payload) {
   const result = extractMetadataWithGemini_(bytes, mime, fileName, encoded);
   audit_(actor, 'AI_METADATA_EXTRACTION', '', fileName + ' | ' + mime + ' | ' + (result.model || ''));
   return result;
+}
+
+/** The file of a document that this person may edit, as the upload form would send it. */
+function storedFileForAi_(actor, id) {
+  const r = db_().getSheetByName(APP.SHEET).getDataRange().getValues().find((x, i) => i > 0 && String(x[0]) === id);
+  if (!r) throw new Error('Document not found.');
+  if (!documentRights_(documentUser_(actor), ownerOfRow_(r)).edit) {
+    throw new Error('You can change only documents that you uploaded or that belong to your own office.');
+  }
+  const bytes = DriveApp.getFileById(String(r[8])).getBlob().getBytes();
+  if (bytes.length > APP.MAX_FILE_BYTES) throw new Error('File exceeds the 10 MB AI/OCR processing limit.');
+  return { fileName: String(r[6] || 'document'), mimeType: String(r[7] || ''), data: Utilities.base64Encode(bytes) };
 }
 
 /**

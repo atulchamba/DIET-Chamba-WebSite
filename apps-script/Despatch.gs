@@ -100,7 +100,7 @@ function approvedLetterIds_(r) {
  */
 function allotDespatchNumbers_(r, approver, ids) {
   if (isSchoolItem_(r)) return [];   // a school's letters are not issued by the DIET office
-  ids = ids || approvedLetterIds_(r);
+  ids = (ids || approvedLetterIds_(r)).filter(function(id) { return !isOwnLetter_(id); });   // "From me": no number
   if (!ids.length) return [];
   const docs = documentsById_();
   const tz = Session.getScriptTimeZone();
@@ -154,6 +154,7 @@ function despatchEntryForClient_(x, docs, me) {
   const issueBy = toDate_(r[DC['Issue By']]);
   const issuedAt = toDate_(r[DC['Issued At']]);
   const fmt = function(v) { return v ? Utilities.formatDate(v, tz, 'dd MMM yyyy') : ''; };
+  const unsigned = unsignedLetters_()[String(r[DC['Document ID']])];   // no letter to open yet (ToSign.gs)
   const late = issueBy && (issuedAt ? issuedAt.getTime() > issueBy.getTime() : Date.now() > issueBy.getTime());
   return {
     docId: String(r[DC['Document ID']]),
@@ -172,7 +173,8 @@ function despatchEntryForClient_(x, docs, me) {
     mode: String(r[DC['Mode']]),
     issuedBy: String(r[DC['Issued By']]),
     late: !!late,
-    url: d.fileId ? 'https://drive.google.com/file/d/' + encodeURIComponent(d.fileId) + '/view?authuser=' + encodeURIComponent(me.email) : '',
+    unsigned: unsigned && d.id ? unsignedForClient_(d, unsigned) : null,
+    url: d.fileId && !unsigned ? 'https://drive.google.com/file/d/' + encodeURIComponent(d.fileId) + '/view?authuser=' + encodeURIComponent(me.email) : '',
     signed: !!r[DC['Signed File ID']],
     emailed: fmt(toDate_(r[DC['Emailed At']])),
     emailedTo: String(r[DC['Emailed To']] || ''),
@@ -229,10 +231,7 @@ function recordLetterIssue(payload) {
   const docId = String(payload.documentId || '');
   const mode = DESPATCH.MODES.find(function(m) { return m === String(payload.mode || ''); });
   if (!mode) throw new Error('Choose how the letter was sent.');
-  const day = String(payload.issuedOn || '');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new Error('Enter the date of issue.');
-  const issuedOn = new Date(day + 'T12:00:00');
-  if (isNaN(issuedOn.getTime()) || issuedOn.getTime() > Date.now() + 86400000) throw new Error('The date of issue cannot be in the future.');
+  const issuedOn = issueDay_(payload.issuedOn);
   const ref = clean_(payload.referenceNumber, 100);
   if (!ref) throw new Error('Write the letter number as it is on the signed letter.');
   const despatchNo = typedNumber_(payload.despatchNo);
@@ -242,15 +241,10 @@ function recordLetterIssue(payload) {
   const entry = despatchByDoc_()[docId];
   if (!entry) throw new Error('This letter has no despatch number yet: it is entered when the letter is approved (Closed), or when the action is reported with “Email the Dispatch Clerk” ticked.');
   if (entry.r[DC['Issued At']]) throw new Error('The issue of this letter is already recorded.');
+  if (unsignedLetters_()[docId]) throw new Error('This letter waits for its signed copy: the copy and the despatch number are given together with “Upload signed letter”.');
   const office = String(entry.r[DC['Office']]);
   const year = Utilities.formatDate(issuedOn, Session.getScriptTimeZone(), 'yyyy');
-  const by = despatchByDoc_();
-  const clash = Object.keys(by).find(function(k) {
-    const x = by[k].r;
-    return k !== docId && String(x[DC['Office']]) === office && String(x[DC['Despatch No.']]).toLowerCase() === despatchNo.toLowerCase() &&
-      (!toDate_(x[DC['Issued At']]) || Utilities.formatDate(toDate_(x[DC['Issued At']]), Session.getScriptTimeZone(), 'yyyy') === year);
-  });
-  if (clash) throw new Error('Despatch No. ' + despatchNo + ' is already recorded for "' + by[clash].r[DC['Subject']] + '". Check the office despatch register.');
+  checkDespatchNo_(docId, office, despatchNo, issuedOn);
   const item = issueItemFor_(me, entry);
 
   // The files, checked before anything is changed.
@@ -334,6 +328,28 @@ function recordLetterIssue(payload) {
   return { message: 'Issue recorded: despatch No. ' + despatchNo + ', ' + mode.toLowerCase() + ', ' + formatDay_(issuedOn) + '.' +
     (softFileId ? ' The soft copy now carries the despatch number.' : ' The soft copy could not be numbered (it is not a PDF made or uploaded here).') +
     (signedFileId ? ' The final letter is uploaded; both are in View action history.' : ' Upload the final letter as sent with “Upload final letter” once you have it.') };
+}
+
+/** The date of issue typed on the page ('yyyy-mm-dd'), checked. */
+function issueDay_(day) {
+  day = String(day || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new Error('Enter the date of issue.');
+  const on = new Date(day + 'T12:00:00');
+  if (isNaN(on.getTime()) || on.getTime() > Date.now() + 86400000) throw new Error('The date of issue cannot be in the future.');
+  return on;
+}
+
+/** Stops a despatch number that another letter of the same office has in that year. */
+function checkDespatchNo_(docId, office, despatchNo, issuedOn) {
+  const tz = Session.getScriptTimeZone();
+  const year = Utilities.formatDate(issuedOn, tz, 'yyyy');
+  const by = despatchByDoc_();
+  const clash = Object.keys(by).find(function(k) {
+    const x = by[k].r;
+    return k !== docId && String(x[DC['Office']]) === office && String(x[DC['Despatch No.']]).toLowerCase() === despatchNo.toLowerCase() &&
+      (!toDate_(x[DC['Issued At']]) || Utilities.formatDate(toDate_(x[DC['Issued At']]), tz, 'yyyy') === year);
+  });
+  if (clash) throw new Error('Despatch No. ' + despatchNo + ' is already recorded for "' + by[clash].r[DC['Subject']] + '". Check the office despatch register.');
 }
 
 /**

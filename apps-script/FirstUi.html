@@ -1,0 +1,109 @@
+<!-- The first screen after signing in: "What do you want to do?" with a few large buttons in place of the
+     full list (user, 27 Dec 2026). Shared by Admin.html and Members.html (include_('FirstUi') in the main
+     part). It opens the pages of the menu, so each person has only the buttons for what they may do.
+     Styles: Theme.html, "The first screen". The page calls FirstScreen.draw() when it knows the person;
+     LettersUi.html tells how many letters wait. -->
+<section id="firstPanel" class="panel first" hidden>
+  <h2>What do you want to do?</h2>
+  <div class="first-list">
+    <button type="button" data-first="pending">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+      <span><strong>Pending letters</strong><small id="firstWaiting">Counting…</small></span><em id="firstCount" hidden></em>
+    </button>
+    <button type="button" data-first="upload" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+      <span><strong>Upload a document</strong><small>Scan or choose a file</small></span>
+    </button>
+    <button type="button" data-first="letter">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></svg>
+      <span><strong>Write new letter</strong><small>Write with AI or upload</small></span>
+    </button>
+    <button type="button" data-first="reply" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7 4 12l5 5M4 12h10a6 6 0 0 1 6 6v1"/></svg>
+      <span><strong>Reply to a letter</strong><small>Choose the letter, then write</small></span>
+    </button>
+    <button type="button" data-first="find">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+      <span><strong>Find a document</strong><small>Search by subject, number or date</small></span>
+    </button>
+    <button type="button" data-first="all">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>
+      <span><strong>All documents</strong><small>The full list, latest first</small></span>
+    </button>
+  </div>
+</section>
+<script>
+  window.FirstScreen = (function() {
+    const panel = document.getElementById('firstPanel');
+    const item = part => document.querySelector('#tabs [' + part + ']');
+    const upload = () => document.querySelector('#tabs [data-icon="upload"]');
+    let opens = 'todo';   // the letters that Pending letters opens
+
+    /** The whole list: no search, Browse pick, Saved or "Needs review only" left on from before. */
+    function wholeList(find) {
+      item('data-docs').click();
+      Saved.show(false);
+      const all = document.querySelector('.scope [data-scope="all"][aria-pressed="false"]');
+      if (all) all.click();
+      const review = document.getElementById('reviewOnly');
+      if (review && review.checked) review.click();
+      ListTools.startAgain(find);
+    }
+
+    const DO = {
+      pending() { item('data-docs').click(); LetterActions.start(opens); },
+      upload() { upload().click(); },
+      letter() { item('data-newletter').click(); },
+      reply() {
+        // A step of its own, so that the phone's Back closes the list and not the app.
+        if (canGoBack && !history.state) history.pushState({ page: true }, '');
+        window.openReply();
+      },
+      find() { wholeList(true); },
+      all() { wholeList(false); }
+    };
+    panel.addEventListener('click', event => {
+      const b = event.target.closest('[data-first]');
+      if (!b) return;
+      window.scrollTo(0, 0);
+      DO[b.dataset.first]();
+    });
+
+    // The Back button of the phone returns here from the other pages (on the website; Google's own
+    // pages do not allow it). An open window stays: what is written in it is not lost.
+    const canGoBack = !!window.STAFF_WEB;
+    document.addEventListener('close', event => {   // the list of letters closed without choosing one
+      if (canGoBack && event.target.id === 'ltDialog' && !panel.hidden && history.state && history.state.page) history.back();
+    }, true);
+    if (canGoBack) window.addEventListener('popstate', () => {
+      if (history.state) return;
+      const letters = document.getElementById('ltDialog');
+      if (!panel.hidden) { if (letters.open) letters.close(); return; }
+      if (document.querySelector('dialog[open]')) {
+        history.pushState({ page: true }, '');
+        if (window.letterBack) window.letterBack();   // a new letter: the question before
+      }
+      else item('data-home').click();
+    });
+
+    return {
+      draw() { panel.querySelector('[data-first="upload"]').hidden = upload().hidden; },
+      /** The page shows this screen (true) or another part of the menu. */
+      shown(on) {
+        if (!canGoBack) return;
+        if (!on && !history.state) history.pushState({ page: true }, '');
+        else if (on && history.state && history.state.page) history.back();
+      },
+      waiting(todo, late, review, issue) {
+        opens = todo ? 'todo' : review ? 'review' : issue ? 'issue' : 'todo';
+        const parts = [todo && todo + ' for your action' + (late ? ' (' + late + ' overdue)' : ''), review && review + ' to review', issue && issue + ' to issue'].filter(Boolean);
+        document.getElementById('firstWaiting').textContent = parts.join(', ') || 'Nothing is waiting for you';
+        const count = document.getElementById('firstCount');
+        count.textContent = todo + review + issue;
+        count.hidden = !parts.length;
+      },
+      replies(on) { panel.querySelector('[data-first="reply"]').hidden = !on; },
+      failed() { document.getElementById('firstWaiting').textContent = 'Your letters could not be read'; }
+    };
+  })();
+</script>
