@@ -112,6 +112,7 @@ job('First screen: each button, and back', 'owner dpo coord staff', [], async (p
   await p.waitForSelector('#firstPanel:not([hidden])');
   await p.waitForTimeout(100);
   await p.click(TILE + 'letter]');
+  await press(p, 'Use the form', WIN);
   await press(p, 'Upload my own', WIN);
   await p.fill('#nlSubject', 'Half a letter');
   await p.evaluate(() => history.back());
@@ -131,14 +132,19 @@ job('Upload a document', 'owner publisher uploader dpo head', [/^save(Office)?Do
   await fill(p, 'form:visible');
   await p.locator('form:visible button[type=submit]:visible').first().click();
 });
-job('New letter from a file', 'owner coord deo', ['createNewLetter'], async p => {
+/** The new letter as a form on one page. */
+const letterForm = async p => {
   await menu(p, 'New letter');
+  await press(p, 'Use the form', WIN);
+};
+job('New letter from a file', 'owner coord deo', ['createNewLetter'], async p => {
+  await letterForm(p);
   await press(p, 'Upload my own', WIN);
   await fill(p, WIN);
   await press(p, 'Send for review', WIN);
 });
 job('New letter with AI', 'owner coord', ['draftLetterWithAi'], async p => {
-  await menu(p, 'New letter');
+  await letterForm(p);
   await press(p, 'Write it with AI', WIN);
   await p.fill('#aiPoints', 'All BEEOs to send the number of students.');
   await press(p, 'Send to', WIN);
@@ -147,6 +153,84 @@ job('New letter with AI', 'owner coord', ['draftLetterWithAi'], async p => {
   await press(p, 'Write the letter', WIN);
   await p.waitForFunction(() => !document.querySelector('#aiDraft').hidden);
   must((await p.inputValue('#aiSubject')) !== '', 'The draft has no subject.');
+});
+/** The question on the screen of "Write new letter", as "3 of 8 Who is ...?". */
+const question = p => p.evaluate(() => document.querySelector('.ls-count').textContent + ' ' + document.querySelector('#nlBody h3').textContent);
+const asks = async (p, text) => {
+  const q = await question(p);
+  must(q === text, 'It asks "' + q + '", not "' + text + '".');
+  must(await p.evaluate(() => { const d = document.querySelector('#ltDialog'); return d.scrollWidth <= d.clientWidth; }), 'It moves sideways at "' + text + '".');
+};
+const written = p => p.waitForFunction(() => /Check the letter/.test(document.querySelector('#nlBody').innerText) && !document.querySelector('.ls-again'));
+job('New letter, question by question, with AI', 'owner coord', ['draftLetterWithAi', 'draftLetterWithAi', 'makeLetterPdf', 'createNewLetter'], async p => {
+  await p.setViewportSize({ width: 320, height: 640 });
+  await menu(p, 'New letter');
+  await asks(p, '1 of 8 How do you want to make the letter?');
+  await press(p, 'Write it with AI', WIN);
+  await asks(p, '2 of 8 What kind of letter is it?');
+  await press(p, 'Request for information', WIN);
+  await asks(p, '3 of 9 Who is the letter from?');
+  await press(p, 'District Project Officer', WIN);
+  await asks(p, '4 of 9 Who is it to?');
+  await press(p, 'All BEEOs', WIN);
+  await asks(p, '5 of 9 By which date do you need the information?');
+  await press(p, 'In 7 days', WIN);
+  await asks(p, '6 of 9 Should anyone get a copy?');
+  await press(p, 'Choose from the list', WIN);
+  await p.locator('.lt-pick[open] .lt-tick:visible').first().check();
+  await press(p, 'Apply', '.lt-pick[open]');
+  await asks(p, '7 of 9 What should the letter say?');
+  await press(p, 'Write the letter', WIN);
+  must(/simple words/.test(await p.innerText('#ltDlgMsg')), 'It does not say that the words are missing.');
+  await p.fill('#aiPoints', 'All BEEOs to send the number of students.');
+  // Back, on the screen and on the phone: the question before, and the answers stay.
+  await press(p, 'Back', WIN);
+  must(/Chosen:/.test(await p.innerText('#nlBody')), 'The copy is forgotten.');
+  await p.evaluate(() => document.querySelector('#ltDialog').requestClose());
+  await asks(p, '5 of 9 By which date do you need the information?');
+  must(/In 7 days/.test(await p.innerText('#nlBody [aria-pressed=true]')), 'The date is forgotten.');
+  await p.evaluate(() => window.letterBack());
+  await asks(p, '4 of 9 Who is it to?');
+  for (let n = 0; n < 3; n++) await press(p, 'Next', WIN);
+  must((await p.inputValue('#aiPoints')) !== '', 'The words are gone.');
+  await press(p, 'Write the letter', WIN);
+  await written(p);
+  await asks(p, '8 of 9 Check the letter');
+  // A changed answer: straight back; other recipients are put in, another kind needs the AI again.
+  await p.click('[data-change=to]');
+  await press(p, 'All BPOs', WIN);
+  must(/Project Officer/.test(await p.evaluate(() => document.querySelector('#aiDTo').value)) && !(await p.locator('.ls-again').count()), 'The letter does not go to the BPOs.');
+  await p.click('[data-change=kind]');
+  await press(p, 'Letter to block', WIN);
+  await asks(p, '7 of 8 Check the letter');
+  await press(p, 'Write it again', '.ls-again');
+  await written(p);
+  await press(p, 'Next', WIN);
+  await asks(p, '8 of 8 Who should approve the letter?');
+  must(!(await p.isVisible('#nlSend')), 'It can be sent to nobody.');
+  await p.locator('#nlBody .first-list button').first().click();
+  await press(p, 'Send for review', WIN);
+  await p.waitForFunction(() => !document.querySelector('#ltDialog').open);
+  const sent = Object.values(W.run('documentsById_')).pop();
+  must(sent && /BPO|Project Officer/i.test(JSON.stringify(sent)), 'The saved letter is not to the BPOs.');
+});
+job('New letter, question by question, from a file', 'coord deo', ['createNewLetter'], async (p, c) => {
+  await menu(p, 'New letter');
+  await press(p, 'Upload my own', WIN);
+  await asks(p, '2 of 5 Choose your letter');
+  await p.setInputFiles('#nlFile', LETTER);
+  await asks(p, '3 of 5 What kind of letter is it?');
+  await press(p, 'Letter to an office', WIN);
+  await press(p, 'Next', WIN);
+  must(/Write the subject/.test(await p.innerText('#ltDlgMsg')), 'It goes on without a subject.');
+  await fill(p, WIN);
+  await p.keyboard.press('Escape');
+  await p.waitForFunction(() => document.querySelector('#ltAsk').open);
+  await p.click('#ltAskKeep');
+  await press(p, 'Next', WIN);
+  await asks(p, '5 of 5 Who should approve the letter?');
+  await p.locator('#nlBody .first-list button').first().click();
+  await press(p, 'Send for review', WIN);
 });
 job('Report ATR with a letter', 'coord teacher letteronly', ['submitLetterAction'], async p => {
   await press(p, /^To do/);
@@ -573,10 +657,10 @@ job('No internet is not "no access"', 'owner coord', [], async (p, c) => {
 });
 job('A half-written letter is not lost', 'coord', [], async p => {
   const open = id => p.evaluate(i => document.getElementById(i).open, id);
-  await menu(p, 'New letter');
+  await letterForm(p);
   await press(p, 'Cancel', WIN);
   must(!(await open('ltAsk')) && !(await open('ltDialog')), 'It asks although nothing was typed.');
-  await menu(p, 'New letter');
+  await letterForm(p);
   await press(p, 'Upload my own', WIN);
   await p.fill('#nlSubject', 'Half a letter');
   for (let n = 0; n < 3; n++) {
