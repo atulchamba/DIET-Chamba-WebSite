@@ -19,9 +19,9 @@
     <button type="button" class="btn gray" id="dvPrint" hidden>Print</button>
     <button type="button" class="btn gray" id="dvSave" hidden>Download</button>
   </div>
+  <p class="dv-note" id="dvNote" role="status"></p>
   <div class="dv-foot dv-go" id="dvGo" hidden>
     <button type="button" class="btn secondary" id="dvBack">← Back</button>
-    <button type="button" class="btn" id="dvDo"></button>
   </div>
 </dialog>
 <div id="dvPaper" aria-hidden="true"></div>
@@ -34,8 +34,10 @@
 .dv-foot[hidden],#docViewer [hidden]{display:none}
 #docViewer h2{margin:0;font-size:var(--fs-md);line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
 .dv-head .btn,.dv-foot .btn{flex:none;width:auto}
+.dv-note{flex:none;margin:0;padding:var(--s-2) var(--s-4);border-top:1px solid var(--n-200);background:var(--n-0);font-size:var(--fs-sm);line-height:1.45}
+.dv-note:empty{display:none}
 #docViewer .dv-go .btn{min-height:48px;font-size:var(--fs-base)}
-#docViewer #dvDo{flex:1;min-width:0;white-space:normal}
+#docViewer .dv-go #dvPrint,#docViewer .dv-go #dvSave{flex:1;min-width:0}
 #dvLess,#dvMore{min-width:var(--ctl-h);padding:0;font-size:20px}
 .dv-count{margin-right:auto;white-space:nowrap;font-size:var(--fs-sm);color:var(--n-600)}
 .dv-body{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;background:var(--n-100);outline-offset:-3px}
@@ -53,7 +55,7 @@
 @media(prefers-reduced-motion:reduce){.dv-state.busy::before{animation-duration:4s}}
 @media(max-width:700px){#docViewer{width:100vw;max-width:none;height:100dvh;max-height:none;margin:0;border:0;border-radius:0}
   .dv-head,.dv-foot{padding:var(--s-2) var(--s-3)}.dv-foot{padding-bottom:calc(var(--s-2) + env(safe-area-inset-bottom,0px))}.dv-foot:has(+.dv-go:not([hidden])){padding-bottom:var(--s-2)}.dv-pages{padding:var(--s-2)}}
-@media(max-width:360px){.dv-foot{gap:var(--s-1)}#docViewer #dvPrint,#docViewer #dvSave{padding:0 var(--s-2);font-size:var(--fs-sm)}}
+@media(max-width:360px){.dv-foot{gap:var(--s-1)}#docViewer .dv-foot .btn{padding:0 var(--s-2);font-size:var(--fs-sm)}}
 #dvPaper{display:none}
 @media print{
   html.dv-printing body>*:not(#dvPaper){display:none!important}
@@ -130,11 +132,12 @@
   /* ---------------- opening ---------------- */
 
   /** then: '' to read it, 'print' or 'save' (the buttons of the Share window). answered: called when the server has answered.
-      made: { get(): Promise of the document, says, act } for a PDF that is only being made now (DocViewer.show). */
+      made: { get(): Promise of the document, says, used } for a PDF that is only being made now (DocViewer.show). */
   function open(id, title, then, answered, made) {
     const mine = ++turn;
     clear();
-    now = { id: id, zoom: 1, pages: [], act: made && made.act };
+    now = { id: id, zoom: 1, pages: [], used: made && made.used };
+    keepButtons(!!now.used);
     $('dvTitle').textContent = title || 'Document';
     say(made ? made.says : then === 'save' ? 'Getting the document…' : 'Opening the document…', true);
     if (!viewer.open) viewer.showModal();
@@ -146,10 +149,7 @@
       if (answered) answered();
       if (mine !== turn) return null;
       now.doc = doc;
-      if (made && made.act) {   // there even if this phone cannot draw the PDF
-        $('dvDo').textContent = made.act.name;
-        $('dvGo').hidden = false;
-      }
+      if (now.used) $('dvSave').hidden = $('dvGo').hidden = false;   // there even if this phone cannot draw the PDF
       if (!title) $('dvTitle').textContent = doc.title || String(doc.name || 'Document').replace(/\.\w{2,5}$/, '');
       if (doc.reason) { cannotShow(doc, then); return null; }
       if (then === 'save') return save().then(() => { if (mine === turn) viewer.close(); });
@@ -172,6 +172,16 @@
       }
       sayWith((err && err.message) || 'The document could not be opened.', 'Try again', () => open(id, title, then, null, made));
     }).finally(() => clearTimeout(slow));
+  }
+
+  /** Print and Download: small ones beside the zoom, or for a letter just made the big ones below it. */
+  function keepButtons(big) {
+    $(big ? 'dvGo' : 'dvFoot').append($('dvPrint'), $('dvSave'));
+    $('dvPrint').hidden = $('dvSave').hidden = true;
+    $('dvSave').textContent = big ? 'Download PDF' : 'Download';
+    $('dvSave').classList.toggle('gray', !big);
+    $('dvPrint').classList.toggle('gray', !big);
+    $('dvPrint').classList.toggle('secondary', big);
   }
 
   function cannotShow(doc, then) {
@@ -367,6 +377,7 @@
       if (mine !== turn) return;
       document.documentElement.classList.add('dv-printing');
       window.print();
+      tell(now, 'print');
     } catch (err) {
       if (mine === turn) $('dvCount').textContent = 'Not printed';
     } finally {
@@ -378,6 +389,13 @@
     document.documentElement.classList.remove('dv-printing');
     $('dvPaper').replaceChildren();
   });
+
+  /** Tells the maker of the PDF that it was printed or downloaded; its answer, or why it failed, stands above the buttons. */
+  function tell(at, how) {
+    if (!at.used) return;
+    const note = text => { if (now === at) $('dvNote').textContent = text || ''; };
+    Promise.resolve(at.used(how, note)).then(note, err => note((err && err.message) || String(err)));
+  }
 
   /** Saves the file as it was uploaded: a Word file as Word, not as the PDF shown. */
   function save() {
@@ -393,6 +411,7 @@
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 60000);
+      tell(at, 'download');
     });
   }
   function showSaveError(err) { if (now) say((err && err.message) || 'The document could not be downloaded.'); }
@@ -411,6 +430,7 @@
     clearPages();
     now = null;
     $('dvGo').hidden = true;
+    $('dvNote').textContent = '';
     say('');
     $('dvCount').textContent = '';
     body.scrollTop = body.scrollLeft = 0;
@@ -422,11 +442,6 @@
   });
   $('dvClose').addEventListener('click', () => viewer.close());
   $('dvBack').addEventListener('click', () => viewer.close());
-  $('dvDo').addEventListener('click', () => {
-    const act = now && now.act;
-    viewer.close();
-    if (act) act.press();
-  });
   $('dvLess').addEventListener('click', () => zoomTo(now.zoom / 1.5 < 1.1 ? 1 : now.zoom / 1.5));
   $('dvMore').addEventListener('click', () => zoomTo(now.zoom * 1.5));
   $('dvPrint').addEventListener('click', print);
@@ -445,9 +460,10 @@
   }).observe(body);
 
   /** Shows a PDF that is not saved yet. get(): Promise of { data (base64), name, mimeType }; says: while it is made.
-      act: { name, press() }, optional: the big button below the PDF, such as "Send for review". It closes the PDF first. */
+      used(how), optional: Print and Download PDF are the big buttons below the PDF, and it is told ('print' or 'download', note(text)) when
+      one was used. The text it returns, or a Promise of it, is shown above the buttons, as is note(text) while it works. */
   window.DocViewer = {
-    show: (title, says, get, act) => open('', title, '', null, { says: says, act: act, get: () => get().then(doc => Object.assign({ canSave: true }, doc)) })
+    show: (title, says, get, used) => open('', title, '', null, { says: says, used: used, get: () => get().then(doc => Object.assign({ canSave: true }, doc)) })
   };
 
   /* ---------------- the links ---------------- */
