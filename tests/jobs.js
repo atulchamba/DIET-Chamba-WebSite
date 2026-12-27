@@ -6,6 +6,7 @@
  *   node jobs.js 1/4        the first of four parts (to run side by side)
  *   node jobs.js share      the jobs with "share" in their name
  */
+const fs = require('fs');
 const path = require('path');
 const E = require('./browser.js');
 const W = require('./seed.js')();
@@ -207,9 +208,9 @@ const written = p => p.waitForFunction(() => /Check the letter/.test(document.qu
 job('New letter, question by question, with AI', 'owner coord', ['draftLetterWithAi', 'draftLetterWithAi', 'makeLetterPdf', 'createNewLetter'], async p => {
   await p.setViewportSize({ width: 320, height: 640 });
   await menu(p, 'New letter');
-  await asks(p, '1 of 6 How do you want to make the letter?');
+  await asks(p, '1 of 7 How do you want to make the letter?');
   await press(p, 'Write it with AI', WIN);
-  await asks(p, '2 of 6 Who is the letter from?');
+  await asks(p, '2 of 7 Who is the letter from?');
   await press(p, 'District Project Officer', WIN);
   // Straight to the list, and from it to the list for the copies.
   const listed = JSON.stringify(W.as('owner@example.com', 'getMyLetters', []).aiCopyTo);
@@ -224,25 +225,42 @@ job('New letter, question by question, with AI', 'owner coord', ['draftLetterWit
   await p.locator(PICK + ' .lt-tick:enabled:visible').first().check();
   await press(p, 'Add selected recipients', PICK);
   must(JSON.stringify(W.as('owner@example.com', 'getMyLetters', []).aiCopyTo) === listed, 'The address is added to the list for everyone.');
-  await asks(p, '5 of 6 What should the letter say?');
+  // Attachments: two files, one renamed, one taken away again and chosen once more.
+  await asks(p, '5 of 7 Any attachments or annexures?');
+  const files = ['Annexure_A.pdf', 'List of schools.pdf'].map(name => ({ name: name, mimeType: 'application/pdf', buffer: fs.readFileSync(LETTER) }));
+  await p.setInputFiles('#nlEncl', files);
+  await asks(p, '5 of 7 Any attachments or annexures?');
+  must(await p.locator('.ls-files li').count() === 2 && await p.locator('.ls-files input').first().inputValue() === 'Annexure A', 'The files are not listed.');
+  await p.locator('.ls-files button').nth(1).click();
+  must(await p.locator('.ls-files li').count() === 1, 'A file cannot be removed.');
+  await p.setInputFiles('#nlEncl', files[1]);
+  await p.keyboard.press('Escape');
+  await p.waitForFunction(() => document.querySelector('#ltAsk').open);   // a chosen file counts as half written
+  await p.click('#ltAskKeep');
+  await p.locator('.ls-files input').first().fill('Annexure A, form');
+  await press(p, 'Next', WIN);
+  await asks(p, '6 of 7 What should the letter say?');
   await press(p, 'Write the letter', WIN);
   must(/simple words/.test(await p.innerText('#ltDlgMsg')), 'It does not say that the words are missing.');
   await p.fill('#aiPoints', 'All BEEOs to send the number of students.');
   // Back, on the screen and on the phone: the question before, and the answers stay.
   await press(p, 'Back', WIN);
-  await asks(p, '4 of 6 Forward a copy of letter for information to');
+  must(await p.locator('.ls-files input').first().inputValue() === 'Annexure A, form', 'The attachments are forgotten.');
+  await press(p, 'Back', WIN);
+  await asks(p, '4 of 7 Forward a copy of letter for information to');
   must(/Chosen:/.test(await p.innerText('#nlBody')), 'The copy is forgotten.');
   await p.evaluate(() => window.letterBack());
-  await asks(p, '3 of 6 Who is it to?');
+  await asks(p, '3 of 7 Who is it to?');
   must(/GHS Newplace/.test(await p.innerText('#nlBody')), 'The written address is forgotten.');
   await press(p, 'Next', WIN);
   await press(p, 'Add selected recipients', PICK);
+  await press(p, 'Next', WIN);
   must((await p.inputValue('#aiPoints')) !== '', 'The words are gone.');
   await p.click('#nlBody .ls-more summary');
   await p.fill('#aiBy', '2030-01-15');
   await press(p, 'Write the letter', WIN);
   await written(p);
-  await asks(p, '6 of 6 Check the letter');
+  await asks(p, '7 of 7 Check the letter');
   // The usual answers that were not asked are in the list, and are changed right there.
   const box = id => p.locator(`.ls-answers [data-of=${id}]`);
   must(await box('aiRef').inputValue() === '' && await box('aiPrio').inputValue() === 'Ordinary' && await box('aiSignName').inputValue() === 'Dee Pee Oh' &&
@@ -260,22 +278,29 @@ job('New letter, question by question, with AI', 'owner coord', ['draftLetterWit
   await viewed(p);
   await p.click('#dvBack');
   must(!(await viewer(p)).open, '“Back” below the PDF does not close it.');
-  await asks(p, '6 of 6 Check the letter');
+  await asks(p, '7 of 7 Check the letter');
   must(!(await p.locator('[data-change=kind]').count()), 'It shows the kind of letter.');
+  const encl = () => p.evaluate(() => document.querySelector('#aiEncl').value);
+  must(await encl() === 'Annexure A, form\nList of schools', 'The attachments are not printed as “Encl.”: ' + await encl());
+  await p.click('[data-change=attach]');
+  await p.locator('.ls-files button').first().click();
+  await press(p, 'Next', WIN);
+  await asks(p, '7 of 7 Check the letter');
+  must(await encl() === 'List of schools' && !(await p.locator('.ls-again').count()), 'A removed attachment is still printed: ' + await encl());
   // A changed answer: straight back; other recipients are put in, other words need the AI again.
   await p.click('[data-change=to]');
   await p.evaluate(() => window.letterBack());   // closed without choosing: nothing changes
   await written(p);
-  await asks(p, '6 of 6 Check the letter');
+  await asks(p, '7 of 7 Check the letter');
   await p.click('[data-change=to]');
   await press(p, 'All BEEOs', PICK);
   await press(p, 'All BPOs', PICK);
   await press(p, 'Add selected recipients', PICK);
-  await asks(p, '6 of 6 Check the letter');
+  await asks(p, '7 of 7 Check the letter');
   const to = await p.evaluate(() => document.querySelector('#aiDTo').value);
   must(/Project Officer/.test(to) && /GHS Newplace/.test(to) && !(await p.locator('.ls-again').count()), 'The letter does not go to the BPOs.');
   await p.click('[data-change=say]');
-  await asks(p, '5 of 6 What should the letter say?');
+  await asks(p, '6 of 7 What should the letter say?');
   must(await p.inputValue('#aiBy') === '2030-01-15', 'The date is forgotten.');
   await p.fill('#aiPoints', 'All BPOs to send the number of students.');
   await press(p, 'Back', WIN);
@@ -287,7 +312,10 @@ job('New letter, question by question, with AI', 'owner coord', ['draftLetterWit
   must(/goes to Dee Pee Oh, District Project Officer, for approval/.test(await p.innerText('#nlGoesTo')), 'It does not say that the DPO approves.');
   await sendBelowPdf(p, 'Send for review/signature');
   await p.waitForFunction(() => !document.querySelector('#ltDialog').open);
-  const sent = Object.values(W.run('documentsById_')).pop();
+  let sent;
+  const enclosed = Object.values(W.run('documentsById_')).filter(d => d.enclosureOf);
+  sent = enclosed.length ? W.run('documentsById_')[enclosed[enclosed.length - 1].enclosureOf] : null;
+  must(sent && enclosed.filter(d => d.enclosureOf === sent.id).map(d => d.title).join() === 'List of schools', 'The attachment does not go with the letter.');
   must(sent && /BPO|Project Officer/i.test(JSON.stringify(sent)), 'The saved letter is not to the BPOs.');
   const words = W.run('letterSourceFor_', [sent.id]).p;
   must(words.kind === 'Request for information / data', 'The kind is not the one the AI gave: ' + words.kind);
@@ -304,6 +332,7 @@ const writtenFrom = async (p, post) => {
   await press(p, 'All BEEOs', PICK);
   await press(p, 'Add selected recipients', PICK);
   await press(p, 'None', PICK);
+  await press(p, 'None', WIN);   // no attachments
   await p.fill('#aiPoints', 'All BEEOs to send the number of students.');
   await press(p, 'Write the letter', WIN);
   await written(p);
@@ -359,7 +388,7 @@ job('New letter: asks who approves when a post has several people, or nobody', '
     await documents(p);
     await writtenFrom(p, 'District Project Officer');
     await press(p, 'Next', WIN);
-    await asks(p, '7 of 7 Who should approve the letter?');
+    await asks(p, '8 of 8 Who should approve the letter?');
   };
   person('dpo2@example.com', 'Deputy Director-cum-District Project Officer');
   await again();
@@ -375,10 +404,10 @@ job('New letter: asks who approves when a post has several people, or nobody', '
 job('New letter, question by question, from a file', 'coord deo', ['createNewLetter'], async (p, c) => {
   await menu(p, 'New letter');
   await press(p, 'Upload my own', WIN);
-  await asks(p, '2 of 5 Choose your letter');
+  await asks(p, '2 of 6 Choose your letter');
   await p.setInputFiles('#nlFile', LETTER);
   must((await p.locator('#nlSend').textContent()) === 'Send for review/signature', 'The button has the old name.');
-  await asks(p, '3 of 5 What kind of letter is it?');
+  await asks(p, '3 of 6 What kind of letter is it?');
   await press(p, 'Letter to an office', WIN);
   await press(p, 'Next', WIN);
   must(/Write the subject/.test(await p.innerText('#ltDlgMsg')), 'It goes on without a subject.');
@@ -387,7 +416,10 @@ job('New letter, question by question, from a file', 'coord deo', ['createNewLet
   await p.waitForFunction(() => document.querySelector('#ltAsk').open);
   await p.click('#ltAskKeep');
   await press(p, 'Next', WIN);
-  await asks(p, '5 of 5 Who should approve the letter?');
+  await asks(p, '5 of 6 Any attachments or annexures?');
+  await p.setInputFiles('#nlEncl', LETTER);
+  await press(p, 'Next', WIN);
+  await asks(p, '6 of 6 Who should approve the letter?');
   await p.locator('#nlBody .first-list button').first().click();
   await press(p, 'Send for review', WIN);
 });
