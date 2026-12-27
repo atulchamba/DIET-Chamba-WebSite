@@ -198,6 +198,21 @@ job('New letter, question by question, with AI', 'owner coord', ['draftLetterWit
   await press(p, 'Write the letter', WIN);
   await written(p);
   await asks(p, '8 of 8 Check the letter');
+  // The usual answers that were not asked are in the list, each with its own Change.
+  const line = async k => (await p.locator('.ls-answers div', { has: p.locator(`[data-change=${k}]`) }).locator('strong').innerText()).trim();
+  must(await line('number') === 'Given at issue' && await line('prio') === 'Ordinary' && await line('officer') === 'Dee Pee Oh' &&
+    await line('phone') === 'Not printed' && /\d{4}$/.test(await line('dated')), 'The check list does not show the usual answers.');
+  for (const [k, box, text, shows] of [['number', '#aiRef', '2026/77', /-2026\/77$/], ['dated', '#aiDated', '2026-01-05', /^5 Jan 2026$/],
+    ['officer', '#aiSignName', 'Dr. Dee Oh', /^Dr\. Dee Oh$/], ['phone', '#aiSignPhone', '01899-222222', /^01899-222222$/]]) {
+    await p.click(`[data-change=${k}]`);
+    must(!(await p.locator('#nlSend').isVisible()), 'Send for review shows before the change is done.');
+    await p.fill(box, text);
+    await press(p, 'Done', WIN);
+    must(shows.test(await line(k)), 'The change is not in the list: ' + k);
+  }
+  await p.click('[data-change=prio]');
+  await press(p, 'Urgent', WIN);
+  must(await line('prio') === 'Urgent' && !(await p.locator('.ls-again').count()), 'The priority is not changed.');
   // One press: the PDF is made and opens; the phone's Back closes it, and the letter is still there.
   await press(p, 'View PDF', WIN);
   const pdf = await viewed(p);
@@ -219,6 +234,9 @@ job('New letter, question by question, with AI', 'owner coord', ['draftLetterWit
   await p.waitForFunction(() => !document.querySelector('#ltDialog').open);
   const sent = Object.values(W.run('documentsById_')).pop();
   must(sent && /BPO|Project Officer/i.test(JSON.stringify(sent)), 'The saved letter is not to the BPOs.');
+  const words = W.run('letterSourceFor_', [sent.id]).p;
+  must(words.referenceNumber === '2026/77' && words.dated === '2026-01-05' && words.priority === 'Urgent' && words.signerName === 'Dr. Dee Oh' &&
+    words.signerPhone === '01899-222222', 'The letter is not made with the changes: ' + JSON.stringify(words));
   const item = W.as('dpo@example.com', 'getMyLetters', []).items.find(x => x.docId === sent.id);
   must(item && item.canReview, 'The letter does not wait for the DPO.');
 });

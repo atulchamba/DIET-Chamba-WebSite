@@ -4204,14 +4204,20 @@ The Principal, GSSS Tissa"></textarea></label>
     const senderOf = () => (data.aiSenders || []).find(x => x.name === $('aiSender').value);
     // The signing officer's name and phone are remembered on this device, for each letterhead.
     const signerKey = () => 'ltSigner:' + $('aiSender').value;
+    const holder = () => { const some = (opts.steps && (senderOf() || {}).people) || []; return some.length === 1 ? some[0].name : ''; };
     const fillSigner = () => {
       let v = {};
       try { v = JSON.parse(localStorage.getItem(signerKey()) || '{}'); } catch (err) { v = {}; }
-      $('aiSignName').value = v.name || ''; $('aiSignPhone').value = v.phone || '';
+      // One question at a time: the officer who holds the post now, by Staff. What was typed for the
+      // one before them is not used. Their mobile is never filled in: it would be printed.
+      const now = holder();
+      if (now && v.of && v.of !== now) v = {};
+      $('aiSignName').value = v.name || (v.of ? '' : now); $('aiSignPhone').value = v.phone || '';
     };
     const saveSigner = () => {
-      try { localStorage.setItem(signerKey(), JSON.stringify({ name: $('aiSignName').value.trim(), phone: $('aiSignPhone').value.trim() })); } catch (err) {}
+      try { localStorage.setItem(signerKey(), JSON.stringify({ name: $('aiSignName').value.trim(), phone: $('aiSignPhone').value.trim(), of: holder() })); } catch (err) {}
     };
+    ['aiSignName', 'aiSignPhone'].forEach(id => $(id).addEventListener('input', saveSigner));   // “Write it again” keeps them
     $('aiSender').addEventListener('change', () => {
       const snd = senderOf();
       if (snd && !$('aiDraft').hidden) { $('aiSign').value = snd.signature; $('aiPrefix').textContent = '(' + snd.prefix + '…)'; fillSigner(); }
@@ -4380,6 +4386,7 @@ The Principal, GSSS Tissa"></textarea></label>
   const KIND_HINTS = { 'Letter to an office': ['🏢', 'For example the Directorate or the Deputy Commissioner'],
     'Letter to block / school officials': ['🏫', 'BEEOs, BPOs, DEOs, principals, heads'],
     'Request for information / data': ['📊', 'You need figures or a report by a date'] };
+  const PRIO_ICONS = { 'Most Immediate': '🔴', Immediate: '🟠', Urgent: '🟡', 'Time-bound': '⏰', Ordinary: '⚪' };
   function letterSteps(o) {
     const LAST_FROM = 'ltLastFrom';
     const body = $('nlBody'), fields = $('nlFields');
@@ -4459,6 +4466,7 @@ The Principal, GSSS Tissa"></textarea></label>
       return some.length ? some.map(p => ({ email: p.email, name: p.name, role: p.designation })) : o.reviewers;
     };
     const linkBox = $('ltLinkText').closest('.lt-full');
+    const prefix = () => ((data.aiSenders || []).find(x => x.name === $('aiSender').value) || {}).prefix || '';
 
     const postHolder = name => {
       const some = ((data.aiSenders || []).find(x => x.name === name) || {}).people || [];
@@ -4545,9 +4553,13 @@ The Principal, GSSS Tissa"></textarea></label>
       check() {
         const words = $('aiPoints').value.trim();
         ask('Check the letter');
-        body.insertAdjacentHTML('beforeend', '<div class="ls-answers">' + [['from', 'From', $('aiSender').value], ['kind', 'Kind', $('aiKind').value], ['to', 'To', o.ai().whoText()]]
+        // In the order of the printed letter: number, date and priority on top, the signature below.
+        body.insertAdjacentHTML('beforeend', '<div class="ls-answers">' + [['from', 'From', $('aiSender').value], ['kind', 'Kind', $('aiKind').value],
+          ['number', 'Despatch no.', $('aiRef').value.trim() ? prefix() + $('aiRef').value.trim() : 'Given at issue'],
+          ['dated', 'Date', dayName($('aiDated').value || today())], ['prio', 'Priority', $('aiPrio').value], ['to', 'To', o.ai().whoText()]]
           .concat($('aiKind').value === REQUEST ? [['by', 'Needed by', dayName($('aiBy').value) || 'No fixed date']] : [],
-            [['copy', 'Copy to', o.ai().copyText() || 'None'], ['say', 'Your words', words.length > 60 ? words.slice(0, 58) + '…' : words]])
+            [['say', 'Your words', words.length > 60 ? words.slice(0, 58) + '…' : words], ['officer', 'Signing officer', $('aiSignName').value.trim() || 'Not printed'],
+              ['phone', 'Phone', $('aiSignPhone').value.trim() || 'Not printed'], ['copy', 'Copy to', o.ai().copyText() || 'None']])
           .map(a => `<div><span>${a[1]}</span><strong>${e(a[2])}</strong><button type="button" data-change="${a[0]}" aria-label="Change: ${a[1]}">Change</button></div>`).join('') + '</div>');
         body.querySelector('.ls-answers').addEventListener('click', ev => {
           const b = ev.target.closest('[data-change]');
@@ -4568,9 +4580,34 @@ The Principal, GSSS Tissa"></textarea></label>
             ? 'The letter waits under “To review” for you to approve it.' : `The letter goes to ${e(who.name)}, ${e(who.designation)}, for approval.`}</p>`);
           more('Add a note for them', !!$('nlNote').value, [field('nlNote')]);
         }
-        more('More: letter no., date, priority, enclosures, signature', false, ['aiRef', 'aiDated', 'aiPrio', 'aiDTo', 'aiRefLine', 'aiSign', 'aiSignName', 'aiSignPhone',
-          'aiEncl', 'aiDCopy', 'aiEarlier', 'nlCategory', 'nlEncl'].map(field).concat([linkBox]));
+        more('More: address, reference, signature, enclosures', false, ['aiDTo', 'aiRefLine', 'aiSign', 'aiEncl', 'aiDCopy', 'aiEarlier', 'nlCategory', 'nlEncl'].map(field).concat([linkBox]));
         showNext(asksWho(), 'Next', next);
+      },
+      // Only from "Change" on the check screen: they have a usual answer, so they are not asked before.
+      number() {
+        ask('Despatch number', 'It is given when the letter is issued, after approval. Type it only if you already have it.');
+        form([field('aiRef')]);
+        showNext(true, 'Done', next);
+      },
+      dated() {
+        ask('Date on the letter', 'When the letter is issued, the soft copy gets the date of issue.');
+        form([field('aiDated')]);
+        showNext(true, 'Done', () => { if ($('aiDated').reportValidity()) next(); });
+      },
+      prio() {
+        ask('How urgent is the letter?', 'Printed at the top right, except Ordinary.');
+        answers(Array.from($('aiPrio').options).map(x => ({ icon: PRIO_ICONS[x.value] || '📄', name: x.text, on: $('aiPrio').value === x.value,
+          tap: () => { $('aiPrio').value = x.value; next(); } })));
+      },
+      officer() {
+        ask('Who signs the letter?', 'Printed in brackets above the designation. Leave it empty to print no name.');
+        form([field('aiSignName')]);
+        showNext(true, 'Done', next);
+      },
+      phone() {
+        ask('Phone number on the letter', 'Printed at the bottom, below the designation. Leave it empty to print none.');
+        form([field('aiSignPhone')]);
+        showNext(true, 'Done', next);
       },
       file() {
         ask('Choose your letter', 'PDF, Word or a clear photo.');
@@ -4608,14 +4645,14 @@ The Principal, GSSS Tissa"></textarea></label>
       body.querySelectorAll('.lt-form').forEach(f => fields.append(...f.childNodes));   // what was typed stays
       showNext(false);
       QUESTIONS[at]();
-      const all = order(), n = all.indexOf(at) + 1;
+      const all = order(), n = (all.indexOf(at) < 0 ? all.indexOf('check') : all.indexOf(at)) + 1;
       $('nlSteps').innerHTML = `<div class="ls-row"><h2>Write new letter</h2><span class="ls-count">${n} of ${all.length}</span>
         <button type="button" class="lt-pickx" data-lt="cancel" aria-label="Close">✕</button></div><div class="ls-bar"><i style="width:${Math.round(n / all.length * 100)}%"></i></div>`;
       if (n === 1) body.insertAdjacentHTML('beforeend', '<p class="ls-other"><button type="button" class="linkbtn" data-lt="newform">Use the form on one page</button></p>');
       $('nlFoot').hidden = n === 1 && $('nlNext').hidden;
       $('nlBack').hidden = n === 1;
       if (at === 'check' && !asksWho()) { offer(approver()); $('nlReviewer').value = signers()[0].email; }
-      $('nlSend').hidden = n < all.length || !$('nlReviewer').value;
+      $('nlSend').hidden = at !== all[all.length - 1] || !$('nlReviewer').value;
     }
     // Apply in one of the two lists. Schools: the blocks are asked on the same screen first.
     function picked(which) {
