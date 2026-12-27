@@ -443,7 +443,6 @@ function getMyLetters_() {
       const item = itemForClient_(r, docs, me);
       return isMine(r) ? item : Object.assign(look(item), { canAct: false, canReview: false, canRemark: false, canReassign: false });
     }),
-    staffRequests: me.isAdmin ? staffRequestsToApprove_() : [],   // school heads' staff, in To do (SchoolStaff.gs)
     assign: assignForClient_(me),         // Assign / Reassign / Reply from the document lists (Assign.gs)
     coordinators: me.isManager ? getCoordinators_().filter(function(c) { return c.email; })
       .map(function(c) { return { name: c.name, designation: c.designation }; }) : [],

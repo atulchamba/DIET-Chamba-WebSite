@@ -1809,13 +1809,13 @@ function normaliseGroup_(value) {
  * are recorded but are not given access to documents yet.
  */
 function addMember(email, group, block, name, udise) {
-  const result = addMemberImpl_(email, group, block, name, udise);
+  const result = addMemberAs_(requireRole_(['Administrator']).email, email, group, block, name, udise, '');
   refreshAccessListQuietly_();
   return result;
 }
 
-function addMemberImpl_(email, group, block, name, udise) {
-  const actor = requireRole_(['Administrator']).email;
+/** The same for actor, whose right to add this person the caller has checked. source: Staff sheet column F. */
+function addMemberAs_(actor, email, group, block, name, udise, source) {
   email = normaliseEmail_(email);
   name = clean_(name, 120);
   group = normaliseGroup_(group);
@@ -1840,7 +1840,7 @@ function addMemberImpl_(email, group, block, name, udise) {
       : groupIndexFile_(group);
     access.addViewer(email);
     try {
-      putMemberRow_(sh, email, group, '', block, name);
+      putMemberRow_(sh, email, group, source, block, name);
     } catch (err) {
       try { access.removeViewer(email); } catch (ignored) {}
       throw err;
@@ -1887,7 +1887,7 @@ function setMemberGroupImpl_(email, group) {
     newAccess.addViewer(email);
 
     // Moved by hand: the Interventions sheet no longer manages this person.
-    setMemberCells_(sh, m.row, group, m.source === INTERVENTIONS_SOURCE ? '' : m.source, m.block);
+    setMemberCells_(sh, m.row, group, m.source === DIRECTORY_SOURCE ? m.source : '', m.block);
 
     let warning = '';
     try {
@@ -1910,13 +1910,13 @@ function setMemberGroupImpl_(email, group) {
 
 /** Only Administrators. */
 function removeMember(email) {
-  const result = removeMemberImpl_(email);
+  const result = removeMemberAs_(requireRole_(['Administrator']).email, email);
   refreshAccessListQuietly_();
   return result;
 }
 
-function removeMemberImpl_(email) {
-  const actor = requireRole_(['Administrator']).email;
+/** The same for actor, whose right to remove this person the caller has checked. */
+function removeMemberAs_(actor, email) {
   email = normaliseEmail_(email);
   if (!isValidEmail_(email)) throw new Error('Invalid email.');
 

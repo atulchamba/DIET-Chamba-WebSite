@@ -9,7 +9,8 @@
  *  - Role: Uploader, Publisher or Administrator (a "manager"), or blank.
  *  - Group: DIET (called Staff before), DEOs, BPOs, BEEOs, GSSS, GHS, GMS or GPS, or blank.
  *  - Source: "Interventions" (a coordinator, kept in step with the Interventions sheet),
- *    "Directory" (entered by a DEO in the DEO directory) or blank (added by an administrator).
+ *    "Directory" (entered by a DEO in the DEO directory), "School head" (added by the head of
+ *    their school, SchoolStaff.gs) or blank (added by an administrator).
  * A person has a role, a group, both, or neither: a row with neither is a contact only (for
  * example a coordinator) and cannot sign in. The old Members sheet is merged into this sheet once,
  * the first time the website changes a person (or within 15 minutes), and is then renamed
@@ -348,7 +349,8 @@ function checkAccess(email) {
       (m.group === DIET_GROUP ? 'signs in to the Users’ area and sees the Private documents ticked for DIET.'
         : 'signs in to the Users’ area and sees the Private documents ticked for ' + m.group + '.'));
     lines.push(m.source === INTERVENTIONS_SOURCE ? 'Added automatically: their email is in the Interventions sheet.'
-      : m.source === DIRECTORY_SOURCE ? 'Added automatically from the DEO directory.' : 'Added by an administrator.');
+      : m.source === DIRECTORY_SOURCE ? 'Added automatically from the DEO directory.'
+      : m.source === SCHOOL_STAFF.SOURCE ? 'Added by the head of their school.' : 'Added by an administrator.');
   }
   if (access.letters) lines.push('Has a letter to act on, so can sign in to act on it.');
   if (!lines.length) {

@@ -2507,8 +2507,7 @@ document.addEventListener('DOMContentLoaded', function() {
     if (!data) { if (view !== 'docs' && !$('ltList').innerHTML) $('ltList').innerHTML = '<div class="lt-empty">Loading letters…</div>'; return; }
     const L = lists();
     const jobs = clerkJobs();
-    const requests = data.staffRequests || [];   // school heads' staff, for Administrators
-    const todo = L.todo.length + jobs.length + requests.length;
+    const todo = L.todo.length + jobs.length;
     const toIssue = L.issue.filter(i => i.mine).length;
     const pending = todo + L.review.length + toIssue;
     renderBar(L, todo);
@@ -2516,8 +2515,7 @@ document.addEventListener('DOMContentLoaded', function() {
     // The line on top of All documents: what is waiting, each part a button that shows it.
     const late = L.todo.filter(i => i.overdue).length + jobs.filter(d => d.job === 'despatch' && d.late).length;
     const parts = [];
-    if (todo > requests.length) parts.push(['todo', many(todo - requests.length, 'letter needs', 'letters need') + ' your action' + (late ? ' (' + late + ' overdue)' : '')]);
-    if (requests.length) parts.push(['todo', many(requests.length, 'staff member waits', 'staff members wait') + ' for your approval']);
+    if (todo) parts.push(['todo', many(todo, 'letter needs', 'letters need') + ' your action' + (late ? ' (' + late + ' overdue)' : '')]);
     if (L.review.length) parts.push(['review', many(L.review.length, 'letter waits', 'letters wait') + ' for your review']);
     if (toIssue) parts.push(['issue', many(toIssue, 'letter', 'letters') + ' to issue']);
     $('ltWaiting').hidden = view !== 'docs' || !parts.length;
@@ -2530,7 +2528,7 @@ document.addEventListener('DOMContentLoaded', function() {
     $('ltTrack').hidden = !data.isManager || view !== 'assigned';
     if (view !== 'docs') {
       const list = sorted(L[view] || []);
-      const extra = view === 'todo' ? requests.map(staffCard).join('') + jobs.map(clerkCard).join('') : '';
+      const extra = view === 'todo' ? jobs.map(clerkCard).join('') : '';
       $('ltList').innerHTML = list.length || extra ? extra + list.map(i => card(i)).join('')
         : '<div class="lt-empty">' + ({ todo: 'Nothing waiting for your action.', review: 'Nothing waiting for your review.',
           assigned: 'You have not assigned any letters.', done: 'Nothing here yet.', issue: 'Nothing waiting to be issued.' }[view] || 'Nothing here.') + '</div>';
@@ -2617,7 +2615,8 @@ document.addEventListener('DOMContentLoaded', function() {
     return docs.filter(d => d.ownOffice || !written.has(d.id)).concat(letters, jobs);
   };
   LetterActions.start = setView;
-  LetterActions.bar = () => { if (data) { const L = lists(); renderBar(L, L.todo.length + clerkJobs().length + (data.staffRequests || []).length); } };
+  LetterActions.reload = () => load(null, true);   // the people of Assign have changed
+  LetterActions.bar = () => { if (data) { const L = lists(); renderBar(L, L.todo.length + clerkJobs().length); } };
   let shown = '[[],[]]';
   function showOnDocuments() {
     const now = JSON.stringify([data.items.filter(i => i.mine || i.canReview || i.assignedBy === data.email).map(i => [i.id, i.docId, i.status, i.due, i.overdue, i.canAct, i.canReview,
@@ -2648,40 +2647,6 @@ document.addEventListener('DOMContentLoaded', function() {
         ? `<button type="button" class="btn" data-lt="diaryno-reg" data-doc="${e(d.docId)}">Add diary no.</button>`
         : `<button type="button" class="btn" data-lt="issue-reg" data-doc="${e(d.docId)}">📮 Record issue</button>`}</div>
     </article>`;
-  }
-
-  // A school head asks for a staff member, or for a change of someone's interventions (SchoolStaff.gs).
-  function staffCard(r) {
-    // All of it is shown, not cut with "…": this is what is being approved.
-    const fact = (label, value) => value ? `<div><dt>${label}</dt><dd class="shown">${value}</dd></div>` : '';
-    const names = list => list.length ? list.map(e).join('<br>') : 'None';
-    const change = r.kind !== 'Add';
-    return `<article class="doc lt-card">
-      <div class="tags"><span class="lt-pill Assigned">Approval needed</span></div>
-      <h3>${change ? 'Change interventions: ' : 'Add to school staff: '}${e(r.name)}</h3>
-      <dl class="facts">${fact('Designation', e(r.designation))}${fact('School', e(r.school) + (r.udise ? ' (UDISE ' + e(r.udise) + ')' : ''))}${fact('WhatsApp', e(r.mobile))}${fact('Email', e(r.email))}${
-        change ? fact('Now', names(r.before)) + fact('Asked for', names(r.interventions)) : fact('Interventions', names(r.interventions))}${fact('Asked by', e(r.by) + ', ' + e(r.on))}</dl>
-      <div class="actions lt-acts"><button type="button" class="btn" data-lt="staff-yes" data-id="${e(r.id)}" aria-label="Approve: ${e(r.name)}">Approve</button>
-        <button type="button" class="btn secondary" data-lt="staff-no" data-id="${e(r.id)}" aria-label="Decline: ${e(r.name)}">Decline</button></div>
-    </article>`;
-  }
-  function approveStaff(r, button) {
-    if (!confirm(r.kind === 'Add' ? 'Add ' + r.name + ' to ' + (r.school || 'the school') + '?\n\nThey can then sign in with ' + r.email + ' and open the documents for ' + r.group + '.'
-      : 'Change the interventions of ' + r.name + '?')) return;
-    button.disabled = true;
-    msg('Saving…', true);
-    staffRun().withSuccessHandler(saved).withFailureHandler(err => { button.disabled = false; msg(errText(err), false); }).approveStaffRequest(r.id);
-  }
-  function declineStaffDialog(r) {
-    openDialog(`<h2>Decline this request</h2><p class="lt-meta">${e(r.name)}, ${e(r.school)}</p>
-      <form id="ltStaffNo" class="lt-form"><label class="lt-full">Reason for the head (optional)<textarea id="ltStaffWhy" maxlength="300"></textarea></label>
-      <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltStaffNoBtn">Decline</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div></form><p id="ltDlgMsg" class="lt-msg"></p>`);
-    $('ltStaffNo').addEventListener('submit', ev => {
-      ev.preventDefault();
-      $('ltStaffNoBtn').disabled = true; dlgMsg('Saving…', true);
-      staffRun().withSuccessHandler(saved).withFailureHandler(err => { $('ltStaffNoBtn').disabled = false; dlgMsg(errText(err), false); })
-        .declineStaffRequest(r.id, $('ltStaffWhy').value);
-    });
   }
 
   const isDone = i => /^(Closed|Unassigned)$/.test(i.status);
@@ -2836,12 +2801,11 @@ document.addEventListener('DOMContentLoaded', function() {
   const officeWord = () => (data.assign && data.assign.word) || 'school';
   const peopleOptions = () => '<option value="">Choose…</option>' + assignPeople().map(c =>
     `<option value="${e(c.value)}">${e(c.name)}${c.designation ? ' (' + e(c.designation) + ')' : ''}${(c.interventions || []).length ? ' – ' + e(c.interventions.join(', ')) : ''}</option>`).join('');
-  // The head of a school can ask for its staff (SchoolStaff.gs): { waiting, open }, else null.
+  // The head of a school adds its staff (SchoolStaff.gs): opens that page, else null.
   const addStaff = () => LetterPage.addStaff ? LetterPage.addStaff() : null;
   const noPeopleHtml = () => assignPeople().length ? '' : `<p class="lt-msg bad">${isSchoolHead()
-    ? 'No other staff of your ' + officeWord() + ' are in the list yet. ' + (!addStaff() ? 'Please ask the DIET Administrator to add them.'
-      : addStaff().waiting ? addStaff().waiting + (addStaff().waiting === 1 ? ' is' : ' are') + ' waiting for the DIET Administrator’s approval.'
-      : 'Add them, and you can assign letters to them once the DIET Administrator approves.')
+    ? 'No other staff of your ' + officeWord() + ' are in the list yet. ' +
+      (addStaff() ? 'Add them first.' : 'Please ask the DIET Administrator to add them.')
     : 'No coordinator with an email was found in the Interventions list.'}</p>`;
 
   // The same from a dialog that a document list opened: that list shows the message and reads itself again.
@@ -3974,14 +3938,7 @@ The Principal, GSSS Tissa"></textarea></label>
     const b = ev.target.closest('[data-lt]');
     if (!b) return;
     if (b.dataset.lt === 'cancel') { if (halfWritten()) askToClose(); else closeDialog(); return; }
-    if (b.dataset.lt === 'addstaff') { closeDialog(); addStaff().open(); return; }
-    if (b.dataset.lt === 'staff-yes' || b.dataset.lt === 'staff-no') {
-      const r = (data.staffRequests || []).find(x => x.id === b.dataset.id);
-      if (!r) return;
-      msg('');
-      if (b.dataset.lt === 'staff-yes') approveStaff(r, b); else declineStaffDialog(r);
-      return;
-    }
+    if (b.dataset.lt === 'addstaff') { closeDialog(); addStaff()(); return; }
     if (b.dataset.lt === 'issue-reg') { msg(''); issueDialog(null, b.dataset.doc); return; }
     if (b.dataset.lt === 'final') { msg(''); finalDialog(b.dataset.doc); return; }
     if (b.dataset.lt === 'diaryno-reg') { const d = (data.diary || []).find(x => x.docId === b.dataset.doc); if (d) { msg(''); diaryNoDialog(d); } return; }
@@ -6426,6 +6383,7 @@ var ListTools = (function() {
     function sourceTag(p) {
       if (p.source === 'Interventions') return ' <span class="tag" title="Kept in step with the Interventions sheet">Coordinator · automatic</span>';
       if (p.source === 'Directory') return ' <span class="tag" title="Entered by a DEO">DEO directory</span>';
+      if (p.source === 'School head') return ' <span class="tag" title="Added by the head of their school">Added by school head</span>';
       return '';
     }
     // Block (a list for DEOs) with the school and UDISE code under it, in one box.
