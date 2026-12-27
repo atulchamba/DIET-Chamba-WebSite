@@ -1704,7 +1704,7 @@ document.addEventListener('DOMContentLoaded', function() {
     p.hidden = false;
     const kinds = fresh ? (data.newKinds || []) : opts.steps ? (data.kinds || []) : (data.aiKinds || []);
     const blocks = data.blocks || [];
-    const senders = opts.steps ? letterSenders() : data.aiSenders || [];
+    const senders = !opts.steps ? data.aiSenders || [] : i.isSchool ? [data.aiMe] : letterSenders();
     p.innerHTML = `<fieldset class="lt-box" style="border:1px solid var(--info-200);margin:0;background:var(--info-50)">
       <legend><strong>Tell the AI about the letter</strong></legend>
       <div class="lt-form">
@@ -2098,7 +2098,7 @@ The Principal, GSSS Tissa"></textarea></label>
     const given = {};       // questions answered by a tap
 
     const order = () => reply ? ['way'].concat(reply.overdue ? ['late'] : [],
-      { ai: ['from', 'to', 'copy', 'original', 'attach', 'say', 'check'], upload: ['file', 'about', 'attach', 'done'], none: ['report', 'attach', 'done'] }[way || ways[0]])
+      { ai: (reply.isSchool ? [] : ['from']).concat('to', 'copy', 'original', 'attach', 'say', 'check'), upload: ['file', 'about', 'attach', 'done'], none: ['report', 'attach', 'done'] }[way || ways[0]])
       : (data.canUseAi ? ['way'] : []).concat(way === 'upload' ? ['file', 'kind', 'about', 'attach', 'signed']
       : ['from', 'to', 'copy', 'attach', 'say', 'check']);
     const go = step => { at = step; dlgMsg('', true); draw(); $('ltDialog').scrollTop = 0; body.querySelector('h3').focus({ preventScroll: true }); };
@@ -2274,7 +2274,7 @@ The Principal, GSSS Tissa"></textarea></label>
           ['aiRef', 'Despatch no.', 'maxlength="100" placeholder="Given at issue"', prefix()]], [['aiDated', 'Date', 'type="date"'], ['aiPrio', 'Priority'], ['to', 'To', o.ai().whoText()]],
             [['say', 'Your words', words.length > 60 ? words.slice(0, 58) + '…' : words], ['aiSignName', 'Signing officer', 'maxlength="100" placeholder="Not printed"'],
               ['aiSignPhone', 'Phone', 'maxlength="60" inputmode="tel" placeholder="Not printed"'], ['attach', 'Attachments', attachText()], ['copy', 'Copy to', o.ai().copyText() || 'None']], reply ? [['original', 'Copy of original', $('aiEnclose').checked ? 'Goes with the reply' : 'No']] : [], reply && reply.overdue ? [['late', 'Why late', $('ltDelay').value.trim()]] : [])
-          .map(a => !/^ai/.test(a[0]) ? `<div><span>${a[1]}</span><strong>${e(a[2])}</strong><button type="button" data-change="${a[0]}" aria-label="Change: ${a[1]}">Change</button></div>`
+          .map(a => !/^ai/.test(a[0]) ? `<div><span>${a[1]}</span><strong>${e(a[2])}</strong>${order().includes(a[0]) ? `<button type="button" data-change="${a[0]}" aria-label="Change: ${a[1]}">Change</button>` : ''}</div>`
             : `<label><span>${a[1]}</span><span>${a[3] ? `<small>${e(a[3])}</small>` : ''}${a[0] === 'aiPrio' ? `<select data-of="aiPrio">${$('aiPrio').innerHTML}</select>`
               : `<input data-of="${a[0]}" ${a[2]}>`}</span></label>`).join('') + '</div>');
         // These are typed in the list itself (user, 27 Dec 2026); the letter's own fields follow them.
@@ -2614,7 +2614,8 @@ The Principal, GSSS Tissa"></textarea></label>
   // is approved; no email goes to them from here (user, 27 Dec 2026).
   // old: a reply that waits for its signed copy, to be edited (getUnsignedLetter).
   function replySteps(i, done, old) {
-    const ways = (data.canUseAi && !i.isSchool ? ['ai'] : []).concat(['upload', 'none']);
+    // A block office or school has no letterhead here: its people write in their own name (user, 27 Dec 2026).
+    const ways = (data.canUseAi && (!i.isSchool || data.aiMe) ? ['ai'] : []).concat(['upload', 'none']);
     const notes = (i.status === 'Returned' && i.reviewComment ? `<p class="ls-again"><strong>Returned:</strong> ${e(i.reviewComment)}</p>` : '') +
       (i.unassigns ? `<p class="ls-again">This letter is with <strong>${e(i.unassigns)}</strong>. When you send, print or download your reply, it is unassigned from them, and they are told by email.</p>` : '') +
       (i.staysWith ? `<p class="ls-again">This letter stays with <strong>${e(i.staysWith)}</strong>${isSchoolHead() ? '' : ': the action is already reported and waits for review, or someone else assigned it'}.</p>` : '');

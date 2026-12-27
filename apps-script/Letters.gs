@@ -1187,11 +1187,13 @@ function include_(name) {
 /* ------------------------------------------------------------------ */
 
 /** The coordinator's open letter item, or an error. */
-function openItemFor_(me, itemId) {
-  const school = 'The letterheads here are the DIET office\'s. Write the letter on your own office\'s letterhead and upload it.';
+function openItemFor_(me, itemId, sender) {
+  // A block office or school writes in the person's own name, on plain paper (user, 27 Dec 2026: a BPO could not reply with AI).
+  const own = OWN_LETTER.test(String(sender));
+  const school = 'The letterheads here are the DIET office\'s. Choose “From me”, or write the letter on your own office\'s letterhead and upload it.';
   if (isReplyId_(itemId)) {   // "Reply" in a document list: nothing is saved until it is sent
     const reply = replyItem_(me, itemId);
-    if (isSchoolItem_(reply.r)) throw new Error(school);
+    if (isSchoolItem_(reply.r) && !own) throw new Error(school);
     return reply;
   }
   const found = readLetterItems_().find(function(x) { return String(x.r[LC['ID']]) === String(itemId); });
@@ -1199,7 +1201,7 @@ function openItemFor_(me, itemId) {
   const assignee = normaliseEmail_(found.r[LC['Assignee Email']]);
   if (!(assignee === me.email || me.isAdmin)) throw new Error('Only the coordinator this letter was assigned to can write letters for it.');
   requireOpen_(found.r[LC['Status']]);
-  if (isSchoolItem_(found.r)) throw new Error(school);
+  if (isSchoolItem_(found.r) && !own) throw new Error(school);
   return found;
 }
 
@@ -1228,7 +1230,7 @@ function draftLetterWithAi(payload) {
   const enclosures = clean_(payload.enclosures, 1500);
   const replyBy = /^\d{4}-\d{2}-\d{2}$/.test(String(payload.replyBy || '')) ? String(payload.replyBy) : '';
 
-  const r = fresh ? null : openItemFor_(me, payload.itemId).r;
+  const r = fresh ? null : openItemFor_(me, payload.itemId, payload.sender).r;
   const doc = fresh ? {} : documentsById_()[String(r[LC['Document ID']])] || {};
   const name = fresh ? (peopleNames_()[me.email] || me.email) : String(r[LC['Assignee Name']] || me.email);
   const own = OWN_LETTER.test(String(payload.sender)) ? ownSender_(me.email) : null;   // in their own name
@@ -1250,7 +1252,7 @@ function draftLetterWithAi(payload) {
   }[kind];
 
   const prompt = [
-    'You draft official letters for the District Institute of Education and Training (DIET), Chamba, Himachal Pradesh, India.',
+    'You draft official letters for ' + (own && own.place ? own.place + ', District Chamba' : 'the District Institute of Education and Training (DIET), Chamba') + ', Himachal Pradesh, India.',
     'Write ' + task,
     'Write it in ' + (hindi ? 'formal Hindi (Devanagari), as used in Himachal Pradesh government offices' : 'formal Indian government English') + '.',
     'Use the coordinator\'s points below as the content. Do not add facts, figures, dates or names that are not in the points' + (fresh ? '.' : ' or the original letter.'),
@@ -1327,7 +1329,7 @@ function makeLetterPdf(payload) {
   payload = payload || {};
   const kind = String(payload.kind || '');
   if (LETTERS.LETTER_KINDS.indexOf(kind) === -1) throw new Error('Choose what kind of letter this is.');
-  if (payload.itemId) openItemFor_(me, payload.itemId);   // no item: a new letter (anyone signed in)
+  if (payload.itemId) openItemFor_(me, payload.itemId, payload.sender);   // no item: a new letter (anyone signed in)
   // One addressee on one line: printed on several lines. Changed here, before the letter's words are
   // kept, so that the copy issued later has the same lines as the approved one.
   const toLines = clean_(payload.to, 4000).split(/\r?\n/).map(function(x) { return x.trim(); }).filter(Boolean);
@@ -2005,8 +2007,8 @@ function ownSender_(email) {
   const office = officeKeyOf_(p);
   if (!name || !office) return null;
   const place = office === OFFICE.DIET ? 'District Institute of Education and Training,\nChamba at Saru, District Chamba,\nHimachal Pradesh.'
-    : clean(p.school) || officeName_(office);
-  return { name: 'From me (' + name + (designation ? ', ' + designation : '') + ')', officer: name, designation: designation, plain: true, prefix: '',
+    : (/^SCHOOL:/.test(office) && clean(p.school)) || officeName_(office);   // a BPO may be posted in a school: the letter is the block office's
+  return { name: 'From me (' + name + (designation ? ', ' + designation : '') + ')', officer: name, designation: designation, plain: true, prefix: '', place: office === OFFICE.DIET ? '' : place,
     signature: ['Yours faithfully,\n\n\n', designation, place].filter(function(x, n) { return !n || x; }).join('\n') };
 }
 

@@ -826,6 +826,60 @@ job('Reply, question by question, with AI', 'coord', ['recordReply', 'getUnsigne
   const lines = W.as('despatch@example.com', 'getMyLetters', []).register.filter(x => x.itemId === item().id);
   must(lines.length === 1 && lines[0].issued && /88$/.test(lines[0].no), 'The register is wrong after closing: ' + JSON.stringify(lines));
 });
+job('Reply with AI from a block office or a school: in the own name, on plain paper', 'bpo beeo head coord', ['draftLetterWithAi', 'recordReply'], async (p, c, who) => {
+  const O = 'owner@example.com', title = 'Letter for the block and the school', post = { bpo: 'BPO', beeo: 'BEEO', head: 'Principal' }[who];
+  if (who === 'coord') {   // someone who has the letter from the head of their school
+    W.as(O, 'addPerson', ['schoolstaff@example.com', 'GSSS', 'School Staff', 'Tissa', { designation: 'PGT', mobile: '9811198198', school: 'GSSS Tissa', udise: '02010100101' }]);
+  }
+  W.as(O, 'saveDocument', [{ title: title, category: W.run('getCategories_')[0], data: fs.readFileSync(LETTER).toString('base64'), fileName: 'l.pdf', mimeType: 'application/pdf',
+    visibility: 'All users', status: 'Published', issueDate: W.d(-3), sender: 'The Director', addressedTo: 'All' }]);
+  const id = Object.values(W.run('documentsById_')).find(d => d.title === title).id;
+  if (who === 'coord') {
+    W.as('head@example.com', 'assignLetter', [{ documentId: id, coordinator: 'schoolstaff@example.com', dueDate: W.d(5) }]);
+    const one = W.as('schoolstaff@example.com', 'getMyLetters', []), it = one.items.find(x => x.docId === id);
+    const pay = sender => ({ itemId: it.id, kind: 'Reply to the sender', to: 'The Director', subject: 'S', body: 'Sir,\n\nB.', signature: 'x', sender: sender, language: 'English', points: 'x' });
+    must(W.as('schoolstaff@example.com', 'makeLetterPdf', [pay(one.aiMe.name)]).source, 'Staff of a school cannot write a reply in their own name.');
+    for (const fn of ['makeLetterPdf', 'draftLetterWithAi']) {
+      let said = '';
+      try { W.as('schoolstaff@example.com', fn, [pay('Principal, DIET Chamba')]); } catch (err) { said = err.message; }
+      must(/letterheads here are the DIET/.test(said), 'A school can use the letterhead of DIET in a reply: ' + fn);
+    }
+    c.S.calls.push({ ok: true, fn: 'draftLetterWithAi' }, { ok: true, fn: 'recordReply' });   // nothing to press on this page
+    return;
+  }
+  let asked = '';
+  const answer = W.gemini;
+  W.gemini = (...a) => { asked = JSON.stringify(a); return answer ? answer(...a) : undefined; };
+  try {
+    await p.reload();
+    await documents(p);
+    await p.locator('article:visible', { hasText: title }).first().locator('button', { hasText: /^\W*Reply$/ }).click();
+    await press(p, 'Write it with AI', WIN);
+    await press(p, 'Add selected recipients', PICK);
+    await press(p, 'None', PICK);
+    await asks(p, '4 of 7 Send a copy of the original letter with the reply?');
+    await press(p, /^\W*No$/, WIN);
+    await press(p, 'None', WIN);
+    await p.fill('#aiPoints', 'The information is sent with this letter.');
+    await press(p, 'Write the letter', WIN);
+    await p.waitForSelector('#nlBody .ls-answers');
+    await asks(p, '7 of 7 Check the reply');
+    must(!/DIET Chamba/.test(await p.innerText('.ls-answers')) && /From me/.test(await p.innerText('.ls-answers')) && !(await p.locator('[data-change=from],[data-of=aiRef]').count()), 'It is not in the own name.');
+    must(asked.includes('official letters for ' + (who === 'head' ? 'GSSS Tissa' : post + ' office, Tissa')), 'The AI is told to write for another office.');
+    const sign = await p.inputValue('#aiSign');
+    must(sign.includes(post) && sign.includes(who === 'head' ? 'GSSS Tissa' : post + ' office, Tissa'), 'The signature is wrong: ' + sign);
+    await paper(p, 'download');
+  } finally { W.gemini = answer; }
+  const reply = unsigned().pop(), item = () => W.as(who + '@example.com', 'getMyLetters', []).items.find(x => x.docId === id && x.mine);
+  must(item().awaits === reply && item().status === 'Assigned' && !W.run('despatchByDoc_')[reply], 'The reply does not wait for its signed copy, or stands in the register of DIET.');
+  await press(p, /^✕$/, WIN);
+  await signedCopy(p, reply, '');
+  must(item().status === 'Action taken', 'The signed reply is not reported: ' + item().status);
+  const boss = W.as(O, 'getMyLetters', []).items.find(x => x.id === item().id);
+  must(boss.canReview, 'DIET cannot close it.');
+  W.as(O, 'reviewLetterAction', [boss.id, 'close', '', '']);
+  must(!W.run('despatchByDoc_')[reply], 'Closing it puts it in the register of DIET.');
+});
 job('Reply made, signed copy awaited: Pending for the head of the office', 'owner dpo principal bpo head', [], async (p, c, who) => {
   const O = 'owner@example.com', pdf = fs.readFileSync(LETTER).toString('base64'), file = { data: pdf, fileName: 'l.pdf', mimeType: 'application/pdf' };
   // The letter, its head and who has it for action: in DIET, in a block office or in a school.
@@ -845,7 +899,7 @@ job('Reply made, signed copy awaited: Pending for the head of the office', 'owne
   const all = ['owner', 'dpo', 'principal', 'bpo', 'beeo', 'head', 'nohead', 'staff'];
   const sees = () => all.filter(x => JSON.stringify([W.as(x + '@example.com', 'getMyLetters', []), W.as(x + '@example.com', 'getMembersPageData', [])]).includes(title)).join();
   const before = sees();
-  // The page lets only DIET write its replies here (its letterheads); the status is the same for every office.
+  // Its letterheads are DIET's; the status is the same for every office.
   const made = W.as(writer + '@example.com', 'makeLetterPdf', [{ itemId: by === O ? item().id : '', kind: 'Reply to the sender', to: 'The Director', subject: 'The signed reply 55', body: 'Sir,\n\nSent.', signature: 'Principal',
     sender: 'Principal, DIET Chamba', language: 'English', dated: W.d(0), priority: 'Ordinary' }]);
   const reply = W.as(writer + '@example.com', 'recordReply', [{ itemId: item().id, note: 'Reply written.', source: made.source, sourceSig: made.sourceSig, key: 'k1', addressedTo: 'The Director', answers: '{}' }]).docId;
