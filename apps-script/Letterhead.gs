@@ -35,6 +35,14 @@ function ownLetterhead_(office) {
   try { return JSON.parse(PropertiesService.getScriptProperties().getProperty(OWN_LETTERHEAD.PROP + office) || 'null'); } catch (e) { return null; }
 }
 
+/** "GSSS Karian" as it is written in a letter: "Government Senior Secondary School Karian". */
+function fullSchoolName_(name) {
+  const full = { GSSS: 'Senior Secondary', GHS: 'High', GMS: 'Middle', GPS: 'Primary' };
+  return String(name).replace(/^\s*(G\.?\s?S\.?\s?S\.?\s?S|G\.?\s?H\.?\s?S|G\.?\s?M\.?\s?S|G\.?\s?P\.?\s?S)\b\.?[\s,]*/i, function(m, short) {
+    return 'Government ' + full[short.replace(/[^a-z]/gi, '').toUpperCase()] + ' School ';
+  }).trim();
+}
+
 /** This office as the sender of a letter, like an entry of LETTERS.SENDERS. heading: its lines at the top of the letter. */
 function officeSender_(office) {
   const type = office.split(':')[0], place = office.slice(type.length + 1);
@@ -43,21 +51,22 @@ function officeSender_(office) {
   if (type === 'SCHOOL') {
     const one = getPeople_().find(function(p) { return officeKeyOf_(p) === office; });
     const head = outsideHead_(office);
-    const title = String(head && head.designation || '').match(/principal|head\s*-?\s*(?:master|mistress|teacher)/i);
-    post = title ? title[0].toLowerCase().replace(/^./, function(c) { return c.toUpperCase(); }).replace(/\s*-?\s*teacher$/, ' Teacher').replace(/^Head\s*-?\s*m/, 'Headm')
+    const said = String(head && head.designation || '').match(/principal|head\s*-?\s*(?:master|mistress|teacher)/i);
+    post = said ? said[0].toLowerCase().replace(/^./, function(c) { return c.toUpperCase(); }).replace(/\s*-?\s*teacher$/, ' Teacher').replace(/^Head\s*-?\s*m/, 'Headm')
       : one && one.group === 'GSSS' ? 'Principal' : one && one.group === 'GHS' ? 'Headmaster' : 'Head Teacher';
     name = officeName_(office);
     const block = one ? blockName_(one.block) : '';
-    address = [name, block ? 'Education Block ' + block : '', 'District Chamba (H.P.)'].filter(Boolean);
+    address = [name, block ? 'Education Block ' + block : ''].filter(Boolean);
   } else {
     post = type === 'BPO' ? 'Block Project Officer' : 'Block Elementary Education Officer';
     name = place;
-    address = (type === 'BPO' ? ['Samagra Shiksha'] : []).concat('Block ' + place, 'District Chamba (H.P.)');
+    address = ['Education Block ' + place];
   }
+  // The user's own wording (27 Dec 2026).
+  const title = post + (type === 'BPO' ? ' (Samagra Shiksha)' : ''), district = 'District Chamba, Himachal Pradesh.';
   return { name: post + ', ' + name, office: office, prefix: '', fileId: own ? own.id : '', ratio: own ? own.ratio : 0,
-    heading: ['Office of the ' + post + ','].concat(type === 'BPO' ? [address.slice(0, 2).join(', ') + ',', address[2]]
-      : type === 'BEEO' ? [address[0] + ',', address[1]] : [address[0] + ',', address.slice(1).join(', ')]),
-    signature: ['Yours faithfully,\n\n\n', post].concat(address).join(',\n').replace(',\n\n\n,', ',\n\n\n') + '.' };
+    heading: ['Office of the ' + title].concat(address).map(function(l) { return (l === name ? fullSchoolName_(l) : l) + ','; }).concat(district),   // a line each: together they are too long
+    signature: ['Yours faithfully,\n\n\n\n' + title].concat(address, district.replace(', ', ',\n')).join(',\n') };
 }
 
 /**

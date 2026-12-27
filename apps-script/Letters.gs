@@ -1248,7 +1248,7 @@ function draftLetterWithAi(payload) {
   }[kind];
 
   const prompt = [
-    'You draft official letters for ' + (own && own.place ? own.place + ', District Chamba' : office ? officeSender_(office).heading.join(' ').replace(/^O/, 'the o').replace(' (H.P.)', '') : 'the District Institute of Education and Training (DIET), Chamba') + ', Himachal Pradesh, India.',
+    'You draft official letters for ' + (own && own.place ? own.place + ', District Chamba' : office ? officeSender_(office).heading.join(' ').replace(/^O/, 'the o').replace(', Himachal Pradesh.', '') : 'the District Institute of Education and Training (DIET), Chamba') + ', Himachal Pradesh, India.',
     'Write ' + task,
     'Write it in ' + (hindi ? 'formal Hindi (Devanagari), as used in Himachal Pradesh government offices' : 'formal Indian government English') + '.',
     'Use the coordinator\'s points below as the content. Do not add facts, figures, dates or names that are not in the points' + (fresh ? '.' : ' or the original letter.'),

@@ -850,7 +850,9 @@ job('Reply with AI from a block office or a school, with its own heading', 'bpo 
     const parts = W.run('letterDocxParts_', [L, { line: 1, gap: 6 }, L.sender.fileId ? W.run('letterheadData_', [L.sender]) : '']);
     return { words: parts.find(x => x.name === 'word/document.xml').text, picture: (parts.find(x => /letterhead\.png/.test(x.name)) || {}).base64 };
   };
-  const plain = x => !x.picture && x.words.includes('Office of the ' + name.split(',')[0] + ',') && x.words.includes('w:left="1440"') && /<w:pBdr>/.test(x.words) && !/DIET/.test(x.words);
+  const heading = { bpo: ['Office of the Block Project Officer (Samagra Shiksha),', 'Education Block Tissa,'], beeo: ['Office of the Block Elementary Education Officer,', 'Education Block Tissa,'],
+    head: ['Office of the Principal,', 'Government Senior Secondary School Tissa,', 'Education Block Tissa,'] }[who].concat('District Chamba, Himachal Pradesh.');
+  const plain = x => !x.picture && heading.every(l => x.words.includes('>' + l + '<')) && x.words.includes('w:left="1440"') && /<w:pBdr>/.test(x.words) && !/DIET/.test(x.words);
   must(plain(print()), 'The letter has not the heading of the office.');
   try {
     await p.reload();
@@ -890,7 +892,7 @@ job('Reply with AI from a block office or a school, with its own heading', 'bpo 
     await press(p, 'Write the letter', WIN);
     await p.waitForSelector('#nlBody .ls-answers');
     await asks(p, '8 of 8 Check the reply');
-    must(asked.includes('official letters for the office of the ' + name.split(',')[0]), 'The AI is told to write for another office.');
+    must(asked.includes('official letters for ' + heading.join(' ').replace('Office', 'the office').replace(' Himachal Pradesh.', ' Himachal Pradesh, India.')), 'The AI is told to write for another office.');
     must((await p.inputValue('#aiSign')).includes('Tissa') && await p.inputValue('[data-of=aiSignName]') === { bpo: 'Block Programme', beeo: 'Block Elementary', head: 'School Head' }[who], 'The signature is wrong.');
     await paper(p, 'download');
   } finally { W.gemini = answer; }
