@@ -398,7 +398,7 @@ p.note.full{margin:0}
 @media(min-width:760px){
   .first-list{grid-template-columns:1fr 1fr;gap:var(--s-4)}
   .first-list button{min-height:104px;padding:var(--s-5)}
-  .first-list button:first-child,.first-list button[hidden]~button:last-child{grid-column:1/-1}
+  .first-list button:first-child,.first-list button:last-child:nth-child(even of :not([hidden])){grid-column:1/-1}
 }
 /* While the users' area is loading, only the Loading line */
 #docsPanel.starting :is(#listTools,.sectionhead){display:none}
@@ -725,6 +725,15 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
 .lt-docact select{height:var(--ctl-h-sm);min-height:var(--ctl-h-sm);font-size:var(--fs-sm)}
 #ltDialog{width:min(680px,94vw)}
 #ltDialog h2{font-size:var(--fs-lg);margin:0 0 var(--s-3)}
+/* Reply to a letter: the letters to choose from */
+#ltDialog .rp-find{width:100%;margin-bottom:var(--s-2)}
+#rpList h3{margin:var(--s-3) 0 var(--s-2);font-size:var(--fs-base)}
+.rp-row{display:block;width:100%;margin-bottom:var(--s-2);padding:var(--s-3) var(--s-4);border:1px solid var(--n-300);border-radius:var(--r-lg);background:var(--n-0);color:var(--n-900);font:inherit;text-align:left;overflow-wrap:anywhere;cursor:pointer}
+.rp-row:hover{border-color:var(--primary-500)}
+.rp-row>strong{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;font-weight:650;line-height:1.4}
+.rp-row small{display:block;margin-top:2px;color:var(--n-600);font-size:var(--fs-sm)}
+.rp-row .lt-status{margin:var(--s-2) 0 0}
+.rp-more{width:100%}
 /* Write new letter: one question on each screen. The buttons are those of the first screen (.first-list). */
 #ltDialog:has(#nlSteps){padding:0}
 .ls-head{position:sticky;top:0;z-index:2;padding:var(--s-3) var(--s-5);border-bottom:1px solid var(--n-200);background:var(--n-0)}
