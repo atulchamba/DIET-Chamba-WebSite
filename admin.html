@@ -4304,9 +4304,9 @@ The Principal, GSSS Tissa"></textarea></label>
         showNext(!!$('aiBy').value, 'Next', () => { if ($('aiBy').reportValidity()) next(); });
       },
       copy() {
-        ask('Should anyone get a copy?', 'Printed below the signature as “Copy forwarded for information to”.');
+        ask('Forward a copy of letter for information to', 'Printed below the signature.');
         chosen(o.ai().copyText());
-        answers([{ icon: '🚫', name: 'No copy', on: given.copy && !o.ai().copyText(), tap: () => { $('aiCopyOther').value = ''; o.ai().copy.only([]); } },
+        answers([{ icon: '🚫', name: 'None', on: given.copy && !o.ai().copyText(), tap: () => { $('aiCopyOther').value = ''; o.ai().copy.only([]); } },
           { icon: '📋', name: 'Choose from the list', hint: 'Offices, BPOs, BEEOs, schools', tap: () => o.ai().copy.open() }]);
         more('Write an office that is not in the list', !!$('aiCopyOther').value, [field('aiCopyOther')]);
         showNext(!!o.ai().copyText(), 'Next', next);
@@ -4327,7 +4327,7 @@ The Principal, GSSS Tissa"></textarea></label>
         ask('Check the letter');
         body.insertAdjacentHTML('beforeend', '<div class="ls-answers">' + [['from', 'From', $('aiSender').value], ['kind', 'Kind', $('aiKind').value], ['to', 'To', o.ai().whoText()]]
           .concat($('aiKind').value === REQUEST ? [['by', 'Needed by', dayName($('aiBy').value) || 'No fixed date']] : [],
-            [['copy', 'Copy to', o.ai().copyText() || 'No copy'], ['say', 'Your words', words.length > 60 ? words.slice(0, 58) + '…' : words]])
+            [['copy', 'Copy to', o.ai().copyText() || 'None'], ['say', 'Your words', words.length > 60 ? words.slice(0, 58) + '…' : words]])
           .map(a => `<div><span>${a[1]}</span><strong>${e(a[2])}</strong><button type="button" data-change="${a[0]}" aria-label="Change: ${a[1]}">Change</button></div>`).join('') + '</div>');
         body.querySelector('.ls-answers').addEventListener('click', ev => {
           const b = ev.target.closest('[data-change]');

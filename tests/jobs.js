@@ -175,7 +175,7 @@ job('New letter, question by question, with AI', 'owner coord', ['draftLetterWit
   await press(p, 'All BEEOs', WIN);
   await asks(p, '5 of 9 By which date do you need the information?');
   await press(p, 'In 7 days', WIN);
-  await asks(p, '6 of 9 Should anyone get a copy?');
+  await asks(p, '6 of 9 Forward a copy of letter for information to');
   await press(p, 'Choose from the list', WIN);
   await p.locator('.lt-pick[open] .lt-tick:visible').first().check();
   await press(p, 'Apply', '.lt-pick[open]');
