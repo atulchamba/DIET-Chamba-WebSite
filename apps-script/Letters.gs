@@ -1186,7 +1186,9 @@ function draftLetterWithAi(payload) {
   payload = payload || {};
   const kind = String(payload.kind || '');
   const fresh = !payload.itemId;   // a new letter, not written in action on a letter
-  if ((fresh ? LETTERS.NEW_KINDS : LETTERS.AI_KINDS).indexOf(kind) === -1) throw new Error('Choose what kind of letter to write.');
+  // The questions of Write new letter do not ask for the kind (user, 27 Dec 2026): the AI says which it is.
+  const anyKind = fresh && !kind;
+  if (!anyKind && (fresh ? LETTERS.NEW_KINDS : LETTERS.AI_KINDS).indexOf(kind) === -1) throw new Error('Choose what kind of letter to write.');
   const points = clean_(payload.points, 3000);
   if (!points) throw new Error('Write in simple words what the letter should say.');
   const to = clean_(payload.to, 4000);
@@ -1204,7 +1206,9 @@ function draftLetterWithAi(payload) {
   const person = own || findCoordinator_(name) || {};
   const tz = Session.getScriptTimeZone();
 
-  const task = fresh ? {
+  const task = anyKind ? 'the formal letter that the points ask for, to the recipients named below: giving information, giving DIRECTIONS (say clearly what they must do), ' +
+    'or ASKING for information or data' + (replyBy ? '. The answer is needed by ' + Utilities.formatDate(new Date(replyBy + 'T12:00:00'), tz, 'dd-MM-yyyy') : '') + '.'
+  : fresh ? {
     'Letter to an office': 'a formal letter to the office(s) named below about the matter in the points.',
     'Letter to block / school officials': 'a formal letter to field offices (blocks / schools) giving the information and DIRECTIONS in the points, saying clearly what they must do.',
     'Request for information / data': 'a formal letter to field offices (blocks / schools) ASKING them for the information or data described in the points' +
@@ -1236,6 +1240,7 @@ function draftLetterWithAi(payload) {
     '- subject: the subject line (without the word "Subject").',
     '- body: the letter body: first the salutation alone on its line ("Sir/Madam," or "महोदय/महोदया,"), then the paragraphs, separated by a blank line. No letterhead, no address block, no "Yours faithfully" and no signature (they are added separately).',
     '- to: the address block, one line per line, based on: ' + to + ' (keep each recipient on its own line; each line ends with a comma).',
+    anyKind ? '- kind: what kind of letter it is, exactly one of: ' + LETTERS.NEW_KINDS.join(' | ') + '.' : '',
     '',
     fresh ? '' : 'Original letter: ' + JSON.stringify({
       subject: doc.title || '', referenceNumber: doc.referenceNumber || '', dated: doc.issueDate || '',
@@ -1277,6 +1282,7 @@ function draftLetterWithAi(payload) {
     signature: '',
     copyTo: copyTo,
     referenceNumber: '',
+    kind: kind || (LETTERS.NEW_KINDS.indexOf(String(out.kind)) !== -1 ? String(out.kind) : LETTERS.NEW_KINDS[0]),
     model: gem.model
   };
 }

@@ -539,7 +539,7 @@ function World(owner) {
     sender: 'Director',
     addressedTo: 'All heads',
     fileName: 'AI name',
-    subject: 'AI subject',
+    subject: 'AI subject', kind: 'Request for information / data',
     body: 'AI body of the letter.\n\nSecond paragraph.',
   });
   const response = (code, text, b) => ({
