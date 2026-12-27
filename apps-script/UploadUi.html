@@ -233,29 +233,37 @@ const UploadForm = (function() {
   }
 
   // "Email this document to <coordinator>" shows only when the chosen coordinator has an email.
-  function updateEmailCoord() {
-    const p = people[String(val('coordinator') || '').trim().toLowerCase()];
-    const line = document.getElementById('emailCoordLine');
-    line.hidden = !data.letters || !(p && p.email);
-    if (p && p.email) document.getElementById('emailCoordText').textContent = 'Email this document to ' + p.name + ' (' + p.email + ') when I upload it';
+  function updateEmailCoord() { showCoordinatorMail('', !!data.letters); }
+  // form: '' for the upload form, 'edit' for "Edit document details" (editEmailCoord ...); on: letters go to DIET's coordinators.
+  function showCoordinatorMail(form, on) {
+    const el = id => document.getElementById(form ? form + id[0].toUpperCase() + id.slice(1) : id);
+    const p = people[String(el('coordinator').value || '').trim().toLowerCase()];
+    const line = el('emailCoordLine');
+    line.hidden = !on || !(p && p.email);
+    if (p && p.email) el('emailCoordText').textContent = 'Email this document to ' + p.name + ' (' + p.email + ') when I ' + (form ? 'save' : 'upload it');
     // Publishers and Administrators also send it for action (Letters.gs assignLetter).
-    const track = !line.hidden && !!data.publish && document.getElementById('emailCoord').checked;
-    document.getElementById('actionDueField').hidden = !track;
-    document.getElementById('actionPrioField').hidden = !track;
-    const due = document.getElementById('actionDue');
+    const track = !line.hidden && !!data.publish && el('emailCoord').checked;
+    el('actionDueField').hidden = !track;
+    el('actionPrioField').hidden = !track;
+    const due = el('actionDue');
     if (track && !due.value) {
       const d = new Date(Date.now() + 7 * 86400000);
       due.value = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
     }
-    if (track) document.getElementById('emailCoordText').textContent += ' and send it to them for action';
+    if (track) el('emailCoordText').textContent += ' and send it to them for action';
   }
 
   // "Email the Diary Clerk ..." shows when someone in Staff has "Diary" in their designation.
-  function updateEmailDiary() {
-    const list = data.letters ? (data.clerks || {}).diary || [] : [];
-    document.getElementById('emailDiaryLine').hidden = !list.length;
-    if (list.length) document.getElementById('emailDiaryText').textContent = 'Email ' +
-      list.map(p => p.name === p.email ? p.email : p.name + ' (Diary, ' + p.email + ')').join(', ') + ' for a diary number when I upload it';
+  function updateEmailDiary() { showDiaryMail('emailDiary', !!data.letters, 'upload it'); }
+  function showSending(form, on) {
+    showCoordinatorMail(form, on);
+    showDiaryMail(form + 'EmailDiary', on, 'save');
+  }
+  function showDiaryMail(id, on, when) {
+    const list = on ? (data.clerks || {}).diary || [] : [];
+    document.getElementById(id + 'Line').hidden = !list.length;
+    if (list.length) document.getElementById(id + 'Text').textContent = 'Email ' +
+      list.map(p => p.name === p.email ? p.email : p.name + ' (Diary, ' + p.email + ')').join(', ') + ' for a diary number when I ' + when;
   }
 
   function interventionOptions(selected) {
@@ -925,7 +933,7 @@ const UploadForm = (function() {
   makeSearchable('intervention', 'Type to search interventions…');
   makeSearchable('coordinator', 'Type to search coordinators…');
 
-  return { mount, refresh, makeSearchable, uploadEnclosures, coordinatorOptions, interventionOptions,
+  return { mount, refresh, NEW_CATEGORY, showSending, fileProblem, mimeFromName, makeSearchable, uploadEnclosures, coordinatorOptions, interventionOptions,
     coordinatorFor, setCoordinator, personDetails, people: () => people,
     // Leave the "email the coordinator" box to the person: off until they tick it.
     emailCoordinator: on => { document.getElementById('emailCoord').checked = on; updateEmailCoord(); } };

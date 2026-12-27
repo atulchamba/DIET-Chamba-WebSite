@@ -642,6 +642,8 @@ var ListTools = (function() {
       categories: () => state.categories || [],
       likes: () => state.likes || (state.likes = { counts: {}, mine: {} }),
       coordinator: () => true,
+      sends: d => officeOf(d).isDiet,
+      ai: () => true,
       done(message) { showOk(message); init(); },
       showError: error => showError(error)
     });
@@ -1401,7 +1403,7 @@ var ListTools = (function() {
         now: { visibility: d.visibility, emails: chosen, who: staff || own && !d.officeTo ? 'staff' : own && d.officeTo !== 'Head only' ? 'chosen' : 'head' },
         // People with a role can see every document anyway, so they are not offered.
         office: { name: o.name, isDiet: o.isDiet, staff: o.staff.filter(x => !x.role || chosen.includes(x.email)) },
-        groups: { html: groupChecks('prg', audience, true, o.isDiet ? 'DIET' : ''), read: () => checkedGroups('prGroups') },
+        groups: { html: name => groupChecks(name, audience, true, o.isDiet ? 'DIET' : ''), read: checkedGroups },
         text: privateFor(d)
       };
     }
@@ -1533,7 +1535,7 @@ var ListTools = (function() {
     });
     document.getElementById('addMemberBtn').addEventListener('click', addMemberUi);
     document.getElementById('memberGroup').addEventListener('change', updateAccessHelp);
-    ['audienceChecks', 'prGroups'].forEach(id => {
+    ['audienceChecks', 'prGroups', 'edGroups'].forEach(id => {
       document.getElementById(id).addEventListener('change', event => showHeadRows(event.currentTarget));
     });
     document.getElementById('addCategoryBtn').addEventListener('click', addCat);

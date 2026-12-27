@@ -249,6 +249,68 @@ job('Add a person', 'owner', ['addPerson'], async p => {
   await fill(p, 'section:visible');
   await press(p, /^Add/);
 });
+// Edit has every option of the upload form (user, 27 Dec 2026).
+const EDIT_JOBS = { dpo: 'DPO office letter', head: 'School notice for all', uploader: 'Uploader sends a draft' };
+const openEdit = async (p, who) => {
+  await (await card(p, EDIT_JOBS[who] || 'Draft of a publisher')).getByRole('button', { name: /^Edit/ }).first().click();
+  await p.locator('#editDialog[open]').waitFor();
+};
+job('Edit offers every option of the upload form', 'owner publisher uploader dpo head', ['updateDocumentMetadata'], async (p, c, who) => {
+  const labels = form => p.evaluate(f => [...document.querySelectorAll(f + ' .field')].filter(x => x.style.display !== 'none' && !x.hidden)
+    .map(x => (x.querySelector('label,.label') || {}).textContent.replace(/[*]|\(.*?\)/g, '').trim()), form);
+  const same = { 'Select file': 'Replace file', 'Enclosures that came with this letter': 'Add enclosures', Visibility: 'Who can see it' };
+  await openEdit(p, who);
+  const ed = await labels('#editForm');
+  must(await p.locator('#editAi').isVisible(), 'The AI is missing.');
+  const mails = W.mails.length;
+  await p.fill('#editDescription', 'Changed words');
+  await press(p, 'Save changes');
+  await p.locator('#editDialog').waitFor({ state: 'hidden' });
+  must(W.mails.length === mails, 'An email was sent without a tick.');
+  await menu(p, 'Upload');
+  const up = (await labels('#uploadForm')).map(x => same[x] || x).filter(x => !/^(I confirm|Email |Action due|Priority)/.test(x));
+  const missing = up.filter(x => !ed.includes(x));
+  must(!missing.length, 'Missing in Edit: ' + missing.join(', '));
+});
+job('Edit: publish, choose who sees it, send on, enclose and ask for a category', 'owner dpo', ['updateDocumentMetadata', 'addEnclosure'], async (p, c, who) => {
+  const id = who === 'dpo' ? W.ids.dpop : W.ids.draft;
+  const mails = W.mails.length;
+  await (await card(p, who === 'dpo' ? 'DPO private letter' : 'Draft of a publisher')).getByRole('button', { name: /^Edit/ }).first().click();
+  await p.locator('#editAi').check();
+  await p.locator('#editAiStatus.success').waitFor();
+  must(await p.inputValue('#editTitle') === 'AI title for the letter', 'The AI did not fill in the subject.');
+  await p.evaluate(() => { UploadForm.setCoordinator('editCoordinator', 'editCoordDetails', 'Co Ordinator'); document.querySelector('#editCoordinator').dispatchEvent(new Event('change')); });
+  await p.locator('#editEmailCoord').check();
+  must(await p.locator('#editActionDue').isVisible(), 'No date for the action.');
+  await p.locator('#editCategory').selectOption('__new_category__');
+  await p.fill('#editNewCat', 'Museum papers');
+  await p.locator('#editEncl').setInputFiles(LETTER);
+  await p.locator('#edWho input[value=all]').check();
+  await p.locator('#editStatus').selectOption('Published');
+  await press(p, 'Save changes');
+  await press(p, 'Open to all users', '#askDialog');
+  await p.locator('#editDialog').waitFor({ state: 'hidden' });
+  const now = row(id);
+  must(now.Visibility === 'All users' && now.Status === 'Published', 'It is ' + now.Visibility + ', ' + now.Status);
+  must(W.rows('Documents').some(r => r['Enclosure Of'] === id), 'No enclosure.');
+  must(W.rows('Letter Actions').some(r => r['Document ID'] === id), 'It was not sent for action.');
+  must(W.rows('Category Requests').some(r => r['Document ID'] === id), 'The category was not asked for.');
+  must(W.mails.length > mails, 'No email.');
+});
+job('Replace the file of a document', 'owner dpo head uploader', ['updateDocumentMetadata', 'openDocument'], async (p, c, who) => {
+  const id = { dpo: W.ids.dpo, head: W.ids.school, uploader: W.ids.up }[who] || W.ids.draft;
+  const before = row(id);
+  await openEdit(p, who);
+  await p.locator('#editFile').setInputFiles({ name: 'right scan.pdf', mimeType: 'application/pdf', buffer: require('fs').readFileSync(LETTER) });
+  await press(p, 'Save changes');
+  await p.locator('#editDialog').waitFor({ state: 'hidden' });
+  const now = row(id);
+  must(now['Drive File ID'] !== before['Drive File ID'], 'The file is the same.');
+  must(now['Serial No.'] === before['Serial No.'] && now.Title === before.Title, 'The number or subject changed.');
+  await openEdit(p, who);
+  await p.locator('#editOld a').click();
+  must((await viewed(p)).pages > 0, 'The earlier file does not open.');
+});
 job('Delete a document: asks first', 'owner', ['deleteDocument'], async (p, c) => {
   await (await card(p, 'Date sheet of the annual examination')).getByRole('button', { name: /^Delete/ }).last().click();
   await press(p, 'Cancel', '#askDialog');

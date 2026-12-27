@@ -723,6 +723,8 @@ var ListTools = (function() {
       categories: () => ((office || manage.lists || {}).categories) || [],
       likes: () => manage.likes || (manage.likes = { counts: {}, mine: {} }),
       coordinator: () => !!office && office.isDiet,
+      sends: () => !!office && office.isDiet,
+      ai: () => !!office,
       done(message) { docsSay(message, true); load(true); },
       showError: error => docsSay(error && error.message ? error.message : String(error), false)
     });
