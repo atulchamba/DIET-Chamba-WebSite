@@ -2383,6 +2383,46 @@ job('Registers of a block office or school on the page', 'head bpo', ['enterInOf
   }
 });
 
+job('A letter deleted twice at the same moment takes no other letter with it', 'owner', [], async () => {
+  const all = () => Object.keys(W.run('documentsById_'));
+  const before = all();
+  let tried = 0;
+  for (const id of before) {
+    const start = W.snapshot();
+    W.as('owner@example.com', 'deleteDocument', [id]);
+    const right = all();
+    W.restore(start);
+    const two = W.twice('owner@example.com', 'deleteDocument', [id]);
+    must(two.first.message && /not found/.test(String(two.second && two.second.message)), 'The answers are: ' + JSON.stringify(two.first) + ' and ' + (two.second && two.second.message));
+    must(String(all()) === String(right), 'Deleting ' + id + ' twice leaves ' + all().length + ' documents, once ' + right.length + '.');
+    W.restore(start);
+    tried++;
+  }
+  must(tried > 3, 'Too few documents to try.');
+});
+job('No action record stays without its letter', 'owner', [], async () => {
+  const records = () => W.run('readLetterItems_').map(x => String(x.r[3]));
+  const letters = [...new Set(records())];
+  must(letters.length > 1, 'Too few letters with an action record.');
+  // One letter went without its record, as on 28 Dec 2026. Deleting any other document clears it.
+  const sh = W.run('documentRow_', [letters[0]]);
+  W.run('db_').getSheetByName('Documents').deleteRow(sh.row);
+  must(records().includes(letters[0]), 'The record is not there to begin with.');
+  W.as('owner@example.com', 'deleteDocument', [letters[1]]);
+  const docs = W.run('documentsById_');
+  must(!records().some(id => !docs[id]), 'A record stays without its letter.');
+  const kept = letters.slice(2).filter(id => docs[id]);
+  must(kept.every(id => records().includes(id)), 'The records of the other letters are gone.');
+});
+job('Start afresh leaves no record of a letter', 'owner', [], async () => {
+  letterFor('Letter before starting afresh', OFFICE_LETTER);
+  W.run('startAfresh');
+  ['Documents', 'Letter Actions', 'Diary Register', 'Despatch Register', 'Letters To Sign', 'Letters Received', 'File History'].forEach(n => {
+    const sh = W.run('db_').getSheetByName(n);
+    must(!sh || sh.getLastRow() < 2, n + ' is not empty.');
+  });
+});
+
 /* ---------- doing them ---------- */
 const RealDate = Date;
 /** The whole test copy, server and browser, at another time of the day. */

@@ -195,7 +195,7 @@ function addBlockGroups_(sh) {
       }));
     }
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
 }
 
@@ -346,7 +346,7 @@ function assignLetter(payload) {
       priority: r[LC['Priority']], itemId: id, markedTo: person.name, by: ctx.email }, by.office);
     audit_(ctx.email, 'ASSIGN_LETTER', doc.id, person.name + ' | due ' + formatDay_(due) + ' | diary ' + diaryNo);
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
 
   const share = shareDocWith_(doc, [email]);
@@ -714,6 +714,19 @@ function deleteLetterItemsFor_(docId, gone) {
 }
 
 /**
+ * deleteDocument, holding the lock: removes the "Letter Actions" rows whose document is gone, now or
+ * since long, so that no "(document removed)" stays in the lists. data: all rows of Documents as read
+ * before this delete. gone: { id: true } of the documents deleted now.
+ */
+function deleteItemsWithoutLetter_(data, gone) {
+  const here = {};
+  data.forEach(function(r, i) { if (i > 0 && r[0] && !gone[String(r[0])]) here[String(r[0])] = true; });
+  const sh = lettersSheet_();
+  readLetterItems_().filter(function(x) { const id = String(x.r[LC['Document ID']] || ''); return id && !here[id]; })
+    .sort(function(a, b) { return b.row - a.row; }).forEach(function(x) { sh.deleteRow(x.row); });
+}
+
+/**
  * For Manage documents: which documents are letters written in action (shown only inside the
  * original letter's history), and the history of every letter that was assigned for action.
  */
@@ -879,7 +892,7 @@ function submitLetterAction(payload) {
     writeLetterItem_(sh, found.row, fresh);
     audit_(me.email, 'LETTER_ACTION_TAKEN', String(r[LC['ID']]), clean_(note, 200));
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
   // Save the reply numbers (4.1, 4.2 ...) in the Documents sheet now.
   if (ids.length) {
@@ -958,7 +971,7 @@ function reviewLetterAction(itemId, decision, comment, orders) {
     writeLetterItem_(sh, found.row, r);
     audit_(me.email, 'LETTER_' + decision.toUpperCase(), String(itemId), comment);
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
   // Approved: every letter written goes in the despatch register, ready to issue (Office Manual 11.6).
   let allotted = [];
@@ -1045,7 +1058,7 @@ function saveLetterFile_(f, meta) {
       saved = true;
       audit_(meta.actor, 'UPLOAD_LETTER_FILE', id, storedName);
     } finally {
-      lock.releaseLock();
+      releaseLock_(lock);
     }
     return { id: id, fileId: file.getId() };
   } finally {
@@ -2169,7 +2182,7 @@ function createNewLetter(payload) {
     appendTextRow_(sh, r);
     audit_(me.email, 'NEW_LETTER', saved.id, subject + ' | review: ' + reviewer);
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
   try { assignSerials_(db_().getSheetByName(APP.SHEET)); } catch (e) { console.warn('Serial not saved yet: ' + e.message); }
   const share = reviewer === me.email ? '' : shareFileIdWith_(saved.fileId, [reviewer]);

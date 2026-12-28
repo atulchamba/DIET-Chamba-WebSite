@@ -144,7 +144,7 @@ function allotDespatchNumbers_(r, approver, ids) {
       if (!place) out.push({ title: d.title, issueBy: formatDay_(issueBy) });
     });
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
   return out;
 }

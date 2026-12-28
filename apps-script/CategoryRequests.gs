@@ -136,7 +136,7 @@ function approveCategoryRequest(requestId, categoryName) {
     cells.setValues([['Approved', actor, new Date(), category]]);
     audit_(actor, 'APPROVE_CATEGORY_REQUEST', docId, req.values[3] + ' -> ' + category);
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
   const syncWarning = moved.some(r => isStaffOnly_(String(r[9]))) ? trySyncMembersIndex_() : '';
   return {
@@ -160,7 +160,7 @@ function declineCategoryRequest(requestId) {
     audit_(actor, 'DECLINE_CATEGORY_REQUEST', String(req.values[4] || ''), String(req.values[3] || ''));
     return { message: 'Request for "' + req.values[3] + '" declined. The document stays under ' + MISC_CATEGORY + '.' };
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
 }
 
