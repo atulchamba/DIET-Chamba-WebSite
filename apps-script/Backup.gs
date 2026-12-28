@@ -83,7 +83,7 @@ function backupStep_(startNew) {
     state.heartbeat = Date.now();
     writeBackupState_(state);
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
 
   // Safety net: if this batch is killed, this trigger resumes the run.

@@ -231,7 +231,8 @@ function adoptUploadedFilesNow() {
 /**
  * Owner tools only (runOwnerTask asks for the word DELETE ALL). Saves a copy of the database
  * spreadsheet, then deletes every document and its Drive file (to the Bin), every letter action,
- * the Diary and Despatch registers, likes and category requests, and resets the document
+ * the Diary and Despatch registers, the records of letters to sign, letters received and replaced
+ * files, likes and category requests, and resets the document
  * numbers. People, interventions, the directory, categories, "Addressees", the inbox log
  * and the audit log are kept.
  */
@@ -259,7 +260,8 @@ function startAfresh() {
     }
     Logger.log('Documents deleted: ' + rows + ' (' + files + ' Drive files moved to the Bin' + (failed ? ', ' + failed + ' could not be moved' : '') + ').');
 
-    [LETTERS.SHEET, DIARY.SHEET, DESPATCH.SHEET, APP.LIKES, CATEGORY_REQUESTS_SHEET].forEach(name => {
+    oldFiles_().forEach(f => trashDriveFile_(f.fileId));   // files that documents were replaced from
+    [LETTERS.SHEET, DIARY.SHEET, DESPATCH.SHEET, TO_SIGN.SHEET, RECEIVED.SHEET, FILE_HISTORY.SHEET, APP.LIKES, CATEGORY_REQUESTS_SHEET].forEach(name => {
       const sh = ss.getSheetByName(name);
       if (!sh || sh.getLastRow() < 2) return;
       const n = sh.getLastRow() - 1;
@@ -274,7 +276,7 @@ function startAfresh() {
     Logger.log('Document numbers start again from 1.');
     audit_(ctx.email, 'START_AFRESH', '', rows + ' documents, ' + files + ' files | copy ' + copy.getId());
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
   const warning = trySyncMembersIndex_();
   if (warning) Logger.log(warning.trim());
@@ -317,7 +319,7 @@ function clearLogs() {
     });
     audit_(ctx.email, 'CLEAR_LOGS', '', 'copy ' + copy.getId());
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
   Logger.log('Done.');
 }

@@ -229,7 +229,7 @@ function setupPortal() {
     Logger.log('Before deployment, verify the Staff sheet and put the web app live.');
     return { folderUrl: folder.getUrl(), databaseUrl: ss.getUrl() };
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
 }
 
@@ -445,7 +445,7 @@ function saveDocumentAs_(ctx, payload) {
       }
       if (categoryRequest) requestNote = recordCategoryRequest_(actor, categoryRequest, id, clean_(payload.title, 500));
     } finally {
-      lock.releaseLock();
+      releaseLock_(lock);
     }
     // The Staff area lists of the ticked groups only, and after the lock is let go: rewriting them
     // inside it kept everyone else waiting (user, 21 Dec 2026: "Lock timeout", slow uploads).
@@ -571,7 +571,7 @@ function updateDocumentStatusAs_(who, id, visibility, status, privacy) {
     }
     if (!result) throw new Error('Document not found.');
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
   if (syncGroups) result.message += trySyncMembersIndex_(syncGroups);
   return result;
@@ -861,7 +861,7 @@ function updateDocumentMetadata(id, fields) {
     }
     if (!done) throw new Error('Document not found.');
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
 
   if (newFile) {
@@ -934,6 +934,7 @@ function deleteDocument(id) {
     for (let i = data.length - 1; i >= 1; i--) {
       const did = String(data[i][0]);
       if (!gone[did]) continue;
+      if (String(sh.getRange(i + 1, 1).getValue()) !== did) throw new Error('The list of documents has just changed. Reload the page and try again.');
       const note = trashDriveFile_(String(data[i][8]));
       issueCompanionFiles_(String(data[i][8])).forEach(function(fid) { trashDriveFile_(fid); });   // its other issued copy
       oldFiles_().forEach(function(f) { if (f.doc === did) trashDriveFile_(f.fileId); });   // files it was replaced from
@@ -943,6 +944,7 @@ function deleteDocument(id) {
       sh.deleteRow(i + 1);
       audit_(actor, 'DELETE_DOCUMENT', did, String(data[i][1]).slice(0, 120) + (did === id ? '' : ' | with ' + id));
     }
+    try { deleteItemsWithoutLetter_(data, gone); } catch (e) { console.warn('Records without a letter not removed: ' + e.message); }
     const others = Object.keys(gone).length - 1;
     const warning = restricted ? trySyncMembersIndex_() : '';
     const what = ['The document'].concat(others ? others + (others === 1 ? ' reply or enclosure' : ' replies and enclosures') : [],
@@ -950,7 +952,7 @@ function deleteDocument(id) {
     const last = what.pop();
     return { message: (what.length ? what.join(', ') + ' and ' + last + ' were' : last + ' was') + ' deleted.' + warning, title: titles, files: files };
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
 }
 
@@ -1003,7 +1005,7 @@ function addAuthorisedStaffImpl_(email, role, name) {
     const lockWarning = role === 'Administrator' ? applySheetLocks_() : '';
     return { message: email + ' has been added as ' + role + '.' + lockWarning };
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
 }
 
@@ -1046,7 +1048,7 @@ function setStaffName(email, name, details, block) {
     }
     audit_(actor, 'SET_STAFF_NAME', email, name + (d ? ' | ' + [d.designation, d.mobile, d.school, d.udise].join(' | ') : ''));
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
   if (d) shareWithHeadsNow_();   // the designation, block or school may have changed
   if (d) return { message: 'Details saved for ' + (name || email) + '.' + alsoNote };
@@ -1125,7 +1127,7 @@ function removeAuthorisedStaffImpl_(email) {
           : ' Review separately shared files if necessary.')
     };
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
 }
 
@@ -1146,7 +1148,7 @@ function addCategory(name) {
     audit_(actor, 'ADD_CATEGORY', '', name);
     return { message: 'Category added.' };
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
 }
 
@@ -1179,7 +1181,7 @@ function renameCategory(oldName, newName) {
 
     audit_(actor, 'RENAME_CATEGORY', '', oldName + ' -> ' + newName);
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
   const syncWarning = linked.some(r => isStaffOnly_(String(r[9]))) ? trySyncMembersIndex_() : '';
   return { message: '"' + oldName + '" is now called "' + newName + '".' +
@@ -1225,7 +1227,7 @@ function setupMembers() {
     Logger.log('Restricted folder: ' + restricted.getUrl());
     Logger.log('The users’ area and the user groups are ready.');
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
 }
 
@@ -1812,7 +1814,7 @@ function setupGroups() {
     syncMembersIndex_();
     Logger.log('User groups are ready. Group lists folder: ' + folder.getUrl());
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
 }
 
@@ -1921,7 +1923,7 @@ function addMemberAs_(actor, email, group, block, name, udise, source) {
       ? email + ' was added to DIET and can now view the Private documents ticked for DIET.'
       : email + ' was added to ' + group + ' and can now view the Private documents ticked for ' + group + '.' + shareWarning };
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
 }
 
@@ -1973,7 +1975,7 @@ function setMemberGroupImpl_(email, group) {
     audit_(actor, 'SET_MEMBER_GROUP', email, old + ' -> ' + group);
     return { message: email + ' is now in ' + group + '.' + warning };
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
 }
 
@@ -2016,7 +2018,7 @@ function removeMemberAs_(actor, email) {
     audit_(actor, 'REMOVE_MEMBER', email, group + (warning ? ' | Drive revoke failed' : ''));
     return { message: email + ' was removed from ' + group + '.' + warning };
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
 }
 
@@ -2162,7 +2164,7 @@ function setMemberBlockImpl_(email, block) {
     audit_(actor, 'SET_MEMBER_BLOCK', email, block);
     return { message: block ? email + ' now enters data for ' + block + ' block.' : email + ' has no block now.' };
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
 }
 
@@ -2345,7 +2347,7 @@ function saveDirectoryEntry(entry) {
       entries: directoryEntriesFor_(sh, ctx)
     };
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
 }
 
@@ -2426,7 +2428,7 @@ function importDirectoryEntries(rows) {
       entries: directoryEntriesFor_(sh, ctx)
     };
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
 }
 
@@ -2447,7 +2449,7 @@ function deleteDirectoryEntry(id) {
     sh.deleteRow(at + 2);
     return { message: 'Entry removed. Their access to documents ends within 15 minutes.', entries: directoryEntriesFor_(sh, ctx) };
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
 }
 
@@ -2466,7 +2468,7 @@ function syncDirectoryNowImpl_() {
     syncDirectory_();
     Logger.log('DEO directory applied.');
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
 }
 
@@ -2619,7 +2621,7 @@ function toggleLike(id) {
     else { appendTextRow_(sh, [id, ctx.email, new Date()]); count++; liked = true; }
     return { liked: liked, count: count };
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
 }
 
@@ -2840,7 +2842,7 @@ function getMembersPageData_() {
            office: officeForClient_(email), officeDocs: officeControls_(email, allDocuments),
            manage: manageForMembers_(email, allDocuments, visibleIds_(documents)),
            canEditDirectory: canEditDirectory, canAssign: canAssign,
-           schoolStaff: schoolStaffForClient_(email) };   // a school head's own staff (SchoolStaff.gs)
+           schoolStaff: schoolStaffForClient_(email) };   // the own staff of the head of a school, BPO or BEEO office (SchoolStaff.gs)
 }
 
 /* ------------------------------------------------------------------ */
@@ -3147,7 +3149,7 @@ function assignSerials_(sh) {
     props.setProperty('REPLY_NUMBERS_PENDING', '0');
     return sh.getDataRange().getValues().slice(1);
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
 }
 
@@ -3874,7 +3876,7 @@ function repairMissingFiles() {
       }
     });
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
   if (restored) {
     trySyncMembersIndex_();
@@ -4108,11 +4110,11 @@ function saveIntervention(name, coordinator, designation, phone, email, mode) {
       message = coordinator ? '"' + name + '" was added with ' + coordinator + ' as its coordinator.' : '"' + name + '" was added. Use Edit below it to choose its coordinator.';
     }
     const lockWarning = existed ? '' : applySheetLocks_();
-    lock.releaseLock();
+    releaseLock_(lock);
     const driveNote = refreshDriveDescriptions_(linked);
     return { message: message + lockWarning + driveNote + afterInterventionChange_() };
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
 }
 
@@ -4153,7 +4155,7 @@ function renameIntervention(oldName, newName) {
     });
     audit_(actor, 'RENAME_INTERVENTION', '', oldName + ' -> ' + newName);
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
   return { message: '"' + oldName + '" is now called "' + newName + '".' +
     (linked.length ? ' ' + linked.length + ' letter' + (linked.length === 1 ? '' : 's') + ' filed under it moved to the new name.' : '') +
@@ -4218,7 +4220,7 @@ function removeIntervention(name) {
     followInterventionName_(name, '');
     audit_(actor, 'REMOVE_INTERVENTION', '', name);
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
   return { message: 'Intervention removed. Letters already filed under it keep their value.' + afterInterventionChange_() };
 }
@@ -4354,7 +4356,7 @@ function importInterventions() {
       if (warning) Logger.log(warning);
     }
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
 
   const colName = function(c) { return c >= 0 ? 'column ' + (c + 1) : 'NOT FOUND (left empty)'; };

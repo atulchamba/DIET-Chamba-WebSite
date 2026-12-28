@@ -5,13 +5,13 @@
  *   A Email | B Role | C Added At | D Name | E Group | F Source | G Block
  *   H Designation | I Mobile | J School | K UDISE   (contact details, user 20 Dec 2026)
  *   L Office Head Of   (written only by setOfficeHead, Offices.gs)
- *   M School Interventions   (looked after for the person's own school only, SchoolStaff.gs)
+ *   M School Interventions   (looked after for the person's own school, BPO or BEEO office only, SchoolStaff.gs)
  *   N Second Charge   (a school head who is also the Block Project Officer: BPO:<block>, Charges.gs)
  *  - Role: Uploader, Publisher or Administrator (a "manager"), or blank.
  *  - Group: DIET (called Staff before), DEOs, BPOs, BEEOs, GSSS, GHS, GMS or GPS, or blank.
  *  - Source: "Interventions" (a coordinator, kept in step with the Interventions sheet),
  *    "Directory" (entered by a DEO in the DEO directory), "School head" (added by the head of
- *    their school, SchoolStaff.gs) or blank (added by an administrator).
+ *    their school, SchoolStaff.gs), "Office head" (the same in a BPO or BEEO office) or blank (added by an administrator).
  * A person has a role, a group, both, or neither: a row with neither is a contact only (for
  * example a coordinator) and cannot sign in. The old Members sheet is merged into this sheet once,
  * the first time the website changes a person (or within 15 minutes), and is then renamed
@@ -284,7 +284,12 @@ function writePersonDetails_(sh, row, d, block) {
     followMobileChange_(oldMobile, d.mobile, normaliseEmail_(sh.getRange(row, PC.email).getValue()));
   }
   if (block !== undefined && String(sh.getRange(row, PC.group).getValue() || '').trim() !== 'DEOs') {
-    sh.getRange(row, PC.block).setNumberFormat('@').setValue(block || '');
+    const cell = sh.getRange(row, PC.block);
+    // Another BPO or BEEO office: the same as another school above.
+    if (['BPOs', 'BEEOs'].indexOf(groupName_(sh.getRange(row, PC.group).getValue())) !== -1 && blockName_(cell.getValue()) !== blockName_(block)) {
+      sh.getRange(row, PC.interventions).setValue('');
+    }
+    cell.setNumberFormat('@').setValue(block || '');
   }
 }
 
@@ -315,7 +320,7 @@ function addPerson(email, access, name, block, details) {
     const m = memberMap_()[email];
     if (m) writePersonDetails_(sh, m.row, d, block);
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
   shareWithHeadsNow_();
   return result;
@@ -332,7 +337,7 @@ function addContactPerson_(email, name, block, d) {
     appendTextRow_(sh, [email, '', new Date(), name, '', '', block || '', d.designation, d.mobile, d.school, d.udise]);
     audit_(actor, 'ADD_CONTACT', email, name);
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
   return { message: name + ' was added to the list without sign-in. You can now choose them as a coordinator.' };
 }
@@ -353,7 +358,7 @@ function checkAccess(email) {
         : 'signs in to the Users’ area and sees the Private documents ticked for ' + m.group + '.'));
     lines.push(m.source === INTERVENTIONS_SOURCE ? 'Added automatically: their email is in the Interventions sheet.'
       : m.source === DIRECTORY_SOURCE ? 'Added automatically from the DEO directory.'
-      : m.source === SCHOOL_STAFF.SOURCE ? 'Added by the head of their school.' : 'Added by an administrator.');
+      : addedByHead_(m) ? 'Added by the head of their ' + (m.source === SCHOOL_STAFF.SOURCE ? 'school.' : 'office.') : 'Added by an administrator.');
   }
   if (access.letters) lines.push('Has a letter to act on, so can sign in to act on it.');
   if (!lines.length) {
@@ -391,7 +396,7 @@ function removeContactRow_(email) {
     sh.deleteRow(m.row);
     audit_(actor, 'REMOVE_CONTACT', email, m.name || '');
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
   return email + ' was removed from the list.';
 }
@@ -605,7 +610,7 @@ function linkInterventionsByMobile() {
   try {
     r = linkInterventionsByMobile_();
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
   Logger.log(r.linked + ' Interventions row(s) now point to their coordinator by mobile.');
   if (r.unmatched.length) {
@@ -699,7 +704,7 @@ function changePersonEmail(oldEmail, newEmail) {
     }
     audit_(actor, 'CHANGE_EMAIL', oldEmail, newEmail);
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
   // Slower Drive work, outside the lock.
   let extra = '';

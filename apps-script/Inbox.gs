@@ -463,7 +463,7 @@ function processInboxFile_(file, retries, log, inbox) {
         console.error('Inbox log write failed: ' + logErr.message);
       }
     } finally {
-      lock.releaseLock();
+      releaseLock_(lock);
     }
   } catch (err) {
     if (copy && !committed) {
@@ -545,7 +545,7 @@ function logInbox_(log, fileId, name, status, docId, details) {
   try {
     appendTextRow_(log, [new Date(), fileId, name, status, docId, clean_(details, 500)]);
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
 }
 
