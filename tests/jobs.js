@@ -933,7 +933,7 @@ job('A Google Form asked for in the words for the AI', 'coord', ['draftLetterWit
     const made = file(d.form.id), items = made.form.items;
     must(items.length === 7 && items.every(i => i.required) && items[0].choicevalues.length === 15 && items[4].validation.is === 'email' && new RegExp(items[5].validation.is).test('9811198111')
       && !new RegExp(items[6].validation.is).test('+919811198111'), 'The questions are wrong: ' + JSON.stringify(items));
-    must(made.form.published && made.openForm && made.access === 'PRIVATE', 'Not everyone with the link can fill it in.');
+    must(made.form.published && made.openForm && made.form.signIn && made.access === 'PRIVATE', 'Not everyone with the link can fill it in, signed in and once.');
     const can = (id, who) => W.canOpen(id, who + '@example.com');
     must(made.form.dest === sheetOf(d.form) && can(sheetOf(d.form), 'coord') && !['admin2', 'dpo', 'staff'].some(x => can(sheetOf(d.form), x)), 'The answers are open to the wrong people.');
     // Printed: the link, which can be pressed, and its code.

@@ -598,6 +598,8 @@ function World(owner) {
       setDestination: (t, i) => ((F.dest = i), o),
       removeDestination: () => ((F.dest = ''), o),
       supportsAdvancedResponderPermissions: () => true,
+      setLimitOneResponsePerUser: v => ((F.signIn = v), o),
+      setAllowResponseEdits: v => ((F.edits = v), o),
       setPublished: v => ((F.published = v), o),
       getPublishedUrl: () => 'https://docs.google.com/forms/d/e/' + f.id + '/viewform',
       shortenFormUrl: () => 'https://forms.gle/' + crypto.createHash('sha1').update(f.id).digest('hex').slice(0, 17),

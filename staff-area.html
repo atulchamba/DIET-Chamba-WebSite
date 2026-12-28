@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; frame-src 'self' https://drive.google.com https://docs.google.com blob:; form-action 'self' https://script.google.com; base-uri 'none'; object-src 'none'">
   <meta name="robots" content="noindex">
-  <meta name="page-version" content="f03a37bca5b3">
+  <meta name="page-version" content="cc649513522d">
   <meta name="theme-color" content="#173b5f">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
@@ -4639,7 +4639,7 @@ The Principal, GSSS Tissa"></textarea></label>
         : `<div class="lt-meta">The Google Form of this letter:</div><strong>${e(f.title)}</strong>
         ${f.questions.length ? `<ol class="lt-formq">${f.questions.map(q => `<li>${e(q)}</li>`).join('')}</ol>` : ''}
         ${f.note ? `<p class="lt-meta">${e(f.note)}</p>` : ''}
-        <p class="lt-meta">Anyone with the link can fill it in. Only you and the owner of the website can open the answers.</p>
+        <p class="lt-meta">Anyone with the link can fill it in once, signed in to Google. Only you and the owner of the website can open the answers.</p>
         ${text.includes(f.url) ? '' : '<p class="lt-msg bad">Its link is not in the letter any more.</p>'}
         <div class="lt-acts"><a class="btn secondary small" href="${e(f.url)}" target="_blank" rel="noopener">Open the form</a>
         <a class="btn secondary small" href="${e(f.answers)}" target="_blank" rel="noopener">Answers</a></div>`;

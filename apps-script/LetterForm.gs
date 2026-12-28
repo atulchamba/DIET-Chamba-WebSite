@@ -5,7 +5,7 @@
  * its link in the letter. In the letter's text the link is a line of its own ("Google Form: https://forms.gle/..."), so it
  * is kept, changed and printed with the other words; letterDocxParts_ prints a QR code under every such line.
  *
- * Anyone with the link can fill in the form. Its answers come together in a Google Sheet, which only the owner of
+ * Everyone with the link can fill in the form, signed in to Google and once for each account (user, 28 Dec 2026). Its answers come together in a Google Sheet, which only the owner of
  * the website and the person who wrote the letter can open: they hold mobile numbers and email addresses.
  *
  * Making forms needs Google's permission, given once by the owner: allowGoogleForms, run in the Apps Script editor.
@@ -35,6 +35,7 @@ const FORM_RULES = [
   '  type: exactly one of text, paragraph, email, mobile (any phone or WhatsApp number), number, date, choice (then give options), block (the education block).',
   '  optional: true only when the points say that it may be left out.',
   'Write [FORM] alone on a line in body, after the paragraph that asks the recipients to fill in the form. The website puts the link there: never write or invent a link yourself, and do not say that a link is missing.',
+  'Say in body, in one short sentence, that the form is filled in once by each person, signed in with their own Google account (Gmail).',
   'Do not add a table for details that the form collects, unless the points ask for a table too.'
 ];
 
@@ -116,6 +117,7 @@ function makeLetterForm_(me, given, questions, oldId) {
     if (!isNew) form.removeDestination();
     form.setDestination(FormApp.DestinationType.SPREADSHEET, book.getId());
     if (isNew) openToAnyone_(form);
+    askSignIn_(form);
     shareAnswers_(me.email, book.getId());
     const url = isNew ? shortFormUrl_(form) : String(old[LF['Link']]);
     const row = [form.getId(), me.email, new Date(), title, url, book.getId()];
@@ -150,7 +152,13 @@ function addFormQuestion_(form, q) {
   item.setTitle(q.title).setRequired(!q.optional);
 }
 
-/** Published, and open to everyone who has the link, without a Google account. */
+/** One answer for each Google account, so Google asks for the sign-in. The answer can be corrected later. */
+function askSignIn_(form) {
+  form.setLimitOneResponsePerUser(true);
+  form.setAllowResponseEdits(true);
+}
+
+/** Published, and open to everyone who has the link, not only to named people. */
 function openToAnyone_(form) {
   if (!form.supportsAdvancedResponderPermissions()) return;   // a form of the older kind is open by itself
   form.setPublished(true);
@@ -215,8 +223,9 @@ function allowGoogleForms() {
     addFormQuestion_(form, { title: 'Mobile number', type: 'mobile', options: [] });
     openToAnyone_(form);
     const res = UrlFetchApp.fetch(form.getPublishedUrl(), { followRedirects: false, muteHttpExceptions: true });
-    if (res.getResponseCode() !== 200) throw new Error('The form was made, but it asks for a sign-in (' + res.getResponseCode() + '). Please send this message to Claude.');
-    Logger.log('All is well: the website can make Google Forms, and everyone with the link can open them.');
+    if (res.getResponseCode() !== 200) throw new Error('The form was made, but it is not open to everyone (' + res.getResponseCode() + '). Please send this message to Claude.');
+    askSignIn_(form);   // after the look: this script reads the page without a sign-in
+    Logger.log('All is well: the website can make Google Forms, and everyone who signs in to Google can open them with the link.');
   } finally {
     trashDriveFile_(form.getId());
   }

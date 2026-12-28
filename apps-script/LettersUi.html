@@ -1952,7 +1952,7 @@ The Principal, GSSS Tissa"></textarea></label>
         : `<div class="lt-meta">The Google Form of this letter:</div><strong>${e(f.title)}</strong>
         ${f.questions.length ? `<ol class="lt-formq">${f.questions.map(q => `<li>${e(q)}</li>`).join('')}</ol>` : ''}
         ${f.note ? `<p class="lt-meta">${e(f.note)}</p>` : ''}
-        <p class="lt-meta">Anyone with the link can fill it in. Only you and the owner of the website can open the answers.</p>
+        <p class="lt-meta">Anyone with the link can fill it in once, signed in to Google. Only you and the owner of the website can open the answers.</p>
         ${text.includes(f.url) ? '' : '<p class="lt-msg bad">Its link is not in the letter any more.</p>'}
         <div class="lt-acts"><a class="btn secondary small" href="${e(f.url)}" target="_blank" rel="noopener">Open the form</a>
         <a class="btn secondary small" href="${e(f.answers)}" target="_blank" rel="noopener">Answers</a></div>`;
