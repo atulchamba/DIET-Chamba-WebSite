@@ -16,7 +16,14 @@ const LETTER_ANSWER = {
       columns: { type: 'ARRAY', items: { type: 'STRING' } },
       rows: { type: 'ARRAY', items: { type: 'ARRAY', items: { type: 'STRING' } } },
       emptyRows: { type: 'INTEGER' }
-    } } }
+    } } },
+    // LetterForm.gs. Written here, because the files are not always loaded in the same order.
+    form: { type: 'OBJECT', required: ['title', 'questions'], properties: {
+      title: { type: 'STRING' }, description: { type: 'STRING' },
+      questions: { type: 'ARRAY', items: { type: 'OBJECT', required: ['title', 'type'], properties: {
+        title: { type: 'STRING' }, type: { type: 'STRING' }, options: { type: 'ARRAY', items: { type: 'STRING' } }, optional: { type: 'BOOLEAN' }
+      } } }
+    } }
   },
   required: ['subject', 'body', 'to']
 };

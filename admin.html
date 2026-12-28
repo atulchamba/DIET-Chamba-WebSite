@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; frame-src 'self' https://drive.google.com https://docs.google.com blob:; form-action 'self' https://script.google.com; base-uri 'none'; object-src 'none'">
   <meta name="robots" content="noindex">
-  <meta name="page-version" content="436f576ddf93">
+  <meta name="page-version" content="d761a979cdd4">
   <meta name="theme-color" content="#173b5f">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
@@ -2833,16 +2833,19 @@ document.addEventListener('DOMContentLoaded', function() {
   // "Registers and reports", a menu item of its own: the whole office's letters for Publishers,
   // Administrators and the DPO (who only looks), and the two registers for them and the diary and
   // despatch coordinator.
+  // Who wrote a letter with a Google Form finds its answers here too.
   const keepsRegisters = () => data.isManager || data.isClerk;
   function renderRegisters(L) {
-    const allowed = keepsRegisters() || data.looks;
+    const forms = data.forms || [], office = keepsRegisters() || data.looks;
+    const allowed = office || forms.length > 0;
     document.querySelector('#tabs [data-registers]').hidden = !allowed;
     if (!allowed) return;
     const noDy = (data.diary || []).filter(d => !d.no).length;
     const toIssue = (data.register || []).filter(d => !d.issued).length;
     const groups = data.isManager || data.looks ? [['Whole office', [['all', 'All letters (' + L.all.length + ')'], ['overdue', 'Overdue (' + L.overdue.length + ')'], ['people', 'By coordinator']]]] : [];
-    groups.push(['Registers', [['diary', 'Diary' + (noDy ? ' (' + noDy + ' without no.)' : '')], ['register', 'Despatch' + (toIssue ? ' (' + toIssue + ' to issue)' : '')]]]);
+    if (office) groups.push(['Registers', [['diary', 'Diary' + (noDy ? ' (' + noDy + ' without no.)' : '')], ['register', 'Despatch' + (toIssue ? ' (' + toIssue + ' to issue)' : '')]]]);
     if (data.isAdmin) groups.push(['Not signed yet', [['copies', 'Unsigned copies (' + (data.unsignedCopies || []).length + ')']]]);
+    if (forms.length) groups.push(['Google Forms', [['forms', 'Forms and answers (' + forms.length + ')']]]);
     if (!groups.some(g => g[1].some(c => c[0] === reg))) reg = groups[0][1][0][0];
     $('ltRegBar').innerHTML = groups.map(([name, chips]) =>
       `<div class="lt-group" role="group" aria-label="${name}">${groups.length > 1 ? `<span class="lt-groupname" aria-hidden="true">${name}</span>` : ''}${chips.map(([k, label]) => chip('ltreg', k, label, reg === k)).join('')}</div>`).join('');
@@ -2850,6 +2853,10 @@ document.addEventListener('DOMContentLoaded', function() {
     else if (reg === 'register') renderRegister();
     else if (reg === 'diary') renderDiary();
     else if (reg === 'copies') renderCopies();
+    else if (reg === 'forms') $('ltRegList').innerHTML = forms.map(f => `<article class="doc lt-card"><h3>${e(f.title)}</h3>
+      <p class="lt-meta">Made on ${e(f.at)}${f.writer ? ' for a letter of ' + e(f.writer) : ''}</p>
+      <div class="actions lt-acts"><a class="btn secondary" href="${e(f.answers)}" target="_blank" rel="noopener" aria-label="Answers: ${e(f.title)}">Answers</a>
+        <a class="btn secondary" href="${e(f.url)}" target="_blank" rel="noopener" aria-label="Open the form: ${e(f.title)}">Open the form</a></div></article>`).join('');
     else $('ltRegList').innerHTML = sorted(L[reg]).map(i => card(i, null, null, !data.isManager)).join('') || '<div class="lt-empty">Nothing here.</div>';
   }
 
@@ -2961,7 +2968,7 @@ document.addEventListener('DOMContentLoaded', function() {
   let shown = '[[],[],[],[],[]]';
   function showOnDocuments() {
     const now = JSON.stringify([data.items.map(i => [i.id, i.docId, i.status, i.awaits, i.due, i.overdue, i.canAct, i.canReview,
-      i.receiptIssue, i.diary && i.diary.no, (i.history || []).length, (i.despatch || []).filter(d => d.issued).length]), owed().map(i => i.docId), clerkJobs().map(j => [j.job, j.docId]), (data.savedLetters || []).map(x => [x.key, x.at]), (data.unsignedCopies || []).map(x => x.docId)]);
+      i.receiptIssue, i.diary && i.diary.no, (i.history || []).length, (i.despatch || []).filter(d => d.issued).length]), owed().map(i => i.docId), clerkJobs().map(j => [j.job, j.docId]), (data.savedLetters || []).map(x => [x.key, x.at]), (data.unsignedCopies || []).map(x => x.docId), (data.forms || []).map(x => [x.url, x.answers])]);
     if (now === shown) return;
     shown = now;
     LetterPage.redraw();
@@ -4238,6 +4245,7 @@ The Principal, GSSS Tissa"></textarea></label>
             <label class="lt-full">Ref. (below the subject; optional)<input id="aiRefLine" maxlength="400" placeholder="e.g. Your letter No. EDN-H(5)2/2026 dated 12-12-2026."></label>
             <label class="lt-full">Letter<textarea id="aiBody" rows="12" maxlength="12000"></textarea></label>
             <div class="lt-full" id="aiTable" hidden></div>
+            <div class="lt-full" id="aiForm" hidden></div><input type="hidden" id="aiFormData">
             <label class="lt-full">Signature<textarea id="aiSign" rows="3" maxlength="500"></textarea></label>
             <label>Signing officer's name (printed in brackets above the designation)<input id="aiSignName" maxlength="100"></label>
             <label>Phone (printed below the designation)<input id="aiSignPhone" maxlength="60" inputmode="tel"></label>
@@ -4370,7 +4378,7 @@ The Principal, GSSS Tissa"></textarea></label>
       const to = recipients();
       if (!$('aiPoints').value.trim()) { aiMsg('Write in simple words what the letter should say.', false); return; }
       if (!to) { aiMsg('Write whom the letter goes to.', false); return; }
-      $('aiDraftBtn').disabled = true; aiMsg('Writing the draft… (about 10–20 seconds)', true);
+      $('aiDraftBtn').disabled = true; aiMsg(/\b(google|online|g)[\s-]*forms?\b|(गूगल|गुगल|ऑनलाइन)\s*फ/i.test($('aiPoints').value) ? 'Writing the draft and making the Google Form… (up to a minute)' : 'Writing the draft… (about 10–20 seconds)', true);
       if (opts.onBusy) opts.onBusy(true);
       staffRun().withSuccessHandler(d => {
         if (!p.isConnected) return;   // the window was closed and another letter begun
@@ -4381,7 +4389,9 @@ The Principal, GSSS Tissa"></textarea></label>
         $('aiPdfLink').hidden = true;   // it opened the letter as it was before
         // Numbered only when the AI kept one line for each recipient; otherwise the chosen lines are used.
         $('aiDTo').value = toText(whoPick.numbered() && unnumbered(d.to).length !== unnumbered(to).length ? to : d.to);
-        $('aiSubject').value = d.subject; $('aiBody').value = d.body; $('aiSign').value = d.signature; showTable();
+        $('aiSubject').value = d.subject; $('aiBody').value = d.body; $('aiSign').value = d.signature;
+        if (d.form || d.formError) $('aiFormData').value = JSON.stringify(Object.assign({}, d.form || { id: formMade().id }, { error: d.formError }));
+        showTable();
         $('aiDCopy').value = d.copyTo || copyTo();
         $('aiEncl').value = enclosureLines().join('\n');
         const snd = senderOf();
@@ -4396,13 +4406,14 @@ The Principal, GSSS Tissa"></textarea></label>
         $('aiDraftBtn').disabled = false; aiMsg(errText(err), false);
         if (opts.onBusy) opts.onBusy(false);
       }).draftLetterWithAi({ itemId: i.id, kind: !opts.steps ? $('aiKind').value : !fresh && toSenderOnly() ? kinds[0] : '', sender: $('aiSender').value, points: $('aiPoints').value, to: to,
-          language: $('aiLang').value, replyBy: $('aiByField').hidden ? '' : $('aiBy').value, copyTo: copyTo(), enclose: $('aiEnclose').checked && !fresh,
+          language: $('aiLang').value, replyBy: $('aiByField').hidden ? '' : $('aiBy').value, copyTo: copyTo(), enclose: $('aiEnclose').checked && !fresh, formId: formMade().id || '',
           enclosures: enclosureLines().join('\n') });
     };
     // The tables in the letter: lines that start with "|" (LetterTable.gs). Shown as they are printed, with rows added or taken away.
     const TABLE = /(?:^[ \t]*\|.*(?:\n|$))+/gm;
     const cellsOf = l => l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(x => x.trim());
     function showTable() {
+      showForm();
       const found = $('aiBody').value.match(TABLE) || [];
       $('aiTable').hidden = !found.length;
       $('aiTable').innerHTML = found.map((t, n) => {
@@ -4414,6 +4425,22 @@ The Principal, GSSS Tissa"></textarea></label>
         <button type="button" class="btn secondary small" data-table="${n}" data-row="5">Add 5 rows</button>
         ${rows.length > 2 ? `<button type="button" class="btn secondary small" data-table="${n}" data-row="-1">Remove the last row</button>` : ''}</div>`;
       }).join('');
+    }
+    // The Google Form that the website made for this letter (LetterForm.gs). Its link is a line of the letter's text.
+    const formMade = () => { try { return JSON.parse($('aiFormData').value || '{}'); } catch (err) { return {}; } };
+    function showForm() {
+      const f = formMade(), text = $('aiBody').value;
+      const waits = f.error && text.includes('[link to be added]');
+      $('aiForm').hidden = !waits && !f.url;
+      if ($('aiForm').hidden) return;
+      $('aiForm').innerHTML = waits ? `<p class="lt-msg bad">The Google Form could not be made. ${e(f.error)}</p>`
+        : `<div class="lt-meta">The Google Form of this letter:</div><strong>${e(f.title)}</strong>
+        ${f.questions.length ? `<ol class="lt-formq">${f.questions.map(q => `<li>${e(q)}</li>`).join('')}</ol>` : ''}
+        ${f.note ? `<p class="lt-meta">${e(f.note)}</p>` : ''}
+        <p class="lt-meta">Anyone with the link can fill it in once, signed in to Google. Only you and the owner of the website can open the answers.</p>
+        ${text.includes(f.url) ? '' : '<p class="lt-msg bad">Its link is not in the letter any more.</p>'}
+        <div class="lt-acts"><a class="btn secondary small" href="${e(f.url)}" target="_blank" rel="noopener">Open the form</a>
+        <a class="btn secondary small" href="${e(f.answers)}" target="_blank" rel="noopener">Answers</a></div>`;
     }
     $('aiTable').addEventListener('click', ev => {
       const b = ev.target.closest('[data-row]');
@@ -4847,6 +4874,7 @@ The Principal, GSSS Tissa"></textarea></label>
         if (changing) body.insertAdjacentHTML('beforeend', `<p class="ls-again">${stale ? 'Your answer changed, so the letter has to be written again. ' : ''}Writing it again removes corrections made by hand.</p>`);
         form([field('aiPoints')]);
         body.insertAdjacentHTML('beforeend', `<p class="lt-meta">🎤 To speak instead of typing, tap the microphone on your phone’s keyboard.</p>
+          <p class="lt-meta">📋 To collect details, ask for a table or a Google Form. The website makes the form and puts its link in the letter.</p>
           <p class="ls-label" id="nlLangLabel">Language of the letter</p><div class="ls-two" role="group" aria-labelledby="nlLangLabel">
           <button type="button" data-lang="English">English</button><button type="button" data-lang="Hindi" lang="hi">हिन्दी</button></div>`);
         const show = () => body.querySelectorAll('[data-lang]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lang === $('aiLang').value)));
@@ -4882,7 +4910,7 @@ The Principal, GSSS Tissa"></textarea></label>
         if (stale) {
           body.insertAdjacentHTML('beforeend', '<p class="ls-again">You changed an answer. The letter below is still the old one. To have it written again, press Change beside “Your words”.</p>');
         }
-        form([field('aiSubject'), field('aiBody'), $('aiTable'), $('aiPdfLink')]);
+        form([field('aiSubject'), field('aiBody'), $('aiTable'), $('aiForm'), $('aiPdfLink')]);
         o.ai().showTable();
         const some = signers();
         body.insertAdjacentHTML('beforeend', `<p class="ls-label" id="nlGoesTo">Next: print or download the PDF${plain() ? ' and sign it' : some.length === 1 ? ' and get it signed by ' + e(some[0].name) + ', ' + e(some[0].designation) : ' and get it signed'}.</p>`);

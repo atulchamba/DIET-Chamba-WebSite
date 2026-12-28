@@ -584,7 +584,7 @@ job('Unsigned copies: Administrators read a letter before it is signed', 'owner'
   must(/Edit letter/.test(said), 'It does not say why it cannot be opened: ' + said);
 });
 /** Up to "Check the letter", in the name of this post. */
-const writtenFrom = async (p, post) => {
+const writtenFrom = async (p, post, words) => {
   await menu(p, 'New letter');
   await press(p, 'Write it with AI', WIN);
   await press(p, post, WIN);
@@ -592,7 +592,7 @@ const writtenFrom = async (p, post) => {
   await press(p, 'Add selected recipients', PICK);
   await press(p, 'None', PICK);
   await press(p, 'None', WIN);   // no attachments
-  await p.fill('#aiPoints', 'All BEEOs to send the number of students.');
+  await p.fill('#aiPoints', words || 'All BEEOs to send the number of students.');
   await press(p, 'Write the letter', WIN);
   await written(p);
 };
@@ -911,6 +911,74 @@ job('A table asked for in the words for the AI, in Reply and in a new letter', '
     await press(p, 'View PDF', WIN);
     must((await viewed(p)).pages > 0, 'The PDF does not open.');
   } finally { W.gemini = answer; }
+});
+job('A Google Form asked for in the words for the AI', 'coord', ['draftLetterWithAi', 'recordNewLetter'], async p => {
+  const words = 'Please share the name father\'s name email address mobile number and WhatsApp number of the heads of all the schools using below mentioned Google form link. ( You should create a Google form and share the link in this letter)';
+  const text = t => 'Sir/Madam,\n\n1. Fill in the details of the heads of the schools through the link given below:\n\n' + t + '\n\n2. It is urgent.';
+  const q = (title, type, more) => Object.assign({ title: title, type: type }, more);
+  const form = { title: 'Details of the heads of schools', description: 'One answer for each school.', questions: [q('Education Block', 'block'), q('Name of School', 'text'),
+    q('Name of the Head', 'text'), q('Father\'s Name', 'text'), q('Email Address', 'email'), q('Mobile Number', 'mobile'), q('WhatsApp Number', 'mobile')] };
+  const answer = W.gemini, asked = [], C = 'coord@example.com';
+  let says = [];
+  W.gemini = x => { asked.push(x); return says.length > 1 ? says.shift() : says[0]; };
+  const pay = { itemId: '', kind: 'Letter to an office', to: 'All BEEOs', points: words, sender: 'District Project Officer (SS)', language: 'English' };
+  const draft = (more, ...a) => { says = a; asked.length = 0; return W.as(C, 'draftLetterWithAi', [Object.assign({}, pay, more)]); };
+  const files = () => [...W.files.values()].filter(f => !f.trashed && f.form);
+  const file = id => W.files.get(id);
+  const sheetOf = d => d.answers.match(/\/d\/([^/]+)/)[1];
+  const parts = b => W.run('letterDocxParts_', [W.run('letterLayout_', [Object.assign({ subject: 'S', signature: 'x', body: b }, pay)]).o, { line: 1, gap: 6 }, '']);
+  try {
+    let d = draft({}, { subject: 'S', body: text('[FORM]'), form: form });
+    must(JSON.stringify(asked[0]).includes('[FORM]') && /^https:\/\/forms\.gle\/\w+$/.test(d.form.url) && d.body === text('Google Form: ' + d.form.url), 'The link is not in the letter: ' + JSON.stringify(d));
+    const made = file(d.form.id), items = made.form.items;
+    must(items.length === 7 && items.every(i => i.required) && items[0].choicevalues.length === 15 && items[4].validation.is === 'email' && new RegExp(items[5].validation.is).test('9811198111')
+      && !new RegExp(items[6].validation.is).test('+919811198111'), 'The questions are wrong: ' + JSON.stringify(items));
+    must(made.form.published && made.openForm && made.form.signIn && made.access === 'PRIVATE', 'Not everyone with the link can fill it in, signed in and once.');
+    const can = (id, who) => W.canOpen(id, who + '@example.com');
+    must(made.form.dest === sheetOf(d.form) && can(sheetOf(d.form), 'coord') && !['admin2', 'dpo', 'staff'].some(x => can(sheetOf(d.form), x)), 'The answers are open to the wrong people.');
+    // Printed: the link, which can be pressed, and its code.
+    const x = parts(d.body), xml = x.find(f => f.name === 'word/document.xml').text;
+    must(xml.includes('w:hyperlink') && xml.includes('rIdQr1') && x.some(f => f.name === 'word/media/form1.png') && x.find(f => /document\.xml\.rels/.test(f.name)).text.includes('Target="' + d.form.url + '"'), 'The link or its code is not printed.');
+    must(!parts('Sir,\n\nB.').some(f => /form1/.test(f.name)), 'A letter without a form has a code.');
+    // Written again: the same link, other questions. With answers in it, the form stays as it is.
+    const first = d.form;
+    d = draft({ formId: first.id }, { subject: 'S', body: text('https://forms.gle/madeUpByTheAi.'), form: Object.assign({}, form, { questions: form.questions.slice(1) }) });
+    must(d.form.url === first.url && d.body === text('Google Form: ' + first.url) && file(first.id).form.items.length === 6 && files().length === 1 && file(sheetOf(first)).trashed, 'Writing again makes another form: ' + d.body);
+    file(first.id).form.responses.push({});
+    d = draft({ formId: first.id }, { subject: 'S', body: text('[FORM]'), form: form });
+    must(d.form.url === first.url && /already has answers/.test(d.form.note) && file(first.id).form.items.length === 6, 'A form with answers is changed.');
+    must(draft({ formId: 'someone-elses' }, { subject: 'S', body: text('[FORM]'), form: form }).form.id !== first.id, 'Any form can be named.');
+    // No form without the words for it, with a link of their own, or when none is needed; asked again when the AI forgets it.
+    const n = files().length;
+    must(!draft({ points: 'Send the information in the proforma.' }, { subject: 'S', body: text('X'), form: form }).form && asked.length === 1 && !JSON.stringify(asked[0]).includes('[FORM]'), 'A form nobody asked for.');
+    must(draft({ points: 'Fill in the Google form https://forms.gle/mine123' }, { subject: 'S', body: text('https://forms.gle/mine123') }).body === text('https://forms.gle/mine123'), 'The person\'s own link is changed.');
+    must(draft({}, { subject: 'S', body: 'Sir,\n\nX.' }).body === 'Sir,\n\nX.' && files().length === n, 'A form without questions.');
+    must(draft({}, { subject: 'S', body: text('[FORM]') }, { subject: 'S', body: text('[FORM]'), form: form }).form && asked.length === 2, 'It does not ask again for the questions.');
+    // Google refuses: the letter is there, with a message, and is not printed without its link.
+    W.formsRefused = true;
+    d = draft({}, { subject: 'S', body: text('[FORM]'), form: form });
+    must(!d.form && /permission to make forms/.test(d.formError) && d.body.includes('[link to be added]'), 'Nothing is said when the form is not made.');
+    let no = '';
+    try { W.as(C, 'makeLetterPdf', [Object.assign({ subject: 'S', signature: 'x', body: d.body }, pay)]); } catch (err) { no = err.message; }
+    must(/no link to its Google Form/.test(no), 'A letter without its link is printed.');
+    W.formsRefused = false;
+
+    says = [{ subject: 'Details of the heads of schools', body: text('[FORM]'), form: form }];
+    await p.setViewportSize({ width: 320, height: 640 });
+    await p.reload();
+    await writtenFrom(p, 'Principal, DIET', words);
+    await shot(p, p.locator('#aiForm'), 'form-in-letter');
+    must(await p.locator('#aiForm li').count() === 7 && /Only you and the owner/.test(await p.innerText('#aiForm')), 'The form is not shown.');
+    must(await p.evaluate(() => { const x = document.querySelector('#ltDialog'); return x.scrollWidth <= x.clientWidth; }), 'The form moves sideways.');
+    const link = (await p.inputValue('#aiBody')).match(/https:\S+/)[0];
+    must(await p.locator('#aiForm a', { hasText: 'Open the form' }).getAttribute('href') === link, 'It opens another form.');
+    await paper(p, 'print');
+    await p.reload();
+    await menu(p, 'Registers and reports');
+    must(await p.locator('#ltRegList a[href="' + link + '"]:visible').count() === 1, 'The form is not in the list.');
+    await shot(p, null, 'forms-list');
+    must(!W.as('staff@example.com', 'getMyLetters', []).forms.length && W.as('owner@example.com', 'getMyLetters', []).forms.some(f => f.url === link && f.writer === 'Co Ordinator'), 'The list is shown to the wrong people.');
+  } finally { W.gemini = answer; W.formsRefused = false; }
 });
 job('Reply with AI from a block office or a school, with its own heading', 'bpo beeo head', ['draftLetterWithAi', 'recordReply', 'getOfficeLetterhead', 'saveOfficeLetterhead', 'removeOfficeLetterhead'], async (p, c, who) => {
   const O = 'owner@example.com', title = 'Letter for the block and the school';
