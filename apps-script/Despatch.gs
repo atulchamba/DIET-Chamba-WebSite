@@ -17,7 +17,8 @@
  *      issue on it; another PDF is stamped in the browser. The soft copy and the final letter
  *      as sent (signed; it can also be uploaded later) are both kept and listed in the "Issued"
  *      step of View action history.
- * The register is the sheet "Despatch Register" (made on first use).
+ * The register is the sheet "Despatch Register" (made on first use). The letters of block offices and schools
+ * are in it too, with their office key in "Office"; each office sees its own only (OfficeRegisters.gs).
  */
 
 const DESPATCH = {
@@ -96,9 +97,11 @@ function approvedLetterIds_(r) {
  * ids: the letters just written, entered when the action is reported with "Email the Dispatch
  * Clerk" ticked (user, 20 Dec 2026: the clerk numbers them at once, before approval); approver
  * is then '' and is filled in when the letter is Closed.
+ * Letters of a block office or school go in the register of that office and are not in the list returned:
+ * their head sees them there, and nobody is asked to do more with them.
  */
 function allotDespatchNumbers_(r, approver, ids) {
-  if (isSchoolItem_(r)) return [];   // a school's letters are not issued by the DIET office
+  const place = despatchPlace_(r);
   ids = (ids || approvedLetterIds_(r)).filter(function(id) { return !isOwnLetter_(id); });   // "From me": no number
   if (!ids.length) return [];
   const docs = documentsById_();
@@ -119,7 +122,7 @@ function allotDespatchNumbers_(r, approver, ids) {
         return;
       }
       if (!d || have[id]) return;
-      const office = despatchOffice_(d.referenceNumber);
+      const office = place || despatchOffice_(d.referenceNumber);
       const issueBy = issueByDate_(r[LC['Priority']], now);
       const row = DESPATCH.HEADERS.map(function() { return ''; });
       row[DC['Despatch No.']] = '';   // typed at "Record issue", from the office despatch register
@@ -138,7 +141,7 @@ function allotDespatchNumbers_(r, approver, ids) {
       appendTextRow_(sh, row);
       have[id] = { row: sh.getLastRow(), r: row };
       audit_(approver || String(r[LC['Assignee Email']]), 'DESPATCH_READY', id, office + ' | issue by ' + formatDay_(issueBy));
-      out.push({ title: d.title, issueBy: formatDay_(issueBy) });
+      if (!place) out.push({ title: d.title, issueBy: formatDay_(issueBy) });
     });
   } finally {
     lock.releaseLock();
@@ -159,7 +162,8 @@ function despatchEntryForClient_(x, docs, me) {
     docId: String(r[DC['Document ID']]),
     itemId: String(r[DC['Item ID']]),
     no: String(r[DC['Despatch No.']]),
-    office: String(r[DC['Office']]),
+    office: isOutsideLine_(r) ? officeName_(r[DC['Office']]) : String(r[DC['Office']]),
+    outside: isOutsideLine_(r),
     title: d.title || String(r[DC['Subject']]),
     to: d.addressedTo || String(r[DC['Addressed To']]),
     serial: String(r[DC['Serial No.']] || d.serial || ''),
@@ -186,18 +190,25 @@ function driveViewUrl_(fileId, email) {
   return fileId ? 'https://drive.google.com/file/d/' + encodeURIComponent(String(fileId)) + '/view?authuser=' + encodeURIComponent(email) : '';
 }
 
-/** The despatch entries of one item's letters, for its card in "Documents and letters". */
+/** True for a line of a block office or school in the register. */
+function isOutsideLine_(r) { return OUTSIDE_OFFICE.test(String(r[DC['Office']])); }
+
+/**
+ * The despatch entries of one item's letters, for its card in "Documents and letters". A letter of a block
+ * office or school that has no number yet is only in the register of the office: it is not "To issue".
+ */
 function despatchForItem_(r, docs, me) {
   const by = despatchByDoc_();
   const id = String(r[LC['ID']]);
-  return Object.keys(by).filter(function(k) { return String(by[k].r[DC['Item ID']]) === id; })
+  return Object.keys(by).filter(function(k) { const x = by[k].r; return String(x[DC['Item ID']]) === id && (x[DC['Issued At']] || !isOutsideLine_(x)); })
     .map(function(k) { return despatchEntryForClient_(by[k], docs, me); });
 }
 
-/** The whole register for Publishers and Administrators, newest first. */
-function despatchRegisterForClient_(docs, me) {
+/** The register of the DIET office, or of the block office or school with this key, newest first. */
+function despatchRegisterForClient_(docs, me, office) {
   const by = despatchByDoc_();
   return Object.keys(by).map(function(k) { return by[k]; })
+    .filter(function(x) { return office ? String(x.r[DC['Office']]) === office : !isOutsideLine_(x.r); })
     .sort(function(a, b) { return b.row - a.row; })
     .slice(0, DESPATCH.MAX_LIST)
     .map(function(x) { return despatchEntryForClient_(x, docs, me); });
@@ -417,7 +428,7 @@ function letterDraftForStamp(documentId) {
 function issueItemFor_(me, entry) {
   const item = readLetterItems_().find(function(x) { return String(x.r[LC['ID']]) === String(entry.r[DC['Item ID']]); });
   const writer = item ? normaliseEmail_(item.r[LC['Assignee Email']]) : '';
-  if (!(me.isManager || writer === me.email || isDiaryClerk_(me.email))) {
+  if (!(me.isManager || writer === me.email || (isOutsideLine_(entry.r) ? keepsOffice_(me.email, String(entry.r[DC['Office']])) : isDiaryClerk_(me.email)))) {
     throw new Error('Only the diary and despatch coordinator, the person who wrote the letter, or a Publisher, can record its issue.');
   }
   return item;

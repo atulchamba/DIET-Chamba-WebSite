@@ -303,7 +303,7 @@ function asReceived_(d, full, got) {
 function receivedCopy_(d) {
   const line = despatchByDoc_()[d.enclosureOf || d.id];
   const office = line && LETTERS.SENDERS.find(function(x) { return x.prefix.replace(/-+$/, '') === String(line.r[DC['Office']]); });
-  return Object.assign({}, d, { description: '', sender: office ? office.name : d.sender });
+  return Object.assign({}, d, { description: '', sender: office ? office.name : line && isOutsideLine_(line.r) ? officeName_(line.r[DC['Office']]) : d.sender });
 }
 
 /** True for an item of an office that received the letter: its people see the letter as received too. */

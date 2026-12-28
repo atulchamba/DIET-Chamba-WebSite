@@ -76,7 +76,7 @@ function officePeople_() {
   return out;
 }
 
-function officeForget_() { OFFICE_PEOPLE_MEMO_ = null; HEADS_MEMO_ = null; ASSIGNERS_ = {}; CHARGES_ = {}; }
+function officeForget_() { OFFICE_PEOPLE_MEMO_ = null; HEADS_MEMO_ = null; ASSIGNERS_ = {}; CHARGES_ = {}; KEPT_OFFICES_ = {}; }
 
 /** The Office Head with this email { email, name, office }, or null. */
 function officeHead_(email) {
