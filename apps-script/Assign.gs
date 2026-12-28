@@ -257,7 +257,7 @@ function reassignLetter(payload) {
     }
     audit_(me.email, 'LETTER_REASSIGNED', String(payload.itemId), oldName + ' -> ' + person.name);
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
   const doc = documentsById_()[String(r[LC['Document ID']])] || {};
   if (by.mode === 'school' && person.email !== oldEmail) dropLetterShare_(doc.id, oldEmail);
@@ -339,7 +339,7 @@ function startReply_(me, itemId) {
     }
     return item;
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
 }
 
@@ -370,7 +370,7 @@ function unassignForReply_(me, replied) {
         audit_(me.email, 'LETTER_UNASSIGNED', String(r[LC['ID']]), String(r[LC['Assignee Name']]) + ' | replied by ' + who);
       });
     } finally {
-      lock.releaseLock();
+      releaseLock_(lock);
     }
     if (!freed.length) return '';
     const doc = documentsById_()[docId] || {};

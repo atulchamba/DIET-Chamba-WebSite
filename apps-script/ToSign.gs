@@ -474,15 +474,17 @@ function finishReply_(id, fileId) {
 function forgetUnsigned_(ids) {
   const waiting = unsignedLetters_();
   const some = Object.keys(waiting).filter(function(id) { return ids[id]; });
-  if (!some.length) return;
+  const sh = db_().getSheetByName(TO_SIGN.SHEET);
+  const rows = toSignRows_().map(function(r, i) { return ids[String(r[TS['Document ID']])] ? i + 2 : 0; }).filter(Boolean);   // the signed ones too
+  const removeRows = function() { rows.reverse().forEach(function(row) { sh.deleteRow(row); }); };
+  if (!some.length) { removeRows(); return; }
   forgetSaved_(function(r) { return ids[String(r[SL['Document ID']])]; });
   DESPATCH_BY_DOC_ = null;
   const by = despatchByDoc_();
   const down = function(a, b) { return b - a; };
   some.map(function(id) { return by[id] && by[id].row; }).filter(Boolean).sort(down).forEach(function(row) { despatchSheet_().deleteRow(row); });
-  const sh = db_().getSheetByName(TO_SIGN.SHEET);
   some.forEach(function(id) { if (waiting[id].file) trashDriveFile_(waiting[id].file.id); });
-  some.map(function(id) { return waiting[id].row; }).sort(down).forEach(function(row) { sh.deleteRow(row); });
+  removeRows();
   DESPATCH_BY_DOC_ = null;
 }
 
