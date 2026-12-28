@@ -1948,7 +1948,7 @@ The Principal, GSSS Tissa"></textarea></label>
       const waits = f.error && text.includes('[link to be added]');
       $('aiForm').hidden = !waits && !f.url;
       if ($('aiForm').hidden) return;
-      $('aiForm').innerHTML = waits ? `<p class="lt-msg bad">The Google Form could not be made. ${e(f.error)}</p>`
+      $('aiForm').innerHTML = waits ? `<p class="lt-msg bad">The Google Form could not be made. ${e(f.error)}</p><div class="lt-acts"><button type="button" class="btn secondary small" data-again>Write the letter again</button></div>`
         : `<div class="lt-meta">The Google Form of this letter:</div><strong>${e(f.title)}</strong>
         ${f.questions.length ? `<ol class="lt-formq">${f.questions.map(q => `<li>${e(q)}</li>`).join('')}</ol>` : ''}
         ${f.note ? `<p class="lt-meta">${e(f.note)}</p>` : ''}
@@ -1957,6 +1957,7 @@ The Principal, GSSS Tissa"></textarea></label>
         <div class="lt-acts"><a class="btn secondary small" href="${e(f.url)}" target="_blank" rel="noopener">Open the form</a>
         <a class="btn secondary small" href="${e(f.answers)}" target="_blank" rel="noopener">Answers</a></div>`;
     }
+    $('aiForm').addEventListener('click', ev => { if (ev.target.closest('[data-again]')) draft(); });
     $('aiTable').addEventListener('click', ev => {
       const b = ev.target.closest('[data-row]');
       if (!b) return;

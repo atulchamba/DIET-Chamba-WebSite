@@ -942,7 +942,7 @@ job('A Google Form asked for in the words for the AI', 'coord', ['draftLetterWit
     must(!parts('Sir,\n\nB.').some(f => /form1/.test(f.name)), 'A letter without a form has a code.');
     // Written again: the same link, other questions. With answers in it, the form stays as it is.
     const first = d.form;
-    d = draft({ formId: first.id }, { subject: 'S', body: text('https://forms.gle/madeUpByTheAi.'), form: Object.assign({}, form, { questions: form.questions.slice(1) }) });
+    d = draft({ formId: first.id }, { subject: 'S', body: text('https://forms.gle/madeUpByTheAi.'), form: Object.assign({}, form, { questions: form.questions.slice(0, 6) }) });
     must(d.form.url === first.url && d.body === text('Google Form: ' + first.url) && file(first.id).form.items.length === 6 && files().length === 1 && file(sheetOf(first)).trashed, 'Writing again makes another form: ' + d.body);
     file(first.id).form.responses.push({});
     d = draft({ formId: first.id }, { subject: 'S', body: text('[FORM]'), form: form });
@@ -952,8 +952,25 @@ job('A Google Form asked for in the words for the AI', 'coord', ['draftLetterWit
     const n = files().length;
     must(!draft({ points: 'Send the information in the proforma.' }, { subject: 'S', body: text('X'), form: form }).form && asked.length === 1 && !JSON.stringify(asked[0]).includes('[FORM]'), 'A form nobody asked for.');
     must(draft({ points: 'Fill in the Google form https://forms.gle/mine123' }, { subject: 'S', body: text('https://forms.gle/mine123') }).body === text('https://forms.gle/mine123'), 'The person\'s own link is changed.');
-    must(draft({}, { subject: 'S', body: 'Sir,\n\nX.' }).body === 'Sir,\n\nX.' && files().length === n, 'A form without questions.');
-    must(draft({}, { subject: 'S', body: text('[FORM]') }, { subject: 'S', body: text('[FORM]'), form: form }).form && asked.length === 2, 'It does not ask again for the questions.');
+    must(draft({ points: 'Send the names. We do not need a Google form.' }, { subject: 'S', body: 'Sir,\n\nX.' }).body === 'Sir,\n\nX.' && files().length === n, 'A form that is not wanted.');
+    must(asked[0].generationConfig.responseSchema.required.indexOf('form') < 0, 'The AI must give a form that is not wanted.');
+    // The first real letter, 28 Dec 2026: the AI gave no questions, a table instead, and spoke of a portal. It is asked for them alone.
+    const bare = { subject: 'Details of heads', body: text('[FORM]') + '\n\n[TABLE 1]', tables: [{ columns: ['Sr. No.', 'Name of School'] }] };
+    const titles = x => x.form.questions.join('; ');
+    d = draft({}, bare, { form: form });
+    must(asked.length === 2 && titles(d) === form.questions.map(x => x.title).join('; ') && !/\||TABLE/.test(d.body), 'It does not ask for the questions alone: ' + JSON.stringify(d));
+    must(asked[0].generationConfig.responseSchema.required.includes('form') && !asked[0].generationConfig.responseSchema.properties.tables, 'The AI may leave the form out.');
+    // Still none, or no answer: read from the words. Names only, without types, are enough too.
+    const dob = { points: words + ' and date of birth' }, all = 'Education Block; Name of School; Name; Father\'s Name; Email Address; Mobile Number; WhatsApp Number; Date of Birth';
+    for (const last of [{ http: 429 }, { form: {} }, 'x']) {
+      d = draft(dob, bare, last);
+      must(titles(d) === all, 'The details are not read from the words: ' + titles(d));
+    }
+    must(file(d.form.id).form.items.map(i => i.type).join() === 'List,Text,Text,Text,Text,Text,Text,Date' && file(d.form.id).form.items[4].validation.is === 'email', 'The kinds of the questions are wrong.');
+    d = draft({}, { subject: 'S', body: text('[FORM]'), form: { title: 'T', questions: ['Block', 'Name of School', 'Email ID', 'WhatsApp No.'] } });
+    must(file(d.form.id).form.items.map(i => i.type + (i.validation ? i.validation.is[0] : '')).join() === 'List,Text,Texte,Text^', 'Questions without a type are lost.');
+    must(titles(draft({ language: 'Hindi', points: 'सभी विद्यालय मुखियाओं का नाम, पिता का नाम, मोबाइल नंबर गूगल फॉर्म से भेजें' }, bare, { http: 429 })) === 'शिक्षा खंड; विद्यालय का नाम; नाम; पिता का नाम; मोबाइल नंबर', 'Hindi words are not read.');
+    must(/\|/.test(draft({ points: words + ' Also add a table.' }, Object.assign({ form: form }, bare)).body), 'A table that was asked for is lost.');
     // Google refuses: the letter is there, with a message, and is not printed without its link.
     W.formsRefused = true;
     d = draft({}, { subject: 'S', body: text('[FORM]'), form: form });

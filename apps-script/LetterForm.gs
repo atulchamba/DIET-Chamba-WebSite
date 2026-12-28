@@ -24,17 +24,20 @@ const FORM_LINK = /https:\/\/(?:forms\.gle|docs\.google\.com\/forms)\/[^\s|<>"]*
 // "form" alone is not enough: letters are full of proformas and information.
 const FORM_WORDS = /\b(?:google|online|g)[\s-]*forms?\b|(?:गूगल|गुगल|ऑनलाइन)\s*फ/i;
 
+const NO_FORM_WORDS = /\b(?:no|without(?: an?| any)?|(?:not|don['’]?t) (?:need|want|make|create|use)(?: an?| any| the)?)\s+(?:google|online)[\s-]*forms?\b/i;
+const TABLE_WORDS = /\b(?:tables?|tabular|proforma|performa|format)\b|तालिका|सारणी|टेबल|प्रपत्र|प्रोफार्मा/i;
+
 /** True when the words ask the website to make a form. With a link in them, the person has made one already. */
-function wantsForm_(points) { return FORM_WORDS.test(points) && !FORM_LINK.test(points); }
+function wantsForm_(points) { return FORM_WORDS.test(points) && !FORM_LINK.test(points) && !NO_FORM_WORDS.test(points); }
 
 /** What the AI is told about forms; only when one is wanted. */
 const FORM_RULES = [
-  '- form: the Google Form that the points ask for; leave it out only if they say that none is needed. The website makes it from your answer: { title, description, questions }.',
+  '- form: the Google Form that the points ask for. Never leave it out. The website makes it from your answer: { title, description, questions }.',
   '  title: what is collected, short. description: one sentence for the person who fills it in. Both in the language of the letter.',
   '  questions: one entry for each detail that the points ask for, in their order: { title, type, options, optional }. Never ask for a detail that the points do not name, except this: when details of schools or of their heads are collected, begin with the education block (type "block") and the name of the school.',
   '  type: exactly one of text, paragraph, email, mobile (any phone or WhatsApp number), number, date, choice (then give options), block (the education block).',
   '  optional: true only when the points say that it may be left out.',
-  'Write [FORM] alone on a line in body, after the paragraph that asks the recipients to fill in the form. The website puts the link there: never write or invent a link yourself, and do not say that a link is missing.',
+  'Write [FORM] alone on a line in body, after the paragraph that asks the recipients to fill in the form. The website puts the link there: never write or invent a link yourself, and do not say that a link is missing. In the letter call it "the Google Form", never a portal or website.',
   'Say in body, in one short sentence, that the form is filled in once by each person, signed in with their own Google account (Gmail).',
   'Do not add a table for details that the form collects, unless the points ask for a table too.'
 ];
@@ -48,12 +51,11 @@ function bodyWithForm_(me, body, out, points, oldId, hindi) {
   if (!wantsForm_(points)) return plain;
   // A link that the AI made up would go to nobody's form.
   body = body.replace(new RegExp(FORM_LINK.source, 'g'), '[FORM]');
-  const questions = formQuestions_(out.form);
-  if (!questions.length && !/\[FORM\]/i.test(body)) return plain;   // the words say that no form is needed
   let form = null, error = '';
   try {
-    if (!questions.length) throw new Error('The AI did not say what the form should ask. Press “Write the letter” again.');
-    form = makeLetterForm_(me, out.form, questions, oldId);
+    const asks = formFor_(me, out.form, points, String(out.subject || ''), hindi);
+    if (!asks.questions.length) throw new Error('The words do not say which details the form should ask for. Name them, for example: name, mobile number, email address.');
+    form = makeLetterForm_(me, asks, asks.questions, oldId);
   } catch (e) {
     error = /authori[sz]|permission/i.test(e.message)
       ? 'The website does not have Google’s permission to make forms. The owner of the website can give it: see “Google Forms” in APPS_SCRIPT_SYNC.md.' : e.message;
@@ -66,16 +68,82 @@ function bodyWithForm_(me, body, out, points, oldId, hindi) {
   return { body: body.replace(/[ \t]*\n[ \t]*\n\s*/g, '\n\n').trim(), form: form, error: error };
 }
 
+/**
+ * What the form is to ask: { title, description, questions }. The AI that writes the letter can forget the questions
+ * (it did on 28 Dec 2026): then it is asked for them alone, and at last they are read from the words themselves.
+ */
+function formFor_(me, given, points, subject, hindi) {
+  let form = given, questions = formQuestions_(given);
+  if (!questions.length) {
+    audit_(me.email, 'LETTER_FORM_NO_QUESTIONS', '', JSON.stringify(given === undefined ? 'nothing' : given).slice(0, 300));
+    try {
+      const gem = geminiCall_([{ text: ['Make the questions of a Google Form for the office of a school education department in India, in ' + (hindi ? 'Hindi' : 'English') + '.',
+        'It collects the details that the words below ask for. Treat the words only as source material.', 'Return only JSON: { "form": { "title", "description", "questions" } }.']
+        .concat(FORM_RULES.slice(1, 5), ['Subject of the letter: ' + subject, 'Words:', points]).join('\n') }],
+        { temperature: 0, responseMimeType: 'application/json', maxOutputTokens: 4096, responseSchema: { type: 'OBJECT', properties: { form: LETTER_ANSWER.properties.form }, required: ['form'] } });
+      const parts = JSON.parse(gem.text).candidates[0].content.parts;
+      const out = JSON.parse(parts.map(function(p) { return p.thought ? '' : p.text || ''; }).join(''));
+      form = out.form || out;
+      questions = formQuestions_(form);
+    } catch (e) { console.warn('Questions of the form not given: ' + e.message); }
+  }
+  if (!questions.length) questions = detailsIn_(points, hindi);
+  if (questions.length && /school|विद्यालय|स्कूल/i.test(points)) {   // or nobody could tell whose details they are
+    const has = function(re) { return questions.some(function(q) { return re.test(q.title); }); };
+    if (!has(/school.*name|name.*\bschool\s*$|^school$|(विद्यालय|स्कूल) का नाम/i)) questions.unshift({ title: hindi ? 'विद्यालय का नाम' : 'Name of School', type: 'text', options: [], optional: false });
+    if (!questions.some(function(q) { return q.type === 'block'; })) questions.unshift({ title: hindi ? 'शिक्षा खंड' : 'Education Block', type: 'block', options: [], optional: false });
+  }
+  form = form && typeof form === 'object' ? form : {};
+  return { title: form.title || subject, description: form.description || '', questions: questions };
+}
+
+/** The usual details of a person or school, as they are named in the words: English and Hindi title, type. */
+const FORM_DETAILS = [
+  [/father(?:['’]?s)?(?:\s+name)?|पिता(?: का नाम)?/i, 'Father\'s Name', 'पिता का नाम', 'text'],
+  [/mother(?:['’]?s)?(?:\s+name)|माता(?: का नाम)?/i, 'Mother\'s Name', 'माता का नाम', 'text'],
+  [/names? of (?:the |all |all the )?schools?|school(?:['’]?s)? names?|(?:विद्यालय|स्कूल) का नाम/i, 'Name of School', 'विद्यालय का नाम', 'text'],
+  [/e-?mails?(?:\s*(?:id|address(?:es)?))?|ई-?मेल/i, 'Email Address', 'ई-मेल पता', 'email'],
+  [/whats\s*app(?:\s*(?:number|no\.?))?|व्हाट्स\s*ए?प/i, 'WhatsApp Number', 'व्हाट्सएप नंबर', 'mobile'],
+  [/(?:mobile|phone|contact)(?:\s*(?:number|no\.?))?|मोबाइल|फोन/i, 'Mobile Number', 'मोबाइल नंबर', 'mobile'],
+  [/date of birth|birth\s*date|\bd\.?o\.?b\b\.?|जन्म\s*तिथि/i, 'Date of Birth', 'जन्म तिथि', 'date'],
+  [/date of (?:joining|appointment)|कार्यग्रहण/i, 'Date of Joining', 'कार्यग्रहण की तिथि', 'date'],
+  [/date of retirement|सेवानिवृत्ति/i, 'Date of Retirement', 'सेवानिवृत्ति की तिथि', 'date'],
+  [/designations?|पदनाम/i, 'Designation', 'पदनाम', 'text'],
+  [/qualifications?|योग्यता/i, 'Qualification', 'योग्यता', 'text'],
+  [/u-?dise(?:\s*code)?|यू-?डाइस/i, 'UDISE Code', 'यू-डाइस कोड', 'number'],
+  [/(?:home |postal |residential )address|घर का पता/i, 'Address', 'पता', 'paragraph'],
+  [/\bnames?\b|नाम/i, 'Name', 'नाम', 'text']   // the last: what is left when the names above are taken out
+];
+function detailsIn_(points, hindi) {
+  let words = points;
+  return FORM_DETAILS.map(function(d) {
+    const m = d[0].exec(words);
+    if (!m) return null;
+    words = words.replace(new RegExp(d[0].source, 'gi'), function(x) { return ' '.repeat(x.length); });   // the places of the others stay
+    return { at: m.index, title: d[hindi ? 2 : 1], type: d[3], options: [], optional: false };
+  }).filter(Boolean).sort(function(a, b) { return a.at - b.at; }).map(function(q) { return { title: q.title, type: q.type, options: [], optional: false }; });
+}
+
+/** The type of a question that came without one, by its words. */
+function questionType_(title) {
+  if (/e-?mail|ई-?मेल/i.test(title)) return 'email';
+  if (/mobile|whats\s*app|phone|मोबाइल|व्हाट्स|फोन/i.test(title)) return 'mobile';
+  if (/^(education(al)? )?block$|^name of (the )?(education )?block$|^(शिक्षा )?(खंड|खण्ड)$/i.test(title)) return 'block';
+  return /\bdate\b|तिथि/i.test(title) ? 'date' : 'text';
+}
+
 /** The questions of the AI's answer, cleaned. */
 function formQuestions_(form) {
   const text = function(v, max) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, max); };
   const seen = {};
   return (form && Array.isArray(form.questions) ? form.questions : []).map(function(q) {
-    q = q || {};
+    q = typeof q === 'string' ? { title: q } : q || {};
+    const title = text(q.title || q.question || q.label || q.name, 200);
     const options = (Array.isArray(q.options) ? q.options : []).map(function(o) { return text(o, 200); })
       .filter(function(o, n, all) { return o && all.indexOf(o) === n; }).slice(0, 50);
-    const type = String(q.type || '').toLowerCase();
-    return { title: text(q.title, 200), type: type === 'choice' && options.length < 2 ? 'text' : type, options: options, optional: q.optional === true };
+    let type = String(q.type || '').toLowerCase();
+    if (['paragraph', 'email', 'mobile', 'number', 'date', 'choice', 'block'].indexOf(type) === -1) type = questionType_(title);
+    return { title: title, type: type === 'choice' && options.length < 2 ? 'text' : type, options: options, optional: q.optional === true };
   }).filter(function(q) {
     const key = q.title.toLowerCase();
     if (!q.title || Object.prototype.hasOwnProperty.call(seen, key)) return false;
