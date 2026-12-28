@@ -28,6 +28,14 @@ const LETTER_ANSWER = {
   required: ['subject', 'body', 'to']
 };
 
+/** The shape for one letter. What the AI may leave out, it does leave out: a form that is wanted is compulsory in it. */
+function letterShape_(form, table) {
+  const props = Object.assign({}, LETTER_ANSWER.properties);
+  if (!table) delete props.tables;
+  if (!form) delete props.form;
+  return { type: 'OBJECT', properties: props, required: LETTER_ANSWER.required.concat(form ? ['form'] : []) };
+}
+
 /** What the AI is told about tables. */
 const TABLE_RULES = [
   '- tables: only when the points ask for a table, a proforma or details to be filled in, or give a list of details that belongs in a table; else leave it out. One entry for each table: { columns, rows, emptyRows }.',
