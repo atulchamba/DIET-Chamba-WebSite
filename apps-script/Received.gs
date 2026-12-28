@@ -167,11 +167,11 @@ function blockName_(v) {
 
 /**
  * In a BPO or BEEO office without an Office Head: the person whose designation says so, or who is alone
- * there without a designation. p: a person of getPeople_.
+ * there without a designation (the staff they added themselves not counted, SchoolStaff.gs). p: a person of getPeople_.
  */
 function headsBlockOffice_(p) {
   if (p.designation) return isHeadDesignation_(p.group, p.designation);
-  return officeStaff_(officeKeyOf_(p)).length === 1 && !chargeHolder_(officeKeyOf_(p));
+  return !addedByHead_(p) && officeStaff_(officeKeyOf_(p)).filter(function(x) { return !addedByHead_(x); }).length === 1 && !chargeHolder_(officeKeyOf_(p));
 }
 
 /** For the window "Upload signed letter": { offices, empty, others }, each a list of names. */
