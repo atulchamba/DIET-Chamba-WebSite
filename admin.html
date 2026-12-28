@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; frame-src 'self' https://drive.google.com https://docs.google.com blob:; form-action 'self' https://script.google.com; base-uri 'none'; object-src 'none'">
   <meta name="robots" content="noindex">
-  <meta name="page-version" content="f5a956447906">
+  <meta name="page-version" content="1ca8904e67eb">
   <meta name="theme-color" content="#173b5f">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
@@ -3221,7 +3221,7 @@ document.addEventListener('DOMContentLoaded', function() {
   const forCharge = x => x && x.charge ? `<p class="lt-meta">Received for <strong>${e(x.charge)}</strong></p>` : '';
   const peopleOptions = () => '<option value="">Choose…</option>' + assignPeople().map(c =>
     `<option value="${e(c.value)}">${e(c.name)}${c.designation ? ' (' + e(c.designation) + ')' : ''}${(c.interventions || []).length ? ' – ' + e(c.interventions.join(', ')) : ''}</option>`).join('');
-  // The head of a school adds its staff (SchoolStaff.gs): opens that page, else null.
+  // The head of a school, BPO or BEEO office adds its staff (SchoolStaff.gs): opens that page, else null.
   const addStaff = () => LetterPage.addStaff ? LetterPage.addStaff() : null;
   const noPeopleHtml = () => assignPeople().length ? '' : `<p class="lt-msg bad">${isSchoolHead()
     ? 'No other staff of your ' + officeWord() + ' are in the list yet. ' +
@@ -8174,6 +8174,7 @@ var ListTools = (function() {
       if (p.source === 'Interventions') return ' <span class="tag" title="Kept in step with the Interventions sheet">Coordinator · automatic</span>';
       if (p.source === 'Directory') return ' <span class="tag" title="Entered by a DEO">DEO directory</span>';
       if (p.source === 'School head') return ' <span class="tag" title="Added by the head of their school">Added by school head</span>';
+      if (p.source === 'Office head') return ' <span class="tag" title="Added by the head of their BPO or BEEO office">Added by office head</span>';
       return '';
     }
     // Block (a list for DEOs) with the school and UDISE code under it, in one box.

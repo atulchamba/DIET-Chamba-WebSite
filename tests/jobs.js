@@ -1344,7 +1344,7 @@ job('School staff: what is refused', 'nohead', [], async () => {
   const one = { name: 'A B', designation: 'JBT', mobile: '9811198111', email: 'ab@example.com', interventions: [] };
   const add = x => [[Object.assign({}, one, x)]];
   no('a teacher adds', 'teacher', 'addSchoolStaff', add({}));
-  no('a BPO adds', 'bpo', 'addSchoolStaff', add({}));
+  no('a coordinator of DIET adds', 'coord', 'addSchoolStaff', add({}));
   no('a second head', 'nohead', 'addSchoolStaff', add({ designation: 'Head Teacher' }));
   no('an officiating head', 'nohead', 'addSchoolStaff', add({ designation: 'Officiating Principal' }));
   no('someone of another office', 'nohead', 'addSchoolStaff', add({ email: 'coord@example.com' }));
@@ -1359,6 +1359,97 @@ job('School staff: what is refused', 'nohead', [], async () => {
   const now = W.run('getPeople_').find(x => x.email === 'ab@example.com');
   must(now.group === 'GPS' && !now.role && now.udise === '02010100102' && now.school === 'GPS Nakrod', 'The page can choose the school or the role.');
   must(W.as('teacher@example.com', 'getMembersPageData', []).schoolStaff === null, 'A teacher sees the page.');
+});
+job('BPO and BEEO: add staff with many interventions, assign to them, remove', 'bpo beeo', ['addSchoolStaff', 'setSchoolInterventions', 'assignLetter', 'removeSchoolStaff'], async (p, c, who) => {
+  const group = who === 'bpo' ? 'BPOs' : 'BEEOs';
+  await menu(p, 'Staff of my office');
+  must(!/school/i.test(await p.innerText('#schoolPanel')), 'The page of an office speaks of a school.');
+  await p.fill('#ssName', 'Many Tasks');
+  await p.fill('#ssDesignation', 'TGT (Arts)');
+  await p.fill('#ssMobile', '9811198111');
+  await p.fill('#ssEmail', 'newperson@example.com');
+  await p.click('#ssIvBox summary');
+  const boxes = p.locator('#ssIvList input');
+  const all = await boxes.count();
+  must(all > 2, 'Too few interventions to try.');
+  for (let i = 0; i < all; i++) await boxes.nth(i).check();
+  await shot(p, null, who + '-add-staff');
+  await p.click('#ssSend');
+  await p.waitForFunction(() => /newperson@example.com/.test(document.querySelector('#ssRows').innerText));
+  must(/added to your office/.test(await p.innerText('#ssMsg')), 'It does not say that the person was added.');
+  await shot(p, p.locator('#ssRows'), who + '-staff-list');
+  const now = () => W.run('getPeople_').find(x => x.email === 'newperson@example.com');
+  must(now().group === group && now().block === 'Tissa' && !now().role && !now().udise && now().interventions.length === all, 'Added as: ' + JSON.stringify(now()));
+  for (const width of [320, 360, 768, 1280]) {
+    await p.setViewportSize({ width: width, height: 740 });
+    must(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'It moves sideways at ' + width + ' points.');
+  }
+  await p.locator('[data-ss-change="newperson@example.com"]').click();
+  await boxes.first().uncheck();
+  await p.click('#ssSend');
+  await p.waitForFunction(() => /were saved/.test(document.querySelector('#ssMsg').innerText));
+  must(now().interventions.length === all - 1, 'The changed interventions are not saved.');
+
+  const id = letterFor('Work for the block 61', { to: 'The ' + (who === 'bpo' ? 'Block Project Officer' : 'Block Elementary Education Officer') + ', Tissa, District Chamba' });
+  signs(id, '6161');
+  await p.reload();
+  await documents(p);
+  await (await card(p, 'Work for the block 61')).getByRole('button', { name: 'Assign' }).click();
+  await p.selectOption('#ltAsgWho', 'newperson@example.com');
+  await shot(p, null, who + '-assign');
+  await press(p, /^\W*Assign$/, WIN);
+  await p.waitForFunction(() => /ssigned to Many Tasks/.test(document.body.innerText));
+  must(W.as('newperson@example.com', 'getMyLetters', []).items.some(x => x.docId === id), 'The new person does not have the letter.');
+  must(/Reassign/.test(no(who, 'removeSchoolStaff', 'newperson@example.com')), 'Someone with a letter to act on was removed.');
+  W.as(who + '@example.com', 'addSchoolStaff', [[{ name: 'By Mistake', designation: 'JBT', mobile: '9811198112', email: 'mistake@example.com' }]]);
+  await p.reload();
+  await menu(p, 'Staff of my office');
+  await p.locator('[data-ss-remove="mistake@example.com"]').click();
+  await press(p, 'Remove', '#askDialog');
+  await p.waitForFunction(() => !/mistake@example.com/.test(document.querySelector('#ssRows').innerText));
+  must(!W.run('getAccess_', ['mistake@example.com']).groups.length, 'Someone removed can still sign in.');
+});
+job('Staff of a BPO or BEEO office: what is refused', 'owner', [], async () => {
+  const one = { name: 'A B', designation: 'JBT', mobile: '9811198111', email: 'ab@example.com', interventions: [] };
+  const add = x => [Object.assign({}, one, x)];
+  must(no('bpo', 'addSchoolStaff', add({ designation: 'Officiating BPO' })) && no('beeo', 'addSchoolStaff', add({ designation: 'BEEO' })), 'A second head can be added.');
+  must(no('bpo', 'addSchoolStaff', add({ email: 'teacher@example.com' })) && no('bpo', 'addSchoolStaff', add({ email: 'beeo@example.com' })), 'Someone of another office can be added.');
+  W.as('bpo@example.com', 'addSchoolStaff', [add({ group: 'DIET', role: 'Administrator', block: 'Pangi', udise: '02010100101' })]);
+  const now = () => W.run('getPeople_').find(x => x.email === 'ab@example.com');
+  must(now().group === 'BPOs' && now().block === 'Tissa' && !now().role && !now().udise, 'The page can choose the office or the role.');
+  must(no('beeo', 'removeSchoolStaff', 'ab@example.com') && no('head', 'removeSchoolStaff', 'ab@example.com') && no('beeo', 'setSchoolInterventions', 'ab@example.com', []), 'Another office can change them.');
+  must(no('ab', 'addSchoolStaff', add({ email: 'cd@example.com' })) && W.as('ab@example.com', 'getMembersPageData', []).schoolStaff === null, 'The staff can add staff.');
+  // The administrator moves them to another block: what they looked after was for the old one.
+  W.as('bpo@example.com', 'setSchoolInterventions', ['ab@example.com', ['Vidya Samiksha Kendra']]);
+  const p = now();
+  W.as('owner@example.com', 'setStaffName', [p.email, p.name, { designation: p.designation, mobile: p.mobile, school: '', udise: '' }, 'Tissa']);
+  must(now().interventions.length === 1, 'Saving the details takes the interventions away.');
+  W.as('owner@example.com', 'setStaffName', [p.email, p.name, { designation: p.designation, mobile: p.mobile, school: '', udise: '' }, 'Pangi']);
+  must(now().block === 'Pangi' && !now().interventions.length && no('bpo', 'removeSchoolStaff', 'ab@example.com'), 'After a move to another block they are still the old office’s.');
+  // An entry of the DEO directory has no designation; its owner stays the head after adding the first person.
+  W.as('deo@example.com', 'saveDirectoryEntry', [{ group: 'BEEOs', name: 'Dir Beeo', office: 'BEEO Tissa', block: 'Tissa', email: 'dirbeeo@example.com', mobile: '9822222233' }]);
+  W.as('owner@example.com', 'setOfficeHead', ['beeo@example.com', false]);
+  W.as('owner@example.com', 'removeMember', ['beeo@example.com']);
+  W.run('syncDirectory_');
+  W.as('dirbeeo@example.com', 'addSchoolStaff', [add({ email: 'ef@example.com' })]);
+  must(W.as('dirbeeo@example.com', 'getMembersPageData', []).schoolStaff.staff.length === 1, 'The head lost the office by adding somebody.');
+});
+job('A Principal who is also BPO: one staff list for both', 'head', ['addSchoolStaff'], async p => {
+  twoCharges();
+  W.as('owner@example.com', 'setBlockCharge', ['head@example.com', true]);
+  await p.reload();
+  await menu(p, 'Staff of my school');
+  const text = await p.innerText('#schoolPanel');
+  must(/GSSS Tissa and BPO office, Tissa/i.test(text) && /one list for both/.test(text) && /teacher@example/.test(text) && /bpostaff@example/.test(text), 'The list is: ' + text);
+  await fill(p, '#ssForm');
+  await p.fill('#ssDesignation', 'TGT');
+  await p.click('#ssSend');
+  await p.waitForFunction(() => /newperson@example.com/.test(document.querySelector('#ssRows').innerText));
+  await shot(p, p.locator('#ssSchool'), 'two-charges-staff-list');
+  const people = W.as('head@example.com', 'getMyLetters', []).assign;
+  must([people, people.second].every(x => x.people.filter(y => y.value === 'newperson@example.com').length === 1), 'The new person cannot get the letters of both offices.');
+  const again = no('head', 'addSchoolStaff', [{ name: 'X', designation: 'TGT', mobile: '9811198119', email: 'bpostaff@example.com' }]);
+  must(/already in your/.test(again) && W.run('getPeople_').filter(x => x.email === 'bpostaff@example.com').length === 1, 'Somebody of the block office can be entered twice: ' + again);
 });
 job('Assign a letter', 'owner publisher dpo principal head', ['assignLetter'], async p => {
   await press(p, /^\W*Assign$/);

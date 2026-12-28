@@ -777,6 +777,7 @@ var ListTools = (function() {
       if (p.source === 'Interventions') return ' <span class="tag" title="Kept in step with the Interventions sheet">Coordinator · automatic</span>';
       if (p.source === 'Directory') return ' <span class="tag" title="Entered by a DEO">DEO directory</span>';
       if (p.source === 'School head') return ' <span class="tag" title="Added by the head of their school">Added by school head</span>';
+      if (p.source === 'Office head') return ' <span class="tag" title="Added by the head of their BPO or BEEO office">Added by office head</span>';
       return '';
     }
     // Block (a list for DEOs) with the school and UDISE code under it, in one box.
