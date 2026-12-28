@@ -84,6 +84,16 @@ Setting it up (once):
 Owner tools → "Reset the staff sign-in" undoes step 5 (for example after
 making a new sign-in project); then repeat step 5.
 
+## Google Forms
+
+Letters written with AI can carry a Google Form that the website makes (`LetterForm.gs`). Google must
+be asked for this permission once, by the owner, **after the code is copied and before it is put live**
+(the website runs as the owner, and could stop until the permission is given):
+
+1. Open the Apps Script editor with the owner account and open `LetterForm.gs`.
+2. Choose `allowGoogleForms` in the list next to Run, press Run, and allow what Google asks.
+3. The log must say "All is well". Then put live.
+
 ## Staff pages on the website
 
 The Administration page and the Staff area also run on the website itself, as `admin.html`

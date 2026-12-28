@@ -227,6 +227,10 @@ function World(owner) {
   const Drive = {
     Permissions: {
       create: (p, i) => {
+        if (p.type === 'anyone') {
+          W.files.get(i)[p.view === 'published' ? 'openForm' : 'access'] = p.view === 'published' ? true : 'ANYONE_WITH_LINK';
+          return {};
+        }
         W.files.get(i)[p.role === 'writer' ? 'editors' : 'viewers'].add(norm(p.emailAddress));
         return {};
       },
@@ -579,12 +583,69 @@ function World(owner) {
       return response(404, 'not simulated');
     },
   };
+  /* ---- Forms ---- */
+  // Kept with the file: { title, items, dest, published }. W.formsRefused: the permission was not given.
+  const form = f => {
+    const F = f.form;
+    const item = type => {
+      const it = { type };
+      F.items.push(it);
+      const o = {};
+      ['Title', 'Required', 'ChoiceValues', 'Validation'].forEach(k => (o['set' + k] = v => ((it[k.toLowerCase()] = v), o)));
+      o._it = it;
+      return W.unknown('FormItem', o);
+    };
+    const o = {
+      getId: () => f.id,
+      setTitle: v => ((F.title = v), o),
+      setDescription: v => ((F.description = v), o),
+      setConfirmationMessage: () => o,
+      getItems: () => F.items.map(it => ({ _it: it })),
+      deleteItem: x => {
+        F.items = F.items.filter(it => it !== x._it);
+      },
+      getResponses: () => F.responses,
+      setDestination: (t, i) => ((F.dest = i), o),
+      removeDestination: () => ((F.dest = ''), o),
+      supportsAdvancedResponderPermissions: () => true,
+      setLimitOneResponsePerUser: v => ((F.signIn = v), o),
+      setAllowResponseEdits: v => ((F.edits = v), o),
+      setPublished: v => ((F.published = v), o),
+      getPublishedUrl: () => 'https://docs.google.com/forms/d/e/' + f.id + '/viewform',
+      shortenFormUrl: () => 'https://forms.gle/' + crypto.createHash('sha1').update(f.id).digest('hex').slice(0, 17),
+    };
+    ['Text', 'ParagraphText', 'List', 'MultipleChoice', 'Date'].forEach(t => (o['add' + t + 'Item'] = () => item(t)));
+    return W.unknown('Form', o);
+  };
+  const allowed = () => {
+    if (W.formsRefused) throw new Error('You do not have permission to call FormApp.create. Required permissions: https://www.googleapis.com/auth/forms');
+  };
+  const FormApp = W.unknown('FormApp', {
+    DestinationType: { SPREADSHEET: 'SPREADSHEET' },
+    create: t => {
+      allowed();
+      return form(node('file', t, root.id, { mime: 'application/vnd.google-apps.form', form: { title: t, items: [], responses: [], dest: '', published: false } }));
+    },
+    openById: i => {
+      allowed();
+      return form(W.files.get(i));
+    },
+    createTextValidation: () => {
+      const v = {}, o = { build: () => v };
+      o.setHelpText = () => o;
+      o.requireTextIsEmail = () => ((v.is = 'email'), o);
+      o.requireNumber = () => ((v.is = 'number'), o);
+      o.requireTextMatchesPattern = p => ((v.is = p), o);
+      return o;
+    },
+  });
   const mail = m => {
     W.mails.push(m);
   };
   const globals = {
     DriveApp,
     Drive,
+    FormApp,
     Utilities,
     UrlFetchApp,
     Date,
