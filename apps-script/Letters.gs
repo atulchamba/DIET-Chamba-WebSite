@@ -1206,11 +1206,11 @@ function openItemFor_(me, itemId) {
  * Gemini's answer to the letter's prompt: { out: the JSON, model }. An answer that cannot be read (cut off, or no JSON;
  * a table made it happen, 27 Dec 2026) is asked for once more. What went wrong goes in the audit log, without the letter's words.
  */
-function letterAnswer_(me, parts, lacks) {   // lacks(out): true when something is missing that is worth asking again
-  let why = '', first = null;
+function letterAnswer_(me, parts, shape) {
+  let why = '';
   for (let turn = 0; turn < 2; turn++) {
     let gem;
-    const config = { temperature: turn ? 0.6 : 0.3, responseMimeType: 'application/json', maxOutputTokens: 16384, responseSchema: LETTER_ANSWER };
+    const config = { temperature: turn ? 0.6 : 0.3, responseMimeType: 'application/json', maxOutputTokens: 16384, responseSchema: shape };
     try {
       try { gem = geminiCall_(parts, config); } catch (e) {
         if (!/HTTP 400/.test(e.message)) throw e;
@@ -1218,7 +1218,6 @@ function letterAnswer_(me, parts, lacks) {   // lacks(out): true when something 
         gem = geminiCall_(parts, config);
       }
     } catch (e) {
-      if (first) return first;
       audit_(me.email, 'AI_LETTER_FAILED', '', e.message);
       const code = (e.message.match(/HTTP (\d+)/) || [])[1];
       if (!/^(0|429|500|503|504)$/.test(code)) throw e;
@@ -1232,16 +1231,11 @@ function letterAnswer_(me, parts, lacks) {   // lacks(out): true when something 
       text = ((one.content || {}).parts || []).map(function(p) { return p.thought ? '' : p.text || ''; }).join('');
       let out = JSON.parse(text.slice(text.search(/[\[{]/), Math.max(text.lastIndexOf('}'), text.lastIndexOf(']')) + 1));
       if (Array.isArray(out)) out = out[0];
-      if (out && String(out.body || '').trim()) {
-        if (turn || !lacks || !lacks(out)) return { out: out, model: gem.model };
-        first = { out: out, model: gem.model };
-        continue;
-      }
+      if (out && String(out.body || '').trim()) return { out: out, model: gem.model };
       why = 'no letter in the answer';
     } catch (e) { why = 'not readable'; }
     why += ', ' + end + ', ' + text.length + ' characters, ' + gem.model;
   }
-  if (first) return first;
   audit_(me.email, 'AI_LETTER_FAILED', '', why);
   throw new Error('The AI did not give a complete letter, though it was asked twice. Your words are still here: please press the button again, or say it in fewer words.');
 }
@@ -1294,6 +1288,8 @@ function draftLetterWithAi(payload) {
       (replyBy ? ', to be sent by ' + Utilities.formatDate(new Date(replyBy + 'T12:00:00'), tz, 'dd-MM-yyyy') : '') + '.'
   }[kind];
 
+  // A form collects the details: a table beside it only when the words ask for one too.
+  const form = wantsForm_(points), table = !form || TABLE_WORDS.test(points);
   const prompt = [
     'You draft official letters for ' + (own && own.place ? own.place + ', District Chamba' : office ? officeSender_(office).heading.join(' ').replace(/^O/, 'the o').replace(', Himachal Pradesh.', '') : 'the District Institute of Education and Training (DIET), Chamba') + ', Himachal Pradesh, India.',
     'Write ' + task,
@@ -1315,8 +1311,8 @@ function draftLetterWithAi(payload) {
     '- body: the letter body: first the salutation alone on its line ("Sir/Madam," or "महोदय/महोदया,"), then the paragraphs, separated by a blank line. No letterhead, no address block, no "Yours faithfully" and no signature (they are added separately).',
     '- to: the address block, one line per line, based on: ' + to + ' (keep each recipient on its own line; each line ends with a comma).',
     anyKind ? '- kind: what kind of letter it is, exactly one of: ' + anyOf.join(' | ') + '.' : '',
-    TABLE_RULES.join('\n'),
-    wantsForm_(points) ? FORM_RULES.join('\n') : '',
+    table ? TABLE_RULES.join('\n') : '',
+    form ? FORM_RULES.join('\n') : '',
     '',
     fresh ? '' : 'Original letter: ' + JSON.stringify({
       subject: doc.title || '', referenceNumber: doc.referenceNumber || '', dated: doc.issueDate || '',
@@ -1341,10 +1337,10 @@ function draftLetterWithAi(payload) {
     }
   } catch (e) { console.warn('Original letter not sent to AI: ' + e.message); }
 
-  const gem = letterAnswer_(me, parts, function(out) { return wantsForm_(points) && !formQuestions_(out.form).length; });
+  const gem = letterAnswer_(me, parts, letterShape_(form, table));
   const out = gem.out;
   const str = function(v, max) { return String(v == null ? '' : Array.isArray(v) ? v.join('\n') : v).slice(0, max); };
-  const text = bodyWithForm_(me, bodyWithTables_(str(out.body, 11800), out).slice(0, 11800), out, points, String(payload.formId || ''), hindi);
+  const text = bodyWithForm_(me, table ? bodyWithTables_(str(out.body, 11800), out).slice(0, 11800) : str(out.body, 11800).replace(/^[ \t]*(?:\|.*|\[TABLE\s*\d*\][ \t]*)$/gim, ''), out, points, String(payload.formId || ''), hindi);
   return {
     to: str(out.to, 4000) || to,
     subject: str(out.subject, 500),
