@@ -2842,7 +2842,7 @@ function getMembersPageData_() {
            office: officeForClient_(email), officeDocs: officeControls_(email, allDocuments),
            manage: manageForMembers_(email, allDocuments, visibleIds_(documents)),
            canEditDirectory: canEditDirectory, canAssign: canAssign,
-           schoolStaff: schoolStaffForClient_(email) };   // a school head's own staff (SchoolStaff.gs)
+           schoolStaff: schoolStaffForClient_(email) };   // the own staff of the head of a school, BPO or BEEO office (SchoolStaff.gs)
 }
 
 /* ------------------------------------------------------------------ */

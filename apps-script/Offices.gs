@@ -58,7 +58,7 @@ function officeKeyOf_(p) {
 }
 
 let OFFICE_PEOPLE_MEMO_ = null;
-/** { byEmail: { email: { email, name, designation, role, office, head } }, byOffice: { key: [person] } }. */
+/** { byEmail: { email: { email, name, designation, role, source, office, head } }, byOffice: { key: [person] } }. */
 function officePeople_() {
   if (OFFICE_PEOPLE_MEMO_) return OFFICE_PEOPLE_MEMO_;
   const out = { byEmail: {}, byOffice: {} };
@@ -68,7 +68,7 @@ function officePeople_() {
     if (!office || !isValidEmail_(p.email)) return;
     const pinned = String((map[p.email] || {}).headOf || '');
     const person = { email: p.email, name: p.name || p.email, designation: p.designation, school: p.school,
-      role: p.role, office: office, head: !p.role && !!pinned && pinned === office };
+      role: p.role, source: p.source, office: office, head: !p.role && !!pinned && pinned === office };
     out.byEmail[p.email] = person;
     (out.byOffice[office] = out.byOffice[office] || []).push(person);
   });
