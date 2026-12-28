@@ -60,6 +60,17 @@ function endStaffCall_() {
 let LOCK_HELD_ = 0;
 
 /**
+ * Ends the script lock, after everything this run wrote is saved. Without the flush Google may save
+ * the writes only when the run ends: the next run then reads old rows, and a row number that it found
+ * is another row by the time it is written or deleted (28 Dec 2026: a letter deleted twice in one
+ * second took the next letter with it). Every lock ends here, never with releaseLock itself.
+ */
+function releaseLock_(lock) {
+  try { SpreadsheetApp.flush(); } catch (e) { console.error('Not saved before the lock ended: ' + e.message); }
+  lock.releaseLock();
+}
+
+/**
  * Runs fn holding the shared script lock. Inside another withScriptLock_ of the same run it just
  * runs fn (the lock is already held). waitMs: how long to wait for it (default 30 seconds).
  * When the lock cannot be had: throws BUSY_MESSAGE, or returns ifBusy when that is given.
@@ -76,7 +87,7 @@ function withScriptLock_(fn, waitMs, ifBusy) {
     return fn();
   } finally {
     LOCK_HELD_--;
-    lock.releaseLock();
+    releaseLock_(lock);
   }
 }
 

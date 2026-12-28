@@ -320,7 +320,7 @@ function addPerson(email, access, name, block, details) {
     const m = memberMap_()[email];
     if (m) writePersonDetails_(sh, m.row, d, block);
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
   shareWithHeadsNow_();
   return result;
@@ -337,7 +337,7 @@ function addContactPerson_(email, name, block, d) {
     appendTextRow_(sh, [email, '', new Date(), name, '', '', block || '', d.designation, d.mobile, d.school, d.udise]);
     audit_(actor, 'ADD_CONTACT', email, name);
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
   return { message: name + ' was added to the list without sign-in. You can now choose them as a coordinator.' };
 }
@@ -396,7 +396,7 @@ function removeContactRow_(email) {
     sh.deleteRow(m.row);
     audit_(actor, 'REMOVE_CONTACT', email, m.name || '');
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
   return email + ' was removed from the list.';
 }
@@ -610,7 +610,7 @@ function linkInterventionsByMobile() {
   try {
     r = linkInterventionsByMobile_();
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
   Logger.log(r.linked + ' Interventions row(s) now point to their coordinator by mobile.');
   if (r.unmatched.length) {
@@ -704,7 +704,7 @@ function changePersonEmail(oldEmail, newEmail) {
     }
     audit_(actor, 'CHANGE_EMAIL', oldEmail, newEmail);
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
   // Slower Drive work, outside the lock.
   let extra = '';

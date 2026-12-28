@@ -238,7 +238,7 @@ function reportReceiptProblem(itemId, problem, note) {
     writeLetterItem_(sh, found.row, r);
     audit_(me.email, 'LETTER_RECEIPT_CHECK', String(itemId), problem + (note ? ' | ' + note : ''));
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
   const doc = documentsById_()[String(r[LC['Document ID']])] || {};
   const who = String(r[LC['Assignee Name']] || me.email);
@@ -366,7 +366,7 @@ function setDiaryNumber(docId, diaryNo) {
     DIARY_BY_DOC_ = null;
     audit_(me.email, 'DIARY_NUMBER', String(docId), no);
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
   return { message: 'Diary No. ' + no + ' saved.' };
 }
@@ -396,7 +396,7 @@ function askDiaryNumber_(actor, d, blob) {
       diariseLetter_({ id: d.id, serial: '', referenceNumber: d.referenceNumber, issueDate: dated, sender: d.sender, title: d.title },
         { diaryNo: '', receivedOn: Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd'), mode: '', by: actor });
     } finally {
-      lock.releaseLock();
+      releaseLock_(lock);
     }
     const to = clerks.map(function(p) { return p.email; }).filter(function(e) { return e !== normaliseEmail_(actor); });
     if (!to.length) return ' It is in the diary register; you are the Diary Clerk, so add its diary number there.';

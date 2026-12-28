@@ -184,7 +184,7 @@ function afterInterventionChange_() {
   } catch (e) {
     note = 'The DIET group could not be updated yet (' + e.message + '); it will retry within 15 minutes.';
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
   refreshAccessListQuietly_();
   return note ? ' DIET group: ' + note : '';
@@ -250,7 +250,7 @@ function startInterventionStaffSync() {
     audit_(actor, 'INTERVENTION_STAFF_SYNC_ON', '', '');
     summary = syncInterventionStaff_(40);
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
   refreshAccessListQuietly_();
   Logger.log('The sync is ON. ' + (summary || 'The DIET group already matched the Interventions sheet.'));
@@ -291,7 +291,7 @@ function removeStaffOnlyCoordinator(coordinator, email) {
     if (!removed) throw new Error('Not found. Refresh the page and try again.');
     audit_(actor, 'REMOVE_STAFF_ONLY_COORDINATOR', '', (coordinator || '') + ' <' + mail + '>');
   } finally {
-    lock.releaseLock();
+    releaseLock_(lock);
   }
   return { message: (coordinator || mail) + ' was removed from the Interventions list.' + afterInterventionChange_() };
 }

@@ -275,11 +275,14 @@ function World(owner) {
     if (v instanceof Date) v = new Date(v);
     s.rows[r - 1][c - 1] = v;
   }
+  // What the running script reads: see W.twice.
+  const seen = s => (W.stale && [...W.stale.values()].flatMap(b => b.sheets).find(x => x.sid === s.sid)) || s;
   const at = (s, r, c) => {
-    const v = (s.rows[r - 1] || [])[c - 1];
+    const v = (seen(s).rows[r - 1] || [])[c - 1];
     return v === undefined ? '' : v instanceof Date ? new Date(v) : v;
   };
   const lastRow = s => {
+    s = seen(s);
     for (let i = s.rows.length; i > 0; i--) if ((s.rows[i - 1] || []).some(x => x !== '' && x !== undefined)) return i;
     return 0;
   };
@@ -649,7 +652,9 @@ function World(owner) {
     SpreadsheetApp: W.unknown('SpreadsheetApp', {
       openById: book,
       create: nm => book(newBook(nm)),
-      flush() {},
+      flush() {
+        if (W.saved && !W.stale) W.saved = structuredClone(W.sheets);
+      },
       ProtectionType: { SHEET: 'SHEET' },
     }),
     PropertiesService: {
@@ -703,7 +708,13 @@ function World(owner) {
         return c;
       },
     },
-    LockService: { getScriptLock: () => ({ waitLock() {}, tryLock: () => true, releaseLock() {}, hasLock: () => true }) },
+    LockService: { getScriptLock: () => ({ waitLock() {}, tryLock: () => true, releaseLock() {
+      const next = W.next;
+      if (!next) return;
+      W.next = null;
+      W.stale = W.saved;
+      try { next(); } finally { W.stale = null; }
+    }, hasLock: () => true }) },
     MailApp: {
       getRemainingDailyQuota: () => 90,
       sendEmail(a, b, c, d) {
@@ -760,6 +771,19 @@ function World(owner) {
     script.runInContext(ctx);
     const s = ctx.__call('startSession_', [norm(email)]);
     return JSON.parse(JSON.stringify(ctx.__call('staffCall', [s, fn, args || []]) || null));
+  };
+  /**
+   * The same action twice at the same moment: the second one has waited for the lock and starts when the
+   * first lets it go. It reads what the first had saved by then (flush), not what the first only wrote.
+   * Returns what each answered: { first, second }, an Error when it was refused.
+   */
+  W.twice = (email, fn, args) => {
+    const go = () => { try { return W.as(email, fn, args); } catch (e) { return e; } };
+    const out = {};
+    W.saved = structuredClone(W.sheets);
+    W.next = () => { out.second = go(); };
+    try { out.first = go(); } finally { W.next = W.saved = W.stale = null; }
+    return out;
   };
   W.post = body => W.run('doPost', [{ postData: { contents: body }, parameter: {} }]).text;
   W.snapshot = () =>
