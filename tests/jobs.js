@@ -2846,6 +2846,28 @@ job('Clusters: whom the groups stand for, and who may use them', 'owner', [], as
   must(g.schools.length === 2, 'A GSSS puts other schools in its group.');
   is(g.line, 'SCHOOL:' + code(310) + ' SCHOOL:' + code(311));
 });
+job('Clusters: several groups in one letter, as the AI writes them (a comma after every line)', 'owner', [], async () => {
+  clusters();
+  const top = W.as('head@example.com', 'getMyLetters', []).schoolGroups.top, end = ', Education Block Tissa';
+  const of = (...t) => W.run('officesIn_', [t]).keys.join(' ');
+  const is = (t, want) => must(of(t) === want, '“' + t + '” goes to: ' + (of(t) || 'nobody'));
+  const lines = ['GPS', 'CGPS'].map(k => 'All Heads of ' + k + ' under ' + top.ref + end), both = 'GPS:' + top.udise + ' CGPS:' + top.udise;
+  is(lines.join('\n'), both);
+  is(lines.join(',\n') + '.', both);
+  is(lines.join(',\n') + ',', both);
+  is(lines.map((x, n) => (n + 1) + '. ' + x).join(',\n'), both);
+  is(lines.join(',\n').replace(/, Edu/g, ',\nEdu'), both);   // each over two lines
+  const ones = W.as('bpo@example.com', 'getSchoolGroups', []).schools.slice(0, 3);
+  is(ones.map(s => s.line).join(',\n'), ones.map(s => 'SCHOOL:' + s.udise).join(' '));
+  is(ones.map(s => s.line.replace(/, /g, ',\n')).join(',\n'), ones.map(s => 'SCHOOL:' + s.udise).join(' '));
+  is('The Block Project Officer, Samagra Shiksha, Tissa, District Chamba,\nAll Heads of GMS' + end, 'BPO:Tissa GMS:Tissa');
+  is('The Principals,\nAll GSSS of Tissa block', 'GSSS:Tissa');
+  // The whole way, with a copy to the BEEO.
+  const id = letterFor('Letter to two groups 73', { to: lines.join(',\n') + ',', copyTo: 'The Block Elementary Education Officer, Tissa, District Chamba for n/a please' });
+  signs(id, '7373');
+  ['s601', 's310', 'beeo'].forEach(w => must(has(w, id), w + ' does not get the letter.'));
+  must(!has('s401', id) && !has('s320', id), 'A school that is not written to gets it.');
+});
 /** PM SHRI: GSSS Tissa, GPS 310, GPS 501 of Salooni. CBSE: GSSS Tissa. The hostel KGBV Mehla is attached to GMS 401. */
 const marked = () => {
   clusters();
