@@ -73,21 +73,25 @@
           document.head.appendChild(tag);
         });
       },
-      /** The rows as { sheetRow, <key>: text }. keys: { key: pattern of its heading }; optional: keys that may be missing. */
-      read(file, keys, headings, optional) {
+      /** The rows as { sheetRow, <key>: text }. keys: { key: pattern of its heading }; optional: keys that may be missing; every: keys that take all the columns with such a heading. */
+      read(file, keys, headings, optional, every) {
         return SheetFile.library().then(() => file.arrayBuffer()).then(buffer => {
           const book = XLSX.read(buffer, { type: 'array' });
           const grid = XLSX.utils.sheet_to_json(book.Sheets[book.SheetNames[0]], { header: 1, raw: false, defval: '', blankrows: true });
           if (!grid.length) throw new Error('The sheet is empty.');
-          const head = grid[0].map(h => String(h || '').trim().toLowerCase());
+          // The headings are in the first row, or below a title.
+          const named = r => r.map(h => String(h || '').trim().toLowerCase());
+          const top = Math.max(0, grid.slice(0, 15).findIndex(r => Object.keys(keys).every(k => optional.includes(k) || named(r).some(h => keys[k].test(h)))));
+          const head = named(grid[top]);
           const col = {};
           Object.keys(keys).forEach(k => { col[k] = head.findIndex(h => keys[k].test(h)); });
           if (Object.keys(keys).some(k => col[k] === -1 && !optional.includes(k))) {
             throw new Error('The first row must have the headings ' + headings.join(', ') + '.');
           }
-          return grid.slice(1).map((r, i) => {
-            const row = { sheetRow: i + 2 };
+          return grid.slice(top + 1).map((r, i) => {
+            const row = { sheetRow: top + i + 2 };
             Object.keys(keys).forEach(k => { row[k] = col[k] === -1 ? '' : String(r[col[k]] == null ? '' : r[col[k]]).trim(); });
+            (every || []).forEach(k => { row[k] = head.map((h, n) => keys[k].test(h) ? String(r[n] || '').trim() : '').filter(Boolean).join(' | '); });
             return row;
           });
         });

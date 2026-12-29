@@ -8,13 +8,13 @@
  *   All Heads of GMS / CGPS / GPS, Education Block Tissa          (a BEEO: user, 29 Dec 2026)
  *   All Heads of GPS, District Chamba                (DIET: all blocks)
  *   All Heads of Schools in the Cluster GSSS Karian, Education Block Tissa   (the GSSS and every school under it)
- *   All Heads of GPS under CGPS Bhanjraru, Education Block Tissa             (only the schools below it)
+ *   All Heads of GPS under GSSS Karian, Education Block Tissa                (only the schools below it)
  *   Heads of the Schools in the Group Cluster Bairagarh, Education Block Tissa      (a group of the office's own)
  * with "(except GPS A, GPS B)" at its end for schools that were taken out. groupKeys_ reads exactly these lines
  * back when the signed copy is here (Received.gs), so the words must stay the same as in SchoolGroupsUi.html.
  *
- * A block has clusters (user, 29 Dec 2026): a GSSS is the cluster school of its GHS, GMS, CGPS and GPS, and a CGPS
- * has GPS under it. Staff has the school directly above in "Reports To"; the cluster is found by going up.
+ * A block has clusters (user, 29 Dec 2026): a GSSS is the cluster school of its GHS, GMS, CGPS and GPS (a GPS is not
+ * under a CGPS: user, later that day). Staff has the cluster school in "Reports To".
  *
  * Some schools are PM SHRI or CBSE schools too (user, 29 Dec 2026): marks on a school that keeps its own type. A
  * school that is in two groups gets the letter once. A KGBV is a hostel attached to
@@ -22,7 +22,7 @@
  *   All Heads of PM SHRI Schools, District Chamba
  *   All Heads of Schools with KGBV, Education Block Tissa         All Wardens of KGBV, Education Block Tissa   (Copy to)
  *
- * Who has them: everybody who writes for a BPO or BEEO office, for its own block only; the head of a GSSS or CGPS,
+ * Who has them: everybody who writes for a BPO or BEEO office, for its own block only; the head of a GSSS,
  * for the schools under it; and DIET's heads, Publishers and Administrators, for any block or all.
  *
  * Forward gives a letter that is signed and out to more offices on the website: one more row in "Letters
@@ -38,7 +38,7 @@ const SCHOOL_GROUPS = {
   MARK_LINE: /^All (Heads of PM SHRI Schools|Heads of CBSE Schools|Heads of Schools with KGBV|Wardens of KGBV), (?:Education Block (.+)|District Chamba)$/i,
   MARKS: { PMSHRI: 'PM SHRI schools', CBSE: 'CBSE schools', KGBVSCHOOL: 'schools with a KGBV hostel' },   // in messages
   TYPES: ['GSSS', 'GHS', 'GMS', 'CGPS', 'GPS'],   // "all schools"
-  BELOW: { GSSS: ['GHS', 'GMS', 'CGPS', 'GPS'], CGPS: ['GPS'] },   // who can come under a school
+  BELOW: { GSSS: ['GHS', 'GMS', 'CGPS', 'GPS'] },   // who can come under a school
   OWN: /\bSchools in the Group\b/i,
   EXCEPT: /\s*\(except ([^()]*)\)$/i
 };
@@ -63,7 +63,7 @@ function groupScope_(email) {
 
 function requireGroupScope_(me) {
   const scope = groupScope_(me.email);
-  if (!scope) throw new Error('Only a BPO or BEEO office, the head of a GSSS or CGPS, and the heads and Publishers of DIET can send to groups of schools.');
+  if (!scope) throw new Error('Only a BPO or BEEO office, the head of a GSSS, and the heads and Publishers of DIET can send to groups of schools.');
   return scope;
 }
 
@@ -95,14 +95,14 @@ function schoolMarks_() {
   return out;
 }
 
-/** The groups a school is in: every GPS, those of its block, those under its CGPS and in its cluster; and the same for its marks. */
+/** The groups a school is in: every GPS, those of its block, those in its cluster; and the same for its marks. */
 function groupKeysOf_(udise, kind, block) {
   if (kind === WARDENS) kind = 'KGBV';
   const places = ['*'].concat(block || [], udise, chainAbove_(udise, schoolsAbove_()));
   return [].concat.apply([], [kind].concat(schoolMarks_()[udise] || []).map(function(k) { return places.map(function(of) { return k + ':' + of; }); }));
 }
 
-/** The schools above this one, the nearest first: [CGPS, GSSS]. up: of schoolsAbove_. */
+/** The schools above this one, the nearest first: [its GSSS]. up: of schoolsAbove_. */
 function chainAbove_(udise, up) {
   const out = [];
   for (let u = up[udise]; u && u !== udise && out.indexOf(u) === -1; u = up[u]) out.push(u);
@@ -128,7 +128,8 @@ function scopeSchools_(scope) {
 }
 
 /**
- * Every school in Staff with a UDISE code: [{ udise, kind, block, name, ref, up, marks, head, email, mobile }]. block: '' for all.
+ * Every school in Staff with a UDISE code: [{ udise, kind, block, name, ref, up, marks, head, post, email, mobile, signIn, contact }]. block: '' for all.
+ * signIn: its head has an email here. Without one, email is the school's own address (contact), to write to.
  * ref: the name as the lines have it, with the code where another school of the block has the same name. up: the school directly above.
  */
 function groupSchools_(block) {
@@ -137,15 +138,20 @@ function groupSchools_(block) {
   Object.keys(people).forEach(function(e) {
     const p = people[e], office = officeKeyOf_(p);
     if (!/^SCHOOL:/.test(office)) return;
-    const s = seen[office] = seen[office] || { udise: office.slice(7), kind: p.group, block: '', name: '', head: '', email: '', mobile: '' };
+    const s = seen[office] = seen[office] || { udise: office.slice(7), kind: p.group, block: '', name: '', head: '', post: '', email: '', mobile: '', contact: '' };
     s.block = s.block || blockName_(p.block);
     s.name = s.name || p.school;
+    s.contact = s.contact || p.contact;
+    if (noEmail_(p.email)) s.kept = p;
   });
   return Object.keys(seen).map(function(office) {
-    const s = seen[office], head = officeContact_(office), p = head && people[head.email];
-    if (p) Object.assign(s, { kind: p.group, block: blockName_(p.block) || s.block, name: p.school || s.name, head: p.name || p.email, email: p.email, mobile: p.mobile });
+    const s = seen[office], head = officeContact_(office), p = head ? people[head.email] : s.kept;
+    s.signIn = !!head;
+    if (p) Object.assign(s, { kind: p.group, block: blockName_(p.block) || s.block, name: p.school || s.name, head: p.name || (head ? p.email : ''), post: p.designation, email: head ? p.email : '', mobile: p.mobile });
+    s.email = s.email || s.contact;
+    delete s.kept;
     if (isHostel_(office)) Object.assign(s, { kind: 'KGBV', name: hostels[office] });
-    s.name = printedName_(s.name || p && p.name || 'School ' + s.udise);
+    s.name = printedName_(s.name || head && p.name || 'School ' + s.udise);
     s.up = up[s.udise] || '';
     s.marks = marks[s.udise] || [];
     const k = s.block + '|' + plainName_(s.name);
@@ -180,7 +186,7 @@ function savedGroups_() {
   }).filter(function(g) { return g.id; });
 }
 
-/** school: of a group that a GSSS or CGPS made, its name and block. */
+/** school: of a group that a GSSS made, its name and block. */
 function ownGroupLine_(office, name, school) {
   if (school) return 'Heads of the Schools in the Group ' + name + ' of ' + school;
   const block = office.split(':')[1];
@@ -302,7 +308,7 @@ function groupKeys_(line) {
     block = std[4] ? blockName_(std[4]) : '';
     if (std[4] && !block) return [];
     let of = block || '*', kinds = SCHOOL_GROUPS.TYPES;
-    if (std[3]) {   // under one GSSS or CGPS
+    if (std[3]) {   // under one GSSS
       const tops = groupSchools_(block).filter(function(s) { return block && SCHOOL_GROUPS.BELOW[s.kind] && plainName_(s.ref) === plainName_(std[3]); });
       if (tops.length !== 1) return [];
       of = tops[0].udise;

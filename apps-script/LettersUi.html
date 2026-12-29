@@ -1604,7 +1604,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const sub = (kind, title) => { const rows = of.filter(x => x.k.sub === kind); return !rows.length ? '' : `<details class="sg-more"${rows.some(x => now.sel[x.k.name]) ? ' open' : ''}><summary>${title} (<span class="sg-n"></span>)</summary><div class="lt-pickrows">${rows.map(groupRow).join('')}</div></details>`; };
         return `<section data-group="schools"><h4>${e(TITLES.schools)}</h4>${SchoolGroups.block() ? '' : `<select class="sg-block" aria-label="Block">${[''].concat(data.blocks || []).map(b => `<option value="${e(b)}"${b === place ? ' selected' : ''}>${e(b || 'All blocks')}</option>`).join('')}</select>`}
           <div class="lt-pickrows">${of.filter(x => !x.k.own && !x.k.sub).concat(all.filter(x => x.k.group === 'above' || myBlockOffice(x.k)), of.filter(x => x.k.own)).map(groupRow).join('')}</div>
-          ${sub('cluster', 'One cluster')}${sub('cgps', 'GPS under one CGPS')}${sub('one', 'One school')}${SchoolGroups.noCluster() && of.some(x => x.k.sub) ? `<p class="lt-meta">${SchoolGroups.noCluster()} schools have no cluster school in the Staff list yet.</p>` : ''}
+          ${sub('cluster', 'One cluster')}${sub('one', 'One school')}${SchoolGroups.noCluster() && of.some(x => x.k.sub) ? `<p class="lt-meta">${SchoolGroups.noCluster()} schools have no cluster school in the Staff list yet.</p>` : ''}
           <button type="button" class="btn secondary small" data-newgroup>+ Make my own group</button></section>`;
       };
       const mineOnly = !!SchoolGroups.block();

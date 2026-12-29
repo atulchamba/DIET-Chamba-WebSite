@@ -21,7 +21,7 @@
 <script>
 window.SchoolGroups = (function() {
   const KINDS = ['Schools', 'GSSS', 'GHS', 'GMS', 'CGPS', 'GPS'];
-  const BELOW = { GSSS: ['Schools', 'GHS', 'GMS', 'CGPS', 'GPS'], CGPS: ['GPS'] };   // the groups of the head of one, and who can come under it
+  const BELOW = { GSSS: ['Schools', 'GHS', 'GMS', 'CGPS', 'GPS'] };   // the groups of the head of a cluster school, and who can come under it
   const MAX_EXCEPT = 10;      // more names than this do not fit in an address
   const BATCH = 50;           // addresses in one email
   let mine = null;            // of getMyLetters: { office, block, own, docs or not, sign }, or null: no groups
@@ -40,9 +40,8 @@ window.SchoolGroups = (function() {
   /* ---- the groups as recipients ---- */
   // The words of name are read back by the server (groupKeys_, SchoolGroups.gs): change them in both.
   const lineOf = (kind, block) => (kind === 'KGBV' ? 'All Wardens of ' : 'All Heads of ') + (MARKS[kind] ? MARKS[kind][0] : kind) + ', ' + (block ? 'Education Block ' + block : 'District Chamba');
-  // Under one GSSS or CGPS s. inside: with the GSSS itself ("in the Cluster").
+  // Under one GSSS s. inside: with the GSSS itself ("in the Cluster").
   const underOf = (kind, s, block, inside) => 'All Heads of ' + kind + (inside ? ' in the Cluster ' : ' under ') + s.ref + ', Education Block ' + block;
-  const oneCgps = s => ({ name: underOf('GPS', s, s.block), label: 'GPS under ' + s.name, short: 'GPS under ' + s.name, group: 'schools', kind: 'GPS', place: s.block, top: s.udise, sub: 'cgps' });
   const MARKS = { PMSHRI: ['PM SHRI Schools', 'All PM SHRI schools'], CBSE: ['CBSE Schools', 'All CBSE schools'], KGBVSCHOOL: ['Schools with KGBV', 'Schools with a KGBV hostel'] };   // printed, and in the list
   const LOWER = 'GMS / CGPS / GPS';   // whom a BEEO writes to
   const said = k => k === 'KGBV' ? 'KGBV Wardens' : MARKS[k] ? MARKS[k][1] : k === 'Schools' ? 'All schools' : 'All ' + k.replace(' / ', ', ').replace(' / ', ' and ');
@@ -51,19 +50,19 @@ window.SchoolGroups = (function() {
   function items(blocks) {
     if (!mine) return [];
     const own = mine.own.map(g => ({ name: g.line, label: g.name, short: 'Group ' + g.name, group: 'schools', own: g, place: '' }));
-    const all = full ? full.schools : [], centres = all.filter(s => s.kind === 'CGPS').map(oneCgps);
+    const all = full ? full.schools : [];
     const ones = all.filter(s => s.line).map(s => ({ name: s.line, label: s.name, group: 'schools', place: s.block, one: s.udise, warden: s.kind === 'KGBV', sub: 'one' }));
-    if (mine.top) {   // the head of a GSSS or CGPS: the schools below, and those above
+    if (mine.top) {   // the head of a GSSS: the schools below, and those above
       return own.concat(BELOW[mine.top.kind].map(k => {
-        const label = k === 'Schools' ? 'All schools under ' + mine.top.name : 'All ' + k + (mine.top.kind === 'CGPS' ? ' under ' + mine.top.name : '');
-        return { name: underOf(k, mine.top, mine.block), label: label, short: k === 'Schools' || mine.top.kind === 'CGPS' ? label : label + ' under ' + mine.top.name, group: 'schools', kind: k, place: mine.block, top: mine.top.udise };
-      }), centres, ones, (full ? full.offices : []).filter(s => s.line).map(s => ({ name: s.line, label: s.name, group: 'above', key: s.key })));
+        const label = k === 'Schools' ? 'All schools under ' + mine.top.name : 'All ' + k;
+        return { name: underOf(k, mine.top, mine.block), label: label, short: k === 'Schools' ? label : label + ' under ' + mine.top.name, group: 'schools', kind: k, place: mine.block, top: mine.top.udise };
+      }), ones, (full ? full.offices : []).filter(s => s.line).map(s => ({ name: s.line, label: s.name, group: 'above', key: s.key })));
     }
     const kinds = beeo() ? [LOWER, 'GMS', 'CGPS', 'GPS'] : KINDS.concat(Object.keys(MARKS), 'KGBV');
     const places = mine.block ? [mine.block] : [''].concat(blocks || []);
     return own.concat(...places.map(b => kinds.map(k => ({ name: lineOf(k, b), label: said(k), group: 'schools', kind: k, warden: k === 'KGBV', place: b,
         short: said(k) + (b ? ' of ' + b + ' block' : ' of the district') }))),
-      (beeo() ? [] : all.filter(s => s.kind === 'GSSS')).map(s => ({ name: underOf('Schools', s, s.block, true), label: 'Cluster ' + s.name, short: 'Cluster ' + s.name, group: 'schools', kind: 'Schools', place: s.block, top: s.udise, inside: true, sub: 'cluster' })), centres, ones);
+      (beeo() ? [] : all.filter(s => s.kind === 'GSSS')).map(s => ({ name: underOf('Schools', s, s.block, true), label: 'Cluster ' + s.name, short: 'Cluster ' + s.name, group: 'schools', kind: 'Schools', place: s.block, top: s.udise, inside: true, sub: 'cluster' })), ones);
   }
   // The schools above s, the nearest first, as far as they are in the list.
   let byCode = null, codesOf = null;
@@ -89,11 +88,11 @@ window.SchoolGroups = (function() {
     if (!full) return 'Counting…';
     const all = members(k), n = all.length - (out || []).length;
     if (!all.length) return k.top ? 'No school is entered under it yet' : k.kind === 'KGBV' ? 'No Warden is in the Staff list yet' : MARKS[k.kind] ? 'No school is marked so in the Staff list yet' : 'No school is in the Staff list yet';
-    if (k.one) return [all[0].head, !all[0].email ? 'No head or email' : !waOk(all[0]) ? 'No WhatsApp' : ''].filter(Boolean).join(' · ');
-    const noHead = all.filter(s => !s.email).length, noWa = all.filter(s => s.email && !waOk(s)).length;
+    if (k.one) return [all[0].head, !all[0].email ? 'No head or email' : !all[0].signIn ? 'Cannot sign in yet' : !waOk(all[0]) ? 'No WhatsApp' : ''].filter(Boolean).join(' · ');
+    const noHead = all.filter(s => !s.email).length, noWa = all.filter(s => s.email && !waOk(s)).length, noSign = all.filter(s => s.email && !s.signIn).length;
     const what = k.kind === 'KGBV' ? ' Warden' : ' school';
     return n + what + (n === 1 ? '' : 's') + ((out || []).length ? ', ' + out.length + ' taken out' : '') +
-      (noHead ? ' · ' + noHead + ' without a head or email' : '') + (noWa ? ' · ' + noWa + ' without WhatsApp' : '');
+      (noHead ? ' · ' + noHead + ' without a head or email' : '') + (noSign ? ' · ' + noSign + ' cannot sign in yet' : '') + (noWa ? ' · ' + noWa + ' without WhatsApp' : '');
   }
 
   // A letter to the schools with a KGBV goes with a copy to their Wardens (user, 29 Dec 2026): for each such group
