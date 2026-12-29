@@ -427,6 +427,7 @@ function getMyLetters_() {
     kinds: LETTERS.LETTER_KINDS,
     aiKinds: LETTERS.AI_KINDS,
     aiCopyTo: copyToOffices_(),           // one list for "Send to" and "Copy to" (sheet "Addressees")
+    schoolGroups: schoolGroupsForClient_(me, docs),   // groups of schools, and what can be forwarded to them (SchoolGroups.gs)
     aiSenders: sendersForClient_(me),     // a block office or school: its own heading (Letterhead.gs)
     aiMe: ownSender_(me.email),
     newKinds: LETTERS.NEW_KINDS,

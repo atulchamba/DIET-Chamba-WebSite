@@ -189,6 +189,7 @@ document.addEventListener('DOMContentLoaded', function() {
       if (quiet && busy()) return;   // the person started something meanwhile: the next check reads again
       if (!data) msg('');   // an earlier try may have failed
       data = d;
+      SchoolGroups.set(d.schoolGroups);
       memo = null;
       if (quiet) { LetterActions.keepOpen($('ltList'), () => LetterActions.keepOpen($('ltRegList'), render)); } else render();
       showOnDocuments();
@@ -426,6 +427,8 @@ document.addEventListener('DOMContentLoaded', function() {
   const workButtons = i => awaited(i) ? [signButton(awaited(i)), editButton(awaited(i))] : savedFor(i) ? savedButtons(savedFor(i)) : (i.canAct && i.mine && (i.isNew || !pageReplies(i.docId)) ? [letterButton('act', i.isNew ? 'Send the corrected letter' : 'Reply', i.id, i.title, PRIMARY)] : [])
     .concat(i.canAct && i.mine && !i.isNew ? [letterButton('problem', '⚠ Problem on receipt', i.id, i.title)] : [])
     .concat(i.canReview ? [letterButton('close', 'Close', i.id, i.title, PRIMARY), letterButton('return', 'Return with comment', i.id, i.title)] : []);
+  // To schools and offices of the block, once a letter is signed and out (SchoolGroups.gs).
+  const forwardButton = (id, title) => SchoolGroups.may(id) ? [letterButton('forward', 'Forward', id, title)] : [];
   const encloseButton = i => letterButton('enclose', '📎 Add enclosure', i.id, i.title, PRIMARY);
   const diaryButton = i => i.diary && i.diary.canNumber && !i.diary.no ? [letterButton('diaryno', 'Add diary no.', i.id, i.title)] : [];
   // The same for a document of the page's own list, which may have several people's items on it.
@@ -435,7 +438,8 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     const items = ((data && data.items) || []).filter(i => i.docId === d.id);
     const ask = data && !LetterPage.addEnclosure(d.id) && owed().find(i => i.docId === d.id);
-    if (!items.length) return ask ? [encloseButton(ask)] : [];
+    const on = forwardButton(d.id, d.title);
+    if (!items.length) return (ask ? [encloseButton(ask)] : []).concat(on);
     const review = items.filter(i => i.canReview);
     const issue = [].concat(...items.filter(i => i.mine || keepsRegisters()).map(i => unissued(i).map(x => ({ i: i, x: x }))));
     // More than one to close or to issue: the button opens the list, where each has its own card.
@@ -443,7 +447,7 @@ document.addEventListener('DOMContentLoaded', function() {
       .concat(review.length > 1 ? [`<button type="button" class="btn" data-lt="review" data-doc="${e(d.id)}" aria-label="Review: ${e(d.title)}">Review</button>`] : [])
       .concat((items.map(diaryButton).find(b => b.length)) || [])
       .concat(issue.length === 1 ? [`<button type="button" class="btn secondary" data-lt="issue" data-id="${e(issue[0].i.id)}" data-doc="${e(issue[0].x.docId)}" aria-label="Record issue: ${e(d.title)}">Record issue</button>`]
-        : issue.length ? ['<button type="button" class="btn secondary" data-ltview="issue">Record issue</button>'] : []);
+        : issue.length ? ['<button type="button" class="btn secondary" data-ltview="issue">Record issue</button>'] : []).concat(on);
   };
   // All documents in the users' area: the documents of the list, and the letters of the other buttons
   // that are not in it, such as a Draft letter sent to the person for action (user, 26 Dec 2026).
@@ -607,7 +611,7 @@ document.addEventListener('DOMContentLoaded', function() {
     if (!look) {
       const page = LetterPage.find(i.docId);
       const list = (page && page.list) || [];
-      acts.push(LetterPage.buttons(i.docId), ...(i.unsigned ? LetterActions.ownButtons({ id: i.docId, unsigned: true }) : workButtons(i)), ...diaryButton(i));
+      acts.push(LetterPage.buttons(i.docId), ...(i.unsigned ? LetterActions.ownButtons({ id: i.docId, unsigned: true }) : workButtons(i)), ...diaryButton(i), ...(i.unsigned ? [] : forwardButton(i.docId, i.title)));
       // DIET's head may reassign every letter of the office; the page's own list says so.
       if (i.canReassign || list.some(x => x.id === i.id && x.canReassign)) acts.push(letterButton('remark', 'Reassign', i.id, i.title, i.canRemark ? PRIMARY : ''));
       else if (page && !page.d.waiting && !list.length) acts.push(letterButton('assign', 'Assign', i.id, i.title));
@@ -1543,13 +1547,23 @@ document.addEventListener('DOMContentLoaded', function() {
   // One pop-up list. o: { title, apply (button), endorse: true for "Copy to" (a red "for n/a please"
   // box for each recipient), numbered (ticked at first), extra: more recipients, taken(): names
   // that cannot be chosen here, onApply(changed) }. Nothing changes until Apply; closing it cancels.
+  const OLD_SCHOOLS = /\b(principals|head\s?masters|head\s?teachers|heads)\b/i;
+  // Lists for a BPO or BEEO office: the other office of the block, beside the groups of its schools.
+  const myBlockOffice = k => { const b = SchoolGroups.block(), at = BLOCK_OFFICES.find(x => x.group === k.group); return !!b && !!at && k.name === at.office(b) && k.name !== ownOfficeName(); };
+  const ownOfficeName = () => { const [kind, b] = String((data.schoolGroups || {}).office || '').split(':'), at = BLOCK_OFFICES.find(x => x.short === kind); return at ? at.office(b) : ''; };
   function recipientPicker(host, o) {
-    const TITLES = { typed: 'Written for this letter', hq: 'District HQ', office: 'Offices and saved recipients', bpo: 'BPO offices', beeo: 'BEEO offices',
+    const TITLES = { schools: SchoolGroups.top() ? 'Schools and offices around ' + SchoolGroups.top().name : SchoolGroups.block() ? 'Schools and offices of ' + SchoolGroups.block() + ' block' : 'Schools by block', typed: 'Written for this letter', hq: 'District HQ', office: 'Offices and saved recipients', bpo: 'BPO offices', beeo: 'BEEO offices',
       block: 'Schools and other block-level officers', sender: 'Sender of the letter' };
-    const CHIPS = [['All BPOs', ['bpo']], ['All BEEOs', ['beeo']], ['All BPOs & BEEOs', ['bpo', 'beeo']], ['District HQ (DPO & DIET)', ['hq']]];
+    const CHIPS = [['All BPOs', ['bpo']], ['All BEEOs', ['beeo']], ['All BPOs & BEEOs', ['bpo', 'beeo']], ['District HQ (DPO & DIET)', ['hq']]].filter(c => !o.forward || (!SchoolGroups.block() && c[1][0] !== 'hq'));
     const typed = [];   // written here: for this letter only, never added to the list everyone sees (user, 27 Dec 2026)
     // first: on top of the list, and chosen until the person takes them out (the sender, for a reply).
-    const list = () => (o.first || []).concat(recipientList(), o.extra || [], typed);
+    // The groups are printed after the offices. Forward goes only to them and the offices of blocks.
+    const list = () => {
+      const groups = SchoolGroups.items(data.blocks).filter(k => o.wardens || o.forward || !k.warden);   // Wardens get a copy
+      if (o.forward) return recipientList().filter(k => SchoolGroups.block() ? myBlockOffice(k) : k.group === 'bpo' || k.group === 'beeo').map(k => Object.assign({}, k, { key: k.label.replace(' ', ':') }, SchoolGroups.block() ? { all: '' } : {})).concat(groups);
+      return (o.first || []).concat(recipientList(), groups, o.extra || [], typed.filter(t => !groups.some(g => g.name === t.name)));
+    };
+    let place = '';   // DIET: the block whose groups are shown
     let saved = { sel: {}, numbered: !!o.numbered, naAll: false };   // sel: { name: { na } }
     (o.first || []).forEach(k => { saved.sel[k.name] = { na: false }; });
     let now = saved;
@@ -1558,13 +1572,13 @@ document.addEventListener('DOMContentLoaded', function() {
     d.className = 'lt-pick';
     d.setAttribute('aria-label', o.title);
     d.innerHTML = `<div class="lt-pickhead"><h3>${e(o.title)}</h3><button type="button" class="lt-pickx" aria-label="Close without applying">✕</button></div>
-      <input type="search" class="lt-picksearch" aria-label="Search recipients" placeholder="Search BPO, BEEO, District HQ…">
+      <input type="search" class="lt-picksearch" aria-label="Search recipients" placeholder="${o.forward ? 'Search…' : 'Search BPO, BEEO, District HQ…'}">
       <div class="lt-pickchips">${CHIPS.map((c, n) => `<button type="button" class="lt-chip" data-chip="${n}">${e(c[0])}</button>`).join('')}</div>
       <div class="lt-picklist" tabindex="-1"></div>
-      <div class="lt-pickadd"><input maxlength="200" aria-label="New recipient" placeholder="Another address" title="For this letter only"><button type="button" class="btn secondary">+ Add</button></div>
+      <div class="lt-pickadd"${o.forward ? ' hidden' : ''}><input maxlength="200" aria-label="New recipient" placeholder="Another address" title="For this letter only"><button type="button" class="btn secondary">+ Add</button></div>
       <p class="lt-msg" role="status"></p>
       <div class="lt-pickfoot"><span class="lt-pickcount" role="status"></span>
-        <label><input type="checkbox" class="lt-picknum"> Numbered list (1. 2. 3.)</label>
+        <label${o.forward ? ' hidden' : ''}><input type="checkbox" class="lt-picknum"> Numbered list (1. 2. 3.)</label>
         ${o.endorse ? '<label class="lt-red"><input type="checkbox" class="lt-pickna"> for n/a please (all)</label>' : ''}
         <span class="lt-pickacts">${o.none ? '<button type="button" class="btn secondary" data-do="none">None</button>'
           : '<button type="button" class="btn secondary" data-do="clear">Clear</button>'}<button type="button" class="btn" data-do="apply">${e(o.apply)}</button></span></div>`;
@@ -1577,11 +1591,27 @@ document.addEventListener('DOMContentLoaded', function() {
     const draw = () => {
       items = list();
       const off = taken();
-      q('.lt-picklist').innerHTML = (o.first ? ['sender'] : []).concat(Object.keys(TITLES).filter(g => !o.first || g !== 'sender')).map(g => {
-        const of = items.map((k, n) => ({ k: k, n: n })).filter(x => x.k.group === g);
-        return !of.length ? '' : `<section data-group="${g}"><h4>${e(TITLES[g])} (${of.length})</h4><div class="lt-pickrows${g === 'bpo' || g === 'beeo' ? ' two' : ''}">${of.map(x =>
-          `<div class="lt-pickrow" data-n="${x.n}"><label><input type="checkbox" class="lt-tick"${off.indexOf(x.k.name) >= 0 ? ' disabled' : ''}> <span>${e(x.k.label)}${off.indexOf(x.k.name) >= 0 ? ' <span class="lt-meta">(in To)</span>' : ''}</span></label>${
-            o.endorse ? '<label class="lt-red"><input type="checkbox" class="lt-na"> for n/a please</label>' : ''}</div>`).join('')}</div></section>`;
+      const row = x => `<div class="lt-pickrow" data-n="${x.n}"><label><input type="checkbox" class="lt-tick"${off.indexOf(x.k.name) >= 0 ? ' disabled' : ''}> <span>${e(x.k.label)}${off.indexOf(x.k.name) >= 0 ? ' <span class="lt-meta">(in To)</span>' : ''}</span></label>${
+        o.endorse ? '<label class="lt-red"><input type="checkbox" class="lt-na"> for n/a please</label>' : ''}</div>`;
+      // Groups of schools: how many there are, and a button to see them. The BEEO (or BPO) of the block is one of these rows.
+      const groupRow = x => x.k.group !== 'schools' ? row(x) : `<div class="lt-pickrow sg-row" data-n="${x.n}"><label><input type="checkbox" class="lt-tick"${off.indexOf(x.k.name) >= 0 ? ' disabled' : ''}>
+        <span>${x.k.own ? '⭐ ' : ''}${e(x.k.label)}<br><span class="lt-meta sg-count"></span></span></label>
+        <button type="button" class="btn secondary small" data-see aria-label="See schools: ${e(x.k.short || x.k.label)}">See schools</button>${x.k.own ? `<button type="button" class="btn secondary small" data-own aria-label="Change the group ${e(x.k.label)}">Change</button>` : ''}
+        ${o.endorse ? '<label class="lt-red"><input type="checkbox" class="lt-na"> for n/a please</label>' : ''}</div>`;
+      const schools = () => {
+        const all = items.map((k, n) => ({ k: k, n: n })), of = all.filter(x => x.k.group === 'schools');
+        if (!of.length) return '';
+        const sub = (kind, title) => { const rows = of.filter(x => x.k.sub === kind); return !rows.length ? '' : `<details class="sg-more"${rows.some(x => now.sel[x.k.name]) ? ' open' : ''}><summary>${title} (<span class="sg-n"></span>)</summary><div class="lt-pickrows">${rows.map(groupRow).join('')}</div></details>`; };
+        return `<section data-group="schools"><h4>${e(TITLES.schools)}</h4>${SchoolGroups.block() ? '' : `<select class="sg-block" aria-label="Block">${[''].concat(data.blocks || []).map(b => `<option value="${e(b)}"${b === place ? ' selected' : ''}>${e(b || 'All blocks')}</option>`).join('')}</select>`}
+          <div class="lt-pickrows">${of.filter(x => !x.k.own && !x.k.sub).concat(all.filter(x => x.k.group === 'above' || myBlockOffice(x.k)), of.filter(x => x.k.own)).map(groupRow).join('')}</div>
+          ${sub('cluster', 'One cluster')}${sub('cgps', 'GPS under one CGPS')}${sub('one', 'One school')}${SchoolGroups.noCluster() && of.some(x => x.k.sub) ? `<p class="lt-meta">${SchoolGroups.noCluster()} schools have no cluster school in the Staff list yet.</p>` : ''}
+          <button type="button" class="btn secondary small" data-newgroup>+ Make my own group</button></section>`;
+      };
+      const mineOnly = !!SchoolGroups.block();
+      q('.lt-picklist').innerHTML = (o.first ? '' : schools()) + (o.first ? ['sender'] : []).concat(Object.keys(TITLES).filter(g => g !== 'schools' && (!o.first || g !== 'sender'))).map((g, at) => {
+        const of = items.map((k, n) => ({ k: k, n: n })).filter(x => x.k.group === g && !(o.forward && mineOnly) &&
+          !(mineOnly && g === 'block' && OLD_SCHOOLS.test(x.k.name) && !now.sel[x.k.name]));   // the groups take their place
+        return !of.length ? '' : `<section data-group="${g}"><h4>${e(TITLES[g])} (${of.length})</h4><div class="lt-pickrows${g === 'bpo' || g === 'beeo' ? ' two' : ''}">${of.map(row).join('')}</div></section>` + (o.first && !at ? schools() : '');
       }).join('') + '<p class="lt-meta lt-picknone" hidden>No recipient matches. You can write the address below.</p>';
       paint();
       search();
@@ -1589,8 +1619,12 @@ document.addEventListener('DOMContentLoaded', function() {
     // Shows the state in the boxes (the rows stay, so the scroll place and the focus stay too).
     const paint = () => {
       d.querySelectorAll('.lt-pickrow').forEach(r => {
-        const s = now.sel[items[r.dataset.n].name];
+        const k = items[r.dataset.n], s = now.sel[k.name];
         r.querySelector('.lt-tick').checked = !!s;
+        if (k.group === 'schools' && r.querySelector('.sg-count')) {
+          r.querySelector('.sg-count').textContent = SchoolGroups.countText(k, s && s.out);
+          r.querySelector('[data-see]').hidden = !!k.one || !SchoolGroups.members(k).length;
+        }
         if (o.endorse) {
           r.querySelector('.lt-na').checked = !!(s && s.na);
           r.querySelector('.lt-red').hidden = !s;
@@ -1598,6 +1632,7 @@ document.addEventListener('DOMContentLoaded', function() {
       });
       q('.lt-pickcount').textContent = Object.keys(now.sel).length + ' selected';
       q('.lt-picknum').checked = now.numbered;
+      if (q('[data-do=clear]')) q('[data-do=clear]').disabled = !Object.keys(now.sel).length && !now.naAll;
       if (o.endorse) q('.lt-pickna').checked = now.naAll;
       d.querySelectorAll('[data-chip]').forEach(b => b.setAttribute('aria-pressed', String(chipOn(CHIPS[b.dataset.chip]))));
     };
@@ -1608,9 +1643,14 @@ document.addEventListener('DOMContentLoaded', function() {
         let shown = 0;
         sec.querySelectorAll('.lt-pickrow').forEach(r => {
           const k = items[r.dataset.n];
-          const text = (k.label + ' ' + k.name + ' ' + TITLES[k.group]).toLowerCase();
-          r.hidden = !words.every(w => text.indexOf(w) >= 0);
+          const text = ((k.short || k.label) + ' ' + k.name + ' ' + (TITLES[k.group] || '')).toLowerCase();
+          r.hidden = !words.every(w => text.indexOf(w) >= 0) || (!words.length && k.group === 'schools' && !k.own && k.place !== place && !SchoolGroups.block() && !now.sel[k.name]);
           if (!r.hidden) shown++;
+        });
+        sec.querySelectorAll('.sg-more').forEach(m => {   // clusters: opened by a search
+          const n = m.querySelectorAll('.lt-pickrow:not([hidden])').length;
+          m.hidden = !n; m.querySelector('.sg-n').textContent = n;
+          if (words.length) m.open = true;
         });
         sec.hidden = !shown;
         any = any || shown > 0;
@@ -1639,7 +1679,12 @@ document.addEventListener('DOMContentLoaded', function() {
 
     d.addEventListener('change', ev => {
       const t = ev.target, r = t.closest('.lt-pickrow'), k = r && items[r.dataset.n];
-      if (t.classList.contains('lt-tick')) { if (t.checked) tick(k); else delete now.sel[k.name]; }
+      if (t.classList.contains('lt-tick')) {
+        if (t.checked) tick(k); else delete now.sel[k.name];
+        const w = o.forward && t.checked && k.kind === 'KGBVSCHOOL' && items.find(x => x.kind === 'KGBV' && x.place === k.place);
+        if (w) tick(w);
+      }
+      else if (t.classList.contains('sg-block')) { place = t.value; search(); return; }
       else if (t.classList.contains('lt-na')) { now.sel[k.name].na = t.checked; if (!t.checked) now.naAll = false; }
       else if (t.classList.contains('lt-picknum')) now.numbered = t.checked;
       else if (t.classList.contains('lt-pickna')) { now.naAll = t.checked; Object.keys(now.sel).forEach(n => { now.sel[n].na = t.checked; }); }
@@ -1655,7 +1700,24 @@ document.addEventListener('DOMContentLoaded', function() {
     d.addEventListener('click', ev => {
       const b = ev.target.closest('button');
       if (!b) return;
-      if (b.dataset.chip) {
+      const at = b.closest('.lt-pickrow') && items[b.closest('.lt-pickrow').dataset.n];
+      if (b.hasAttribute('data-see')) SchoolGroups.check(host, at, (now.sel[at.name] || {}).out || [], out => {
+        if (taken().indexOf(at.name) >= 0) return;
+        tick(at);
+        now.sel[at.name].out = out; now.sel[at.name].except = SchoolGroups.exceptOf(out, at);
+        paint();
+      });
+      else if (b.hasAttribute('data-own') || b.hasAttribute('data-newgroup')) {
+        if (!SchoolGroups.ready()) { say('The schools are still on their way. Try again in a moment.', false); return; }
+        const was = at && now.sel[at.name];
+        SchoolGroups.edit(host, at ? at.own : null, g => {
+          if (at) delete now.sel[at.name];
+          draw();
+          const k = g && items.find(x => x.own && x.own.id === g.id);
+          if (k && (was || !at) && taken().indexOf(k.name) < 0) { tick(k); paint(); }
+          say(g ? 'The group is saved. You can use it in every letter.' : 'The group is deleted.', true);
+        });
+      } else if (b.dataset.chip) {
         const c = CHIPS[b.dataset.chip], on = chipOn(c);   // pressed again: takes them out
         free(c[1]).forEach(k => { if (on) delete now.sel[k.name]; else tick(k); });
         paint();
@@ -1676,21 +1738,33 @@ document.addEventListener('DOMContentLoaded', function() {
 
     d.addEventListener('close', () => { if (!applied && o.onCancel) o.onCancel(); });
 
-    // Chooses exactly these groups without opening the list ([] = nobody).
-    const only = groups => {
+    // Copy to: the Wardens that go with what is chosen in "Send to" (SchoolGroups.wardensOf), "for n/a please". Chosen
+    // once, so that they can be taken out; and gone again with their schools.
+    let offered = [];
+    const suggest = all => {
+      offered.filter(n => !all.some(w => w.name === n)).forEach(n => { delete saved.sel[n]; });
+      const add = all.filter(w => offered.indexOf(w.name) < 0);
+      add.forEach(w => { saved.sel[w.name] = saved.sel[w.name] || { na: true }; });
+      all.forEach(w => { if (saved.sel[w.name]) Object.assign(saved.sel[w.name], { out: w.out, except: w.except }); });
+      offered = all.map(w => w.name);
+    };
+
+    // Chooses exactly these groups (or these names) without opening the list ([] = nobody).
+    const only = (groups, names) => {
       const before = JSON.stringify(saved);
       items = list();
       now = { sel: {}, numbered: saved.numbered, naAll: false };
-      free(groups).forEach(tick);
+      (names ? items.filter(k => names.indexOf(k.name) >= 0 && taken().indexOf(k.name) < 0) : free(groups)).forEach(tick);
       saved = now;
       o.onApply(before !== JSON.stringify(saved));
     };
 
     // What is chosen, to open the letter again later. A name that has left the list since is kept as a written one.
-    const state = () => ({ chosen: saved, typed: typed.map(k => k.name) });
+    const state = () => ({ chosen: saved, typed: typed.map(k => k.name), offered: offered });
     const restore = s => {
       s.typed.concat(Object.keys(s.chosen.sel)).forEach(name => { if (!list().some(k => k.name === name)) typed.push({ name: name, label: name, group: 'typed' }); });
       now = saved = s.chosen;
+      offered = s.offered || [];
     };
 
     const chosen = () => list().filter(k => saved.sel[k.name]);
@@ -1705,7 +1779,7 @@ document.addEventListener('DOMContentLoaded', function() {
         if (k.all && everyone.every(x => x.group !== k.group || (saved.sel[x.name] && saved.sel[x.name].na === na))) {
           done[k.group] = true;
           out.push({ name: k.all, label: 'All ' + k.label.split(' ')[0] + 's', na: na });
-        } else out.push(Object.assign({}, k, { na: na }));
+        } else out.push(Object.assign({}, k, { na: na, except: saved.sel[k.name].except || '', out: (saved.sel[k.name].out || []).length }));
       });
       return out;
     };
@@ -1719,17 +1793,26 @@ document.addEventListener('DOMContentLoaded', function() {
         q('.lt-picksearch').value = ''; say('', true);
         draw();
         d.showModal();
+        if (SchoolGroups.on()) SchoolGroups.load().then(() => { if (d.open) { const y = q('.lt-picklist').scrollTop; draw(); q('.lt-picklist').scrollTop = y; } }, err => { if (d.open) say(errText(err), false); });
         q('.lt-picklist').scrollTop = 0;
         // Ready to type on a computer; on a phone the keyboard would hide the list.
         q(window.matchMedia('(pointer:fine)').matches ? '.lt-picksearch' : '.lt-picklist').focus();
       },
       only: only,
+      suggest: suggest,
       chosen: chosen,
       names: () => chosen().map(k => k.name),
       numbered: () => saved.numbered,
       drop: names => names.forEach(n => { delete saved.sel[n]; }),
-      summary: () => grouped().map(k => k.label + (k.na ? ' (for n/a)' : '')).join('; '),
-      lines: words => grouped().map(k => words(k) + (k.na ? ' for n/a please' : ''))
+      summary: () => grouped().map(k => (k.short || k.label) + (k.out ? ', without ' + k.out + (k.out === 1 ? ' school' : ' schools') : '') + (k.na ? ' (for n/a)' : '')).join('; '),
+      lines: words => grouped().map(k => words(k) + (k.except || '') + (k.na ? ' for n/a please' : '')),
+      out: name => (saved.sel[name] || {}).out || [],
+      // Chooses the groups that a letter is addressed to, when none of its schools were taken out. Returns whether there are any.
+      fromText: text => {
+        const names = /\(except /i.test(text) ? [] : list().filter(k => k.group === 'schools' && text.toLowerCase().indexOf(k.name.toLowerCase()) >= 0);
+        names.forEach(k => { saved.sel[k.name] = { na: false }; });
+        return names.length > 0;
+      }
     };
   }
 
@@ -1827,6 +1910,7 @@ The Principal, GSSS Tissa"></textarea></label>
       // the lines may have been corrected by hand).
       onApply: changed => {
         const copies = copyTo();
+        copyPick.suggest(SchoolGroups.wardensOf(whoPick));
         syncTo();
         if (!$('aiDraft').hidden && changed) {
           $('aiDTo').value = toText(recipients());
@@ -1835,7 +1919,7 @@ The Principal, GSSS Tissa"></textarea></label>
         if (opts.onPicked) opts.onPicked('to');
       } });
     const copyPick = recipientPicker(pickHost, { title: 'Forward a copy of letter for information to', apply: 'Add selected recipients',
-      none: opts.steps, onCancel: opts.onCancel,
+      none: opts.steps, onCancel: opts.onCancel, wardens: true,
       endorse: true, numbered: true, extra: i.sender ? [{ name: i.sender, label: i.sender + ' (sender)', group: 'sender' }] : [],
       taken: () => typedTo() ? [] : whoPick.names(),   // an office the letter is sent to gets no copy
       onApply: changed => {
@@ -1942,7 +2026,10 @@ The Principal, GSSS Tissa"></textarea></label>
         $('aiDraft').hidden = false;
         $('aiPdfLink').hidden = true;   // it opened the letter as it was before
         // Numbered only when the AI kept one line for each recipient; otherwise the chosen lines are used.
-        $('aiDTo').value = toText(whoPick.numbered() && unnumbered(d.to).length !== unnumbered(to).length ? to : d.to);
+        // A group of schools keeps its exact words: by them the website knows its schools (SchoolGroups.gs).
+        const flat = x => String(x).replace(/[\s,]+/g, ' ').toLowerCase();
+        const reworded = $('aiLang').value !== 'Hindi' && whoPick.chosen().some(k => k.group === 'schools') && whoPick.lines(k => k.name).some(l => flat(d.to).indexOf(flat(l)) < 0);
+        $('aiDTo').value = toText(reworded || (whoPick.numbered() && unnumbered(d.to).length !== unnumbered(to).length) ? to : d.to);
         $('aiSubject').value = d.subject; $('aiBody').value = d.body; $('aiSign').value = d.signature;
         if (d.form || d.formError) $('aiFormData').value = JSON.stringify(Object.assign({}, d.form || { id: formMade().id }, { error: d.formError }));
         showTable();
@@ -2384,11 +2471,14 @@ The Principal, GSSS Tissa"></textarea></label>
         const n = (data.blocks || []).length;
         const all = [['All BEEOs', ['beeo']], ['All BPOs', ['bpo']], ['All BPOs and BEEOs', ['bpo', 'beeo']]].map(g =>
           ({ icon: '👥', name: g[0], hint: 'All ' + n + ' blocks', tap: () => o.ai().who.only(g[1]) }));
-        const list = { icon: '📋', name: 'Choose from the list', hint: 'Offices, one block, schools, or write an address', tap: () => o.ai().who.open() };
+        const list = { icon: '📋', name: 'Choose from the list', hint: SchoolGroups.block() ? SchoolGroups.top() ? 'Only some of your schools, your own group, offices, or write an address' : 'Only GPS or another kind, one cluster, your own group, offices, or write an address' : SchoolGroups.on() ? 'Offices, one block, only GSSS or another kind, PM SHRI, CBSE, KGBV, or write an address' : 'Offices, one block, schools, or write an address', tap: () => o.ai().who.open() };
+        const my = SchoolGroups.block(), other = my && BLOCK_OFFICES.find(x => x.office(my) !== ownOfficeName());
+        const near = !my ? (SchoolGroups.on() ? [{ icon: '🏫', name: 'All schools of the district', hint: 'All ' + n + ' blocks', tap: () => o.ai().who.only([], [SchoolGroups.lineOf('Schools', '')]) }] : []) : [{ icon: '🏫', name: SchoolGroups.top() ? 'All schools under my school' : SchoolGroups.beeo() ? 'All GMS, CGPS and GPS of my block' : 'All schools of my block', hint: SchoolGroups.top() ? SchoolGroups.top().name : my + ' block', tap: () => o.ai().who.only([], [SchoolGroups.allLine()]) },
+          { icon: '👤', name: other.short + ' of my block', hint: my, tap: () => o.ai().who.only([], [other.office(my)]) }];
         ask('Who is it to?');
         chosen(o.ai().whoText());
         const sender = reply && reply.sender ? [{ icon: '↩️', name: 'The sender', hint: reply.sender, tap: () => o.ai().who.only(['sender']) }] : [];
-        answers(sender.concat(list, n ? all : []));
+        answers(sender.concat(near, list, n && !my ? all : []));
         if (!$('aiBlockPick').hidden) form([$('aiBlockPick')]);
         showNext(!!o.ai().recipients(), 'Next', next);
       },
@@ -2624,10 +2714,16 @@ The Principal, GSSS Tissa"></textarea></label>
         Object.assign({ fresh: true, steps: true, linked: linker.docs, attached: attach.names, say: dlgMsg }, on)); }
     });
     // A letter that is not written here: its offices, chosen from the same list and written in the field.
+    const picks = {}, put = id => { $(id).value = picks[id].lines(k => k.group === 'schools' ? k.name : (k.block ? 'All ' : '') + (k.label || k.name)).join('; '); };
     [['nlTo', 'Select Addressee (To) Recipients'], ['nlCopy', 'Forward a copy of letter for information to']].forEach(([id, title]) => {
-      const pick = recipientPicker($('ltDialogBody'), { title: title, apply: 'Add selected recipients', onApply: changed => {
+      const pick = picks[id] = recipientPicker($('ltDialogBody'), { title: title, wardens: id === 'nlCopy', apply: 'Add selected recipients', onApply: changed => {
         if (!changed) return;
-        $(id).value = pick.lines(k => (k.block ? 'All ' : '') + (k.label || k.name)).join('; ');
+        put(id);
+        if (id === 'nlTo') {
+          const had = picks.nlCopy.lines(k => k.name).join();
+          picks.nlCopy.suggest(SchoolGroups.wardensOf(pick));
+          if (picks.nlCopy.lines(k => k.name).join() !== had) put('nlCopy');
+        }
         delete $('ltDialogBody').dataset.kept;
       } });
       $(id + 'Pick').addEventListener('click', pick.open);
@@ -3004,6 +3100,13 @@ The Principal, GSSS Tissa"></textarea></label>
     if (b.dataset.lt === 'enterletter') { msg(''); enterDialog(officeOf(b.dataset.office)); return; }
     if (b.dataset.lt === 'diaryno-reg') { const d = lineIn(b.dataset.doc, 'diary', b.dataset.office); if (d) { msg(''); diaryNoDialog(d); } return; }
     if (b.dataset.lt === 'review') { setView('review'); showCard(b.dataset.doc); return; }
+    if (b.dataset.lt === 'forward') {
+      const id = b.dataset.id, d = LetterPage.doc(id) || {}, i = (data.items || []).find(x => x.docId === id) || {};
+      msg('');
+      SchoolGroups.forward({ id: id, title: d.title || i.title, reference: d.referenceNumber || i.reference, dated: String(d.issueDateIso || i.issueDateIso || '').split('-').reverse().join('-'),
+        url: d.viewUrl || i.docUrl, to: d.addressedTo || i.addressedTo }, { open: openDialog, picker: recipientPicker, email: data.email, changed: () => { load(); LetterPage.changed(); } });
+      return;
+    }
     const i = byId(b.dataset.id);
     if (!i) return;
     msg('');

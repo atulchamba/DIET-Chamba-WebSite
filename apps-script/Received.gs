@@ -14,12 +14,16 @@
  * Who gets it is read from the letter's own "To" and "Copy to" (officesIn_). The sheet "Letters
  * Received" keeps it, one row for each letter, as office keys (Offices.gs) or a whole group:
  *   BPO:Tissa   BEEO:Tissa   DEO:Tissa   SCHOOL:<udise>   GSSS:Tissa (all of the block)   GSSS:* (all)
+ *   GPS:<udise>       every GPS under this GSSS or CGPS
+ *   PMSHRI:Tissa   CBSE:*   the schools with this mark
+ *   -SCHOOL:<udise>   not this one of the groups beside it (SchoolGroups.gs)
+ * A letter that somebody forwards gets one more row, with the office that forwarded it.
  * So somebody who is entered in Staff later finds the letters that came to their office before.
  */
 
 const RECEIVED = {
   SHEET: 'Letters Received',
-  HEADERS: ['Document ID', 'Delivered At', 'Delivered By', 'Offices'],
+  HEADERS: ['Document ID', 'Delivered At', 'Delivered By', 'Offices', 'Forwarded By Office'],
   // How the offices of a block are written: as in the lists of recipients (BLOCK_OFFICES, LettersUi.html), or shorter.
   BLOCK: [
     { key: 'BPO', words: /\bBPO(s?)\b|\bBlock (?:Project|Programme?) Officer(s?)\b/i },
@@ -30,9 +34,11 @@ const RECEIVED = {
     { key: 'GSSS', words: /\bGSSS\b|Senior Secondary School/i },
     { key: 'GHS', words: /\bGHS\b|Government High School/i },
     { key: 'GMS', words: /\bGMS\b|Government Middle School/i },
-    { key: 'GPS', words: /\bGPS\b|Government Primary School/i }
+    { key: 'CGPS', words: /\bCGPS\b|(?:Centre|Center) Primary School/i },
+    { key: 'GPS', words: /\bGPS\b|Government Primary School/i },
+    { key: 'KGBV', words: /\bKGBV\b|Kasturba Gandhi Balika Vidyalaya/i }
   ],
-  MANY: /\b(principals|head\s?masters|head\s?mistresses|head\s?teachers|heads|schools)\b/i
+  MANY: /\b(principals|head\s?masters|head\s?mistresses|head\s?teachers|heads|schools|wardens)\b/i
 };
 
 /* ---------------- whom a letter is for ---------------- */
@@ -52,6 +58,8 @@ function recipientLines_(text) {
 
 /** The office keys that one recipient stands for; [] when it is no block office or school of the website. */
 function officesOfLine_(line, schools) {
+  const group = groupKeys_(line);   // written by a group of schools (SchoolGroups.gs)
+  if (group) return group;
   const blocks = getBlocks_();
   const text = line.replace(/\bthrough\b.*$/i, '').replace(/\bDistrict\s+Chamba\b|\bChamba\s+District\b|\bDIET,?\s+Chamba\b/gi, ' ');
   if (/\b(except|excluding|other than|but not)\b/i.test(text)) return [];   // better nobody than a wrong office
@@ -67,7 +75,7 @@ function officesOfLine_(line, schools) {
 
   if (RECEIVED.MANY.test(text) && (all || named.length)) {
     const kinds = RECEIVED.SCHOOLS.filter(function(s) { return s.words.test(text); });
-    (kinds.length ? kinds : /\bschools\b/i.test(text) ? RECEIVED.SCHOOLS : []).forEach(function(s) {
+    (kinds.length ? kinds : /\bschools\b/i.test(text) ? RECEIVED.SCHOOLS.filter(function(s) { return s.key !== 'KGBV'; }) : []).forEach(function(s) {
       (named.length ? named : ['*']).forEach(function(b) { keys.push(s.key + ':' + b); });
     });
     return keys;
@@ -95,7 +103,7 @@ function schoolsInStaff_() {
 /** texts: "To", "Copy to". Returns { keys, others: the recipients who are not offices of the website }. */
 function officesIn_(texts) {
   const schools = schoolsInStaff_();
-  const out = { keys: [], others: [] };
+  const out = { keys: [], others: [] }, lists = [];
   texts.forEach(function(text) {
     const lines = recipientLines_(text);
     let found = lines.map(function(line) { return officesOfLine_(line, schools); });
@@ -104,11 +112,21 @@ function officesIn_(texts) {
       const whole = officesOfLine_(lines.join(', '), schools);
       if (whole.length) found = [whole];
     }
+    lists.push.apply(lists, found);
     found.forEach(function(keys, n) {
       if (!keys.length) out.others.push(lines[n]);
       keys.forEach(function(k) { if (out.keys.indexOf(k) === -1) out.keys.push(k); });
     });
   });
+  // Taken out of one group, but in another one of the letter: the school gets it.
+  if (out.keys.some(function(k) { return k[0] === '-'; })) {
+    const all = groupSchools_('');
+    out.keys = out.keys.filter(function(k) {
+      const s = k[0] === '-' && all.find(function(x) { return '-SCHOOL:' + x.udise === k; });
+      const of = s && ['SCHOOL:' + s.udise].concat(groupKeysOf_(s.udise, s.kind, s.block));
+      return !s || !lists.some(function(keys) { return keys.indexOf(k) === -1 && keys.some(function(x) { return of.indexOf(x) !== -1; }); });
+    });
+  }
   return out;
 }
 
@@ -126,8 +144,12 @@ function recipientsOf_(letter, addressedTo) {
   if (p.language !== 'Hindi' || !was.ai) return [p.to, p.copyTo];
   const v = was.ai.v || {};
   const blocks = v.aiAllBlocks ? [] : was.ai.blocks || [];
-  const chosen = function(state) { return Object.keys(((state || {}).chosen || {}).sel || {}); };
+  const chosen = function(state) {
+    const sel = ((state || {}).chosen || {}).sel || {};
+    return Object.keys(sel).map(function(name) { return name + ((sel[name] || {}).except || ''); });
+  };
   const words = function(name) {   // a group of schools has its blocks beside it
+    if (groupKeys_(name)) return name;
     return !RECEIVED.MANY.test(name) ? name : blocks.length ? name + ' (' + blocks.join(', ') + ')' : 'All ' + name;
   };
   return [chosen(was.ai.who).map(words).concat(v.aiAlso || '').join('\n'), chosen(was.ai.copy).map(words).concat(v.aiCopyOther || '').join('\n')];
@@ -136,15 +158,30 @@ function recipientsOf_(letter, addressedTo) {
 /** Office keys in words: ["All BPOs", "BEEO Tissa", "all GSSS of Tissa block", "GSSS Tissa"]. */
 function officeKeysText_(keys) {
   const blocks = getBlocks_();
+  // Kinds of schools under one GSSS or CGPS (GPS:<udise>, GSSS:<udise> the school itself): in words, before the others.
+  const tops = {};
+  keys = keys.filter(function(k) {
+    const m = k.match(/^(G[A-Z]+|CGPS):(\d{11})$/);
+    if (m) (tops[m[2]] = tops[m[2]] || []).push(m[1]);
+    return !m;
+  });
+  const under = Object.keys(tops).map(function(u) {
+    const name = officeName_('SCHOOL:' + u), kinds = tops[u].filter(function(k) { return k !== 'GSSS'; });
+    const all = kinds.length > 1 ? 'all schools under ' : 'all ' + kinds[0] + ' under ';
+    return !kinds.length ? name : kinds.length < tops[u].length ? name + ' and ' + all + 'it' : all + name;
+  });
   const by = {};
   keys.forEach(function(k) { const n = k.indexOf(':'); (by[k.slice(0, n)] = by[k.slice(0, n)] || []).push(k.slice(n + 1)); });
   return Object.keys(by).reduce(function(out, kind) {
+    if (kind === '-SCHOOL') return out.concat('except ' + by[kind].map(function(u) { return officeName_('SCHOOL:' + u); }).join(' and '));
+    if (kind === 'SCHOOL' && by[kind].length > 8) return out.concat(by[kind].length + ' schools');
     if (kind === 'SCHOOL') return out.concat(by[kind].map(function(u) { return officeName_('SCHOOL:' + u); }));
-    if (DIRECTORY_SCHOOL_GROUPS.indexOf(kind) !== -1) {
-      return out.concat(by[kind].indexOf('*') !== -1 ? 'all ' + kind : 'all ' + kind + ' of ' + by[kind].join(', ') + (by[kind].length === 1 ? ' block' : ' blocks'));
+    const mark = SCHOOL_GROUPS.MARKS[kind], said = mark || kind;
+    if (mark || DIRECTORY_SCHOOL_GROUPS.indexOf(kind) !== -1) {
+      return out.concat(by[kind].indexOf('*') !== -1 ? 'all ' + said : 'all ' + said + ' of ' + by[kind].join(', ') + (by[kind].length === 1 ? ' block' : ' blocks'));
     }
     return out.concat(by[kind].length > 1 && by[kind].length === blocks.length ? 'All ' + kind + 's' : by[kind].map(function(b) { return kind + ' ' + b; }));
-  }, []);
+  }, under);
 }
 
 /** The block offices among keys that nobody can open the letter for yet: no head (or DEO) of theirs is in Staff. */
@@ -231,7 +268,7 @@ function forgetReceived_(ids) {
 /* ---------------- who has it ---------------- */
 
 let RECEIVED_MEMO_ = null;
-/** { docId: { at, keys: { key: true } } } */
+/** { docId: [{ at, keys: { key: true }, by: the office that forwarded it, or '' }] }, in the order they were given. */
 function receivedLetters_() {
   if (RECEIVED_MEMO_) return RECEIVED_MEMO_;
   let rows = snapRows_(RECEIVED.SHEET, RECEIVED.HEADERS.length);
@@ -244,9 +281,22 @@ function receivedLetters_() {
     if (!r[0]) return;
     const keys = {};
     String(r[3]).split(',').forEach(function(k) { if (k.trim()) keys[k.trim()] = true; });
-    out[String(r[0])] = { at: toDate_(r[1]), keys: keys };
+    (out[String(r[0])] = out[String(r[0])] || []).push({ at: toDate_(r[1]), keys: keys, by: String(r[4] || '') });
   });
   return RECEIVED_MEMO_ = out;
+}
+
+/** The delivery of a letter to the office that has these keys: the first of its rows that is for it, or null. */
+function deliveryTo_(docId, keys) {
+  return (receivedLetters_()[docId] || []).find(function(got) {
+    const out = keys.some(function(k) { return got.keys['-' + k]; });   // taken out of a group; its own name still counts
+    return keys.some(function(k) { return got.keys[k] && (!out || /^SCHOOL:/.test(k)); });
+  }) || null;
+}
+
+function ensureReceivedHeaders_(sh) {   // the sheet was made before its last column
+  const n = RECEIVED.HEADERS.length, cell = sh.getRange(1, n);
+  if (!cell.getValue()) cell.setValue(RECEIVED.HEADERS[n - 1]);
 }
 
 let RECEIVES_FOR_MEMO_ = {};
@@ -264,7 +314,7 @@ function receivesFor_(email) {
     if (by && by.mode === 'school') {
       keys = [by.office];
       const block = blockName_(p.block);
-      if (by.udise) keys = keys.concat(p.group + ':*', block ? p.group + ':' + block : []);
+      if (by.udise) keys = keys.concat(groupKeysOf_(by.udise, p.group, block));
     }
   }
   return RECEIVES_FOR_MEMO_[email] = keys;
@@ -275,13 +325,13 @@ function receivesFor_(email) {
  * office: only to this one of a person's two offices (Charges.gs).
  */
 function receivedBy_(email, d, office) {
-  const got = d && receivedLetters_()[d.enclosureOf || d.id];
-  if (!got) return null;
+  const id = d && (d.enclosureOf || d.id);
+  if (!id || !receivedLetters_()[id]) return null;
   const charges = chargesOf_(email);
   const second = charges.length > 1 ? charges[1].office : '';
   const own = office === undefined || !second || office !== second;
-  return (own && receivesFor_(email).some(function(k) { return got.keys[k]; })) ||
-    (second && (office === undefined || office === second) && got.keys[second]) ? got : null;
+  return (own && deliveryTo_(id, receivesFor_(email))) ||
+    (second && (office === undefined || office === second) && deliveryTo_(id, [second])) || null;
 }
 
 /** Puts on d, an entry of the documents list, how the office has the received letter full. Returns d. */
@@ -290,6 +340,7 @@ function asReceived_(d, full, got) {
   const copy = receivedCopy_(full);
   d.received = got.at ? Utilities.formatDate(got.at, tz, 'dd MMM yyyy') : 'yes';
   d.sender = copy.sender;
+  if (got.by) d.through = officeName_(got.by);   // forwarded by this office
   d.description = copy.description;
   delete d.waiting;   // for the office that sent it, perhaps; it is signed and out
   if (got.at) {   // it stands in the list by the day it came

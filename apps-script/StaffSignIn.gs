@@ -78,7 +78,7 @@ function staffApi_() {
     addPerson: addPerson, removePerson: removePerson, checkAccess: checkAccess,
     changePersonEmail: changePersonEmail,
     addSchoolStaff: addSchoolStaff, setSchoolInterventions: setSchoolInterventions, removeSchoolStaff: removeSchoolStaff,
-    setOfficeHead: setOfficeHead, setBlockCharge: setBlockCharge, saveOfficeDocument: saveOfficeDocument, setOfficeDocument: setOfficeDocument,
+    setOfficeHead: setOfficeHead, setBlockCharge: setBlockCharge, getSchoolGroups: getSchoolGroups, saveSchoolGroup: saveSchoolGroup, deleteSchoolGroup: deleteSchoolGroup, forwardLetter: forwardLetter, saveOfficeDocument: saveOfficeDocument, setOfficeDocument: setOfficeDocument,
     getSiteForEdit: getSiteForEdit, getSiteVersion: getSiteVersion, saveSite: saveSite, saveSitePhoto: saveSitePhoto, getSitePhoto: getSitePhoto,
     openDocument: openDocument,   // View: the file itself, for those who may open it (Viewer.gs)
     changeStamp: changeStamp   // asked every 30 seconds by the staff pages (Fresh.gs)
