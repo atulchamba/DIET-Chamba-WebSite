@@ -8,7 +8,7 @@
 <script>
   (function() {
     const $ = id => document.getElementById(id);
-    const SCHOOLS = ['GPS', 'GMS', 'GHS', 'GSSS'];
+    const SCHOOLS = ['GSSS', 'GHS', 'GMS', 'CGPS', 'GPS'];
     const blocks = () => state.blocks || [];
     const NAME = 'Sh. Ramesh Kumar', MAIL = 'The person’s own Google account, for example a Gmail address. They sign in with it. Each person needs a different email.';
     const PHONE = { key: 'mobile', find: /whatsapp|mobile|phone/, title: 'WhatsApp Number', width: 18, help: '10 digits.', example: '9876543210' };
@@ -16,15 +16,17 @@
     const RULES = ['Fill in the first sheet, one row for each person, from row 2. Do not change the headings.',
       'Grey headings may stay empty. When a person is already in the website’s Staff list (same email), their details are changed and nobody is added twice.'];
     const KINDS = [
-      { id: 'schools', title: '1. Schools and their heads', file: 'Schools and heads.xlsx', tab: 'Schools', note: 'One row for each school: type, name, block, UDISE code and the head’s details.',
+      { id: 'schools', title: '1. Schools and their heads', file: 'Schools and heads.xlsx', tab: 'Schools', note: 'One row for each school: type, name, block, UDISE code, the school it reports to, and the head’s details.',
         columns: () => [
-          { key: 'type', find: /type/, title: 'School Type', width: 13, list: SCHOOLS, help: 'Choose GPS, GMS, GHS or GSSS.', example: 'GSSS' },
+          { key: 'type', find: /type/, title: 'School Type', width: 13, list: SCHOOLS, help: 'Choose GSSS (the cluster school), GHS, GMS, CGPS or GPS.', example: 'GSSS' },
           { key: 'school', find: /school name/, title: 'School Name', width: 34, help: 'The name as it should appear on the website and in letters.', example: 'GSSS Example' },
           { key: 'block', find: /^block/, title: 'Block', width: 15, list: blocks(), help: 'Choose the education block.', example: blocks()[0] },
-          { key: 'udise', find: /udise/, title: 'UDISE Code', width: 17, help: 'All 11 digits, with the 0 in front.', example: '02010100101' },
+          { key: 'udise', find: /^udise/, title: 'UDISE Code', width: 17, help: 'All 11 digits, with the 0 in front.', example: '02010100101' },
+          { key: 'parent', find: /reports to/, title: 'Reports To (UDISE)', width: 19, optional: true, example: '02010100105',
+            help: 'The UDISE code of the school directly above. For a GHS, GMS or CGPS: its cluster GSSS. For a GPS: its CGPS. The website finds the cluster of a GPS through its CGPS. Empty for a GSSS. It must be a school of the same block, in this sheet or already on the website.' },
           { key: 'name', find: /name of head/, title: 'Name of Head', width: 28, help: 'The person who heads the school now, also when officiating.', example: NAME },
-          { key: 'designation', find: /designation/, title: 'Designation', width: 28, free: true, help: 'The designation as head. Choose, or write another such as Officiating Head Teacher.', example: 'Principal',
-            list: ['Principal', 'Officiating Principal', 'Headmaster', 'Headmistress', 'Officiating Headmaster', 'Head Teacher', 'Centre Head Teacher', 'In-charge Head Teacher'] },
+          { key: 'designation', find: /designation/, title: 'Designation', width: 28, free: true, optional: true, help: 'When empty: Principal for a GSSS, Headmaster for a GHS, Incharge for a GMS, Centre Head Teacher for a CGPS, Head Teacher for a GPS. Write it only when it is different, such as Officiating Principal.', example: 'Principal',
+            list: ['Principal', 'Officiating Principal', 'Headmaster', 'Headmistress', 'Officiating Headmaster', 'Incharge', 'Centre Head Teacher', 'Head Teacher'] },
           PHONE, EMAIL,
           { key: 'bpo', find: /bpo/, title: 'Also BPO of the Block', width: 14, optional: true, list: ['Yes', 'No'], help: 'Yes only for the Principal who is also the Block Project Officer.', example: 'Yes' }] },
       { id: 'offices', title: '2. BPOs and BEEOs', file: 'BPOs and BEEOs.xlsx', tab: 'BPOs and BEEOs', note: 'One row for each officer. A BPO who is also a Principal can be marked in the schools template instead.',
@@ -41,7 +43,7 @@
           PHONE, EMAIL,
           { key: 'office', find: /^office/, title: 'Office', width: 15, list: ['DIET', 'School', 'BPO office', 'BEEO office'], help: 'Where the person works.', example: 'School' },
           { key: 'block', find: /^block/, title: 'Block', width: 15, optional: true, list: blocks(), help: 'Needed for a BPO or BEEO office only.', example: '' },
-          { key: 'udise', find: /udise/, title: 'UDISE Code', width: 17, optional: true, help: 'Needed for a school only. Upload the schools first.', example: '02010100101' },
+          { key: 'udise', find: /^udise/, title: 'UDISE Code', width: 17, optional: true, help: 'Needed for a school only. Upload the schools first.', example: '02010100101' },
           { key: 'interventions', find: /intervention/, title: 'Interventions', width: 50, optional: true, free: true, list: (state.interventions || []).map(x => x.name),
             help: 'What the person looks after, as written on the Lists sheet. Put ; between two. For DIET staff: they become the coordinator, unless the intervention already has another one.', example: 'First intervention; Second intervention' }] }
     ];

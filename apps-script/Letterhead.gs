@@ -37,8 +37,8 @@ function ownLetterhead_(office) {
 
 /** "GSSS Karian" as it is written in a letter: "Government Senior Secondary School Karian". */
 function fullSchoolName_(name) {
-  const full = { GSSS: 'Senior Secondary', GHS: 'High', GMS: 'Middle', GPS: 'Primary' };
-  return String(name).replace(/^\s*(G\.?\s?S\.?\s?S\.?\s?S|G\.?\s?H\.?\s?S|G\.?\s?M\.?\s?S|G\.?\s?P\.?\s?S)\b\.?[\s,]*/i, function(m, short) {
+  const full = { GSSS: 'Senior Secondary', GHS: 'High', GMS: 'Middle', CGPS: 'Centre Primary', GPS: 'Primary' };
+  return String(name).replace(/^\s*(G\.?\s?S\.?\s?S\.?\s?S|G\.?\s?H\.?\s?S|G\.?\s?M\.?\s?S|C\.?\s?G\.?\s?P\.?\s?S|G\.?\s?P\.?\s?S)\b\.?[\s,]*/i, function(m, short) {
     return 'Government ' + full[short.replace(/[^a-z]/gi, '').toUpperCase()] + ' School ';
   }).trim();
 }
@@ -51,9 +51,9 @@ function officeSender_(office) {
   if (type === 'SCHOOL') {
     const one = getPeople_().find(function(p) { return officeKeyOf_(p) === office; });
     const head = outsideHead_(office);
-    const said = String(head && head.designation || '').match(/principal|head\s*-?\s*(?:master|mistress|teacher)/i);
-    post = said ? said[0].toLowerCase().replace(/^./, function(c) { return c.toUpperCase(); }).replace(/\s*-?\s*teacher$/, ' Teacher').replace(/^Head\s*-?\s*m/, 'Headm')
-      : one && one.group === 'GSSS' ? 'Principal' : one && one.group === 'GHS' ? 'Headmaster' : 'Head Teacher';
+    const said = String(head && head.designation || '').match(/principal|(?:cent(?:re|er)\s+)?head\s*-?\s*(?:master|mistress|teacher)/i);
+    post = said ? said[0].toLowerCase().replace(/^./, function(c) { return c.toUpperCase(); }).replace(/\s*-?\s*teacher$/, ' Teacher').replace(/^Head\s*-?\s*m/, 'Headm').replace(/^Cent(?:re|er)\s+head/, 'Centre Head')
+      : one && one.group === 'GSSS' ? 'Principal' : one && one.group === 'GHS' ? 'Headmaster' : one && one.group === 'GMS' ? 'Incharge' : one && one.group === 'CGPS' ? 'Centre Head Teacher' : 'Head Teacher';
     name = officeName_(office);
     const block = one ? blockName_(one.block) : '';
     address = [name, block ? 'Education Block ' + block : ''].filter(Boolean);
