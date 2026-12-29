@@ -394,6 +394,15 @@ function World(owner) {
       },
       setFontWeight: () => o,
       setWrap: () => o,
+      setFontColor: () => o,
+      setBackgrounds: () => o,
+      setVerticalAlignment: () => o,
+      setNote: () => o,
+      setDataValidation(v) {
+        s.choices = s.choices || {};
+        s.choices[c] = v;
+        return o;
+      },
       getRow: () => r,
       getColumn: () => c,
       getNumRows: () => nr,
@@ -700,6 +709,11 @@ function World(owner) {
       FOLDER: 'f',
     },
     SpreadsheetApp: W.unknown('SpreadsheetApp', {
+      newDataValidation() {
+        let list = null;
+        const v = { requireValueInList: l => ((list = [...l]), v), setAllowInvalid: () => v, build: () => list };
+        return v;
+      },
       openById: book,
       create: nm => book(newBook(nm)),
       flush() {

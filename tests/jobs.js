@@ -3187,6 +3187,62 @@ job('A new group of users gets its list by itself', 'owner', [], async () => {
   W.run('visibilityTick_');
   must(W.props.GROUP_INDEX_CGPS && W.run('groupIndexFile_', ['CGPS']), 'CGPS has no list.');
 });
+job('Schools filled in and shown in the database spreadsheet', 'owner', ['uploadSchoolsTab'], async (p, c) => {
+  W.run('visibilityTick_');
+  const tab = n => W.run('db_').getSheetByName(n), all = () => W.rows('All schools');
+  const add = tab('Schools to add');
+  must(add && all().some(r => r['UDISE Code'] === '02010100101' && r['Head'] === 'School Head'), 'The tabs are not made by the timer: ' + JSON.stringify(all()));
+  // Its headings are those of the template.
+  await menu(p, 'Upload from Excel');
+  const t = await filledTemplate(p, 'schools', []);
+  const titles = add.getRange(1, 1, 1, add.getLastColumn()).getValues()[0];
+  must(titles.join() === t.headings.join(), 'The tab has other headings than the template: ' + titles);
+  const type = (row, o) => titles.forEach((h, i) => { if (o[h] !== undefined) add.getRange(row, i + 1).setValue(o[h]); });
+  const says = async what => { await xlSays(p, 'schools', what); };
+  await press(p, 'Read from the Google Sheet');
+  await says('is empty');
+  const expected = () => c.S.calls.splice(0, c.S.calls.length, ...c.S.calls.filter(x => x.ok !== false));   // refused, as it should be
+  expected();
+  type(2, { 'School Type': 'CGPS', 'School Name': 'CGPS One', 'Block': 'Tissa', 'UDISE Code': '02010100701', 'Reports To (UDISE)': '02010100101', 'Name of Head': 'Head One', 'WhatsApp Number': '9876507001', 'Email': 'h1@example.com',
+    'KGBV Hostel Attached': 'Yes', 'KGBV Name': 'Tissa', 'Name of Warden': 'W One', 'Warden WhatsApp Number': '9876507002', 'Warden Email': 'wd1@example.com' });
+  type(3, { 'School Type': 'GPS', 'School Name': 'GPS Two', 'Block': 'Tissa', 'UDISE Code': '0201', 'Name of Head': 'Head Two', 'WhatsApp Number': '9876507003', 'Email': 'h2@example.com' });
+  type(5, { 'School Type': 'GPS', 'School Name': 'GPS Three', 'Block': 'Tissa', 'UDISE Code': '02010100703', 'Reports To (UDISE)': '02010100701', 'Name of Head': 'Head Three', 'WhatsApp Number': '9876507004', 'Email': 'h3@example.com' });
+  await press(p, 'Read from the Google Sheet');
+  await says('3 new, 1 with a mistake');
+  must(/Row 3: .*UDISE/.test(await p.textContent('#xlErrors-schools')) && !person('h1@example.com'), 'The mistake is not shown, or it is saved already.');
+  // Changed after the check: not saved unseen.
+  type(5, { 'Name of Head': 'Head Three B' });
+  await press(p, 'Save 3 people');
+  await says('was changed after it was read');
+  expected();
+  must(!person('h1@example.com'), 'It is saved all the same.');
+  await press(p, 'Read from the Google Sheet');
+  await says('3 new, 1 with a mistake');
+  await press(p, 'Save 3 people');
+  await says('3 added, 1 left out');
+  const left = add.getRange(2, 1, 4, titles.length).getValues().map(r => r.join(''));
+  must(!left[0] && /GPS Two/.test(left[1]) && !left[3], 'What is left in the tab: ' + JSON.stringify(left));
+  must(person('h3@example.com').name === 'Head Three B' && person('wd1@example.com').group === 'KGBV Wardens', 'They are not in Staff.');
+  const row = u => all().find(r => r['UDISE Code'] === u);
+  must(row('02010100701')['KGBV Hostel'] === 'KGBV Tissa' && row('02010100701').Warden === 'W One' && !all().some(r => /^9/.test(r['UDISE Code'])), 'The school with the hostel: ' + JSON.stringify(row('02010100701')));
+  must(row('02010100703')['Reports To'] === 'CGPS One' && row('02010100703').Cluster === row('02010100101')['School Name'] && row('02010100703')['Name of Head'] === undefined, 'The cluster: ' + JSON.stringify(row('02010100703')));
+  // The list is written again when somebody typed in it or Staff changed.
+  tab('All schools').getRange(2, 4).setValue('Typed here');
+  const sh = tab('Staff'), at = sh.getDataRange().getValues().findIndex(r => r[0] === 'h3@example.com');
+  sh.deleteRow(at + 1);
+  W.run('sheetOpened_');
+  must(!all().some(r => r['School Name'] === 'Typed here') && !row('02010100703'), 'The list is not what Staff says.');
+  // Only an Administrator; and what is in the list already can be cleared from the tab.
+  must(no('publisher', 'uploadSchoolsTab', false, ''), 'A Publisher reads the tab.');
+  add.getRange(3, 1, 1, titles.length).clearContent();
+  type(2, { 'School Type': 'CGPS', 'School Name': 'CGPS One', 'Block': 'Tissa', 'UDISE Code': '02010100701', 'Name of Head': 'Head One', 'WhatsApp Number': '9876507001', 'Email': 'h1@example.com' });
+  await press(p, 'Read from the Google Sheet');
+  await says('1 already the same');
+  await press(p, 'Clear');
+  await xlSays(p, 'schools', '1 already the same');
+  await p.waitForFunction(() => document.querySelector('[data-xl-save="schools"]').hidden);
+  must(add.getLastRow() === 1, 'The row is still in the tab.');
+});
 job('Upload from Excel: 1,700 schools at once, then Google Drive in the background', 'owner', [], async () => {
   const blocks = W.run('getBlocks_');
   const rows = Array.from({ length: 1700 }, (x, i) => ({ sheetRow: i + 2, type: ['GPS', 'CGPS', 'GMS', 'GHS', 'GSSS'][i % 5], school: 'School ' + i, block: blocks[Math.floor(i / 5) % 15],

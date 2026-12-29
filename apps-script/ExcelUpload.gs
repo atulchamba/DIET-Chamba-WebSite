@@ -68,6 +68,7 @@ function excelAnswer_(plan, saved) {
   return {
     added: added, changed: changed, same: plan.people.length - added - changed,
     wrong: plan.errors.length,
+    wrongRows: plan.errors.map(function(x) { return x.row; }),
     errors: plan.errors.slice(0, EXCEL_UPLOAD.SHOW),
     notes: plan.notes.slice(0, EXCEL_UPLOAD.SHOW),
     message: parts.join(', ') + '.' + (saved && added ? ' They can sign in now with these emails.' : '')
