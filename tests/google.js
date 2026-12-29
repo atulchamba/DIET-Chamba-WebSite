@@ -188,6 +188,7 @@ function World(owner) {
       makeCopy(a, b) {
         const nm = typeof a === 'string' ? a : f.name,
           d = typeof a === 'string' ? b : a;
+        if (W.driveFails && W.driveFails(nm)) throw new Error('Service error: Drive');   // a check makes Google fail
         const c = node('file', nm, d ? d.getId() : f.parent, { bytes: f.bytes, mime: f.mime });
         if (W.sheets.has(f.id)) W.sheets.set(c.id, W.sheets.get(f.id));
         return h(c);
@@ -242,7 +243,8 @@ function World(owner) {
         return {};
       },
       create: (m, b) => {
-        const f = node('file', m.name, root.id, { bytes: b ? b._buf : Buffer.alloc(0), mime: m.mimeType });
+        if (W.driveFails && W.driveFails(m.name)) throw new Error('Service error: Drive');
+        const f = node('file', m.name, m.parents ? m.parents[0] : root.id, { bytes: b ? b._buf : Buffer.alloc(0), mime: m.mimeType });
         return { id: f.id };
       },
       remove: i => {
