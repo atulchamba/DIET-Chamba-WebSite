@@ -827,6 +827,45 @@ job('Reply, question by question, with AI', 'coord', ['recordReply', 'getUnsigne
   const lines = W.as('despatch@example.com', 'getMyLetters', []).register.filter(x => x.itemId === item().id);
   must(lines.length === 1 && lines[0].issued && /88$/.test(lines[0].no), 'The register is wrong after closing: ' + JSON.stringify(lines));
 });
+job('"Sir/Madam," stands alone, and the text begins in the next paragraph', 'coord', ['draftLetterWithAi'], async p => {
+  // The letter of a school of 29 Dec 2026: the AI wrote everything on in one line.
+  const one = 'I am directed to enclose herewith a copy of the letter No. SDM-PNG-Reader-2026-480-525 dated 29 Dec 2026, regarding the closure of all schools on 29.12.2026 due to heavy snowfall.';
+  const two = '1. You are hereby directed to disseminate this information to all staff.', three = '2. Compliance may be reported.';
+  const good = ['Sir/Madam,', one, two, three].join('\n\n');
+  const answer = W.gemini;
+  let says = '';
+  W.gemini = () => ({ subject: 'Closure of schools', body: says });
+  const pay = { itemId: '', kind: 'Letter to an office', to: 'All BEEOs', points: 'Schools are closed', sender: 'District Project Officer (SS)', language: 'English' };
+  const draft = t => { says = t; return W.as('coord@example.com', 'draftLetterWithAi', [pay]).body; };
+  const alone = t => W.run('salutationAlone_', [t]);
+  try {
+    for (const t of [good, ['Sir/Madam,', one, two, three].join(' '), ['Sir/Madam,', one, two, three].join('\n'), 'Sir/Madam,\n' + [one, two, three].join('\n\n')])
+      must(draft(t) === good, 'The paragraphs are wrong: ' + JSON.stringify(draft(t)));
+    must(draft('Sir, ' + one) === 'Sir,\n\n' + one, 'A letter of one paragraph is wrong.');
+    must(draft('Sir, Send it to room 2. The date is 3. January.') === 'Sir,\n\nSend it to room 2. The date is 3. January.', 'A number in a sentence begins a paragraph.');
+    for (const s of ['Sir,', 'Madam,', 'Respected Sir/Madam,', 'Dear Sir / Madam,', 'Dear Dr Sharma,', 'महोदय/महोदया,', 'महोदय,', 'आदरणीय महोदय,', 'मान्यवर,'])
+      for (const gap of [' ', '', '\n', '\r\n', '\n\n']) must(alone(s + gap + 'यह Text.') === s + '\n\nयह Text.', s + ' does not stand alone: ' + JSON.stringify(alone(s + gap + 'यह Text.')));
+    for (const t of ['Sirmour district is closed, please.', 'Sir/Madam,', 'The Sir, Madam, all.', 'महोदय के पत्र, दिनांक', '']) must(alone(t) === t, 'Changed for nothing: ' + t);
+    // In the window, also when the person writes the words on beside "Sir/Madam,": every kind of heading prints it alone and bold.
+    says = ['Sir/Madam,', one, two, three].join(' ');
+    await letterForm(p);
+    await press(p, 'Write it with AI', WIN);
+    await p.fill('#aiPoints', 'Schools are closed');
+    await press(p, 'Send to', WIN);
+    await p.locator('.lt-pick[open] .lt-tick:visible').first().check();
+    await press(p, 'Add selected recipients', PICK);
+    await press(p, 'Write the letter', WIN);
+    await p.waitForFunction(() => !document.querySelector('#aiDraft').hidden);
+    must(await p.inputValue('#aiBody') === good, 'The window shows it in one line.');
+    const made = W.as('coord@example.com', 'makeLetterPdf', [Object.assign({ subject: 'S', signature: 'x', body: 'Sir/Madam, ' + one }, pay)]);
+    const kept = JSON.parse(made.source).p;
+    must(kept.body === 'Sir/Madam,\n\n' + one, 'The kept words are not those of the PDF.');
+    for (const more of [{}, { sender: 'Principal, DIET' }, { office: 'BPO:Tissa' }, { office: 'BEEO:Tissa' }, { office: 'SCHOOL:02010100101' }, { sender: 'From me (Lecturer)' }, { to: '1. All BEEOs\n2. All BPOs' }]) {
+      const x = W.run('letterDocxParts_', [W.run('letterLayout_', [Object.assign({}, kept, more)]).o, { line: 1, gap: 6 }, '']).find(f => f.name === 'word/document.xml').text;
+      must(/<w:p>(?:(?!<w:p>).)*<w:b\/>(?:(?!<w:p>).)*>Sir\/Madam,<\/w:t><\/w:r><\/w:p><w:p>(?:(?!<w:p>).)*w:firstLine="1440"(?:(?!<w:p>).)*>I am directed/.test(x), 'It is not printed alone: ' + JSON.stringify(more));
+    }
+  } finally { W.gemini = answer; }
+});
 job('A table asked for in the words for the AI, in Reply and in a new letter', 'coord', ['draftLetterWithAi'], async p => {
   const words = "Also add a table in the letter to collect name father's name email address mobile number and WhatsApp number of the heads of all the schools in their respective blocks";
   const names = ['Name of Head of School', "Father's Name", 'Email Address', 'Mobile Number', 'WhatsApp Number'];
