@@ -7,7 +7,7 @@
  *
  * Office keys:
  *   DIET            the DIET office: group DIET, all its employees (the Principal and the DPO are both here)
- *   SCHOOL:<udise>  a school: group GSSS, GHS, GMS, CGPS, GPS or KGBV with a UDISE code
+ *   SCHOOL:<udise>  a school: group GSSS, GHS, GMS, CGPS or GPS with a UDISE code; or a KGBV hostel (hostelKey_)
  *   BPO:<block>     a BPO's office: group BPOs with a block
  *   BEEO:<block>    a BEEO's office: group BEEOs with a block
  *
@@ -50,11 +50,33 @@ function officeKeyOf_(p) {
     const udise = udiseKey_(p.udise);
     return udise ? 'SCHOOL:' + udise : '';
   }
+  if (p.group === WARDENS) return hostelKey_(p.udise);
   if (p.group === 'BPOs' || p.group === 'BEEOs') {
     const block = getBlocks_().find(function(b) { return b.toLowerCase() === String(p.block || '').trim().toLowerCase(); });
     return block ? (p.group === 'BPOs' ? 'BPO:' : 'BEEO:') + block : '';
   }
   return '';
+}
+
+/** The office key of the KGBV hostel attached to this school, not the school's own: real codes here begin with 02. */
+function hostelKey_(udise) {
+  udise = udiseKey_(udise);
+  return udise ? 'SCHOOL:9' + udise.slice(1) : '';
+}
+
+/** True for the office key, or the code in it, of a hostel. */
+function isHostel_(office) { return /^(SCHOOL:)?9\d{10}$/.test(String(office)); }
+
+/** { office key of a hostel: its name, "KGBV Mehla" }; without a name of its own "KGBV Hostel, GSSS Mehla". */
+function hostelNames_() {
+  const named = {}, out = {};
+  getPeople_().forEach(function(p) {
+    const key = hostelKey_(p.udise);
+    if (!key) return;
+    if (p.hostel) named[key] = /\bK\.?\s?G\.?\s?B\.?\s?V\b|Kasturba/i.test(p.hostel) ? p.hostel : 'KGBV ' + p.hostel;
+    if (p.group === WARDENS || p.hostel) out[key] = out[key] || (p.school ? 'KGBV Hostel, ' + p.school : 'KGBV Hostel');
+  });
+  return Object.assign(out, named);
 }
 
 let OFFICE_PEOPLE_MEMO_ = null;
@@ -67,7 +89,7 @@ function officePeople_() {
     const office = officeKeyOf_(p);
     if (!office || !isValidEmail_(p.email)) return;
     const pinned = String((map[p.email] || {}).headOf || '');
-    const person = { email: p.email, name: p.name || p.email, designation: p.designation, school: p.school,
+    const person = { email: p.email, name: p.name || p.email, designation: p.designation, school: p.school, group: p.group,
       role: p.role, source: p.source, office: office, head: !p.role && !!pinned && pinned === office };
     out.byEmail[p.email] = person;
     (out.byOffice[office] = out.byOffice[office] || []).push(person);
@@ -99,6 +121,7 @@ function officeName_(office) {
   const m = String(office || OFFICE.DIET).match(/^(SCHOOL|BPO|BEEO):(.+)$/);
   if (!m) return 'DIET Chamba';
   if (m[1] !== 'SCHOOL') return m[1] + ' office, ' + m[2];
+  if (isHostel_(office)) return hostelNames_()[office] || 'KGBV Hostel';
   const named = officeStaff_(office).find(function(p) { return p.school; });
   return named ? named.school : 'School ' + m[2];
 }
@@ -125,7 +148,7 @@ const HEAD_WORDS = {
   DPO: 'd\\.?\\s?p\\.?\\s?o|district\\s+project\\s+officer|deputy\\s+director',
   SCHOOL: '(?:(?:centre|center|central)\\s+)?head\\s*-?\\s*(?:master|mistress|teacher)|principal|hm|cht|ht|' +
     'in-?\\s?charge(?=\\s*(?:$|[(,]?\\s*(?:gsss|ghs|gms|cgps|gps|(?:middle\\s+)?school)\\b))',   // the head of a GMS (user, 29 Dec 2026), not "Incharge MDM"
-  KGBV: '(?:hostel\\s+)?warden',
+  'KGBV Wardens': '(?:hostel\\s+)?warden',
   BPOs: 'b\\.?\\s?p\\.?\\s?o|block\\s+(?:project|programme?)\\s+officer',
   BEEOs: 'b\\.?\\s?e\\.?\\s?(?:e\\.?\\s?)?o|block\\s+(?:(?:elementary|primary)\\s+)?education\\s+officer'
 };
@@ -485,7 +508,7 @@ function peopleWithHeads_() {
     p.canHead = !p.role && (p.group === DIET_GROUP || p.group === 'BPOs' || p.group === 'BEEOs' || DIRECTORY_SCHOOL_GROUPS.indexOf(p.group) !== -1);
     const second = secondCharge_(p);
     p.chargeOf = second ? second.slice(4) : '';   // also the Block Project Officer of this block (Charges.gs)
-    p.canCharge = !p.role && !!(assignerFor_(p.email) || {}).udise;   // the head of a school
+    p.canCharge = !p.role && p.group !== WARDENS && !!(assignerFor_(p.email) || {}).udise;   // the head of a school
     p.checkOffice = looksLikeOtherOffice_(p);
     return p;
   });
