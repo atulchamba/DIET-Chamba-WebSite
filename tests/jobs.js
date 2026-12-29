@@ -2847,13 +2847,15 @@ job('Clusters: whom the groups stand for, and who may use them', 'owner', [], as
   must(g.schools.length === 2, 'A CGPS puts other schools in its group.');
   is(g.line, 'SCHOOL:' + code(310) + ' SCHOOL:' + code(311));
 });
-/** PM SHRI: GSSS Tissa, GPS 310, GPS 501 of Salooni. CBSE: GSSS Tissa. KGBV: GMS 401. */
+/** PM SHRI: GSSS Tissa, GPS 310, GPS 501 of Salooni. CBSE: GSSS Tissa. A KGBV is attached to GMS 401. */
 const marked = () => {
   clusters();
   const sh = W.run('db_').getSheetByName('Staff'), rows = sh.getDataRange().getValues(), at = rows[0].indexOf('School Marks') + 1;
   must(at, 'Staff has no column for the marks of a school.');
   const put = (u, text) => { const n = rows.findIndex(r => String(r[10]) === u && !/^(JBT|TGT|PGT|Lecturer)/i.test(r[7])); sh.getRange(n + 1, at).setValue(text); };
-  put('02010100101', 'PM SHRI | CBSE'); put(code(310), 'PM SHRI'); put(code(501), 'PM SHRI'); put(code(401), 'KGBV');
+  put('02010100101', 'PM SHRI | CBSE'); put(code(310), 'PM SHRI'); put(code(501), 'PM SHRI');
+  const c = rows[0].indexOf('Reports To (UDISE)');
+  W.run('appendTextRow_', [sh, Object.assign(Array(rows[0].length).fill(''), { 0: 's701@example.com', 3: 'Head 701', 4: 'KGBV', 6: 'Tissa', 7: 'Warden', 8: '9833310701', 9: 'KGBV Place 401', 10: '92010200401', [c]: code(401) })]);
   W.run('refreshAccessListNow');
 };
 job('PM SHRI, CBSE and KGBV schools: who gets a letter, and once only', 'owner', [], async () => {
@@ -2861,7 +2863,7 @@ job('PM SHRI, CBSE and KGBV schools: who gets a letter, and once only', 'owner',
   const read = (...t) => W.run('officesIn_', [t]).keys.join(' '), is = (t, want) => must(read(t) === want, '“' + t + '” goes to: ' + (read(t) || 'nobody'));
   is('All Heads of PM SHRI Schools, District Chamba', 'PMSHRI:*');
   is('All Heads of CBSE Schools, Education Block Tissa', 'CBSE:Tissa');
-  is('All Heads of Schools with KGBV, District Chamba for n/a please', 'KGBV:*');
+  is('All Wardens of KGBV, District Chamba for n/a please', 'KGBV:*');
   is('All Heads of PM SHRI Schools, District Chamba (except GPS Village 310)', 'PMSHRI:* -SCHOOL:' + code(310));
   is('All Heads of PM SHRI Schools, Education Block Nowhere', '');
   // Taken out of one group, but in another one: it stays in.
@@ -2870,13 +2872,15 @@ job('PM SHRI, CBSE and KGBV schools: who gets a letter, and once only', 'owner',
   const id = letterFor('Letter for the PM SHRI schools 81', { to: 'All Heads of PM SHRI Schools, District Chamba\nAll Heads of CBSE Schools, District Chamba', copyTo: 'All Heads of GSSS, District Chamba' });
   signs(id, '8181');
   ['head', 's310', 's501', 's502'].forEach(w => must(has(w, id), w + ' does not get the letter.'));
-  ['s311', 's401', 'bpo'].forEach(w => must(!has(w, id), w + ' gets the letter.'));
+  is(W.as('bpo@example.com', 'getSchoolGroups', []).schools.find(s => s.kind === 'KGBV').line, 'SCHOOL:92010200401');
+  must(read('All Heads of Schools, District Chamba') === 'GSSS:* GHS:* GMS:* CGPS:* GPS:*' && read('The Wardens of all KGBV') === 'KGBV:*', 'KGBV and all schools are mixed.');
+  ['s311', 's401', 's701', 'bpo'].forEach(w => must(!has(w, id), w + ' gets the letter.'));
   must(W.as('head@example.com', 'getMembersPageData', []).documents.filter(d => String(d.id).split('@')[0] === id).length === 1 &&
     books('head', 'SCHOOL:02010100101').diary.filter(x => x.docId === id).length === 1, 'The Principal has the letter twice.');
   const two = letterFor('Letter for the block 82', { to: 'The Block Project Officer, Samagra Shiksha, Tissa, District Chamba', copyTo: '' });
   signs(two, '8282');
   const go = t => W.as('bpo@example.com', 'forwardLetter', [{ documentId: two, to: [t] }]).message;
-  must(/all schools with a KGBV of Tissa block/.test(go('All Heads of Schools with KGBV, Education Block Tissa')) && has('s401', two) && !has('s310', two), 'The KGBV school does not get it.');
+  must(/all KGBV of Tissa block/.test(go('All Wardens of KGBV, Education Block Tissa')) && has('s701', two) && !has('s401', two), 'The Warden does not get it, or the school does.');
   must(no('bpo', 'forwardLetter', { documentId: two, to: ['All Heads of PM SHRI Schools, District Chamba'] }), 'A BPO writes to the whole district.');
 });
 job('The DPO writes to the schools of the district', 'dpo', ['getSchoolGroups'], async p => {
@@ -2889,7 +2893,7 @@ job('The DPO writes to the schools of the district', 'dpo', ['getSchoolGroups'],
   await press(p, 'Choose from the list', WIN);
   const row = t => p.locator(PICK + ' .sg-row:visible', { hasText: t });
   await row('All PM SHRI schools').getByText('3 schools').waitFor();
-  for (const k of ['All schools', 'All GSSS', 'All GHS', 'All GMS', 'All CGPS', 'All GPS', 'All CBSE schools', 'Schools with a KGBV']) must(await row(k).count() === 1, k + ' is not there once.');
+  for (const k of ['All schools', 'All GSSS', 'All GHS', 'All GMS', 'All CGPS', 'All GPS', 'All CBSE schools', 'All KGBV']) must(await row(k).count() === 1, k + ' is not there once.');
   await row('All GPS').locator('.lt-tick').check();
   await row('All PM SHRI schools').locator('.lt-tick').check();
   await shot(p, null, 'dpo-groups-phone');

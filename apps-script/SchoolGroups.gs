@@ -16,9 +16,10 @@
  * A block has clusters (user, 29 Dec 2026): a GSSS is the cluster school of its GHS, GMS, CGPS and GPS, and a CGPS
  * has GPS under it. Staff has the school directly above in "Reports To"; the cluster is found by going up.
  *
- * Some schools are PM SHRI or CBSE schools too, or have a KGBV attached (user, 29 Dec 2026): marks on a school that
- * keeps its own type. A school that is in two groups gets the letter once.
- *   All Heads of PM SHRI Schools, District Chamba        All Heads of Schools with KGBV, Education Block Tissa
+ * Some schools are PM SHRI or CBSE schools too (user, 29 Dec 2026): marks on a school that keeps its own type. A
+ * school that is in two groups gets the letter once. A KGBV is attached to a school, but its Warden gets letters
+ * separately; it is not one of "all schools" or of a cluster.
+ *   All Heads of PM SHRI Schools, District Chamba        All Wardens of KGBV, Education Block Tissa
  *
  * Who has them: everybody who writes for a BPO or BEEO office, for its own block only; the head of a GSSS or CGPS,
  * for the schools under it; and DIET's heads, Publishers and Administrators, for any block or all.
@@ -33,8 +34,9 @@ const SCHOOL_GROUPS = {
   MAX: 40,             // groups of one office
   MAX_SCHOOLS: 1000,   // in one group
   STANDARD: /^All Heads of (Schools|GMS \/ CGPS \/ GPS|GSSS|GHS|GMS|CGPS|GPS)(?: (in the Cluster|under) ([^,]+))?, (?:Education Block (.+)|District Chamba)$/i,
-  MARK_LINE: /^All Heads of (PM SHRI Schools|CBSE Schools|Schools with KGBV), (?:Education Block (.+)|District Chamba)$/i,
-  MARKS: { PMSHRI: ['PM SHRI Schools', 'PM SHRI schools'], CBSE: ['CBSE Schools', 'CBSE schools'], KGBV: ['Schools with KGBV', 'schools with a KGBV'] },   // as printed in the line, and in messages
+  MARK_LINE: /^All (Heads of PM SHRI Schools|Heads of CBSE Schools|Wardens of KGBV), (?:Education Block (.+)|District Chamba)$/i,
+  MARKS: { PMSHRI: 'PM SHRI schools', CBSE: 'CBSE schools' },   // in messages
+  TYPES: ['GSSS', 'GHS', 'GMS', 'CGPS', 'GPS'],   // "all schools"
   BELOW: { GSSS: ['GHS', 'GMS', 'CGPS', 'GPS'], CGPS: ['GPS'] },   // who can come under a school
   OWN: /\bSchools in the Group\b/i,
   EXCEPT: /\s*\(except ([^()]*)\)$/i
@@ -106,7 +108,7 @@ function chainAbove_(udise, up) {
 
 /** One school as a recipient; with its code where officesOfLine_ (Received.gs) would find another one by the name too. all: of schoolsInStaff_. */
 function oneSchoolLine_(s, all) {
-  const post = { GSSS: 'Principal', GHS: 'Head Master', GMS: 'Incharge', CGPS: 'Centre Head Teacher', GPS: 'Head Teacher' }[s.kind];
+  const post = { GSSS: 'Principal', GHS: 'Head Master', GMS: 'Incharge', CGPS: 'Centre Head Teacher', GPS: 'Head Teacher', KGBV: 'Warden' }[s.kind];
   const name = ' ' + plainName_(s.name);
   const sure = all.some(function(x) { return x.udise === s.udise && x.name === name.slice(1); }) &&
     !all.some(function(x) { return x.udise !== s.udise && x.name && name.endsWith(' ' + x.name); });
@@ -290,11 +292,11 @@ function groupKeys_(line) {
   if (mark) {
     block = mark[2] ? blockName_(mark[2]) : '';
     if (mark[2] && !block) return [];
-    keys = Object.keys(SCHOOL_GROUPS.MARKS).filter(function(k) { return SCHOOL_GROUPS.MARKS[k][0].toLowerCase() === mark[1].toLowerCase(); }).map(function(k) { return k + ':' + (block || '*'); });
+    keys = [(/kgbv/i.test(mark[1]) ? 'KGBV' : /cbse/i.test(mark[1]) ? 'CBSE' : 'PMSHRI') + ':' + (block || '*')];
   } else if (std) {
     block = std[4] ? blockName_(std[4]) : '';
     if (std[4] && !block) return [];
-    let of = block || '*', kinds = DIRECTORY_SCHOOL_GROUPS;
+    let of = block || '*', kinds = SCHOOL_GROUPS.TYPES;
     if (std[3]) {   // under one GSSS or CGPS
       const tops = groupSchools_(block).filter(function(s) { return block && SCHOOL_GROUPS.BELOW[s.kind] && plainName_(s.ref) === plainName_(std[3]); });
       if (tops.length !== 1) return [];

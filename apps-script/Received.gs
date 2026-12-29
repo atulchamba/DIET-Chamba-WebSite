@@ -15,7 +15,7 @@
  * Received" keeps it, one row for each letter, as office keys (Offices.gs) or a whole group:
  *   BPO:Tissa   BEEO:Tissa   DEO:Tissa   SCHOOL:<udise>   GSSS:Tissa (all of the block)   GSSS:* (all)
  *   GPS:<udise>       every GPS under this GSSS or CGPS
- *   PMSHRI:Tissa   CBSE:*   KGBV:*   the schools with this mark
+ *   PMSHRI:Tissa   CBSE:*   the schools with this mark
  *   -SCHOOL:<udise>   not this one of the groups beside it (SchoolGroups.gs)
  * A letter that somebody forwards gets one more row, with the office that forwarded it.
  * So somebody who is entered in Staff later finds the letters that came to their office before.
@@ -35,9 +35,10 @@ const RECEIVED = {
     { key: 'GHS', words: /\bGHS\b|Government High School/i },
     { key: 'GMS', words: /\bGMS\b|Government Middle School/i },
     { key: 'CGPS', words: /\bCGPS\b|(?:Centre|Center) Primary School/i },
-    { key: 'GPS', words: /\bGPS\b|Government Primary School/i }
+    { key: 'GPS', words: /\bGPS\b|Government Primary School/i },
+    { key: 'KGBV', words: /\bKGBV\b|Kasturba Gandhi Balika Vidyalaya/i }
   ],
-  MANY: /\b(principals|head\s?masters|head\s?mistresses|head\s?teachers|heads|schools)\b/i
+  MANY: /\b(principals|head\s?masters|head\s?mistresses|head\s?teachers|heads|schools|wardens)\b/i
 };
 
 /* ---------------- whom a letter is for ---------------- */
@@ -74,7 +75,7 @@ function officesOfLine_(line, schools) {
 
   if (RECEIVED.MANY.test(text) && (all || named.length)) {
     const kinds = RECEIVED.SCHOOLS.filter(function(s) { return s.words.test(text); });
-    (kinds.length ? kinds : /\bschools\b/i.test(text) ? RECEIVED.SCHOOLS : []).forEach(function(s) {
+    (kinds.length ? kinds : /\bschools\b/i.test(text) ? RECEIVED.SCHOOLS.filter(function(s) { return s.key !== 'KGBV'; }) : []).forEach(function(s) {
       (named.length ? named : ['*']).forEach(function(b) { keys.push(s.key + ':' + b); });
     });
     return keys;
@@ -175,7 +176,7 @@ function officeKeysText_(keys) {
     if (kind === '-SCHOOL') return out.concat('except ' + by[kind].map(function(u) { return officeName_('SCHOOL:' + u); }).join(' and '));
     if (kind === 'SCHOOL' && by[kind].length > 8) return out.concat(by[kind].length + ' schools');
     if (kind === 'SCHOOL') return out.concat(by[kind].map(function(u) { return officeName_('SCHOOL:' + u); }));
-    const mark = SCHOOL_GROUPS.MARKS[kind], said = mark ? mark[1] : kind;
+    const mark = SCHOOL_GROUPS.MARKS[kind], said = mark || kind;
     if (mark || DIRECTORY_SCHOOL_GROUPS.indexOf(kind) !== -1) {
       return out.concat(by[kind].indexOf('*') !== -1 ? 'all ' + said : 'all ' + said + ' of ' + by[kind].join(', ') + (by[kind].length === 1 ? ' block' : ' blocks'));
     }

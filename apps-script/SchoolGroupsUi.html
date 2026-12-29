@@ -39,15 +39,15 @@ window.SchoolGroups = (function() {
 
   /* ---- the groups as recipients ---- */
   // The words of name are read back by the server (groupKeys_, SchoolGroups.gs): change them in both.
-  const lineOf = (kind, block) => 'All Heads of ' + (MARKS[kind] ? MARKS[kind][0] : kind) + ', ' + (block ? 'Education Block ' + block : 'District Chamba');
+  const lineOf = (kind, block) => (kind === 'KGBV' ? 'All Wardens of ' : 'All Heads of ') + (MARKS[kind] ? MARKS[kind][0] : kind) + ', ' + (block ? 'Education Block ' + block : 'District Chamba');
   // Under one GSSS or CGPS s. inside: with the GSSS itself ("in the Cluster").
   const underOf = (kind, s, block, inside) => 'All Heads of ' + kind + (inside ? ' in the Cluster ' : ' under ') + s.ref + ', Education Block ' + block;
   const oneCgps = s => ({ name: underOf('GPS', s, s.block), label: 'GPS under ' + s.name, short: 'GPS under ' + s.name, group: 'schools', kind: 'GPS', place: s.block, top: s.udise, sub: 'cgps' });
-  const MARKS = { PMSHRI: ['PM SHRI Schools', 'All PM SHRI schools'], CBSE: ['CBSE Schools', 'All CBSE schools'], KGBV: ['Schools with KGBV', 'Schools with a KGBV'] };   // printed, and in the list
+  const MARKS = { PMSHRI: ['PM SHRI Schools', 'All PM SHRI schools'], CBSE: ['CBSE Schools', 'All CBSE schools'] };   // printed, and in the list
   const LOWER = 'GMS / CGPS / GPS';   // whom a BEEO writes to
   const said = k => MARKS[k] ? MARKS[k][1] : k === 'Schools' ? 'All schools' : 'All ' + k.replace(' / ', ', ').replace(' / ', ' and ');
   const beeo = () => /^BEEO:/.test(mine.office);
-  const has = (k, s) => k === 'Schools' || s.marks.includes(k) || k.split(' / ').includes(s.kind);
+  const has = (k, s) => (k === 'Schools' && s.kind !== 'KGBV') || s.marks.includes(k) || k.split(' / ').includes(s.kind);
   function items(blocks) {
     if (!mine) return [];
     const own = mine.own.map(g => ({ name: g.line, label: g.name, short: 'Group ' + g.name, group: 'schools', own: g, place: '' }));
@@ -59,7 +59,7 @@ window.SchoolGroups = (function() {
         return { name: underOf(k, mine.top, mine.block), label: label, short: k === 'Schools' || mine.top.kind === 'CGPS' ? label : label + ' under ' + mine.top.name, group: 'schools', kind: k, place: mine.block, top: mine.top.udise };
       }), centres, ones, (full ? full.offices : []).filter(s => s.line).map(s => ({ name: s.line, label: s.name, group: 'above', key: s.key })));
     }
-    const kinds = beeo() ? [LOWER, 'GMS', 'CGPS', 'GPS'] : KINDS.concat(Object.keys(MARKS));
+    const kinds = beeo() ? [LOWER, 'GMS', 'CGPS', 'GPS'] : KINDS.concat(Object.keys(MARKS), 'KGBV');
     const places = mine.block ? [mine.block] : [''].concat(blocks || []);
     return own.concat(...places.map(b => kinds.map(k => ({ name: lineOf(k, b), label: said(k), group: 'schools', kind: k, place: b,
         short: said(k) + (b ? ' of ' + b + ' block' : ' of the district') }))),
@@ -76,7 +76,7 @@ window.SchoolGroups = (function() {
   const clusterOf = s => { const u = [s.udise].concat(above(s)).find(x => (byCode.get(x) || {}).kind === 'GSSS'); return u ? byCode.get(u) : null; };
   const members = k => !full ? [] : full.schools.filter(s => k.one ? s.udise === k.one : k.own ? k.own.schools.includes(s.udise) : has(k.kind, s) && (!k.place || s.block === k.place) &&
     (!k.top || (k.inside && s.udise === k.top) || above(s).includes(k.top)));
-  const noCluster = () => !full || !mine.block || mine.top || beeo() ? 0 : full.schools.filter(s => !clusterOf(s)).length;
+  const noCluster = () => !full || !mine.block || mine.top || beeo() ? 0 : full.schools.filter(s => s.kind !== 'KGBV' && !clusterOf(s)).length;
   // How a school is named after "except": with its code when another one there has the same name.
   const named = (s, all) => all.filter(x => x.name.toLowerCase() === s.name.toLowerCase()).length > 1 ? s.name + ' ' + s.udise : s.name;
   const exceptOf = (out, k) => {
@@ -103,7 +103,7 @@ window.SchoolGroups = (function() {
     d.className = 'lt-pick sg-list';
     d.setAttribute('aria-label', o.title);
     const blocks = [...new Set(o.schools.map(s => s.block).filter(Boolean))].sort();
-    const kinds = KINDS.slice(1).filter(k => o.schools.some(s => s.kind === k));
+    const kinds = KINDS.slice(1).concat('KGBV').filter(k => o.schools.some(s => s.kind === k));
     d.innerHTML = `<div class="lt-pickhead"><h3>${esc(o.title)}</h3><button type="button" class="lt-pickx" aria-label="Close without saving">✕</button></div>
       ${o.name === undefined ? '' : `<input class="sg-name" maxlength="60" aria-label="Name of the group" placeholder="Name of the group, e.g. Cluster schools" value="${esc(o.name)}">`}
       <input type="search" class="lt-picksearch" aria-label="Search schools" placeholder="Search a school or head…">
