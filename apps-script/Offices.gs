@@ -89,7 +89,7 @@ function officePeople_() {
     const office = officeKeyOf_(p);
     if (!office || !isValidEmail_(p.email)) return;
     const pinned = String((map[p.email] || {}).headOf || '');
-    const person = { email: p.email, name: p.name || p.email, designation: p.designation, school: p.school,
+    const person = { email: p.email, name: p.name || p.email, designation: p.designation, school: p.school, group: p.group,
       role: p.role, source: p.source, office: office, head: !p.role && !!pinned && pinned === office };
     out.byEmail[p.email] = person;
     (out.byOffice[office] = out.byOffice[office] || []).push(person);

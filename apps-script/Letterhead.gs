@@ -26,7 +26,7 @@ function outsideOffices_(email) {
 /** The head of this office, one of getPeople_ or officeStaff_, or undefined. */
 function outsideHead_(office) {
   const staff = officeStaff_(office);
-  const group = { BPO: 'BPOs', BEEO: 'BEEOs' }[office.split(':')[0]] || (getPeople_().find(function(p) { return officeKeyOf_(p) === office; }) || {}).group;
+  const group = { BPO: 'BPOs', BEEO: 'BEEOs' }[office.split(':')[0]] || (staff[0] || {}).group;
   return (group === 'BPOs' && chargeHolder_(office)) || staff.find(function(p) { return p.head; }) ||
     staff.find(function(p) { return isHeadDesignation_(group, p.designation); });
 }
