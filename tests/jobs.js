@@ -2961,23 +2961,26 @@ const person = email => W.run('getPeople_').find(x => x.email === email);
 job('Upload from Excel: a template downloaded, filled in and uploaded', 'owner', ['uploadPeopleSheet'], async p => {
   await menu(p, 'Upload from Excel');
   const t = await filledTemplate(p, 'schools', [
-    ['GPS', 'GPS One', 'Tissa', '02010100201', 'First Head', 'Head Teacher', '9876500001', 'one@example.com', ''],
-    ['GSSS', 'GSSS Two', 'Chamba', '02010100202', 'Second Head', 'Principal', '9876500002', 'two@example.com', 'Yes'],
-    ['GMS', 'GMS Three', 'Tissa', '0201', 'Third Head', 'Head Teacher', '9876500003', 'three@example.com', '']
+    ['GPS', 'GPS One', 'Tissa', '02010100201', '02010100204', 'First Head', 'Head Teacher', '9876500001', 'one@example.com', ''],
+    ['GSSS', 'GSSS Two', 'Chamba', '02010100202', '', 'Second Head', '', '9876500002', 'two@example.com', 'Yes'],
+    ['GMS', 'GMS Three', 'Tissa', '0201', '', 'Third Head', '', '9876500003', 'three@example.com', ''],
+    ['CGPS', 'CGPS Four', 'Tissa', '02010100204', '02010100101', 'Fourth Head', '', '9876500008', 'four@example.com', '']
   ]);
   must(t.sheets.join() === 'Schools,How to fill,Lists', 'Sheets of the template: ' + t.sheets);
-  must(t.headings.join() === 'School Type,School Name,Block,UDISE Code,Name of Head,Designation,WhatsApp Number,Email,Also BPO of the Block', 'Headings: ' + t.headings);
+  must(t.headings.join() === 'School Type,School Name,Block,UDISE Code,Reports To (UDISE),Name of Head,Designation,WhatsApp Number,Email,Also BPO of the Block', 'Headings: ' + t.headings);
   const before = W.rows('Staff').length;
   await p.setInputFiles('#xlFile-schools', t.file);
-  await xlSays(p, 'schools', '2 new, 1 with a mistake');
+  await xlSays(p, 'schools', '3 new, 1 with a mistake');
   must(W.rows('Staff').length === before, 'Saved before Save was pressed.');
   must(/Row 4: .*not an 11-digit UDISE/.test(await p.textContent('#xlErrors-schools')), 'The mistake is not shown: ' + (await p.textContent('#xlErrors-schools')));
-  await press(p, 'Save 2 people');
-  await xlSays(p, 'schools', '2 added, 1 left out');
-  must(W.rows('Staff').length === before + 2, 'Rows in Staff: ' + W.rows('Staff').length);
+  await press(p, 'Save 3 people');
+  await xlSays(p, 'schools', '3 added, 1 left out');
+  must(W.rows('Staff').length === before + 3, 'Rows in Staff: ' + W.rows('Staff').length);
   const one = person('one@example.com');
   must(one.udise === '02010100201' && one.group === 'GPS' && one.block === 'Tissa' && one.school === 'GPS One' && one.mobile === '9876500001', 'Saved as ' + JSON.stringify(one));
   must(W.run('getAccess_', ['one@example.com']).groups.join() === 'GPS', 'The head cannot sign in.');
+  must(one.parent === '02010100204' && person('four@example.com').parent === '02010100101' && person('four@example.com').designation === 'Centre Head Teacher' && person('four@example.com').group === 'CGPS',
+    'The cluster: ' + JSON.stringify([one, person('four@example.com')]));
   must(W.run('chargeHolder_', ['BPO:Chamba']).email === 'two@example.com', 'The Principal is not the BPO.');
   must(W.run('officeKeyOf_', [one]) === 'SCHOOL:02010100201', 'The head has no school.');
   // The other two templates, uploaded in the same way.
@@ -3019,6 +3022,11 @@ job('Upload from Excel: mistakes are found, nothing is overwritten by surprise',
   wrong('schools', school({ email: 'bpo@example.com' }), /already in the group BPOs/);
   wrong('schools', school({ type: 'GSSS', udise: '02010100101' }), /already has School Head/);
   wrong('schools', school({ bpo: 'Yes' }), /already has Block Programme/);
+  wrong('schools', school({ parent: '0201' }), /not an 11-digit/);
+  wrong('schools', school({ parent: '02019999999' }), /no school with the code/);
+  wrong('schools', school({ parent: '02010100102' }), /reports to a CGPS or GSSS, but .* is a GPS/);
+  wrong('schools', school({ block: 'Salooni', parent: '02010100101' }), /is in Tissa block/);
+  wrong('schools', school({ type: 'GSSS', designation: '', parent: '02010100101' }), /cluster school itself/);
   wrong('offices', { office: 'BEEO', block: 'Tissa', name: 'N', designation: 'BEEO', mobile: '9876511113', email: 'n@example.com' }, /already has Block Elementary/);
   wrong('staff', staff({ office: 'School', udise: '02019999999' }), /Upload the schools first/);
   wrong('staff', staff({ office: 'School', udise: '02010100101', designation: 'Principal' }), /template for schools/);
@@ -3036,6 +3044,14 @@ job('Upload from Excel: mistakes are found, nothing is overwritten by surprise',
   // The same sheet again changes nothing; a new number changes only that.
   must(up('schools', [school()], true).same === 1, 'The same sheet is not seen as the same.');
   must(up('schools', [school({ mobile: '9876511119' })], true).changed === 1 && person('x@example.com').mobile === '9876511119', 'The new number is not saved.');
+  // The school above stays when its cell is empty, and an officiating head stays one.
+  up('schools', [school({ parent: '02010100101', designation: 'Officiating Head Teacher' })], true);
+  const again = up('schools', [school({ designation: '' })], true);
+  must(person('x@example.com').parent === '02010100101' && person('x@example.com').designation === 'Officiating Head Teacher' && !again.notes.length, 'An empty cell took something away: ' + JSON.stringify(person('x@example.com')));
+  // The head of each type of school, as the user lists them.
+  [['GSSS', 'Principal'], ['GHS', 'Head master'], ['GMS', 'INCHARGE'], ['CGPS', 'CHT'], ['CGPS', 'Centre Head Teacher'], ['GPS', 'Head Teacher'], ['GMS', 'In-charge, GMS Tissa']].forEach(([g, d]) =>
+    must(W.run('isHeadDesignation_', [g, d]), d + ' is not the head of a ' + g));
+  ['Incharge MDM', 'Vice Principal', 'Incharge Library'].forEach(d => must(!W.run('isHeadDesignation_', ['GMS', d]), d + ' counts as a head.'));
   // A teacher keeps interventions, a DIET lecturer keeps role and details that the sheet does not ask for.
   up('staff', [staff({ office: 'School', udise: '02010100301', interventions: 'FLN' })], true);
   up('staff', [staff({ office: 'School', udise: '02010100301', designation: 'JBT' })], true);
@@ -3047,12 +3063,18 @@ job('Upload from Excel: mistakes are found, nothing is overwritten by surprise',
   const b = up('offices', [{ office: 'BPO', block: 'Mehla', name: 'X Head', designation: 'BPO', mobile: '9876511111', email: 'pm@example.com' }], true);
   must(b.changed === 1 && W.run('chargeHolder_', ['BPO:Mehla']).email === 'pm@example.com' && person('pm@example.com').designation === 'Principal', 'The second charge: ' + JSON.stringify(b));
 });
+job('A new group of users gets its list by itself', 'owner', [], async () => {
+  delete W.props.GROUP_INDEX_CGPS;
+  W.run('visibilityTick_');
+  must(W.props.GROUP_INDEX_CGPS && W.run('groupIndexFile_', ['CGPS']), 'CGPS has no list.');
+});
 job('Upload from Excel: 1,700 schools at once, then Google Drive in the background', 'owner', [], async () => {
   const blocks = W.run('getBlocks_');
-  const rows = Array.from({ length: 1700 }, (x, i) => ({ sheetRow: i + 2, type: ['GPS', 'GPS', 'GMS', 'GHS', 'GSSS'][i % 5], school: 'School ' + i, block: blocks[i % 15],
-    udise: String(2020000000 + i), name: 'Head ' + i, designation: ['Head Teacher', 'Head Teacher', 'Head Teacher', 'Headmaster', 'Principal'][i % 5], mobile: String(9700000000 + i), email: 'school' + i + '@example.com' }));
+  const rows = Array.from({ length: 1700 }, (x, i) => ({ sheetRow: i + 2, type: ['GPS', 'CGPS', 'GMS', 'GHS', 'GSSS'][i % 5], school: 'School ' + i, block: blocks[Math.floor(i / 5) % 15],
+    udise: String(2020000000 + i), parent: i % 5 === 4 ? '' : String(2020000000 + (i % 5 ? i - (i % 5) + 4 : i + 1)), name: 'Head ' + i, designation: '', mobile: String(9700000000 + i), email: 'school' + i + '@example.com' }));
   const r = W.as('owner@example.com', 'uploadPeopleSheet', ['schools', rows, true]);
   must(r.added === 1700 && !r.errors.length, 'Saved: ' + JSON.stringify(r).slice(0, 300));
+  must(!r.notes.length && person('school0@example.com').parent === '02020000001' && person('school1@example.com').parent === '02020000004', 'The clusters are wrong.');
   const waiting = () => W.rows('Staff').filter(x => /^Waiting/.test(x['Drive Access'])).length;
   must(waiting() === 1700, 'Waiting for Drive: ' + waiting());
   const at = Date.now();

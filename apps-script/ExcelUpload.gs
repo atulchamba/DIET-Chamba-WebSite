@@ -2,7 +2,8 @@
  * DIET Chamba WebSite - the Administrator adds many people from an Excel sheet (user, 29 Dec 2026)
  *
  * Admin > "Upload from Excel" gives a blank template for each kind of data and takes it back filled in:
- *   schools : a school and its head, one row for each school (group GSSS, GHS, GMS or GPS)
+ *   schools : a school and its head, one row for each school (group GSSS, GHS, GMS, CGPS or GPS)
+ *             and the school it reports to (clusters: user, 29 Dec 2026; People.gs, "Reports To")
  *   offices : the BPO and the BEEO of each block
  *   staff   : everyone else at DIET, in a school or in a block office, with their interventions
  * Everything is saved in the Staff sheet, the one place for a person's details (user, 20 Dec 2026).
@@ -10,7 +11,7 @@
  * The page first sends the rows with save = false: nothing is changed, and the answer says what is new,
  * what changes and which rows have a mistake. With save = true the good rows are saved and the others left out.
  * A person is found by email: someone already in the list is changed, never added twice. An empty
- * "Interventions" or "Also BPO" cell leaves what is there.
+ * "Interventions", "Reports To" or "Also BPO" cell leaves what is there.
  *
  * People can sign in as soon as they are saved. Google Drive's own sharing is slow, one person at a
  * time, so the Staff sheet's column O "Drive Access" says "Waiting" and shareNewPeople_ does it in the
@@ -18,6 +19,10 @@
  */
 
 const EXCEL_UPLOAD = {
+  // The head of each type of school (user, 29 Dec 2026): written when the designation is left empty.
+  HEADS: { GSSS: 'Principal', GHS: 'Headmaster', GMS: 'Incharge', CGPS: 'Centre Head Teacher', GPS: 'Head Teacher' },
+  // The type of school that each type may report to; a GSSS is the cluster school.
+  ABOVE: { GSSS: [], GHS: ['GSSS'], GMS: ['GSSS'], CGPS: ['GSSS'], GPS: ['CGPS', 'GSSS'] },
   MAX: 2500,          // rows in one sheet: Chamba has about 1,700 schools
   SHOW: 200,          // mistakes and notes shown on the page
   WAITING: 'Waiting',
@@ -87,6 +92,11 @@ function planExcel_(kind, rows) {
     }
     if (secondCharge_(p)) ctx.holder[p.charge] = p.email;
   });
+  // A school may report to one that is further down in the same sheet.
+  if (kind === 'schools') rows.forEach(function(r) {
+    const udise = r && udiseKey_(String(r.udise || '').replace(/\.0+$/, ''));
+    if (udise) ctx.schools['SCHOOL:' + udise] = { group: String(r.type || '').trim().toUpperCase(), block: String(r.block || '').trim(), school: clean_(r.school, 200) };
+  });
   const check = { schools: excelSchool_, offices: excelOffice_, staff: excelStaff_ }[kind];
   rows.forEach(function(r, i) {
     r = r && typeof r === 'object' ? r : {};
@@ -109,6 +119,8 @@ function planExcel_(kind, rows) {
       plan.errors.push({ row: rowNo, message: String(e && e.message ? e.message : e) });
     }
   });
+  const alone = plan.people.filter(function(p) { return p.reports && !p.parent && !(p.old && p.old.parent && udiseKey_(p.old.udise) === p.udise); }).length;
+  if (alone) plan.notes.push(alone + (alone === 1 ? ' school has' : ' schools have') + ' no "Reports To (UDISE)" code, so the website cannot put ' + (alone === 1 ? 'it' : 'them') + ' in a cluster yet.');
   return plan;
 }
 
@@ -155,16 +167,21 @@ function excelSchool_(r, ctx) {
   const type = String(r.type || '').trim().toUpperCase();
   const group = DIRECTORY_SCHOOL_GROUPS.find(function(g) { return g === type; });
   if (!group) throw new Error('School Type must be ' + DIRECTORY_SCHOOL_GROUPS.join(', ') + '.');
-  const p = excelPerson_(r);
+  // An empty designation: the one that the head of this school already has, else the usual one.
+  const there = ctx.map[normaliseEmail_(r.email)];
+  const p = excelPerson_(Object.assign({}, r, { designation: String(r.designation || '').trim() ||
+    (there && there.group === group && isHeadDesignation_(group, there.designation) ? there.designation : EXCEL_UPLOAD.HEADS[group]) }));
   p.group = group;
   p.school = clean_(r.school, 200);
   if (!p.school) throw new Error('The school name is missing.');
   p.block = normaliseBlock_(r.block, false);
   p.udise = excelUdise_(r.udise);
   if (!isHeadDesignation_(group, p.designation)) {
-    throw new Error('"' + p.designation + '" is not the designation of a school head. Write for example Principal, Officiating Principal, Headmaster or In-charge Head Teacher.');
+    throw new Error('"' + p.designation + '" is not the designation of a school head. Write ' + EXCEL_UPLOAD.HEADS[group] + ' or Officiating ' + EXCEL_UPLOAD.HEADS[group] + ', or leave it empty.');
   }
   excelMayJoin_(p, ctx);
+  p.reports = group !== 'GSSS';
+  if (String(r.parent || '').trim()) p.parent = excelParent_(p, r.parent, ctx);
   p.headOf = 'SCHOOL:' + p.udise;
   excelOneHead_(p, p.headOf, ctx);
   const also = String(r.bpo || '').trim().toLowerCase();
@@ -174,6 +191,20 @@ function excelSchool_(r, ctx) {
     p.charge = 'BPO:' + p.block;
   } else if (also) p.charge = '';
   return p;
+}
+
+/** The UDISE code of the school directly above, checked. */
+function excelParent_(p, code, ctx) {
+  const above = EXCEL_UPLOAD.ABOVE[p.group];
+  if (!above.length) throw new Error('A GSSS is the cluster school itself. Leave "Reports To (UDISE)" empty.');
+  const text = String(code).replace(/\s/g, '').replace(/\.0+$/, '');
+  const udise = /^\d+$/.test(text) ? udiseKey_(text) : '';
+  if (!udise) throw new Error('"Reports To (UDISE)": "' + clean_(text, 40) + '" is not an 11-digit UDISE code.');
+  const s = ctx.schools['SCHOOL:' + udise];
+  if (!s) throw new Error('"Reports To (UDISE)": no school with the code ' + udise + ' is in this sheet or in the list.');
+  if (above.indexOf(s.group) === -1) throw new Error('A ' + p.group + ' reports to a ' + above.join(' or ') + ', but ' + udise + ' (' + (s.school || 'no name') + ') is a ' + s.group + '.');
+  if (blockName_(s.block) !== p.block) throw new Error('"Reports To (UDISE)": ' + (s.school || udise) + ' is in ' + s.block + ' block, not in ' + p.block + '.');
+  return udise;
 }
 
 function excelOffice_(r, ctx) {
@@ -256,7 +287,7 @@ function excelDiffers_(p) {
   const m = p.old;
   return excelRetry_(m) || ['name', 'designation', 'mobile', 'school', 'block', 'group'].some(function(k) { return !excelKeeps_(p, k) && String(m[k] || '') !== p[k]; }) ||
     (!excelKeeps_(p, 'udise') && udiseKey_(m.udise) !== p.udise) ||
-    (p.charge !== undefined && m.charge !== p.charge) ||
+    (p.charge !== undefined && m.charge !== p.charge) || (p.parent !== undefined && m.parent !== p.parent) ||
     (p.interventions !== undefined && m.interventions.join('|') !== p.interventions.join('|'));
 }
 
@@ -276,10 +307,11 @@ function writeExcelPeople_(sh, people) {
   const cells = function(row, p) {   // row: the person's present cells, or an empty row
     const put = function(key, value) { row[PC[key] - 1] = value; };
     const other = p.old && ((p.udise && udiseKey_(p.old.udise) !== p.udise) || (!p.udise && p.block && blockName_(p.old.block) !== p.block));
-    if (other) put('interventions', '');   // looked after for the office they were in before
+    if (other) { put('interventions', ''); put('parent', ''); }   // those were of the office they were in before
     ['name', 'designation', 'mobile', 'school', 'udise', 'block', 'group'].forEach(function(k) { if (!excelKeeps_(p, k)) put(k, p[k]); });
     if (p.interventions !== undefined) put('interventions', p.interventions.join(SCHOOL_STAFF.SEP));
     if (p.charge !== undefined) put('charge', p.charge);
+    if (p.parent !== undefined) put('parent', p.parent);
     if (!p.old || (!p.old.group && !p.old.role) || excelRetry_(p.old)) put('drive', EXCEL_UPLOAD.WAITING);
     return row;
   };

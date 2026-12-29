@@ -8,20 +8,24 @@
  *   M School Interventions   (looked after for the person's own school, BPO or BEEO office only, SchoolStaff.gs)
  *   N Second Charge   (a school head who is also the Block Project Officer: BPO:<block>, Charges.gs)
  *   O Drive Access   ("Waiting" until Google Drive's sharing is done for someone from an Excel sheet, ExcelUpload.gs)
+ *   P Reports To (UDISE)   (a school's head: the school directly above, see below)
  *  - Role: Uploader, Publisher or Administrator (a "manager"), or blank.
- *  - Group: DIET (called Staff before), DEOs, BPOs, BEEOs, GSSS, GHS, GMS or GPS, or blank.
+ *  - Group: DIET (called Staff before), DEOs, BPOs, BEEOs, GSSS, GHS, GMS, CGPS or GPS, or blank.
  *  - Source: "Interventions" (a coordinator, kept in step with the Interventions sheet),
  *    "Directory" (entered by a DEO in the DEO directory), "School head" (added by the head of
  *    their school, SchoolStaff.gs), "Office head" (the same in a BPO or BEEO office) or blank (added by an administrator).
+ *  - Reports To: the schools of a block are in clusters (user, 29 Dec 2026). GHS, GMS and CGPS come under
+ *    their cluster school, a GSSS; a GPS under its CGPS (or straight under the GSSS). Only the school directly
+ *    above is kept, by its UDISE code, so the cluster of a GPS is found through its CGPS.
  * A person has a role, a group, both, or neither: a row with neither is a contact only (for
  * example a coordinator) and cannot sign in. The old Members sheet is merged into this sheet once,
  * the first time the website changes a person (or within 15 minutes), and is then renamed
  * "Members (old)". Until then everything reads the Members sheet as before.
  */
 
-const PEOPLE_HEADERS = ['Email', 'Role', 'Added At', 'Name', 'Group', 'Source', 'Block', 'Designation', 'Mobile', 'School', 'UDISE', 'Office Head Of', 'School Interventions', 'Second Charge', 'Drive Access'];
+const PEOPLE_HEADERS = ['Email', 'Role', 'Added At', 'Name', 'Group', 'Source', 'Block', 'Designation', 'Mobile', 'School', 'UDISE', 'Office Head Of', 'School Interventions', 'Second Charge', 'Drive Access', 'Reports To (UDISE)'];
 const PC = { email: 1, role: 2, added: 3, name: 4, group: 5, source: 6, block: 7,
-  designation: 8, mobile: 9, school: 10, udise: 11, head: 12, interventions: 13, charge: 14, drive: 15 };   // Staff sheet columns
+  designation: 8, mobile: 9, school: 10, udise: 11, head: 12, interventions: 13, charge: 14, drive: 15, parent: 16 };   // Staff sheet columns
 const STAFF_MERGED_PROP = 'STAFF_MERGED';
 const OLD_MEMBERS_NAME = 'Members (old)';
 
@@ -129,7 +133,8 @@ function memberMap_() {
         headOf: String(r[11] == null ? '' : r[11]).trim(),
         interventions: splitInterventions_(r[12]),
         charge: String(r[13] == null ? '' : r[13]).trim(),
-        drive: String(r[14] == null ? '' : r[14]).trim()
+        drive: String(r[14] == null ? '' : r[14]).trim(),
+        parent: udiseKey_(r[15])
       };
     });
     return out;
@@ -149,9 +154,9 @@ function memberMap_() {
 /** Writes a person's group, source and block (merged Staff sheet). */
 function setMemberCells_(sh, row, group, source, block) {
   const range = sh.getRange(row, PC.group, 1, 3);
-  // Moved to another group by an administrator, or out of it: no longer an Office Head, no school's interventions, no second charge.
+  // Moved to another group by an administrator, or out of it: no longer an Office Head, no school's interventions, no second charge, no school above.
   if (groupName_(range.getValues()[0][0]) !== String(group || '')) {
-    [PC.head, PC.interventions, PC.charge].forEach(function(col) { if (sh.getMaxColumns() >= col) sh.getRange(row, col).setValue(''); });
+    [PC.head, PC.interventions, PC.charge, PC.parent].forEach(function(col) { if (sh.getMaxColumns() >= col) sh.getRange(row, col).setValue(''); });
   }
   range.setNumberFormat('@');
   range.setValues([[group || '', source || '', block || '']]);
@@ -211,7 +216,7 @@ function getPeople_() {
       return { email: e, name: name, role: m.role, group: m.group,
         block: m.block || k.block || '', source: m.source,
         designation: m.designation || k.designation || '', mobile: m.mobile || k.mobile || '',
-        school: m.school || k.school || '', udise: m.udise || k.udise || '', interventions: m.interventions || [], charge: m.charge || '' };
+        school: m.school || k.school || '', udise: m.udise || k.udise || '', interventions: m.interventions || [], charge: m.charge || '', parent: m.parent || '' };
     })
     .sort(function(a, b) {
       const rank = function(p) { return p.role ? APP.ROLES.length - APP.ROLES.indexOf(p.role) : p.group ? 10 : 20; };
@@ -275,9 +280,9 @@ function writePersonDetails_(sh, row, d, block) {
   ensurePeopleHeaders_(sh);
   const oldMobile = String(sh.getRange(row, PC.mobile).getValue() || '').trim();
   const range = sh.getRange(row, PC.designation, 1, 4);
-  // Another school: what they looked after was for the old one.
+  // Another school: what they looked after, and the school above, were for the old one.
   const oldUdise = udiseKey_(range.getValues()[0][3]);
-  if (oldUdise && oldUdise !== udiseKey_(d.udise)) sh.getRange(row, PC.interventions).setValue('');
+  if (oldUdise && oldUdise !== udiseKey_(d.udise)) [PC.interventions, PC.parent].forEach(function(col) { sh.getRange(row, col).setValue(''); });
   range.setNumberFormat('@');
   range.setValues([[d.designation, d.mobile, d.school, d.udise]]);
   PEOPLE_CONTACTS_MEMO_ = null;
