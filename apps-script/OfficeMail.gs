@@ -255,6 +255,7 @@ function letterToEmail_(me, docId) {
   DESPATCH_BY_DOC_ = null;
   const entry = despatchByDoc_()[docId];
   if (!entry || !entry.r[DC['Issued At']]) throw new Error('Record the issue of this letter first (despatch number, date, mode).');
+  if (isOutsideLine_(entry.r)) throw new Error('Only letters of the DIET office can be emailed from its address.');   // a block office's or school's own register
   const item = issueItemFor_(me, entry);
   if (!entry.r[DC['Signed File ID']]) throw new Error('Upload the final signed letter first: that is the file that is emailed.');
   const found = documentRow_(docId);

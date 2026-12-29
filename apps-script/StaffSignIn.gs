@@ -73,7 +73,7 @@ function staffApi_() {
     draftLetterWithAi: draftLetterWithAi, makeLetterPdf: makeLetterPdf, addAddressee: addAddressee,
     addEnclosure: addEnclosure, lookupDocumentsBySerial: lookupDocumentsBySerial, createNewLetter: createNewLetter,
     recordLetterIssue: recordLetterIssue, uploadFinalLetter: uploadFinalLetter, recordNewLetter: recordNewLetter, recordOwnLetter: recordOwnLetter, getOwnLetterFile: getOwnLetterFile, recordReply: recordReply, getUnsignedLetter: getUnsignedLetter, getUnsignedCopy: getUnsignedCopy, saveLetterForLater: saveLetterForLater, addSavedFile: addSavedFile, getSavedLetter: getSavedLetter, getOfficeLetterhead: getOfficeLetterhead, saveOfficeLetterhead: saveOfficeLetterhead, removeOfficeLetterhead: removeOfficeLetterhead, getSavedFile: getSavedFile, deleteSavedLetter: deleteSavedLetter, uploadSignedLetter: uploadSignedLetter, letterDraftForStamp: letterDraftForStamp, reportReceiptProblem: reportReceiptProblem, remarkLetter: remarkLetter, reassignLetter: reassignLetter,
-    setDiaryNumber: setDiaryNumber,
+    setDiaryNumber: setDiaryNumber, enterInOfficeDiary: enterInOfficeDiary,
     letterEmailData: letterEmailData, emailLetter: emailLetter,
     connectOfficeMail: connectOfficeMail, testOfficeMail: testOfficeMail, disconnectOfficeMail: disconnectOfficeMail,
     addPerson: addPerson, removePerson: removePerson, checkAccess: checkAccess,

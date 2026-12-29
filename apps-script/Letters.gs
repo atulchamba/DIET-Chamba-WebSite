@@ -294,7 +294,7 @@ function documentsById_() {
  *            priority (one of LETTERS.PRIORITIES; default Ordinary),
  *            diaryNo (typed from the office diary, optional), receivedOn 'yyyy-mm-dd',
  *            receivedMode (DIARY.MODES), isDo (a D.O. letter) }
- * The letter is entered in the diary register once (Diary.gs).
+ * The letter is entered once in the diary register of the office that assigns it (Diary.gs, OfficeRegisters.gs).
  */
 /**
  * Set only by saveDocument for the letter it tracks at upload (never from the page):
@@ -313,7 +313,8 @@ function assignLetter(payload) {
   const doc = docs[docOfKey_(payload.documentId)];
   if (!doc) throw new Error('That document no longer exists.');
   if (!canOpenLetter_(ctx, doc)) throw new Error('You can only assign letters that you can open yourself.');
-  if (!receivedBy_(ctx.email, doc, by.office)) checkApproved_(doc.id, doc.enclosureOf);   // a signed letter that came to them is out already
+  const got = receivedBy_(ctx.email, doc, by.office);
+  if (!got) checkApproved_(doc.id, doc.enclosureOf);   // a signed letter that came to them is out already
   const due = parseDueDate_(payload.dueDate);
 
   const person = findAssignee_(by, ctx, String(payload.coordinator || '').trim() || (school ? '' : doc.coordinator));
@@ -337,11 +338,12 @@ function assignLetter(payload) {
     addHistory_(r, ctx.email, 'Assigned' + (r[LC['Priority']] !== LETTERS.DEFAULT_PRIORITY ? ' (' + r[LC['Priority']] + ')' : ''), payload.note);
     if (String(payload.note || '').trim()) r[LC['Review Comment']] = clean_(payload.note, 1000);
     DIARY_BY_DOC_ = null;
-    if (!school) checkDiaryNumberFree_(typedNumber_(payload.diaryNo), doc.id);   // before anything is saved
+    const came = school && got ? receivedForDiary_(doc, got) : { doc: doc, info: {} };
+    const receivedOn = payload.receivedOn || came.info.receivedOn;
+    checkDiaryNumberFree_(typedNumber_(payload.diaryNo), doc.id, by.office, receivedOn);   // before anything is saved
     appendTextRow_(sh, r);
-    // The diary register is the DIET office's own: a school's letters are not entered in it.
-    if (!school) diaryNo = diariseLetter_(doc, { diaryNo: payload.diaryNo, receivedOn: payload.receivedOn, mode: payload.receivedMode, isDo: !!payload.isDo,
-      priority: r[LC['Priority']], itemId: id, markedTo: person.name, by: ctx.email });
+    diaryNo = diariseLetter_(came.doc, { diaryNo: payload.diaryNo, receivedOn: receivedOn, mode: payload.receivedMode || came.info.mode, isDo: !!payload.isDo,
+      priority: r[LC['Priority']], itemId: id, markedTo: person.name, by: ctx.email }, by.office);
     audit_(ctx.email, 'ASSIGN_LETTER', doc.id, person.name + ' | due ' + formatDay_(due) + ' | diary ' + diaryNo);
   } finally {
     releaseLock_(lock);
@@ -438,6 +440,7 @@ function getMyLetters_() {
     myHeads: myOfficeHeads_(me.email),   // named in the message before Print: the letter stays pending with them
     forms: letterFormsForClient_(me),   // Google Forms made for letters (LetterForm.gs)
     unsignedCopies: unsignedCopiesForClient_(docs, me),   // Administrators only (ToSign.gs)
+    offices: officeRegistersForClient_(docs, me),   // the registers of a block office or school, for those who keep them (OfficeRegisters.gs)
     toSign: toSignForClient_(docs, me),   // letters printed or downloaded, whose signed copy is awaited (ToSign.gs)
     diary: registers ? diaryRegisterForClient_() : [],
     despatchModes: DESPATCH.MODES,
@@ -510,6 +513,13 @@ function splitIds_(value) {
   return String(value || '').split(/[,\s]+/).filter(Boolean);
 }
 
+/** The entry of an item's letter in the diary of its own office; canNumber: this person may type its number. */
+function itemDiary_(r, me) {
+  const office = itemOffice_(r);
+  const x = diaryForDoc_(r[LC['Document ID']], office);
+  return x && Object.assign(x, { canNumber: keepsDiary_(me, office) });
+}
+
 function itemForClient_(r, docs, me) {
   const tz = Session.getScriptTimeZone();
   const received = onReceived_(r);
@@ -534,7 +544,7 @@ function itemForClient_(r, docs, me) {
     category: doc.category || '',
     sender: doc.sender || '',
     priority: letterPriority_(r[LC['Priority']]),
-    diary: received || String(r[LC['Assignee Type']]) === LETTERS.NEW_LETTER_TYPE ? null : diaryForDoc_(r[LC['Document ID']]),
+    diary: String(r[LC['Assignee Type']]) === LETTERS.NEW_LETTER_TYPE ? null : itemDiary_(r, me),
     receiptIssue: isDoneStatus_(r[LC['Status']]) ? '' : String(r[LC['Receipt Issue']] || ''),
     missing: enclosureAsk_(r, docs),   // the enclosure asked for, and from whom
     uploadedBy: doc.uploadedBy === 'Drive inbox' ? 'Drive inbox' : (doc.uploadedByName || ''),
@@ -1088,7 +1098,7 @@ function formatDay_(d) {
 
 function letterSummary_(doc, r) {
   let diary = null;
-  try { diary = doc.id ? diaryForDoc_(doc.id) : null; } catch (e) { diary = null; }
+  try { diary = doc.id ? diaryForDoc_(doc.id, itemOffice_(r)) : null; } catch (e) { diary = null; }
   return 'Letter: ' + (doc.title || '') + '\n' +
     (diary ? 'Diary No.: ' + (diary.no || '(not given)') + ' (received ' + diary.receivedOn + ')\n' : '') +
     (doc.referenceNumber ? 'Reference: ' + doc.referenceNumber + '\n' : '') +

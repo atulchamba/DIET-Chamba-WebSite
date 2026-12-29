@@ -16,7 +16,8 @@
  * Principal, the head of a school, BPO or BEEO office for their own staff. In a school that has an
  * Office Head, only that head may. The items of a BPO or BEEO office are kept apart like a school's.
  *
- * A school's items stay out of the DIET office's diary and despatch registers and letterheads.
+ * A school's items stay out of the DIET office's diary and despatch registers and letterheads: every office
+ * has its own registers (OfficeRegisters.gs).
  */
 
 const ASSIGN = {
@@ -251,10 +252,8 @@ function reassignLetter(payload) {
     addHistory_(r, me.email, person.email === oldEmail ? 'Marked to ' + person.name + ' again'
       : 'Reassigned from ' + oldName + ' to ' + person.name, note);
     writeLetterItem_(sh, found.row, r);
-    if (by.mode === 'office') {
-      const entry = diaryByDoc_()[String(r[LC['Document ID']])];
-      if (entry) diarySheet_().getRange(entry.row, YC['Marked To'] + 1).setValue(clean_(person.name, 200));
-    }
+    const entry = diaryByDoc_(by.office)[String(r[LC['Document ID']])];
+    if (entry) diarySheet_().getRange(entry.row, YC['Marked To'] + 1).setValue(clean_(person.name, 200));
     audit_(me.email, 'LETTER_REASSIGNED', String(payload.itemId), oldName + ' -> ' + person.name);
   } finally {
     releaseLock_(lock);
