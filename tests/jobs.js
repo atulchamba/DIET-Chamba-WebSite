@@ -2021,7 +2021,7 @@ job('Whom a letter is written to', 'owner', [], async () => {
   is('1. The Block Elementary Education Officer, Chamba, District Chamba\n2. The Block Elementary Education Officer, Tissa, District Chamba for n/a please', 'BEEO:Chamba BEEO:Tissa');
   is('BPO Tissa; BEEO Salooni', 'BPO:Tissa BEEO:Salooni');
   is('Principals, Government Senior Secondary Schools (GSSS) (Tissa block, Salooni block), District Chamba', 'GSSS:Salooni GSSS:Tissa');
-  is('All Heads of all schools, District Chamba', 'GSSS:* GHS:* GMS:* GPS:*');
+  is('All Heads of all schools, District Chamba', 'GSSS:* GHS:* GMS:* CGPS:* GPS:*');
   is('The Principal, GSSS Tissa, District Chamba', 'SCHOOL:02010100101');
   is('Deputy Education Officers (DEOs) (Tissa block), District Chamba', 'DEO:Tissa');
   ['The Principal, DIET Chamba at Saru, District Chamba', 'The Deputy Commissioner, District Chamba, Himachal Pradesh', 'The Block Project Officer, District Chamba',
