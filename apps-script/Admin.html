@@ -32,6 +32,7 @@
           </div>
           <div class="menugroup" aria-label="Set up">
             <button type="button" class="menuitem" data-tab="members" data-admin-only data-icon="staff" data-hint="Names, groups and roles">Staff</button>
+            <button type="button" class="menuitem" data-tab="excelup" hidden data-icon="sheet" data-hint="Many schools, officers or staff at once">Upload from Excel</button>
             <button type="button" class="menuitem" data-tab="interventions" data-admin-only data-icon="list" data-hint="Programmes and their coordinators">Interventions</button>
             <button type="button" class="menuitem" data-tab="categories" data-admin-only data-icon="folder" data-hint="Names used to file documents">Categories</button>
             <button type="button" class="menuitem" data-tab="website" hidden data-icon="site" data-hint="Pages and menu of the public website">Edit website</button>
@@ -153,6 +154,7 @@
       </div>
       <p id="accessHelp" class="note"></p>
       <p><button class="btn" id="addMemberBtn" type="button">Add staff member</button>
+         <button class="btn secondary" type="button" onclick="activateTab('excelup')">Add many from Excel</button>
          <button class="btn secondary" id="openDirectory" type="button" onclick="openStaffPage({ page: 'members' }, '_blank')">Open the DEO directory</button></p>
 
       <h3>Everyone (<span id="peopleCount">0</span>)</h3>
@@ -165,6 +167,11 @@
       </div>
       <p class="note"><strong>DIET</strong> group (called Staff before): all DIET employees. They open the Private documents ticked for DIET, and their letters; they cannot upload. People of other offices belong in the group of their own office, with its block or UDISE code. <strong>DEOs, BPOs, BEEOs, GSSS, GHS, GMS, GPS</strong>: open the Private documents ticked for their group. <strong>Uploader</strong>: also uploads (saved as Private Drafts). <strong>Publisher</strong>: also publishes and edits documents. <strong>Administrator</strong>: everything, including this page. Anyone with a role (Uploader, Publisher, Administrator) gets editor access to the website's Drive folder and database.</p>
       <p class="note">DEOs can enter BEEOs, BPOs and schools in the <strong>DEO directory</strong> on their Users’ area page. They are added here automatically within 15 minutes and are marked "DEO directory". To change or remove them, ask a DEO to edit the directory: changes made here are put back on the next run.</p>
+    </section>
+
+    <section id="excelup" class="panel" hidden>
+      <?!= include_('SheetFileUi') ?>
+      <?!= include_('ExcelUploadUi') ?>
     </section>
 
     <section id="ownertools" class="panel" hidden>
@@ -695,6 +702,7 @@ var ListTools = (function() {
       document.querySelector('[data-tab="upload"]').hidden = !p.upload;
       document.querySelector('[data-tab="categories"]').hidden = !p.manageCategories;
       document.querySelector('[data-tab="members"]').hidden = !p.manageMembers;
+      document.querySelector('[data-tab="excelup"]').hidden = !p.manageMembers;
       document.querySelector('[data-tab="interventions"]').hidden = !p.manageInterventions;
       document.querySelector('[data-tab="website"]').hidden = !(p.manageWebsite && window.STAFF_WEB);   // SiteEditorUi.html
       document.querySelector('[data-tab="ownertools"]').hidden = !state.ownerTools;

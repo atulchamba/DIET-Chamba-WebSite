@@ -7,6 +7,7 @@
  *   L Office Head Of   (written only by setOfficeHead, Offices.gs)
  *   M School Interventions   (looked after for the person's own school, BPO or BEEO office only, SchoolStaff.gs)
  *   N Second Charge   (a school head who is also the Block Project Officer: BPO:<block>, Charges.gs)
+ *   O Drive Access   ("Waiting" until Google Drive's sharing is done for someone from an Excel sheet, ExcelUpload.gs)
  *  - Role: Uploader, Publisher or Administrator (a "manager"), or blank.
  *  - Group: DIET (called Staff before), DEOs, BPOs, BEEOs, GSSS, GHS, GMS or GPS, or blank.
  *  - Source: "Interventions" (a coordinator, kept in step with the Interventions sheet),
@@ -18,9 +19,9 @@
  * "Members (old)". Until then everything reads the Members sheet as before.
  */
 
-const PEOPLE_HEADERS = ['Email', 'Role', 'Added At', 'Name', 'Group', 'Source', 'Block', 'Designation', 'Mobile', 'School', 'UDISE', 'Office Head Of', 'School Interventions', 'Second Charge'];
+const PEOPLE_HEADERS = ['Email', 'Role', 'Added At', 'Name', 'Group', 'Source', 'Block', 'Designation', 'Mobile', 'School', 'UDISE', 'Office Head Of', 'School Interventions', 'Second Charge', 'Drive Access'];
 const PC = { email: 1, role: 2, added: 3, name: 4, group: 5, source: 6, block: 7,
-  designation: 8, mobile: 9, school: 10, udise: 11, head: 12, interventions: 13, charge: 14 };   // Staff sheet columns
+  designation: 8, mobile: 9, school: 10, udise: 11, head: 12, interventions: 13, charge: 14, drive: 15 };   // Staff sheet columns
 const STAFF_MERGED_PROP = 'STAFF_MERGED';
 const OLD_MEMBERS_NAME = 'Members (old)';
 
@@ -127,7 +128,8 @@ function memberMap_() {
         school: String(r[9] == null ? '' : r[9]).trim(), udise: String(r[10] == null ? '' : r[10]).trim(),
         headOf: String(r[11] == null ? '' : r[11]).trim(),
         interventions: splitInterventions_(r[12]),
-        charge: String(r[13] == null ? '' : r[13]).trim()
+        charge: String(r[13] == null ? '' : r[13]).trim(),
+        drive: String(r[14] == null ? '' : r[14]).trim()
       };
     });
     return out;
