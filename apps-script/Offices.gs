@@ -7,7 +7,7 @@
  *
  * Office keys:
  *   DIET            the DIET office: group DIET, all its employees (the Principal and the DPO are both here)
- *   SCHOOL:<udise>  a school: group GSSS, GHS, GMS, CGPS or GPS with a UDISE code
+ *   SCHOOL:<udise>  a school: group GSSS, GHS, GMS, CGPS, GPS or KGBV with a UDISE code
  *   BPO:<block>     a BPO's office: group BPOs with a block
  *   BEEO:<block>    a BEEO's office: group BEEOs with a block
  *
@@ -125,6 +125,7 @@ const HEAD_WORDS = {
   DPO: 'd\\.?\\s?p\\.?\\s?o|district\\s+project\\s+officer|deputy\\s+director',
   SCHOOL: '(?:(?:centre|center|central)\\s+)?head\\s*-?\\s*(?:master|mistress|teacher)|principal|hm|cht|ht|' +
     'in-?\\s?charge(?=\\s*(?:$|[(,]?\\s*(?:gsss|ghs|gms|cgps|gps|(?:middle\\s+)?school)\\b))',   // the head of a GMS (user, 29 Dec 2026), not "Incharge MDM"
+  KGBV: '(?:hostel\\s+)?warden',
   BPOs: 'b\\.?\\s?p\\.?\\s?o|block\\s+(?:project|programme?)\\s+officer',
   BEEOs: 'b\\.?\\s?e\\.?\\s?(?:e\\.?\\s?)?o|block\\s+(?:(?:elementary|primary)\\s+)?education\\s+officer'
 };

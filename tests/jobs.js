@@ -2655,26 +2655,43 @@ const person = email => W.run('getPeople_').find(x => x.email === email);
 job('Upload from Excel: a template downloaded, filled in and uploaded', 'owner', ['uploadPeopleSheet'], async p => {
   await menu(p, 'Upload from Excel');
   const t = await filledTemplate(p, 'schools', [
-    ['GPS', 'GPS One', 'Tissa', '02010100201', '02010100204', 'First Head', 'Head Teacher', '9876500001', 'one@example.com', ''],
-    ['GSSS', 'GSSS Two', 'Chamba', '02010100202', '', 'Second Head', '', '9876500002', 'two@example.com', 'Yes'],
-    ['GMS', 'GMS Three', 'Tissa', '0201', '', 'Third Head', '', '9876500003', 'three@example.com', ''],
-    ['CGPS', 'CGPS Four', 'Tissa', '02010100204', '02010100101', 'Fourth Head', '', '9876500008', 'four@example.com', '']
+    ['GPS', 'GPS One', 'Tissa', '02010100201', '02010100204', 'First Head', 'Head Teacher', '9876500001', 'one@example.com', '', '', ''],
+    ['GSSS', 'GSSS Two', 'Chamba', '02010100202', '', 'Second Head', '', '9876500002', 'two@example.com', 'Yes', 'No', 'Yes'],
+    ['GMS', 'GMS Three', 'Tissa', '0201', '', 'Third Head', '', '9876500003', 'three@example.com', '', '', ''],
+    ['CGPS', 'CGPS Four', 'Tissa', '02010100204', '02010100101', 'Fourth Head', '', '9876500008', 'four@example.com', '', 'Yes', ''],
+    ['KGBV', 'KGBV Two', 'Chamba', '', '02010100202', 'A Warden', '', '9876500009', 'warden@example.com', '', '', '']
   ]);
   must(t.sheets.join() === 'Schools,How to fill,Lists', 'Sheets of the template: ' + t.sheets);
-  must(t.headings.join() === 'School Type,School Name,Block,UDISE Code,Reports To (UDISE),Name of Head,Designation,WhatsApp Number,Email,Also BPO of the Block', 'Headings: ' + t.headings);
+  must(t.headings.join() === 'School Type,School Name,Block,UDISE Code,Reports To (UDISE),Name of Head,Designation,WhatsApp Number,Email,PM SHRI,CBSE,Also BPO of the Block', 'Headings: ' + t.headings);
   const before = W.rows('Staff').length;
   await p.setInputFiles('#xlFile-schools', t.file);
-  await xlSays(p, 'schools', '3 new, 1 with a mistake');
+  await xlSays(p, 'schools', '4 new, 1 with a mistake');
   must(W.rows('Staff').length === before, 'Saved before Save was pressed.');
   must(/Row 4: .*not an 11-digit UDISE/.test(await p.textContent('#xlErrors-schools')), 'The mistake is not shown: ' + (await p.textContent('#xlErrors-schools')));
-  await press(p, 'Save 3 people');
-  await xlSays(p, 'schools', '3 added, 1 left out');
-  must(W.rows('Staff').length === before + 3, 'Rows in Staff: ' + W.rows('Staff').length);
+  await press(p, 'Save 4 people');
+  await xlSays(p, 'schools', '4 added, 1 left out');
+  must(W.rows('Staff').length === before + 4, 'Rows in Staff: ' + W.rows('Staff').length);
   const one = person('one@example.com');
   must(one.udise === '02010100201' && one.group === 'GPS' && one.block === 'Tissa' && one.school === 'GPS One' && one.mobile === '9876500001', 'Saved as ' + JSON.stringify(one));
   must(W.run('getAccess_', ['one@example.com']).groups.join() === 'GPS', 'The head cannot sign in.');
   must(one.parent === '02010100204' && person('four@example.com').parent === '02010100101' && person('four@example.com').designation === 'Centre Head Teacher' && person('four@example.com').group === 'CGPS',
     'The cluster: ' + JSON.stringify([one, person('four@example.com')]));
+  must(person('two@example.com').marks.join() === 'PM SHRI' && person('four@example.com').marks.join() === 'CBSE' && !one.marks.length && person('two@example.com').group === 'GSSS', 'The marks are wrong.');
+  must(/1 PM SHRI, 1 CBSE, 1 KGBV/.test(await p.textContent('#xlNotes-schools')), 'The marks are not counted: ' + (await p.textContent('#xlNotes-schools')));
+  const w = person('warden@example.com');
+  must(w.group === 'KGBV' && w.udise === '92010100202' && w.parent === '02010100202' && w.designation === 'Warden', 'The Warden: ' + JSON.stringify(w));
+  must(W.run('assignerFor_', ['warden@example.com']).office === 'SCHOOL:92010100202' && W.run('officeStaff_', ['SCHOOL:02010100202']).every(x => x.email !== w.email), 'The Warden and the school are not apart.');
+  const heading = W.run('officeSender_', ['SCHOOL:92010100202']);
+  must(/Warden/.test(JSON.stringify(heading)) && /Kasturba Gandhi Balika Vidyalaya Two/.test(JSON.stringify(heading)), 'The heading of a KGBV: ' + JSON.stringify(heading));
+  // A sheet without the columns for the marks: they stay.
+  const old = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(old, XLSX.utils.aoa_to_sheet([['School Type', 'School Name', 'Block', 'UDISE Code', 'Reports To (UDISE)', 'Name of Head', 'Designation', 'WhatsApp Number', 'Email', 'Also BPO of the Block'],
+    ['GSSS', 'GSSS Two', 'Chamba', '02010100202', '', 'Second Head', '', '9876500012', 'two@example.com', '']]), 'Schools');
+  await p.setInputFiles('#xlFile-schools', { name: 'old.xlsx', mimeType: 'a/b', buffer: XLSX.write(old, { type: 'buffer', bookType: 'xlsx' }) });
+  await xlSays(p, 'schools', '1 to change');
+  await press(p, 'Save 1 person');
+  await xlSays(p, 'schools', '1 changed');
+  must(person('two@example.com').mobile === '9876500012' && person('two@example.com').marks.join() === 'PM SHRI', 'The earlier template took the marks away.');
   must(W.run('chargeHolder_', ['BPO:Chamba']).email === 'two@example.com', 'The Principal is not the BPO.');
   must(W.run('officeKeyOf_', [one]) === 'SCHOOL:02010100201', 'The head has no school.');
   // The other two templates, uploaded in the same way.
@@ -2721,6 +2738,9 @@ job('Upload from Excel: mistakes are found, nothing is overwritten by surprise',
   wrong('schools', school({ parent: '02010100102' }), /reports to a CGPS or GSSS, but .* is a GPS/);
   wrong('schools', school({ block: 'Salooni', parent: '02010100101' }), /is in Tissa block/);
   wrong('schools', school({ type: 'GSSS', designation: '', parent: '02010100101' }), /cluster school itself/);
+  wrong('schools', school({ type: 'KGBV', designation: '', udise: '' }), /school that the KGBV is attached to/);
+  wrong('schools', school({ type: 'KGBV', designation: '', udise: '02010100101', parent: '02010100101' }), /Leave "UDISE Code" empty/);
+  wrong('schools', school({ type: 'KGBV', designation: 'Principal', udise: '', parent: '02010100101' }), /not the designation/);
   wrong('offices', { office: 'BEEO', block: 'Tissa', name: 'N', designation: 'BEEO', mobile: '9876511113', email: 'n@example.com' }, /already has Block Elementary/);
   wrong('staff', staff({ office: 'School', udise: '02019999999' }), /Upload the schools first/);
   wrong('staff', staff({ office: 'School', udise: '02010100101', designation: 'Principal' }), /template for schools/);
@@ -2746,6 +2766,11 @@ job('Upload from Excel: mistakes are found, nothing is overwritten by surprise',
   [['GSSS', 'Principal'], ['GHS', 'Head master'], ['GMS', 'INCHARGE'], ['CGPS', 'CHT'], ['CGPS', 'Centre Head Teacher'], ['GPS', 'Head Teacher'], ['GMS', 'In-charge, GMS Tissa']].forEach(([g, d]) =>
     must(W.run('isHeadDesignation_', [g, d]), d + ' is not the head of a ' + g));
   ['Incharge MDM', 'Vice Principal', 'Incharge Library'].forEach(d => must(!W.run('isHeadDesignation_', ['GMS', d]), d + ' counts as a head.'));
+  // A mark goes only with No, or with another school.
+  wrong('schools', school({ cbse: 'maybe' }), /"CBSE" must be Yes or No/);
+  up('schools', [school({ cbse: 'Yes', pmshri: 'Yes' })], true);
+  up('schools', [school({ cbse: 'No' })], true);
+  must(person('x@example.com').marks.join() === 'PM SHRI', 'The marks after No: ' + person('x@example.com').marks);
   // A teacher keeps interventions, a DIET lecturer keeps role and details that the sheet does not ask for.
   up('staff', [staff({ office: 'School', udise: '02010100301', interventions: 'FLN' })], true);
   up('staff', [staff({ office: 'School', udise: '02010100301', designation: 'JBT' })], true);

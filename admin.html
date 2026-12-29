@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; frame-src 'self' https://drive.google.com https://docs.google.com blob:; form-action 'self' https://script.google.com; base-uri 'none'; object-src 'none'">
   <meta name="robots" content="noindex">
-  <meta name="page-version" content="136761e61c6e">
+  <meta name="page-version" content="df215c2109a5">
   <meta name="theme-color" content="#173b5f">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
@@ -5591,7 +5591,7 @@ The Principal, GSSS Tissa"></textarea></label>
           <tbody id="memberRows"></tbody>
         </table>
       </div>
-      <p class="note"><strong>DIET</strong> group (called Staff before): all DIET employees. They open the Private documents ticked for DIET, and their letters; they cannot upload. People of other offices belong in the group of their own office, with its block or UDISE code. <strong>DEOs, BPOs, BEEOs, GSSS, GHS, GMS, CGPS, GPS</strong>: open the Private documents ticked for their group. <strong>Uploader</strong>: also uploads (saved as Private Drafts). <strong>Publisher</strong>: also publishes and edits documents. <strong>Administrator</strong>: everything, including this page. Anyone with a role (Uploader, Publisher, Administrator) gets editor access to the website's Drive folder and database.</p>
+      <p class="note"><strong>DIET</strong> group (called Staff before): all DIET employees. They open the Private documents ticked for DIET, and their letters; they cannot upload. People of other offices belong in the group of their own office, with its block or UDISE code. <strong>DEOs, BPOs, BEEOs, GSSS, GHS, GMS, CGPS, GPS, KGBV</strong>: open the Private documents ticked for their group. <strong>Uploader</strong>: also uploads (saved as Private Drafts). <strong>Publisher</strong>: also publishes and edits documents. <strong>Administrator</strong>: everything, including this page. Anyone with a role (Uploader, Publisher, Administrator) gets editor access to the website's Drive folder and database.</p>
       <p class="note">DEOs can enter BEEOs, BPOs and schools in the <strong>DEO directory</strong> on their Users’ area page. They are added here automatically within 15 minutes and are marked "DEO directory". To change or remove them, ask a DEO to edit the directory: changes made here are put back on the next run.</p>
     </section>
 
@@ -5745,7 +5745,7 @@ The Principal, GSSS Tissa"></textarea></label>
 <script>
   (function() {
     const $ = id => document.getElementById(id);
-    const SCHOOLS = ['GSSS', 'GHS', 'GMS', 'CGPS', 'GPS'];
+    const SCHOOLS = ['GSSS', 'GHS', 'GMS', 'CGPS', 'GPS', 'KGBV'];
     const blocks = () => state.blocks || [];
     const NAME = 'Sh. Ramesh Kumar', MAIL = 'The person’s own Google account, for example a Gmail address. They sign in with it. Each person needs a different email.';
     const PHONE = { key: 'mobile', find: /whatsapp|mobile|phone/, title: 'WhatsApp Number', width: 18, help: '10 digits.', example: '9876543210' };
@@ -5753,18 +5753,20 @@ The Principal, GSSS Tissa"></textarea></label>
     const RULES = ['Fill in the first sheet, one row for each person, from row 2. Do not change the headings.',
       'Grey headings may stay empty. When a person is already in the website’s Staff list (same email), their details are changed and nobody is added twice.'];
     const KINDS = [
-      { id: 'schools', title: '1. Schools and their heads', file: 'Schools and heads.xlsx', tab: 'Schools', note: 'One row for each school: type, name, block, UDISE code, the school it reports to, and the head’s details.',
+      { id: 'schools', title: '1. Schools and their heads', file: 'Schools and heads.xlsx', tab: 'Schools', note: 'One row for each school: type, name, block, UDISE code, the school it reports to, the head’s details, and whether it is a PM SHRI or CBSE school. Each KGBV has a row of its own, with its Warden and the school it is attached to.',
         columns: () => [
-          { key: 'type', find: /type/, title: 'School Type', width: 13, list: SCHOOLS, help: 'Choose GSSS (the cluster school), GHS, GMS, CGPS or GPS.', example: 'GSSS' },
+          { key: 'type', find: /type/, title: 'School Type', width: 13, list: SCHOOLS, help: 'Choose GSSS (the cluster school), GHS, GMS, CGPS or GPS. A KGBV has a row of its own, with its Warden: choose KGBV.', example: 'GSSS' },
           { key: 'school', find: /school name/, title: 'School Name', width: 34, help: 'The name as it should appear on the website and in letters.', example: 'GSSS Example' },
           { key: 'block', find: /^block/, title: 'Block', width: 15, list: blocks(), help: 'Choose the education block.', example: blocks()[0] },
-          { key: 'udise', find: /^udise/, title: 'UDISE Code', width: 17, help: 'All 11 digits, with the 0 in front.', example: '02010100101' },
+          { key: 'udise', find: /^udise/, title: 'UDISE Code', width: 17, help: 'All 11 digits, with the 0 in front. A KGBV without a UDISE code of its own: leave it empty, and the website gives it a number beginning with 9.', example: '02010100101' },
           { key: 'parent', find: /reports to/, title: 'Reports To (UDISE)', width: 19, optional: true, example: '02010100105',
-            help: 'The UDISE code of the school directly above. For a GHS, GMS or CGPS: its cluster GSSS. For a GPS: its CGPS. The website finds the cluster of a GPS through its CGPS. Empty for a GSSS. It must be a school of the same block, in this sheet or already on the website.' },
-          { key: 'name', find: /name of head/, title: 'Name of Head', width: 28, help: 'The person who heads the school now, also when officiating.', example: NAME },
-          { key: 'designation', find: /designation/, title: 'Designation', width: 28, free: true, optional: true, help: 'When empty: Principal for a GSSS, Headmaster for a GHS, Incharge for a GMS, Centre Head Teacher for a CGPS, Head Teacher for a GPS. Write it only when it is different, such as Officiating Principal.', example: 'Principal',
-            list: ['Principal', 'Officiating Principal', 'Headmaster', 'Headmistress', 'Officiating Headmaster', 'Incharge', 'Centre Head Teacher', 'Head Teacher'] },
+            help: 'The UDISE code of the school directly above. For a GHS, GMS or CGPS: its cluster GSSS. For a GPS: its CGPS. The website finds the cluster of a GPS through its CGPS. For a KGBV: the school it is attached to, always needed. Empty for a GSSS. It must be a school of the same block, in this sheet or already on the website.' },
+          { key: 'name', find: /name of head/, title: 'Name of Head', width: 28, help: 'The person who heads the school now, also when officiating. For a KGBV: its Warden.', example: NAME },
+          { key: 'designation', find: /designation/, title: 'Designation', width: 28, free: true, optional: true, help: 'When empty: Principal for a GSSS, Headmaster for a GHS, Incharge for a GMS, Centre Head Teacher for a CGPS, Head Teacher for a GPS, Warden for a KGBV. Write it only when it is different, such as Officiating Principal.', example: 'Principal',
+            list: ['Principal', 'Officiating Principal', 'Headmaster', 'Headmistress', 'Officiating Headmaster', 'Incharge', 'Centre Head Teacher', 'Head Teacher', 'Warden'] },
           PHONE, EMAIL,
+          { key: 'pmshri', find: /pm\s*shri/, title: 'PM SHRI', width: 10, optional: true, list: ['Yes', 'No'], help: 'Yes for a PM SHRI school. Its School Type stays GSSS, GHS, GMS, CGPS or GPS.', example: 'Yes' },
+          { key: 'cbse', find: /cbse/, title: 'CBSE', width: 10, optional: true, list: ['Yes', 'No'], help: 'Yes for a CBSE school. Its School Type stays as it is.', example: 'No' },
           { key: 'bpo', find: /bpo/, title: 'Also BPO of the Block', width: 14, optional: true, list: ['Yes', 'No'], help: 'Yes only for the Principal who is also the Block Project Officer.', example: 'Yes' }] },
       { id: 'offices', title: '2. BPOs and BEEOs', file: 'BPOs and BEEOs.xlsx', tab: 'BPOs and BEEOs', note: 'One row for each officer. A BPO who is also a Principal can be marked in the schools template instead.',
         columns: () => [
@@ -8488,7 +8490,7 @@ var ListTools = (function() {
     };
     // How the website knows which office a person belongs to: block offices by block, schools by UDISE code.
     function officeNeeds(group) {
-      return ['DEOs', 'BPOs', 'BEEOs'].includes(group) ? 'block' : ['GSSS', 'GHS', 'GMS', 'CGPS', 'GPS'].includes(group) ? 'udise' : '';
+      return ['DEOs', 'BPOs', 'BEEOs'].includes(group) ? 'block' : ['GSSS', 'GHS', 'GMS', 'CGPS', 'GPS', 'KGBV'].includes(group) ? 'udise' : '';
     }
     function updateAccessHelp() {
       const v = val('memberGroup');
