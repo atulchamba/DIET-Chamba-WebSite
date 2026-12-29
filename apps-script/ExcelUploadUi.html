@@ -108,7 +108,7 @@
       if (!all.length) { where.innerHTML = ''; return; }
       const types = SCHOOLS.map(t => [t, all.filter(s => s[1] === t).length]).filter(t => t[1]).map(t => t[1] + ' ' + t[0]).join(', ');
       where.innerHTML = `<summary>See the ${all.length} schools before saving (${types})</summary>
-        <input type="search" aria-label="Search the schools" placeholder="Search a school, block, cluster or head…"><ul></ul>`;
+        <input type="search" aria-label="Search the schools" placeholder="Search a school or head…"><ul></ul>`;
       const draw = () => {
         const words = where.querySelector('input').value.toLowerCase().split(/\s+/).filter(Boolean);
         const hits = all.filter(s => words.every(w => s.join(' ').toLowerCase().includes(w)));
