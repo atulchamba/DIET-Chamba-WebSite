@@ -1,0 +1,144 @@
+<!-- "Upload from Excel" (Administrators): a blank template for each kind of data, and the place to upload it when
+     filled in (ExcelUpload.gs). Included by Admin.html after SheetFileUi.html
+     and above the page's own script; state, staffRun, esc and
+     init are the page's own, there before anything here is pressed. -->
+<h2>Upload from Excel</h2>
+<p class="note">Download a template, fill it in on a computer or phone, and upload it here. Nothing is saved until you have seen the result and pressed Save. Upload the schools first, because the staff of a school need their school in the list.</p>
+<div id="xlKinds"></div>
+<script>
+  (function() {
+    const $ = id => document.getElementById(id);
+    const SCHOOLS = ['GSSS', 'GHS', 'GMS', 'CGPS', 'GPS', 'KGBV'];
+    const blocks = () => state.blocks || [];
+    const NAME = 'Sh. Ramesh Kumar', MAIL = 'The person’s own Google account, for example a Gmail address. They sign in with it. Each person needs a different email.';
+    const PHONE = { key: 'mobile', find: /whatsapp|mobile|phone/, title: 'WhatsApp Number', width: 18, help: '10 digits.', example: '9876543210' };
+    const EMAIL = { key: 'email', find: /mail/, title: 'Email', width: 32, help: MAIL, example: 'name@gmail.com' };
+    const RULES = ['Fill in the first sheet, one row for each person, from row 2. Do not change the headings.',
+      'Grey headings may stay empty. When a person is already in the website’s Staff list (same email), their details are changed and nobody is added twice.'];
+    const KINDS = [
+      { id: 'schools', title: '1. Schools and their heads', file: 'Schools and heads.xlsx', tab: 'Schools', note: 'One row for each school: type, name, block, UDISE code, the school it reports to, the head’s details, and whether it is a PM SHRI or CBSE school. Each KGBV has a row of its own, with its Warden and the school it is attached to.',
+        columns: () => [
+          { key: 'type', find: /type/, title: 'School Type', width: 13, list: SCHOOLS, help: 'Choose GSSS (the cluster school), GHS, GMS, CGPS or GPS. A KGBV has a row of its own, with its Warden: choose KGBV.', example: 'GSSS' },
+          { key: 'school', find: /school name/, title: 'School Name', width: 34, help: 'The name as it should appear on the website and in letters.', example: 'GSSS Example' },
+          { key: 'block', find: /^block/, title: 'Block', width: 15, list: blocks(), help: 'Choose the education block.', example: blocks()[0] },
+          { key: 'udise', find: /^udise/, title: 'UDISE Code', width: 17, help: 'All 11 digits, with the 0 in front. A KGBV without a UDISE code of its own: leave it empty, and the website gives it a number beginning with 9.', example: '02010100101' },
+          { key: 'parent', find: /reports to/, title: 'Reports To (UDISE)', width: 19, optional: true, example: '02010100105',
+            help: 'The UDISE code of the school directly above. For a GHS, GMS or CGPS: its cluster GSSS. For a GPS: its CGPS. The website finds the cluster of a GPS through its CGPS. For a KGBV: the school it is attached to, always needed. Empty for a GSSS. It must be a school of the same block, in this sheet or already on the website.' },
+          { key: 'name', find: /name of head/, title: 'Name of Head', width: 28, help: 'The person who heads the school now, also when officiating. For a KGBV: its Warden.', example: NAME },
+          { key: 'designation', find: /designation/, title: 'Designation', width: 28, free: true, optional: true, help: 'When empty: Principal for a GSSS, Headmaster for a GHS, Incharge for a GMS, Centre Head Teacher for a CGPS, Head Teacher for a GPS, Warden for a KGBV. Write it only when it is different, such as Officiating Principal.', example: 'Principal',
+            list: ['Principal', 'Officiating Principal', 'Headmaster', 'Headmistress', 'Officiating Headmaster', 'Incharge', 'Centre Head Teacher', 'Head Teacher', 'Warden'] },
+          PHONE, EMAIL,
+          { key: 'pmshri', find: /pm\s*shri/, title: 'PM SHRI', width: 10, optional: true, list: ['Yes', 'No'], help: 'Yes for a PM SHRI school. Its School Type stays GSSS, GHS, GMS, CGPS or GPS.', example: 'Yes' },
+          { key: 'cbse', find: /cbse/, title: 'CBSE', width: 10, optional: true, list: ['Yes', 'No'], help: 'Yes for a CBSE school. Its School Type stays as it is.', example: 'No' },
+          { key: 'bpo', find: /bpo/, title: 'Also BPO of the Block', width: 14, optional: true, list: ['Yes', 'No'], help: 'Yes only for the Principal who is also the Block Project Officer.', example: 'Yes' }] },
+      { id: 'offices', title: '2. BPOs and BEEOs', file: 'BPOs and BEEOs.xlsx', tab: 'BPOs and BEEOs', note: 'One row for each officer. A BPO who is also a Principal can be marked in the schools template instead.',
+        columns: () => [
+          { key: 'office', find: /^office/, title: 'Office', width: 12, list: ['BPO', 'BEEO'], help: 'Choose BPO or BEEO.', example: 'BEEO' },
+          { key: 'block', find: /^block/, title: 'Block', width: 15, list: blocks(), help: 'Choose the education block.', example: blocks()[0] },
+          { key: 'name', find: /^name/, title: 'Name', width: 28, help: 'The officer’s name.', example: NAME },
+          { key: 'designation', find: /designation/, title: 'Designation', width: 22, free: true, list: ['BPO', 'Officiating BPO', 'BEEO', 'Officiating BEEO'], help: 'Choose the designation.', example: 'BEEO' },
+          PHONE, EMAIL] },
+      { id: 'staff', title: '3. Staff and their interventions', file: 'Staff and interventions.xlsx', tab: 'Staff', note: 'Everyone else: DIET staff, teachers of a school, and staff of a BPO or BEEO office.',
+        columns: () => [
+          { key: 'name', find: /^name/, title: 'Name', width: 28, help: 'The person’s name.', example: NAME },
+          { key: 'designation', find: /designation/, title: 'Designation', width: 22, help: 'For example Lecturer, PGT or TGT (Arts). Heads of schools, BPOs and BEEOs go in the other two templates.', example: 'TGT (Arts)' },
+          PHONE, EMAIL,
+          { key: 'office', find: /^office/, title: 'Office', width: 15, list: ['DIET', 'School', 'BPO office', 'BEEO office'], help: 'Where the person works.', example: 'School' },
+          { key: 'block', find: /^block/, title: 'Block', width: 15, optional: true, list: blocks(), help: 'Needed for a BPO or BEEO office only.', example: '' },
+          { key: 'udise', find: /^udise/, title: 'UDISE Code', width: 17, optional: true, help: 'Needed for a school only. Upload the schools first.', example: '02010100101' },
+          { key: 'interventions', find: /intervention/, title: 'Interventions', width: 50, optional: true, free: true, list: (state.interventions || []).map(x => x.name),
+            help: 'What the person looks after, as written on the Lists sheet. Put ; between two. For DIET staff: they become the coordinator, unless the intervention already has another one.', example: 'First intervention; Second intervention' }] }
+    ];
+    const rows = {};   // of the chosen file: { schools: [...] }
+
+    $('xlKinds').innerHTML = KINDS.map(k => `<h3>${k.title}</h3><p class="note">${k.note}</p>
+      <div class="formactions" style="margin-top:0">
+        <button type="button" class="btn secondary" data-xl-get="${k.id}" aria-label="Download template: ${k.title.slice(3)}">Download template</button>
+        <label class="btn secondary" for="xlFile-${k.id}" style="cursor:pointer">Upload filled sheet…</label>
+        <input id="xlFile-${k.id}" data-xl-file="${k.id}" type="file" accept=".xlsx,.xls,.csv" hidden>
+        <button type="button" class="btn" data-xl-save="${k.id}" hidden>Save</button>
+        <button type="button" class="btn gray" data-xl-cancel="${k.id}" hidden>Cancel</button>
+      </div>
+      <p id="xlMsg-${k.id}" class="msg" style="margin:var(--s-3) 0" role="status" aria-live="polite"></p>
+      <ul id="xlErrors-${k.id}" class="msg bad" hidden></ul>
+      <ul id="xlNotes-${k.id}" class="note" hidden></ul>`).join('');
+
+    const part = (what, id) => document.querySelector(`[data-xl-${what}="${id}"]`);
+    const errText = error => error && error.message ? error.message : String(error);
+    function say(id, text, ok) { const m = $('xlMsg-' + id); m.textContent = text; m.className = 'msg ' + (ok ? 'ok' : 'bad'); m.style.display = text ? 'block' : ''; }
+    function list(where, lines, more) {
+      where.hidden = !lines.length;
+      where.style.display = lines.length ? 'block' : '';
+      where.innerHTML = lines.map(x => `<li>${esc(x)}</li>`).join('') + (more > 0 ? `<li>and ${more} more</li>` : '');
+    }
+    function details(id, r) {
+      list($('xlErrors-' + id), r ? r.errors.map(x => 'Row ' + x.row + ': ' + x.message) : [], r ? r.wrong - r.errors.length : 0);
+      list($('xlNotes-' + id), r ? r.notes : [], 0);
+    }
+    function clear(id) {
+      delete rows[id];
+      part('file', id).value = '';
+      part('save', id).hidden = part('cancel', id).hidden = true;
+    }
+    function busy(id, on) { ['save', 'cancel', 'file'].forEach(x => { part(x, id).disabled = on; }); }
+
+    function choose(kind, file) {
+      const id = kind.id, columns = kind.columns();
+      clear(id);
+      details(id, null);
+      const keys = {};
+      columns.forEach(c => { keys[c.key] = c.find; });
+      say(id, 'Reading ' + file.name + '…', true);
+      busy(id, true);
+      const failed = error => { busy(id, false); clear(id); say(id, errText(error), false); };
+      SheetFile.read(file, keys, columns.filter(c => !c.optional).map(c => c.title), columns.filter(c => c.optional).map(c => c.key)).then(all => {
+        const filled = all.filter(r => columns.some(c => r[c.key]));
+        if (!filled.length) throw new Error('No rows found under the headings. Fill in the first sheet, from row 2.');
+        say(id, 'Checking ' + filled.length + (filled.length === 1 ? ' row…' : ' rows…'), true);
+        staffRun().withSuccessHandler(r => {
+          busy(id, false);
+          clear(id);
+          details(id, r);
+          const good = r.added + r.changed;
+          say(id, file.name + ': ' + r.message + (good ? ' Nothing is saved yet.' + (r.wrong ? ' The rows with a mistake will be left out; you can correct them and upload the sheet again later.' : '') : ' There is nothing to save.'), good > 0);
+          if (!good) return;
+          rows[id] = filled;
+          part('save', id).textContent = 'Save ' + good + (good === 1 ? ' person' : ' people');
+          part('save', id).hidden = part('cancel', id).hidden = false;
+        }).withFailureHandler(failed).uploadPeopleSheet(id, filled, false);
+      }).catch(failed);
+    }
+
+    function save(id) {
+      if (!rows[id]) return;
+      busy(id, true);
+      say(id, 'Saving… This can take a minute or two for a long sheet. Please keep this page open.', true);
+      staffRun().withSuccessHandler(r => {
+        busy(id, false);
+        clear(id);
+        details(id, r);
+        say(id, r.message, true);
+        init();
+      }).withFailureHandler(error => {   // the rows stay, so Save can be pressed again
+        busy(id, false);
+        say(id, errText(error), false);
+      }).uploadPeopleSheet(id, rows[id], true);
+    }
+
+    $('xlKinds').addEventListener('click', event => {
+      const b = event.target.closest('button');
+      if (!b) return;
+      const d = b.dataset;
+      if (d.xlGet) {
+        const kind = KINDS.find(k => k.id === d.xlGet);
+        SheetFile.template(kind.file, kind.tab, RULES, kind.columns());
+        say(kind.id, kind.file + ' was downloaded. Look in your Downloads.', true);
+      } else if (d.xlSave) save(d.xlSave);
+      else if (d.xlCancel) { clear(d.xlCancel); details(d.xlCancel, null); say(d.xlCancel, '', true); }
+    });
+    $('xlKinds').addEventListener('change', event => {
+      const file = event.target.files && event.target.files[0];
+      if (file) choose(KINDS.find(k => k.id === event.target.dataset.xlFile), file);
+    });
+  })();
+</script>

@@ -92,7 +92,9 @@ exports.context = async (b, W, o = {}) => {
     if (u.protocol === 'blob:' || u.protocol === 'data:') return r.continue();
     S.blocked.push(u.href);
     if (u.host === 'cdn.jsdelivr.net') {
-      return r.fulfill({ body: '', contentType: 'text/javascript' });
+      // The Excel reader is the real one, from node_modules.
+      const own = /npm\/xlsx@/.test(u.pathname) && fs.readFileSync(require.resolve('xlsx/dist/xlsx.full.min.js'));
+      return r.fulfill({ body: own || '', contentType: 'text/javascript' });
     }
     return r.fulfill({ body: '<title>outside</title>', contentType: 'text/html' });
   });

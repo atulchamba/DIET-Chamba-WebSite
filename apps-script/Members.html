@@ -78,7 +78,7 @@
         <h2>Add many from an Excel sheet</h2>
         <p class="meta">Use one row per person or school, with these column headings in the first row:
           <strong>Group, Name, School / Office, Block, UDISE Code, WhatsApp Number, Email</strong>.
-          Group is one of BEEOs, BPOs, GSSS, GHS, GMS or GPS. Schools need their 11-digit UDISE code.
+          Group is one of BEEOs, BPOs, GSSS, GHS, GMS, CGPS, GPS or KGBV. Schools need their 11-digit UDISE code.
           <span id="dBlockNote"></span>
           A row whose email is already in the directory is updated.</p>
         <div class="formactions">
@@ -149,6 +149,7 @@
 
   <footer>© DIET Chamba · These documents are for authorised staff only. Please do not share or download them.</footer>
 
+  <?!= include_('SheetFileUi') ?>
   <script>
 // ---- Document card kit: serial number, date filter and upload line, the same on every list ----
 var CardKit = (function() {
@@ -954,49 +955,6 @@ var ListTools = (function() {
       SheetFile.blank('DEO directory.csv', IMPORT_HEADINGS,
         ['GHS', 'Head Teacher', 'GHS Example', dirInfo.isManager ? '' : (dirInfo.myBlock || ''), '02010100101', '9876543210', 'school@gmail.com']);
     }
-
-    // Reading an uploaded Excel sheet, and a blank one to download (also for SchoolStaffUi.html).
-    const SheetFile = {
-      library() {
-        if (window.XLSX) return Promise.resolve();
-        return new Promise((resolve, reject) => {
-          const tag = document.createElement('script');
-          tag.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
-          tag.onload = () => resolve();
-          tag.onerror = () => reject(new Error('Could not load the Excel reader. Check the internet connection and try again.'));
-          document.head.appendChild(tag);
-        });
-      },
-      /** The rows as { sheetRow, <key>: text }. keys: { key: pattern of its heading }; optional: keys that may be missing. */
-      read(file, keys, headings, optional) {
-        return SheetFile.library().then(() => file.arrayBuffer()).then(buffer => {
-          const book = XLSX.read(buffer, { type: 'array' });
-          const grid = XLSX.utils.sheet_to_json(book.Sheets[book.SheetNames[0]], { header: 1, raw: false, defval: '' });
-          if (!grid.length) throw new Error('The sheet is empty.');
-          const head = grid[0].map(h => String(h || '').trim().toLowerCase());
-          const col = {};
-          Object.keys(keys).forEach(k => { col[k] = head.findIndex(h => keys[k].test(h)); });
-          if (Object.keys(keys).some(k => col[k] === -1 && !optional.includes(k))) {
-            throw new Error('The first row must have the headings ' + headings.join(', ') + '.');
-          }
-          return grid.slice(1).map((r, i) => {
-            const row = { sheetRow: i + 2 };
-            Object.keys(keys).forEach(k => { row[k] = col[k] === -1 ? '' : String(r[col[k]] == null ? '' : r[col[k]]).trim(); });
-            return row;
-          });
-        });
-      },
-      blank(name, headings, example) {
-        const cell = v => /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
-        const blob = new Blob(['\ufeff' + [headings, example].map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = name;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-      }
-    };
 
     function readImportFile(file) {
       importRows = [];
