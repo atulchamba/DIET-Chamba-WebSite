@@ -57,7 +57,7 @@ function officeReceives_(office) {
   if (!/^SCHOOL:/.test(office)) return [office];
   const p = getPeople_().find(function(x) { return !x.role && officeKeyOf_(x) === office; });
   const block = p ? blockName_(p.block) : '';
-  return [office].concat(p ? p.group + ':*' : [], block ? p.group + ':' + block : []);
+  return [office].concat(p ? groupKeysOf_(office.slice(7), p.group, block) : []);
 }
 
 /** A received letter as diariseLetter_ takes it: { doc, info }. */

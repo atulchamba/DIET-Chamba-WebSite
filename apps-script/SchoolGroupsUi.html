@@ -5,6 +5,7 @@
   .sg-row>label:first-child{flex:1 1 140px;min-width:0}
   .sg-row .btn{flex:none}
   .sg-row .lt-red{flex:1 0 100%;margin-left:26px}
+  .sg-more>summary{padding:10px 0;font-weight:600;cursor:pointer}
   .sg-block{width:100%;margin:var(--s-2) 0}
   .sg-list .lt-pickrow small{display:block;color:var(--n-600);font-size:var(--fs-sm);overflow-wrap:anywhere}
   .sg-list .lt-pickrow span{min-width:0}
@@ -19,7 +20,8 @@
 </style>
 <script>
 window.SchoolGroups = (function() {
-  const KINDS = ['Schools', 'GSSS', 'GHS', 'GMS', 'GPS'];
+  const KINDS = ['Schools', 'GSSS', 'GHS', 'GMS', 'CGPS', 'GPS'];
+  const BELOW = { GSSS: ['Schools', 'GHS', 'GMS', 'CGPS', 'GPS'], CGPS: ['GPS'] };   // the groups of the head of one, and who can come under it
   const MAX_EXCEPT = 10;      // more names than this do not fit in an address
   const BATCH = 50;           // addresses in one email
   let mine = null;            // of getMyLetters: { office, block, own, docs or not, sign }, or null: no groups
@@ -38,26 +40,55 @@ window.SchoolGroups = (function() {
   /* ---- the groups as recipients ---- */
   // The words of name are read back by the server (groupKeys_, SchoolGroups.gs): change them in both.
   const lineOf = (kind, block) => 'All Heads of ' + kind + ', ' + (block ? 'Education Block ' + block : 'District Chamba');
+  // Under one GSSS or CGPS s. inside: with the GSSS itself ("in the Cluster").
+  const underOf = (kind, s, block, inside) => 'All Heads of ' + kind + (inside ? ' in the Cluster ' : ' under ') + s.ref + ', Education Block ' + block;
+  const oneCgps = s => ({ name: underOf('GPS', s, s.block), label: 'GPS under ' + s.name, short: 'GPS under ' + s.name, group: 'schools', kind: 'GPS', place: s.block, top: s.udise, sub: 'cgps' });
+  const LOWER = 'GMS / CGPS / GPS';   // whom a BEEO writes to
+  const said = k => k === 'Schools' ? 'All schools' : 'All ' + k.replace(' / ', ', ').replace(' / ', ' and ');
+  const beeo = () => /^BEEO:/.test(mine.office);
+  const has = (k, s) => k === 'Schools' || k.split(' / ').includes(s.kind);
   function items(blocks) {
     if (!mine) return [];
+    const own = mine.own.map(g => ({ name: g.line, label: g.name, short: 'Group ' + g.name, group: 'schools', own: g, place: '' }));
+    const all = full ? full.schools : [], centres = all.filter(s => s.kind === 'CGPS').map(oneCgps);
+    const ones = all.filter(s => s.line).map(s => ({ name: s.line, label: s.name, group: 'schools', place: s.block, one: s.udise, sub: 'one' }));
+    if (mine.top) {   // the head of a GSSS or CGPS: the schools below, and those above
+      return own.concat(BELOW[mine.top.kind].map(k => {
+        const label = k === 'Schools' ? 'All schools under ' + mine.top.name : 'All ' + k + (mine.top.kind === 'CGPS' ? ' under ' + mine.top.name : '');
+        return { name: underOf(k, mine.top, mine.block), label: label, short: k === 'Schools' || mine.top.kind === 'CGPS' ? label : label + ' under ' + mine.top.name, group: 'schools', kind: k, place: mine.block, top: mine.top.udise };
+      }), centres, ones, (full ? full.offices : []).filter(s => s.line).map(s => ({ name: s.line, label: s.name, group: 'above', key: s.key })));
+    }
+    const kinds = beeo() ? [LOWER, 'GMS', 'CGPS', 'GPS'] : KINDS;
     const places = mine.block ? [mine.block] : [''].concat(blocks || []);
-    return mine.own.map(g => ({ name: g.line, label: g.name, short: 'Group ' + g.name, group: 'schools', own: g, place: '' }))
-      .concat(...places.map(b => KINDS.map(k => ({ name: lineOf(k, b), label: k === 'Schools' ? 'All schools' : 'All ' + k, group: 'schools', kind: k, place: b,
-        short: (k === 'Schools' ? 'All schools' : 'All ' + k) + (b ? ' of ' + b + ' block' : ' of the district') }))));
+    return own.concat(...places.map(b => kinds.map(k => ({ name: lineOf(k, b), label: said(k), group: 'schools', kind: k, place: b,
+        short: said(k) + (b ? ' of ' + b + ' block' : ' of the district') }))),
+      (beeo() ? [] : all.filter(s => s.kind === 'GSSS')).map(s => ({ name: underOf('Schools', s, s.block, true), label: 'Cluster ' + s.name, short: 'Cluster ' + s.name, group: 'schools', kind: 'Schools', place: s.block, top: s.udise, inside: true, sub: 'cluster' })), centres, ones);
   }
-  const members = k => !full ? [] : full.schools.filter(s => k.own ? k.own.schools.includes(s.udise) : (k.kind === 'Schools' || s.kind === k.kind) && (!k.place || s.block === k.place));
+  // The schools above s, the nearest first, as far as they are in the list.
+  let byCode = null, codesOf = null;
+  function above(s) {
+    if (codesOf !== full) { byCode = new Map(full.schools.map(x => [x.udise, x])); codesOf = full; }
+    const out = [];
+    for (let u = s.up; u && u !== s.udise && !out.includes(u); u = (byCode.get(u) || {}).up) out.push(u);
+    return out;
+  }
+  const clusterOf = s => { const u = [s.udise].concat(above(s)).find(x => (byCode.get(x) || {}).kind === 'GSSS'); return u ? byCode.get(u) : null; };
+  const members = k => !full ? [] : full.schools.filter(s => k.one ? s.udise === k.one : k.own ? k.own.schools.includes(s.udise) : has(k.kind, s) && (!k.place || s.block === k.place) &&
+    (!k.top || (k.inside && s.udise === k.top) || above(s).includes(k.top)));
+  const noCluster = () => !full || !mine.block || mine.top || beeo() ? 0 : full.schools.filter(s => !clusterOf(s)).length;
   // How a school is named after "except": with its code when another one there has the same name.
   const named = (s, all) => all.filter(x => x.name.toLowerCase() === s.name.toLowerCase()).length > 1 ? s.name + ' ' + s.udise : s.name;
   const exceptOf = (out, k) => {
     const all = full ? full.schools.filter(s => !k.place || s.block === k.place) : [];
-    const names = all.filter(s => out.includes(s.udise)).map(s => named(s, all));
+    const names = all.filter(s => out.includes(s.udise)).map(s => k.place ? s.ref : named(s, all));
     return names.length ? ' (except ' + names.join(', ') + ')' : '';
   };
   const waOk = s => !!waNumber(s.mobile);
   function countText(k, out) {
     if (!full) return 'Counting…';
     const all = members(k), n = all.length - (out || []).length;
-    if (!all.length) return 'No school is in the Staff list yet';
+    if (!all.length) return k.top ? 'No school is entered under it yet' : 'No school is in the Staff list yet';
+    if (k.one) return [all[0].head, !all[0].email ? 'No head or email' : !waOk(all[0]) ? 'No WhatsApp' : ''].filter(Boolean).join(' · ');
     const noHead = all.filter(s => !s.email).length, noWa = all.filter(s => s.email && !waOk(s)).length;
     return n + (n === 1 ? ' school' : ' schools') + ((out || []).length ? ', ' + out.length + ' taken out' : '') +
       (noHead ? ' · ' + noHead + ' without a head or email' : '') + (noWa ? ' · ' + noWa + ' without WhatsApp' : '');
@@ -85,13 +116,14 @@ window.SchoolGroups = (function() {
     const q = s => d.querySelector(s);
     const say = (t, ok) => { q('.lt-msg').textContent = t; q('.lt-msg').className = 'lt-msg' + (t ? ok ? ' ok' : ' bad' : ''); };
     let kind = '', shown = [];
+    const under = s => { const c = clusterOf(s); return c && c !== s ? 'Cluster ' + c.name : ''; };
     const count = () => { q('.lt-pickcount').textContent = on.size + ' of ' + o.schools.length + ' ticked'; };
     const draw = () => {
       const words = q('.lt-picksearch').value.toLowerCase().split(/\s+/).filter(Boolean), block = q('select') ? q('select').value : '';
       shown = o.schools.filter(s => (!kind || s.kind === kind) && (!block || s.block === block) &&
-        words.every(w => (s.name + ' ' + s.head + ' ' + s.udise + ' ' + s.block + ' ' + s.kind).toLowerCase().includes(w)));
+        words.every(w => (s.name + ' ' + s.head + ' ' + s.udise + ' ' + s.block + ' ' + s.kind + ' ' + under(s)).toLowerCase().includes(w)));
       q('.lt-picklist').innerHTML = `<div class="lt-pickrows">${shown.slice(0, 300).map(s => `<div class="lt-pickrow"><label><input type="checkbox" value="${esc(s.udise)}"${on.has(s.udise) ? ' checked' : ''}>
-        <span>${esc(s.name)}<small>${esc([s.head, blocks.length > 1 ? s.block : ''].filter(Boolean).join(' · '))}${!s.email ? '<span class="sg-warn">No head or email in the Staff list</span>' : !waOk(s) ? ' · <span class="sg-warn">No WhatsApp number</span>' : ''}</small></span></label></div>`).join('')}</div>` +
+        <span>${esc(s.name)}<small>${esc([s.head, blocks.length > 1 ? s.block : '', under(s)].filter(Boolean).join(' · '))}${!s.email ? '<span class="sg-warn">No head or email in the Staff list</span>' : !waOk(s) ? ' · <span class="sg-warn">No WhatsApp number</span>' : ''}</small></span></label></div>`).join('')}</div>` +
         (shown.length > 300 ? `<p class="lt-meta">The first 300 of ${shown.length} are shown. Search to see the others.</p>` : !shown.length ? '<p class="lt-meta">No school matches.</p>' : '');
       count();
     };
@@ -221,6 +253,6 @@ window.SchoolGroups = (function() {
   }
 
   return { set: set, items: items, members: members, exceptOf: exceptOf, countText: countText, load: load, ready: () => !!full, check: check, edit: edit, may: may, forward: forward,
-    on: () => !!mine, block: () => mine ? mine.block : '', lineOf: lineOf };
+    on: () => !!mine, top: () => mine && mine.top || null, noCluster: noCluster, allLine: () => mine.top ? underOf(BELOW[mine.top.kind][0], mine.top, mine.block) : lineOf(beeo() ? LOWER : 'Schools', mine.block), beeo: () => !!mine && beeo(), block: () => mine ? mine.block : '', lineOf: lineOf };
 })();
 </script>

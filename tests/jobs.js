@@ -2792,6 +2792,89 @@ job('Upload my own letter to a group of schools', 'bpo', ['recordOwnLetter'], as
   await p.locator(`#docs article[data-doc="${id}"] [data-lt=forward]`).click();
   await p.locator('#fwSum', { hasText: 'All schools of Tissa block' }).waitFor();
 });
+/** manySchools with clusters: GSSS Tissa (head) > CGPS Centre 601 > GPS 310 to 319, and GMS 401; GSSS Far 502 > GMS 402, GPS 320. */
+const clusters = () => {
+  manySchools();
+  const sh = W.run('db_').getSheetByName('Staff');
+  const add = (n, kind, name, post) => W.run('appendTextRow_', [sh, ['s' + n + '@example.com', '', '', 'Head ' + n, kind, '', 'Tissa', post, '98333' + (10000 + n), kind + ' ' + name, code(n)]]);
+  add(601, 'CGPS', 'Centre 601', 'CHT'); add(502, 'GSSS', 'Far 502', 'Principal');
+  const rows = sh.getDataRange().getValues(), at = rows[0].indexOf('Reports To (UDISE)') + 1;
+  must(at, 'Staff has no column for the school above.');
+  const up = (u, parent) => sh.getDataRange().getValues().forEach((r, i) => { if (i && String(r[10]) === u) sh.getRange(i + 1, at).setNumberFormat('@').setValue(parent); });
+  for (let n = 310; n < 320; n++) up(code(n), code(601));
+  up(code(601), '02010100101'); up(code(401), '02010100101'); up(code(402), code(502)); up(code(320), code(502));
+  W.run('refreshAccessListNow');
+};
+job('Clusters: whom the groups stand for, and who may use them', 'owner', [], async () => {
+  clusters();
+  const as = (w, fn, ...a) => W.as(w + '@example.com', fn, a);
+  const read = t => W.run('officesIn_', [[t]]).keys.join(' '), is = (t, want) => must(read(t) === want, '“' + t + '” goes to: ' + (read(t) || 'nobody'));
+  const top = as('head', 'getMyLetters').schoolGroups.top;
+  is('All Heads of CGPS, Education Block Tissa', 'CGPS:Tissa');
+  is('All Heads of GMS / CGPS / GPS, Education Block Tissa', 'GMS:Tissa CGPS:Tissa GPS:Tissa');
+  is('All Heads of Schools in the Cluster GSSS Far 502, Education Block Tissa', ['GSSS', 'GHS', 'GMS', 'CGPS', 'GPS'].map(k => k + ':' + code(502)).join(' '));
+  is('All Heads of GPS under CGPS Centre 601, Education Block Tissa', 'GPS:' + code(601));
+  is('All Heads of GPS under CGPS Centre 601, Education Block Tissa (except GPS Village 311)', 'GPS:' + code(601) + ' -SCHOOL:' + code(311));
+  is('All Heads of GPS under CGPS Nowhere, Education Block Tissa', '');
+  is('All Heads of GPS under GPS Village 310, Education Block Tissa', '');
+  // Every recipient of the page stands for one school only.
+  const mine = as('bpo', 'getSchoolGroups').schools;
+  mine.forEach(s => is(s.line, 'SCHOOL:' + s.udise));
+  // The head of a GSSS and of a CGPS: only what is below them. A GMS and a teacher: nothing.
+  const under = as('head', 'getSchoolGroups'), low = as('s601', 'getSchoolGroups');
+  must(under.schools.length === 12 && !under.schools.some(s => s.udise === code(402)) && under.offices.map(o => o.key).join() === 'BPO:Tissa,BEEO:Tissa', 'The Principal has: ' + under.schools.length + ' ' + under.offices.map(o => o.key));
+  must(low.schools.length === 10 && low.offices.map(o => o.key).join() === 'BPO:Tissa,BEEO:Tissa,SCHOOL:02010100101', 'The CGPS has: ' + low.schools.length + ' ' + low.offices.map(o => o.key));
+  ['s401', 's310', 'teacher'].forEach(w => must(no(w, 'getSchoolGroups') && !as(w, 'getMyLetters').schoolGroups, w + ' has groups.'));
+  is(low.offices[2].line, 'SCHOOL:02010100101');
+  // Letters go down: BPO > cluster > CGPS > GPS.
+  const id = letterFor('Letter down the cluster 71', { to: 'All Heads of Schools in the Cluster ' + top.ref + ', Education Block Tissa', copyTo: '' });
+  signs(id, '7171');
+  ['head', 's601', 's401', 's310'].forEach(w => must(has(w, id), w + ' of the cluster does not get the letter.'));
+  ['s402', 's502', 's320', 's330', 's501'].forEach(w => must(!has(w, id), w + ' gets the letter of another cluster.'));
+  const two = letterFor('Letter for the cluster school 72', { to: under.schools.length && low.offices[2].line, copyTo: '' });
+  signs(two, '7272');
+  const go = (w, t) => as(w, 'forwardLetter', { documentId: two, to: [t] });
+  must(has('head', two) && !has('s601', two), 'It goes to more than the cluster school.');
+  ['All Heads of GPS, Education Block Tissa', 'All Heads of Schools under GSSS Far 502, Education Block Tissa', mine.find(s => s.udise === code(402)).line].forEach(t =>
+    must(no('head', 'forwardLetter', { documentId: two, to: [t] }), 'The Principal forwards it to: ' + t));
+  must(no('s601', 'forwardLetter', { documentId: two, to: ['All Heads of GPS under CGPS Centre 601, Education Block Tissa'] }), 'A school that does not have the letter forwards it.');
+  const said = go('head', 'All Heads of CGPS under ' + top.ref + ', Education Block Tissa').message;
+  must(/all CGPS under GSSS/.test(said) && has('s601', two) && has('s601', two).through && !has('s310', two), 'The CGPS does not get it: ' + said);
+  go('s601', 'All Heads of GPS under CGPS Centre 601, Education Block Tissa');
+  must(has('s310', two) && has('s319', two) && !has('s320', two), 'The GPS do not get it from their CGPS.');
+  // A group of its own.
+  const g = as('s601', 'saveSchoolGroup', { name: 'Near', schools: [code(310), code(311), code(330)] }).own[0];
+  must(g.schools.length === 2, 'A CGPS puts other schools in its group.');
+  is(g.line, 'SCHOOL:' + code(310) + ' SCHOOL:' + code(311));
+});
+job('Clusters in the lists of recipients', 'bpo beeo', ['getSchoolGroups'], async (p, c, who) => {
+  clusters();
+  await menu(p, 'New letter');
+  await press(p, 'AI', WIN);
+  await press(p, who === 'bpo' ? 'Block Project Officer' : 'Block Elementary Education Officer', WIN);
+  if (await p.locator(PICK).count()) await p.locator(PICK + ' .lt-pickx').click();
+  await shot(p, null, 'to-question-' + who + '-phone');
+  await press(p, 'Choose from the list', WIN);
+  const row = t => p.locator(PICK + ' .sg-row', { hasText: t }), open = t => p.locator(PICK + ' .sg-more > summary', { hasText: t }).click();
+  await row(who === 'bpo' ? 'All CGPS' : 'All GMS, CGPS and GPS').locator('.sg-count', { hasText: /school/ }).waitFor();
+  await shot(p, null, 'clusters-' + who + '-phone');
+  if (who === 'beeo') {
+    must(await row('All GSSS').count() === 0 && await row('All schools').count() === 0 && await p.locator(PICK + ' .sg-more', { hasText: 'One cluster' }).count() === 0, 'A BEEO has the groups of the GSSS.');
+    must(/61 schools/.test(await row('All GMS, CGPS and GPS').innerText()), 'It counts: ' + await row('All GMS, CGPS and GPS').innerText());
+  } else {
+    await open('One cluster');
+    must(/3 schools/.test(await row('Cluster GSSS Far 502').innerText()), 'It counts: ' + await row('Cluster GSSS Far 502').innerText());
+    await row('Cluster GSSS Far 502').locator('.lt-tick').check();
+    await row('Cluster GSSS Far 502').scrollIntoViewIfNeeded();
+    await shot(p, null, 'one-cluster-phone');
+  }
+  await open('GPS under one CGPS');
+  await row('GPS under CGPS Centre 601').locator('.lt-tick').check();
+  await p.fill(PICK + ' .lt-picksearch', 'far 502');
+  await row(/^\s*GSSS Far 502/).locator('.lt-tick').check();
+  await shot(p, null, 'one-school-' + who + '-phone');
+  await press(p, 'Add selected recipients', PICK);
+});
 job('Forward a received letter: website, Gmail and WhatsApp', 'bpo beeo', ['forwardLetter'], async (p, c, who) => {
   manySchools();
   const id = letterFor('Number of students, school by school', { to: 'The Block Project Officer, Samagra Shiksha, Tissa, District Chamba', copyTo: OFFICE_LETTER.copyTo });

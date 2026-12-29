@@ -14,6 +14,7 @@
  * Who gets it is read from the letter's own "To" and "Copy to" (officesIn_). The sheet "Letters
  * Received" keeps it, one row for each letter, as office keys (Offices.gs) or a whole group:
  *   BPO:Tissa   BEEO:Tissa   DEO:Tissa   SCHOOL:<udise>   GSSS:Tissa (all of the block)   GSSS:* (all)
+ *   GPS:<udise>       every GPS under this GSSS or CGPS
  *   -SCHOOL:<udise>   not this one of the groups beside it (SchoolGroups.gs)
  * A letter that somebody forwards gets one more row, with the office that forwarded it.
  * So somebody who is entered in Staff later finds the letters that came to their office before.
@@ -32,6 +33,7 @@ const RECEIVED = {
     { key: 'GSSS', words: /\bGSSS\b|Senior Secondary School/i },
     { key: 'GHS', words: /\bGHS\b|Government High School/i },
     { key: 'GMS', words: /\bGMS\b|Government Middle School/i },
+    { key: 'CGPS', words: /\bCGPS\b|(?:Centre|Center) Primary School/i },
     { key: 'GPS', words: /\bGPS\b|Government Primary School/i }
   ],
   MANY: /\b(principals|head\s?masters|head\s?mistresses|head\s?teachers|heads|schools)\b/i
@@ -144,6 +146,18 @@ function recipientsOf_(letter, addressedTo) {
 /** Office keys in words: ["All BPOs", "BEEO Tissa", "all GSSS of Tissa block", "GSSS Tissa"]. */
 function officeKeysText_(keys) {
   const blocks = getBlocks_();
+  // Kinds of schools under one GSSS or CGPS (GPS:<udise>, GSSS:<udise> the school itself): in words, before the others.
+  const tops = {};
+  keys = keys.filter(function(k) {
+    const m = k.match(/^(G[A-Z]+|CGPS):(\d{11})$/);
+    if (m) (tops[m[2]] = tops[m[2]] || []).push(m[1]);
+    return !m;
+  });
+  const under = Object.keys(tops).map(function(u) {
+    const name = officeName_('SCHOOL:' + u), kinds = tops[u].filter(function(k) { return k !== 'GSSS'; });
+    const all = kinds.length > 1 ? 'all schools under ' : 'all ' + kinds[0] + ' under ';
+    return !kinds.length ? name : kinds.length < tops[u].length ? name + ' and ' + all + 'it' : all + name;
+  });
   const by = {};
   keys.forEach(function(k) { const n = k.indexOf(':'); (by[k.slice(0, n)] = by[k.slice(0, n)] || []).push(k.slice(n + 1)); });
   return Object.keys(by).reduce(function(out, kind) {
@@ -154,7 +168,7 @@ function officeKeysText_(keys) {
       return out.concat(by[kind].indexOf('*') !== -1 ? 'all ' + kind : 'all ' + kind + ' of ' + by[kind].join(', ') + (by[kind].length === 1 ? ' block' : ' blocks'));
     }
     return out.concat(by[kind].length > 1 && by[kind].length === blocks.length ? 'All ' + kind + 's' : by[kind].map(function(b) { return kind + ' ' + b; }));
-  }, []);
+  }, under);
 }
 
 /** The block offices among keys that nobody can open the letter for yet: no head (or DEO) of theirs is in Staff. */
@@ -272,6 +286,11 @@ function ensureReceivedHeaders_(sh) {   // the sheet was made before its last co
   if (!cell.getValue()) cell.setValue(RECEIVED.HEADERS[n - 1]);
 }
 
+/** The groups a school is in: every GPS, those of its block, those under its CGPS and in its cluster (SchoolGroups.gs). */
+function groupKeysOf_(udise, kind, block) {
+  return ['*'].concat(block || [], udise, chainAbove_(udise, schoolsAbove_())).map(function(of) { return kind + ':' + of; });
+}
+
 let RECEIVES_FOR_MEMO_ = {};
 /** The keys whose letters this person receives in their own office: the head of a block office or school, and a DEO; [] for everyone else. */
 function receivesFor_(email) {
@@ -287,7 +306,7 @@ function receivesFor_(email) {
     if (by && by.mode === 'school') {
       keys = [by.office];
       const block = blockName_(p.block);
-      if (by.udise) keys = keys.concat(p.group + ':*', block ? p.group + ':' + block : []);
+      if (by.udise) keys = keys.concat(groupKeysOf_(by.udise, p.group, block));
     }
   }
   return RECEIVES_FOR_MEMO_[email] = keys;

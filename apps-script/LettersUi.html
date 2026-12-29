@@ -1552,7 +1552,7 @@ document.addEventListener('DOMContentLoaded', function() {
   const myBlockOffice = k => { const b = SchoolGroups.block(), at = BLOCK_OFFICES.find(x => x.group === k.group); return !!b && !!at && k.name === at.office(b) && k.name !== ownOfficeName(); };
   const ownOfficeName = () => { const [kind, b] = String((data.schoolGroups || {}).office || '').split(':'), at = BLOCK_OFFICES.find(x => x.short === kind); return at ? at.office(b) : ''; };
   function recipientPicker(host, o) {
-    const TITLES = { schools: SchoolGroups.block() ? 'Schools and offices of ' + SchoolGroups.block() + ' block' : 'Schools by block', typed: 'Written for this letter', hq: 'District HQ', office: 'Offices and saved recipients', bpo: 'BPO offices', beeo: 'BEEO offices',
+    const TITLES = { schools: SchoolGroups.top() ? 'Schools and offices around ' + SchoolGroups.top().name : SchoolGroups.block() ? 'Schools and offices of ' + SchoolGroups.block() + ' block' : 'Schools by block', typed: 'Written for this letter', hq: 'District HQ', office: 'Offices and saved recipients', bpo: 'BPO offices', beeo: 'BEEO offices',
       block: 'Schools and other block-level officers', sender: 'Sender of the letter' };
     const CHIPS = [['All BPOs', ['bpo']], ['All BEEOs', ['beeo']], ['All BPOs & BEEOs', ['bpo', 'beeo']], ['District HQ (DPO & DIET)', ['hq']]].filter(c => !o.forward || (!SchoolGroups.block() && c[1][0] !== 'hq'));
     const typed = [];   // written here: for this letter only, never added to the list everyone sees (user, 27 Dec 2026)
@@ -1596,13 +1596,15 @@ document.addEventListener('DOMContentLoaded', function() {
       // Groups of schools: how many there are, and a button to see them. The BEEO (or BPO) of the block is one of these rows.
       const groupRow = x => x.k.group !== 'schools' ? row(x) : `<div class="lt-pickrow sg-row" data-n="${x.n}"><label><input type="checkbox" class="lt-tick"${off.indexOf(x.k.name) >= 0 ? ' disabled' : ''}>
         <span>${x.k.own ? '⭐ ' : ''}${e(x.k.label)}<br><span class="lt-meta sg-count"></span></span></label>
-        <button type="button" class="btn secondary small" data-see aria-label="See schools: ${e(x.k.short)}">See schools</button>${x.k.own ? `<button type="button" class="btn secondary small" data-own aria-label="Change the group ${e(x.k.label)}">Change</button>` : ''}
+        <button type="button" class="btn secondary small" data-see aria-label="See schools: ${e(x.k.short || x.k.label)}">See schools</button>${x.k.own ? `<button type="button" class="btn secondary small" data-own aria-label="Change the group ${e(x.k.label)}">Change</button>` : ''}
         ${o.endorse ? '<label class="lt-red"><input type="checkbox" class="lt-na"> for n/a please</label>' : ''}</div>`;
       const schools = () => {
         const all = items.map((k, n) => ({ k: k, n: n })), of = all.filter(x => x.k.group === 'schools');
         if (!of.length) return '';
+        const sub = (kind, title) => { const rows = of.filter(x => x.k.sub === kind); return !rows.length ? '' : `<details class="sg-more"${rows.some(x => now.sel[x.k.name]) ? ' open' : ''}><summary>${title} (<span class="sg-n"></span>)</summary><div class="lt-pickrows">${rows.map(groupRow).join('')}</div></details>`; };
         return `<section data-group="schools"><h4>${e(TITLES.schools)}</h4>${SchoolGroups.block() ? '' : `<select class="sg-block" aria-label="Block">${[''].concat(data.blocks || []).map(b => `<option value="${e(b)}"${b === place ? ' selected' : ''}>${e(b || 'All blocks')}</option>`).join('')}</select>`}
-          <div class="lt-pickrows">${of.filter(x => !x.k.own).concat(all.filter(x => myBlockOffice(x.k)), of.filter(x => x.k.own)).map(groupRow).join('')}</div>
+          <div class="lt-pickrows">${of.filter(x => !x.k.own && !x.k.sub).concat(all.filter(x => x.k.group === 'above' || myBlockOffice(x.k)), of.filter(x => x.k.own)).map(groupRow).join('')}</div>
+          ${sub('cluster', 'One cluster')}${sub('cgps', 'GPS under one CGPS')}${sub('one', 'One school')}${SchoolGroups.noCluster() && of.some(x => x.k.sub) ? `<p class="lt-meta">${SchoolGroups.noCluster()} schools have no cluster school in the Staff list yet.</p>` : ''}
           <button type="button" class="btn secondary small" data-newgroup>+ Make my own group</button></section>`;
       };
       const mineOnly = !!SchoolGroups.block();
@@ -1621,7 +1623,7 @@ document.addEventListener('DOMContentLoaded', function() {
         r.querySelector('.lt-tick').checked = !!s;
         if (k.group === 'schools' && r.querySelector('.sg-count')) {
           r.querySelector('.sg-count').textContent = SchoolGroups.countText(k, s && s.out);
-          r.querySelector('[data-see]').hidden = !SchoolGroups.members(k).length;
+          r.querySelector('[data-see]').hidden = !!k.one || !SchoolGroups.members(k).length;
         }
         if (o.endorse) {
           r.querySelector('.lt-na').checked = !!(s && s.na);
@@ -1641,9 +1643,14 @@ document.addEventListener('DOMContentLoaded', function() {
         let shown = 0;
         sec.querySelectorAll('.lt-pickrow').forEach(r => {
           const k = items[r.dataset.n];
-          const text = ((k.short || k.label) + ' ' + k.name + ' ' + TITLES[k.group]).toLowerCase();
+          const text = ((k.short || k.label) + ' ' + k.name + ' ' + (TITLES[k.group] || '')).toLowerCase();
           r.hidden = !words.every(w => text.indexOf(w) >= 0) || (!words.length && k.group === 'schools' && !k.own && k.place !== place && !SchoolGroups.block() && !now.sel[k.name]);
           if (!r.hidden) shown++;
+        });
+        sec.querySelectorAll('.sg-more').forEach(m => {   // clusters: opened by a search
+          const n = m.querySelectorAll('.lt-pickrow:not([hidden])').length;
+          m.hidden = !n; m.querySelector('.sg-n').textContent = n;
+          if (words.length) m.open = true;
         });
         sec.hidden = !shown;
         any = any || shown > 0;
@@ -2446,9 +2453,9 @@ The Principal, GSSS Tissa"></textarea></label>
         const n = (data.blocks || []).length;
         const all = [['All BEEOs', ['beeo']], ['All BPOs', ['bpo']], ['All BPOs and BEEOs', ['bpo', 'beeo']]].map(g =>
           ({ icon: '👥', name: g[0], hint: 'All ' + n + ' blocks', tap: () => o.ai().who.only(g[1]) }));
-        const list = { icon: '📋', name: 'Choose from the list', hint: SchoolGroups.block() ? 'Only GPS, GMS, GHS or GSSS, your own group, offices, or write an address' : 'Offices, one block, schools, or write an address', tap: () => o.ai().who.open() };
+        const list = { icon: '📋', name: 'Choose from the list', hint: SchoolGroups.block() ? SchoolGroups.top() ? 'Only some of your schools, your own group, offices, or write an address' : 'Only GPS or another kind, one cluster, your own group, offices, or write an address' : 'Offices, one block, schools, or write an address', tap: () => o.ai().who.open() };
         const my = SchoolGroups.block(), other = my && BLOCK_OFFICES.find(x => x.office(my) !== ownOfficeName());
-        const near = !my ? [] : [{ icon: '🏫', name: 'All schools of my block', hint: my + ' block', tap: () => o.ai().who.only([], [SchoolGroups.lineOf('Schools', my)]) },
+        const near = !my ? [] : [{ icon: '🏫', name: SchoolGroups.top() ? 'All schools under my school' : SchoolGroups.beeo() ? 'All GMS, CGPS and GPS of my block' : 'All schools of my block', hint: SchoolGroups.top() ? SchoolGroups.top().name : my + ' block', tap: () => o.ai().who.only([], [SchoolGroups.allLine()]) },
           { icon: '👤', name: other.short + ' of my block', hint: my, tap: () => o.ai().who.only([], [other.office(my)]) }];
         ask('Who is it to?');
         chosen(o.ai().whoText());

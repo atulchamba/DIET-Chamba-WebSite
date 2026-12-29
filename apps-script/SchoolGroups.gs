@@ -5,13 +5,19 @@
  * and again. The groups fill themselves from the Staff sheet (which has the DEO directory in it), so a school or
  * head that changes there changes here too. In the letter a group is ONE line:
  *   All Heads of GPS, Education Block Tissa          All Heads of Schools, Education Block Tissa
+ *   All Heads of GMS / CGPS / GPS, Education Block Tissa          (a BEEO: user, 29 Dec 2026)
  *   All Heads of GPS, District Chamba                (DIET: all blocks)
+ *   All Heads of Schools in the Cluster GSSS Karian, Education Block Tissa   (the GSSS and every school under it)
+ *   All Heads of GPS under CGPS Bhanjraru, Education Block Tissa             (only the schools below it)
  *   Heads of the Schools in the Group Cluster Bairagarh, Education Block Tissa      (a group of the office's own)
  * with "(except GPS A, GPS B)" at its end for schools that were taken out. groupKeys_ reads exactly these lines
  * back when the signed copy is here (Received.gs), so the words must stay the same as in SchoolGroupsUi.html.
  *
- * Who has them: everybody who writes for a BPO or BEEO office, for its own block only; and DIET's heads,
- * Publishers and Administrators, for any block or all.
+ * A block has clusters (user, 29 Dec 2026): a GSSS is the cluster school of its GHS, GMS, CGPS and GPS, and a CGPS
+ * has GPS under it. Staff has the school directly above in "Reports To"; the cluster is found by going up.
+ *
+ * Who has them: everybody who writes for a BPO or BEEO office, for its own block only; the head of a GSSS or CGPS,
+ * for the schools under it; and DIET's heads, Publishers and Administrators, for any block or all.
  *
  * Forward gives a letter that is signed and out to more offices on the website: one more row in "Letters
  * Received". Email and WhatsApp are sent by the person, from their own Gmail and WhatsApp.
@@ -22,14 +28,15 @@ const SCHOOL_GROUPS = {
   HEADERS: ['ID', 'Office', 'Name', 'Schools (UDISE)', 'Saved By', 'Saved At', 'Deleted At'],
   MAX: 40,             // groups of one office
   MAX_SCHOOLS: 1000,   // in one group
-  STANDARD: /^All Heads of (Schools|GSSS|GHS|GMS|GPS), (?:Education Block (.+)|District Chamba)$/i,
+  STANDARD: /^All Heads of (Schools|GMS \/ CGPS \/ GPS|GSSS|GHS|GMS|CGPS|GPS)(?: (in the Cluster|under) ([^,]+))?, (?:Education Block (.+)|District Chamba)$/i,
+  BELOW: { GSSS: ['GHS', 'GMS', 'CGPS', 'GPS'], CGPS: ['GPS'] },   // who can come under a school
   OWN: /\bSchools in the Group\b/i,
   EXCEPT: /\s*\(except ([^()]*)\)$/i
 };
 
 /* ---------------- who has groups ---------------- */
 
-/** The office a person sends to groups of schools for: { office, block ('' = every block) }, or null. */
+/** The office a person sends to groups of schools for: { office, block ('' = every block), top (only the schools under this one, of groupSchools_) }, or null. */
 function groupScope_(email) {
   const by = assignerFor_(email);
   if (by && by.mode === 'office') return { office: OFFICE.DIET, block: '' };
@@ -40,12 +47,14 @@ function groupScope_(email) {
     const both = getPeople_().find(function(p) { return p.charge && offices.indexOf(officeKeyOf_(p)) !== -1 && secondCharge_(p); });
     office = both && secondCharge_(both);
   }
-  return office ? { office: office, block: office.split(':')[1] } : null;
+  if (office) return { office: office, block: office.split(':')[1] };
+  const top = by && by.udise && groupSchools_('').find(function(s) { return s.udise === by.udise; });
+  return top && top.block && SCHOOL_GROUPS.BELOW[top.kind] ? { office: by.office, block: top.block, top: top } : null;
 }
 
 function requireGroupScope_(me) {
   const scope = groupScope_(me.email);
-  if (!scope) throw new Error('Only a BPO or BEEO office, and the heads and Publishers of DIET, can send to groups of schools.');
+  if (!scope) throw new Error('Only a BPO or BEEO office, the head of a GSSS or CGPS, and the heads and Publishers of DIET can send to groups of schools.');
   return scope;
 }
 
@@ -56,9 +65,46 @@ function officeContact_(office) {
   return outsideHead_(office) || officeStaff_(office).find(function(p) { return !p.designation; }) || null;
 }
 
-/** Every school in Staff with a UDISE code: [{ udise, kind, block, name, head, email, mobile }]. block: '' for all. */
+/** { udise: the UDISE code of the school directly above it }. */
+function schoolsAbove_() {
+  const up = {};
+  getPeople_().forEach(function(p) {
+    const own = udiseKey_(p.udise), above = udiseKey_(p.parent);
+    if (own && above && above !== own && DIRECTORY_SCHOOL_GROUPS.indexOf(p.group) !== -1) up[own] = above;
+  });
+  return up;
+}
+
+/** The schools above this one, the nearest first: [CGPS, GSSS]. up: of schoolsAbove_. */
+function chainAbove_(udise, up) {
+  const out = [];
+  for (let u = up[udise]; u && u !== udise && out.indexOf(u) === -1; u = up[u]) out.push(u);
+  return out;
+}
+
+/** One school as a recipient; with its code where officesOfLine_ (Received.gs) would find another one by the name too. all: of schoolsInStaff_. */
+function oneSchoolLine_(s, all) {
+  const post = { GSSS: 'Principal', GHS: 'Head Master', GMS: 'Incharge', CGPS: 'Centre Head Teacher', GPS: 'Head Teacher' }[s.kind];
+  const name = ' ' + plainName_(s.name);
+  const sure = all.some(function(x) { return x.udise === s.udise && x.name === name.slice(1); }) &&
+    !all.some(function(x) { return x.udise !== s.udise && x.name && name.endsWith(' ' + x.name); });
+  return 'The ' + post + ', ' + s.name + (sure ? '' : ' ' + s.udise) + ', Education Block ' + s.block;
+}
+
+/** The schools a person's groups are made of. */
+function scopeSchools_(scope) {
+  const all = groupSchools_(scope.block);
+  if (!scope.top) return all;
+  const up = schoolsAbove_();
+  return all.filter(function(s) { return chainAbove_(s.udise, up).indexOf(scope.top.udise) !== -1; });
+}
+
+/**
+ * Every school in Staff with a UDISE code: [{ udise, kind, block, name, ref, up, head, email, mobile }]. block: '' for all.
+ * ref: the name as the lines have it, with the code where another school of the block has the same name. up: the school directly above.
+ */
 function groupSchools_(block) {
-  const people = {}, seen = {};
+  const people = {}, seen = {}, up = schoolsAbove_(), same = {};
   getPeople_().forEach(function(p) { people[p.email] = p; });
   Object.keys(people).forEach(function(e) {
     const p = people[e], office = officeKeyOf_(p);
@@ -71,8 +117,12 @@ function groupSchools_(block) {
     const s = seen[office], head = officeContact_(office), p = head && people[head.email];
     if (p) Object.assign(s, { kind: p.group, block: blockName_(p.block) || s.block, name: p.school || s.name, head: p.name || p.email, email: p.email, mobile: p.mobile });
     s.name = printedName_(s.name || p && p.name || 'School ' + s.udise);
+    s.up = up[s.udise] || '';
+    const k = s.block + '|' + plainName_(s.name);
+    same[k] = (same[k] || 0) + 1;
     return s;
-  }).filter(function(s) { return !block || s.block === block; })
+  }).map(function(s) { return Object.assign(s, { ref: same[s.block + '|' + plainName_(s.name)] > 1 ? s.name + ' ' + s.udise : s.name }); })
+    .filter(function(s) { return !block || s.block === block; })
     .sort(function(a, b) { return DIRECTORY_SCHOOL_GROUPS.indexOf(a.kind) - DIRECTORY_SCHOOL_GROUPS.indexOf(b.kind) || a.name.localeCompare(b.name); });
 }
 
@@ -88,13 +138,21 @@ function savedGroups_() {
     const sh = db_().getSheetByName(SCHOOL_GROUPS.SHEET);   // made with the first group
     rows = sh && sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, SCHOOL_GROUPS.HEADERS.length).getValues() : [];
   }
+  let names = null;
+  const nameOf = function(office) {   // read only when a school has groups
+    if (!/^SCHOOL:/.test(office)) return '';
+    if (!names) { names = {}; groupSchools_('').forEach(function(s) { names['SCHOOL:' + s.udise] = s; }); }
+    return names[office] ? names[office].ref + ', Education Block ' + names[office].block : office;
+  };
   return rows.map(function(r, i) {
     return { row: i + 2, id: String(r[0]), office: String(r[1]), name: String(r[2]), schools: String(r[3]).split(',').map(udiseKey_).filter(Boolean),
-      line: ownGroupLine_(String(r[1]), String(r[2])), deleted: !!r[6] };
+      line: ownGroupLine_(String(r[1]), String(r[2]), nameOf(String(r[1]))), deleted: !!r[6] };
   }).filter(function(g) { return g.id; });
 }
 
-function ownGroupLine_(office, name) {
+/** school: of a group that a GSSS or CGPS made, its name and block. */
+function ownGroupLine_(office, name, school) {
+  if (school) return 'Heads of the Schools in the Group ' + name + ' of ' + school;
   const block = office.split(':')[1];
   return 'Heads of the Schools in the Group ' + name + ', ' + (block ? 'Education Block ' + block : 'District Chamba');
 }
@@ -111,7 +169,7 @@ function saveSchoolGroup(payload) {
   const name = clean_(payload.name, 60).replace(/[^\p{L}\p{M}\p{N} .&\/-]+/gu, ' ').replace(/\s+/g, ' ').replace(/^[\s.]+|[\s.]+$/g, '');
   if (name.length < 2) throw new Error('Write a name for the group.');
   const there = {};
-  groupSchools_(scope.block).forEach(function(s) { there[s.udise] = true; });
+  scopeSchools_(scope).forEach(function(s) { there[s.udise] = true; });
   const schools = (Array.isArray(payload.schools) ? payload.schools : []).map(udiseKey_)
     .filter(function(u, i, all) { return there[u] && all.indexOf(u) === i; });
   if (!schools.length) throw new Error('Tick the schools of the group.');
@@ -121,8 +179,8 @@ function saveSchoolGroup(payload) {
     const live = savedGroups_().filter(function(g) { return !g.deleted; });
     const old = id ? live.find(function(g) { return g.id === id && g.office === scope.office; }) : null;
     if (id && !old) throw new Error('This group is not there any more. Reload the page.');
-    const same = plainName_(ownGroupLine_(scope.office, name));
-    if (live.some(function(g) { return g !== old && plainName_(g.line) === same; })) throw new Error('There is already a group with this name in ' + (scope.block ? 'your block' : 'DIET') + '. Choose another name.');
+    const same = plainName_(ownGroupLine_(scope.office, name, scope.top ? scope.top.ref + ', Education Block ' + scope.top.block : ''));
+    if (live.some(function(g) { return g !== old && plainName_(g.line) === same; })) throw new Error('There is already a group with this name in ' + (scope.top ? 'your school' : scope.block ? 'your block' : 'DIET') + '. Choose another name.');
     if (!old && live.filter(function(g) { return g.office === scope.office; }).length >= SCHOOL_GROUPS.MAX) throw new Error('Your office already has ' + SCHOOL_GROUPS.MAX + ' groups. Delete one first.');
     const sh = ensureSheet_(db_(), SCHOOL_GROUPS.SHEET, SCHOOL_GROUPS.HEADERS);
     if (old && plainName_(old.line) === same) {
@@ -152,7 +210,7 @@ function deleteSchoolGroup(id) {
 /* ---------------- for the page ---------------- */
 
 /**
- * With the letters: { office, block, own, docs (ids that can be forwarded) or not (those that cannot, for DIET), sign }, or null.
+ * With the letters: { office, block, top: { udise, kind, name, ref }, own, docs (ids that can be forwarded) or not (those that cannot, for DIET), sign }, or null.
  * The schools themselves come when they are needed (getSchoolGroups).
  */
 function schoolGroupsForClient_(me, docs) {
@@ -163,6 +221,7 @@ function schoolGroupsForClient_(me, docs) {
     const p = getPeople_().find(function(x) { return x.email === me.email; }) || {};
     const out = { office: scope.office, block: scope.block, own: ownGroupsForClient_(scope.office),
       sign: [p.name, p.designation, officeName_(scope.office)].filter(Boolean) };
+    if (scope.top) out.top = { udise: scope.top.udise, kind: scope.top.kind, name: scope.top.name, ref: scope.top.ref };
     if (scope.block) out.docs = ids.filter(may); else out.not = ids.filter(function(id) { return !docs[id].enclosureOf && !may(id); });
     return out;
   } catch (e) {
@@ -171,7 +230,7 @@ function schoolGroupsForClient_(me, docs) {
   }
 }
 
-/** The schools and block offices of the person's groups, with whom to write to: { schools, offices: [{ key, name, head, email, mobile }], own }. */
+/** The schools and block offices of the person's groups, with whom to write to: { schools, offices: [{ key, name, head, email, mobile }], own }. For a school also those above it, with their line. */
 function getSchoolGroups() {
   return withSnapshot_(function() {
     const scope = requireGroupScope_(letterUser_());
@@ -184,7 +243,15 @@ function getSchoolGroups() {
         offices.push({ key: k, name: k.replace(':', ' '), head: p.name || '', email: p.email || '', mobile: p.mobile || '' });
       });
     });
-    return { schools: groupSchools_(scope.block), offices: offices, own: ownGroupsForClient_(scope.office) };
+    const all = scope.block ? schoolsInStaff_() : [];
+    if (scope.top) chainAbove_(scope.top.udise, schoolsAbove_()).forEach(function(u) {
+      const s = groupSchools_(scope.block).find(function(x) { return x.udise === u; });
+      if (s) offices.push({ key: 'SCHOOL:' + u, name: s.name, head: s.head, email: s.email, mobile: s.mobile,
+        line: oneSchoolLine_(s, all) });
+    });
+    const schools = scopeSchools_(scope);
+    if (scope.block) schools.forEach(function(s) { s.line = oneSchoolLine_(s, all); });
+    return { schools: schools, offices: offices, own: ownGroupsForClient_(scope.office) };
   });
 }
 
@@ -197,14 +264,22 @@ function groupKeys_(line) {
   const std = base.match(SCHOOL_GROUPS.STANDARD);
   let keys = [], block = '';
   if (std) {
-    block = std[2] ? blockName_(std[2]) : '';
-    if (std[2] && !block) return [];
-    keys = (/^schools$/i.test(std[1]) ? DIRECTORY_SCHOOL_GROUPS : [std[1].toUpperCase()]).map(function(k) { return k + ':' + (block || '*'); });
+    block = std[4] ? blockName_(std[4]) : '';
+    if (std[4] && !block) return [];
+    let of = block || '*', kinds = DIRECTORY_SCHOOL_GROUPS;
+    if (std[3]) {   // under one GSSS or CGPS
+      const tops = groupSchools_(block).filter(function(s) { return block && SCHOOL_GROUPS.BELOW[s.kind] && plainName_(s.ref) === plainName_(std[3]); });
+      if (tops.length !== 1) return [];
+      of = tops[0].udise;
+      kinds = (/^in/i.test(std[2]) ? [tops[0].kind] : []).concat(SCHOOL_GROUPS.BELOW[tops[0].kind]);
+    }
+    keys = (/^schools$/i.test(std[1]) ? kinds : kinds.filter(function(k) { return std[1].toUpperCase().split(' / ').indexOf(k) !== -1; })).map(function(k) { return k + ':' + of; });
   } else if (SCHOOL_GROUPS.OWN.test(base)) {   // without its group it is for nobody, never for the whole block
     const same = savedGroups_().filter(function(g) { return plainName_(g.line) === plainName_(base); });
     const g = same.find(function(x) { return !x.deleted; }) || same.pop();
     if (!g) return [];
     block = g.office.split(':')[1] || '';
+    if (/^SCHOOL:/.test(g.office)) block = (groupSchools_('').find(function(s) { return 'SCHOOL:' + s.udise === g.office; }) || {}).block || '';
     keys = g.schools.map(function(u) { return 'SCHOOL:' + u; });
   } else return null;
   if (!m) return keys;
@@ -227,7 +302,7 @@ function groupKeys_(line) {
  * what a Publisher keeps private (Offices.gs, "Fixed rule"), except a letter that was issued.
  */
 function forwardable_(me, scope, docs) {
-  const waiting = waitingLetters_(), unsigned = unsignedLetters_(), issued = despatchByDoc_(), now = Date.now();
+  const keys = officeReceives_(scope.office), waiting = waitingLetters_(), unsigned = unsignedLetters_(), issued = despatchByDoc_(), now = Date.now();
   return function(id) {
     const d = docs[id];
     if (!d || d.enclosureOf || !d.fileId || waiting[id] || unsigned[id] || d.status !== 'Published') return false;
@@ -235,7 +310,7 @@ function forwardable_(me, scope, docs) {
     const forAll = isAllUsers_(d.visibility) && (!d.fromMs || now >= d.fromMs) && (!d.untilMs || now <= d.untilMs);
     if (scope.office === OFFICE.DIET) return !!me.role || forAll || !!out || d.privateBy === OFFICE.BY_OFFICE;
     return forAll || d.office === scope.office || normaliseEmail_(d.uploadedBy) === me.email ||
-      !!receivedBy_(me.email, d) || !!receivedByOffice_(scope.office, id);
+      !!receivedBy_(me.email, d) || !!deliveryTo_(id, keys);
   };
 }
 
@@ -251,10 +326,16 @@ function forwardLetter(payload) {
   const read = officesIn_(lines);
   if (!read.keys.length || read.others.length) throw new Error('Choose the schools again.');
   if (scope.block) {
-    const own = {};
-    groupSchools_(scope.block).forEach(function(s) { own['SCHOOL:' + s.udise] = true; });
-    if (!read.keys.every(function(k) { return /^-?SCHOOL:/.test(k) ? own[k.replace('-', '')] : k.split(':')[1] === scope.block; })) {
-      throw new Error('You can only forward letters to the schools and offices of ' + scope.block + ' block.');
+    const own = {};   // UDISE codes
+    scopeSchools_(scope).forEach(function(s) { own[s.udise] = true; });
+    const above = scope.top ? chainAbove_(scope.top.udise, schoolsAbove_()) : [];
+    if (!read.keys.every(function(k) {
+      const kind = k.split(':')[0], of = k.split(':')[1];
+      if (/^-?SCHOOL$/.test(kind)) return own[of] || above.indexOf(of) !== -1;
+      if (DIRECTORY_SCHOOL_GROUPS.indexOf(kind) === -1) return of === scope.block;   // BPO, BEEO
+      return own[of] || (scope.top ? of === scope.top.udise : of === scope.block);
+    })) {
+      throw new Error('You can only forward letters to the schools ' + (scope.top ? 'under ' + scope.top.name + ' and the offices above it.' : 'and offices of ' + scope.block + ' block.'));
     }
   }
   withScriptLock_(function() {
