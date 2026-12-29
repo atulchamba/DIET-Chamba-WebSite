@@ -1554,7 +1554,7 @@ document.addEventListener('DOMContentLoaded', function() {
   function recipientPicker(host, o) {
     const TITLES = { schools: SchoolGroups.block() ? 'Schools and offices of ' + SchoolGroups.block() + ' block' : 'Schools by block', typed: 'Written for this letter', hq: 'District HQ', office: 'Offices and saved recipients', bpo: 'BPO offices', beeo: 'BEEO offices',
       block: 'Schools and other block-level officers', sender: 'Sender of the letter' };
-    const CHIPS = [['All BPOs', ['bpo']], ['All BEEOs', ['beeo']], ['All BPOs & BEEOs', ['bpo', 'beeo']], ['District HQ (DPO & DIET)', ['hq']]].filter(() => !(o.forward && SchoolGroups.block()));
+    const CHIPS = [['All BPOs', ['bpo']], ['All BEEOs', ['beeo']], ['All BPOs & BEEOs', ['bpo', 'beeo']], ['District HQ (DPO & DIET)', ['hq']]].filter(c => !o.forward || (!SchoolGroups.block() && c[1][0] !== 'hq'));
     const typed = [];   // written here: for this letter only, never added to the list everyone sees (user, 27 Dec 2026)
     // first: on top of the list, and chosen until the person takes them out (the sender, for a reply).
     // The groups are printed after the offices. Forward goes only to them and the offices of blocks.
@@ -1630,6 +1630,7 @@ document.addEventListener('DOMContentLoaded', function() {
       });
       q('.lt-pickcount').textContent = Object.keys(now.sel).length + ' selected';
       q('.lt-picknum').checked = now.numbered;
+      if (q('[data-do=clear]')) q('[data-do=clear]').disabled = !Object.keys(now.sel).length && !now.naAll;
       if (o.endorse) q('.lt-pickna').checked = now.naAll;
       d.querySelectorAll('[data-chip]').forEach(b => b.setAttribute('aria-pressed', String(chipOn(CHIPS[b.dataset.chip]))));
     };
