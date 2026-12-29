@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; frame-src 'self' https://drive.google.com https://docs.google.com blob:; form-action 'self' https://script.google.com; base-uri 'none'; object-src 'none'">
   <meta name="robots" content="noindex">
-  <meta name="page-version" content="c1380386ad31">
+  <meta name="page-version" content="84f5abfdf912">
   <meta name="theme-color" content="#173b5f">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
@@ -2777,6 +2777,12 @@ const UploadForm = (function() {
   </div>
   <p id="ssMsg" class="msg" role="status" aria-live="polite"></p>
 </div>
+<div class="panel" id="ssWaiting" hidden>
+  <div class="sectionhead"><h2>Teachers in the UDISE report</h2><span id="ssWaitCount" class="meta"></span></div>
+  <p class="meta">These teachers of your school are not on the website yet. Press Add, then fill in the WhatsApp number and the email. If somebody has left the school, do nothing.</p>
+  <ul id="ssWaitRows" class="ss-wait"></ul>
+  <style>.ss-wait{list-style:none;margin:0;padding:0}.ss-wait li{display:flex;align-items:center;gap:var(--s-3);padding:8px 0;border-bottom:1px solid var(--n-200)}.ss-wait span{flex:1;min-width:0;overflow-wrap:anywhere}.ss-wait small{display:block;color:var(--n-600);font-size:var(--fs-sm)}</style>
+</div>
 <div class="panel">
   <div class="sectionhead"><h2 id="ssSchool">Staff of my school</h2><span id="ssCount" class="meta"></span></div>
   <p class="meta" id="ssBoth" hidden>This is one list for both your charges. Everyone in it works for the school and for the BPO office, so add each person only once.</p>
@@ -2808,6 +2814,7 @@ const UploadForm = (function() {
     const KEYS = { name: /^name/, designation: /designation|post/, mobile: /whatsapp|mobile|phone/, email: /mail/, interventions: /intervention/ };
     let data = null;      // { word, school, both, interventions, staff } for the head of a school, BPO or BEEO office, else null
     let changing = null;  // the person whose interventions are being changed
+    let from = '';        // the waiting teacher who is being added, as the report has the name
     let rows = [];        // of the chosen Excel sheet
 
     function say(id, text, ok) { $(id).textContent = text || ''; $(id).className = 'msg ' + (ok ? 'ok' : 'bad'); }
@@ -2832,6 +2839,10 @@ const UploadForm = (function() {
       document.querySelectorAll('[data-ss-word]').forEach(x => { x.textContent = data.word; });
       $('ssBoth').hidden = !data.both;
       if (!before || before.interventions.join('|') !== data.interventions.join('|')) drawInterventions(before ? chosen() : []);
+      const waiting = data.waiting || [];
+      $('ssWaiting').hidden = !waiting.length;
+      $('ssWaitCount').textContent = waiting.length + ' to add';
+      $('ssWaitRows').innerHTML = waiting.map((t, i) => `<li><span>${esc(t.name)}<small>${esc(t.designation)}</small></span><button type="button" class="btn secondary" data-ss-wait="${i}" aria-label="Add ${esc(t.name)}">Add</button></li>`).join('');
       $('ssSchool').textContent = 'Staff of ' + data.school;
       $('ssCount').textContent = data.staff.length + ' in the list';
       $('ssRows').innerHTML = data.staff.map(p => `<tr>
@@ -2847,6 +2858,7 @@ const UploadForm = (function() {
     /** person: change that person's interventions; null: an empty form for a new one. */
     function form(person) {
       changing = person;
+      from = '';
       $('ssForm').reset();
       document.querySelectorAll('[data-ss-new]').forEach(x => { x.hidden = !!person; x.querySelector('input').disabled = !!person; });
       $('ssTitle').textContent = person ? 'Interventions of ' + person.name : 'Add a staff member';
@@ -2873,7 +2885,19 @@ const UploadForm = (function() {
       const done = result => { button.disabled = false; form(null); say('ssMsg', result.message, true); };
       const failed = text => { button.disabled = false; say('ssMsg', text, false); };
       if (changing) run('setSchoolInterventions', [changing.email, chosen()], done, failed);
-      else run('addSchoolStaff', [[{ name: val('ssName'), designation: val('ssDesignation'), mobile: val('ssMobile'), email: val('ssEmail'), interventions: chosen() }]], done, failed);
+      else run('addSchoolStaff', [[{ name: val('ssName'), designation: val('ssDesignation'), mobile: val('ssMobile'), email: val('ssEmail'), interventions: chosen(), from: from }]], done, failed);
+    });
+    $('ssWaitRows').addEventListener('click', ev => {
+      const b = ev.target.closest('[data-ss-wait]'), t = b && data.waiting[b.dataset.ssWait];
+      if (!t) return;
+      form(null);
+      from = t.name;
+      $('ssName').value = t.name; $('ssDesignation').value = t.designation; $('ssMobile').value = t.mobile; $('ssEmail').value = t.email;
+      $('ssTitle').textContent = 'Add ' + t.name;
+      $('ssCancel').hidden = false;
+      say('ssMsg', '', true);
+      $('ssTitle').scrollIntoView({ block: 'start' });
+      $(t.mobile ? 'ssEmail' : 'ssMobile').focus({ preventScroll: true });
     });
     $('ssRows').addEventListener('click', ev => {
       const of = attr => { const b = ev.target.closest('[data-ss-' + attr + ']'); return b && data.staff.find(p => p.email === b.getAttribute('data-ss-' + attr)); };

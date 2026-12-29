@@ -82,7 +82,7 @@ function ownStaff_(head) {
   return getPeople_().filter(function(p) { return inOwnOffice_(head, p) && p.email !== head.email; });
 }
 
-/** For the Users' area of such a head: { word, school, both, interventions, staff }, else null. both: one list for two charges. */
+/** For the Users' area of such a head: { word, school, both, interventions, waiting, staff }, else null. both: one list for two charges. */
 function schoolStaffForClient_(email) {
   try {
     const head = staffHead_(email);
@@ -92,6 +92,7 @@ function schoolStaffForClient_(email) {
       school: [head.school || officeName_(head.office)].concat(head.offices.slice(1).map(officeName_)).join(' and '),
       both: head.offices.length > 1,
       interventions: schoolInterventions_(),
+      waiting: waitingTeachers_(head.udise),   // of the UDISE report, without an email yet (UdiseTeachers.gs)
       staff: ownStaff_(head).map(function(p) {
         return { name: p.name || p.email, email: p.email, designation: p.designation, mobile: p.mobile,
           interventions: p.interventions, canRemove: addedByHead_(p) };
@@ -147,7 +148,8 @@ function writeOwnInterventions_(sh, row, interventions) {
 
 /**
  * Heads of a school, BPO or BEEO office: adds staff members to their own office, at most SCHOOL_STAFF.AT_ONCE in one call (the page
- * sends an Excel sheet in parts). entries: [{ name, designation, mobile, email, interventions: [name], sheetRow }].
+ * sends an Excel sheet in parts). entries: [{ name, designation, mobile, email, interventions: [name], sheetRow, from }].
+ * from: the name of the waiting teacher whom the head chose, as the UDISE report has it.
  * Returns { message, added, errors: [{ row, message }] }; a single entry with a mistake is an error.
  */
 function addSchoolStaff(entries) {
@@ -155,7 +157,7 @@ function addSchoolStaff(entries) {
   if (!Array.isArray(entries) || !entries.length) throw new Error('There is nobody to add.');
   if (entries.length > SCHOOL_STAFF.AT_ONCE) throw new Error('At most ' + SCHOOL_STAFF.AT_ONCE + ' people in one call.');
   const known = schoolInterventions_();
-  const added = [];
+  const added = [], waited = [];
   const errors = [];
   let warning = '';
   entries.forEach(function(entry, i) {
@@ -177,11 +179,13 @@ function addSchoolStaff(entries) {
       }
       if (/WARNING/.test(said)) warning = ' Some documents could not be shared with them yet.';
       added.push(p.name);
+      if (head.udise) waited.push({ udise: head.udise, name: clean_(entry.from, 120) || p.name, email: p.email });
     } catch (e) {
       if (entries.length === 1 && !(entry && entry.sheetRow)) throw e;
       errors.push({ row: Number(entry && entry.sheetRow) || i + 2, message: String(e && e.message ? e.message : e) });
     }
   });
+  if (waited.length) dropTeachers_(waited);
   if (added.length) refreshAccessListQuietly_();
   return { added: added.length, errors: errors,
     message: added.length ? added.join(', ') + (added.length === 1 ? ' was' : ' were') + ' added to your ' + head.word + '. You can choose them in Assign.' + warning : 'Nobody was added.' };

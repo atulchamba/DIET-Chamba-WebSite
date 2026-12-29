@@ -6,6 +6,7 @@
  *             and the school it reports to (clusters: user, 29 Dec 2026; People.gs, "Reports To"); with a KGBV
  *             hostel attached, the hostel's name and its Warden, who becomes a person of the group KGBV Wardens
  *   udise   : the schools as the UDISE+ report has them (UdiseSheet.gs), without emails to sign in with
+ *   teachers: the teachers of the UDISE+ report, who wait in a tab until they have an email (UdiseTeachers.gs)
  *   offices : the BPO and the BEEO of each block
  *   staff   : everyone else at DIET, in a school or in a block office, with their interventions
  * Everything is saved in the Staff sheet, the one place for a person's details (user, 20 Dec 2026).
@@ -39,10 +40,11 @@ const EXCEL_UPLOAD = {
 /** An Administrator's filled-in template. Returns { message, added, changed, same, errors: [{ row, message }], notes: [text] }. */
 function uploadPeopleSheet(kind, rows, save) {
   const actor = requireRole_(['Administrator']).email;
-  if (['schools', 'udise', 'offices', 'staff'].indexOf(kind) === -1) throw new Error('Unknown sheet.');
+  if (['schools', 'udise', 'teachers', 'offices', 'staff'].indexOf(kind) === -1) throw new Error('Unknown sheet.');
   if (!Array.isArray(rows) || !rows.length) throw new Error('The sheet has no rows.');
-  const most = kind === 'udise' ? UDISE_SHEET.MAX : EXCEL_UPLOAD.MAX;
+  const most = kind === 'udise' ? UDISE_SHEET.MAX : kind === 'teachers' ? UDISE_TEACHERS.MAX : EXCEL_UPLOAD.MAX;
   if (rows.length > most) throw new Error('At most ' + most + ' rows at a time. Please split the sheet.');
+  if (kind === 'teachers') return uploadTeachers_(actor, rows, !!save);   // UdiseTeachers.gs
   const make = kind === 'udise' ? planUdise_ : function(r) { return planExcel_(kind, r); };
   if (!save) return excelAnswer_(make(rows), false);
 
@@ -55,6 +57,7 @@ function uploadPeopleSheet(kind, rows, save) {
     return p;
   });
   if (plan.people.length) {
+    dropTeachers_(plan.people.filter(function(p) { return p.udise && p.group !== WARDENS && (!p.old || p.joins); }));   // no longer waiting (UdiseTeachers.gs)
     saveExcelCoordinators_(plan);
     officeForget_();
     refreshAccessListQuietly_();
@@ -208,18 +211,27 @@ function excelSchool_(r, ctx, plan, rowNo) {
   const there = ctx.map[alone ? kept : known || normaliseEmail_(r.email)];
   // An empty designation: the one that the head of this school already has, else the usual one.
   const post = String(r.designation || '').trim() || (there && there.group === group && isHeadDesignation_(group, there.designation) ? there.designation : EXCEL_UPLOAD.HEADS[group]);
-  let p;
+  let p, codeGone = false, headNow = '';
   if (known) {
     if (there.group !== group) throw new Error('This school is in the list as a ' + there.group + ', with ' + (there.name || known) + ' as its head. Change the group in Staff first.');
-    if (String(r.name || '').trim() && !sameName_(r.name, there.name)) plan.notes.push('Row ' + rowNo + ': the head of ' + (there.school || udise) + ' stays ' + (there.name || known) + ', who has an email in the list. The sheet has ' + clean_(r.name, 120) + '.');
+    if (String(r.name || '').trim() && !sameName_(r.name, there.name)) headNow = 'the sheet has ' + clean_(r.name, 120) + ' as head';
+    if (headNow) plan.notes.push('Row ' + rowNo + ': the head of ' + (there.school || udise) + ' stays ' + (there.name || known) + ', who has an email in the list. The sheet has ' + clean_(r.name, 120) + '. If the head has changed, put the new name and email in Staff.');
     p = { email: known, name: there.name, designation: there.designation, mobile: there.mobile };
   } else if (alone) {
     if (excelYes_(r.bpo, 'Also BPO')) throw new Error('The BPO of the block needs an email. Write the email of this Principal.');
     const name = clean_(r.name, 120) || (there ? there.name : '');
-    const d = cleanPersonDetails_({ designation: name ? post : '', mobile: String(r.mobile == null ? '' : r.mobile).replace(/\.0+$/, '') || (there ? there.mobile : '') }, false);
+    const d = cleanPersonDetails_({ designation: name ? post : '', mobile: String(r.mobile == null ? '' : r.mobile).replace(/\.0+$/, '') || (there && sameName_(name, there.name) ? there.mobile : '') }, false);
+    // The school had another head: the number (above) and the code were theirs.
+    if (there && there.name && !sameName_(name, there.name)) { headNow = 'new head, before: ' + there.name; codeGone = true; }
+    const moved = mobileKey_(d.mobile) && Object.keys(ctx.people).map(function(e) { return ctx.people[e]; }).find(function(x) {
+      return !noEmail_(x.email) && mobileKey_(x.mobile) === mobileKey_(d.mobile) && nameKey_(name) && nameKey_(x.name) === nameKey_(name) && udiseKey_(x.udise) !== udise;
+    });
+    if (moved) plan.notes.push('Row ' + rowNo + ': ' + name + ' is in Staff with the email ' + moved.email + (moved.school ? ' for ' + moved.school : '') + ', and is the head of ' + clean_(r.school, 200) + ' in this sheet. If they moved, change the school in Staff.');
     p = { email: noEmailKey_(udise), name: name, designation: d.designation, mobile: d.mobile };
   } else p = excelPerson_(Object.assign({}, r, { designation: post }));
   p.kept = kept;
+  p.headNow = headNow;
+  if (codeGone) p.code = '';
   p.group = group;
   p.school = known && r.fromUdise && there.school || clean_(r.school, 200);
   if (!p.school) throw new Error('The school name is missing.');
@@ -401,6 +413,7 @@ function writeExcelPeople_(sh, people) {
     if (p.parent !== undefined) put('parent', p.parent);
     if (p.hostel !== undefined) put('hostel', p.hostel);
     if (p.contact !== undefined) put('contact', p.contact);
+    if (p.code !== undefined) put('code', p.code);
     if (p.marks !== undefined) put('marks', p.marks.join(SCHOOL_STAFF.SEP));
     if (!noEmail_(p.email) && (!p.old || (p.joins && !p.drop) || (!p.old.group && !p.old.role) || excelRetry_(p.old))) put('drive', EXCEL_UPLOAD.WAITING);
     return row;

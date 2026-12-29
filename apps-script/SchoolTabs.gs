@@ -82,9 +82,11 @@ function textHash_(text) {
 /**
  * Administrators: checks what is in "Schools to add", or saves it. stamp: from the answer to the check, so that
  * nothing is saved that was typed after it. The answer is that of uploadPeopleSheet, with stamp and rows.
+ * which: 'teachers' for the tab "Teachers to add" (UdiseTeachers.gs).
  */
-function uploadSchoolsTab(save, stamp) {
+function uploadSchoolsTab(save, stamp, which) {
   requireRole_(['Administrator']);
+  if (which === 'teachers') return uploadTeachersTab_(save, stamp);
   const tab = readSchoolsToAdd_();
   if (!tab.rows.length) {
     return { added: 0, changed: 0, same: 0, wrong: 0, errors: [], notes: [], message: 'the tab is empty. In the website\'s Google Sheet, fill in one row for each school there, from row 2.' };
