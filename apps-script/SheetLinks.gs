@@ -16,13 +16,13 @@ const SHEET_LINKS = {
 
 /**
  * What opens from which column. Each rule gets the text of the cell, its row and the files of the
- * documents { document ID: file ID }, and returns the parts of the text that are links: [[text, address]].
+ * documents { document ID or item ID: file ID }, and returns the parts of the text that are links: [[text, address]].
  */
 function sheetLinkRules_() {
   const drive = function(id) { return id ? 'https://drive.google.com/file/d/' + id + '/view' : ''; };
   const isId = function(id) { return /^[\w-]{20,100}$/.test(String(id)); };
   const file = function(text) { return isId(text) ? [[text, drive(text)]] : []; };
-  // One or more document IDs, as in "Reply Document ID".
+  // One or more IDs of documents, as in "Reply Document ID", or of items of Letter Actions.
   const ids = function(text, r, files) { return splitIds_(text).filter(function(id) { return files[id]; }).map(function(id) { return [id, drive(files[id])]; }); };
   // The title of a document whose ID, or file, stands in another column.
   const of = function(col) { return function(text, r, files) { const id = files[String(r[col])]; return id ? [[text, drive(id)]] : []; }; };
@@ -51,12 +51,12 @@ function sheetLinkRules_() {
       'Answers ID': by(function(text) { return isId(text) ? [[text, answersUrl_(text)]] : []; })
     }),
     sheet(RECEIVED.SHEET, RECEIVED.HEADERS, { 'Document ID': by(ids) }),
-    sheet(SAVED_LETTERS.SHEET, SAVED_LETTERS.HEADERS, { 'Title': from(of, 'Document ID'), 'Document ID': by(ids), 'Files': by(kept) }),
-    sheet(TO_SIGN.SHEET, TO_SIGN.HEADERS, { 'Document ID': by(ids) }),
-    sheet(DIARY.SHEET, DIARY.HEADERS, { 'Document ID': by(ids), 'Subject': from(of, 'Document ID') }),
-    sheet(DESPATCH.SHEET, DESPATCH.HEADERS, { 'Document ID': by(ids), 'Subject': from(of, 'Document ID'),
+    sheet(SAVED_LETTERS.SHEET, SAVED_LETTERS.HEADERS, { 'Title': from(of, 'Document ID'), 'Item ID': by(ids), 'Document ID': by(ids), 'Files': by(kept) }),
+    sheet(TO_SIGN.SHEET, TO_SIGN.HEADERS, { 'Document ID': by(ids), 'Item ID': by(ids) }),
+    sheet(DIARY.SHEET, DIARY.HEADERS, { 'Document ID': by(ids), 'Subject': from(of, 'Document ID'), 'Item ID': by(ids) }),
+    sheet(DESPATCH.SHEET, DESPATCH.HEADERS, { 'Document ID': by(ids), 'Subject': from(of, 'Document ID'), 'Item ID': by(ids),
       'Signed File ID': by(file), 'Draft File ID': by(file), 'Soft Copy File ID': by(file) }),
-    sheet(LETTERS.SHEET, LETTERS.HEADERS, { 'Document ID': by(ids), 'Reply Document ID': by(ids) }),
+    sheet(LETTERS.SHEET, LETTERS.HEADERS, { 'ID': by(ids), 'Parent ID': by(ids), 'Root ID': by(ids), 'Document ID': by(ids), 'Reply Document ID': by(ids) }),
     sheet(LETTER_SOURCES.SHEET, LETTER_SOURCES.HEADERS, { 'Document ID': by(ids) }),
     sheet(FILE_HISTORY.SHEET, FILE_HISTORY.HEADERS, { 'Document ID': by(ids), 'Old File ID': by(file), 'Old File Name': from(ofFile, 'Old File ID') }),
     sheet(CATEGORY_REQUESTS_SHEET, CATEGORY_REQUEST_HEADERS, { 'Document ID': by(ids), 'Document': from(of, 'Document ID') }),
@@ -102,11 +102,21 @@ function linkSheets_() {
   }, 10000, null);
 }
 
-/** { document ID: file ID }, as the Documents sheet says now. */
+/**
+ * { ID: file ID }, as the sheets say now: every document, and every item of Letter Actions, which
+ * opens the letter that it is about (user, 29 Dec 2026: an "Item ID" did not open).
+ */
 function documentFiles_() {
   const sh = db_().getSheetByName(APP.SHEET), out = {};
   if (!sh || sh.getLastRow() < 2) return out;
   sh.getRange(2, 1, sh.getLastRow() - 1, 9).getValues().forEach(function(r) { if (r[0] && r[8]) out[String(r[0])] = String(r[8]); });
+  const items = db_().getSheetByName(LETTERS.SHEET);
+  if (items && items.getLastRow() >= 2) {
+    items.getRange(2, 1, items.getLastRow() - 1, LC['Document ID'] + 1).getValues().forEach(function(r) {
+      const file = out[String(r[LC['Document ID']])];
+      if (r[LC['ID']] && file) out[String(r[LC['ID']])] = file;
+    });
+  }
   return out;
 }
 

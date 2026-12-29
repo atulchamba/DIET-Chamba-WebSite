@@ -1987,6 +1987,7 @@ job('Documents open when clicked in the database spreadsheet', 'owner', [], asyn
   must(all() === before, 'The text or the form of a cell changed.');
   must(W.run('linkSheets_') === 0, 'A second run changes the links again.');
   const files = Object.fromEntries(Object.values(W.run('documentsById_')).map(d => [d.id, d.fileId]));
+  W.rows('Letter Actions').forEach(r => { if (files[r['Document ID']]) files[r['ID']] = files[r['Document ID']]; });   // an item opens its letter
   const check = (name, heading, want) => {
     const cells = linksIn(name, heading);
     must(cells.length, name + ' has nothing in ' + heading);
@@ -1995,7 +1996,8 @@ job('Documents open when clicked in the database spreadsheet', 'owner', [], asyn
   const own = x => [[x.text, drive(x.row[8])]], byId = col => x => [[x.text, drive(files[x.row[col]])]];
   const ids = x => x.text.split(', ').map(id => [id, drive(files[id])]);
   ['Title', 'File Name', 'Drive File ID'].forEach(h => check('Documents', h, own));
-  ['Document ID', 'Reply Document ID'].forEach(h => check('Letter Actions', h, ids));
+  ['ID', 'Root ID', 'Document ID', 'Reply Document ID'].forEach(h => check('Letter Actions', h, ids));
+  ['Diary Register', 'Despatch Register'].forEach(name => check(name, 'Item ID', ids));
   check('Diary Register', 'Subject', byId(5));
   check('Despatch Register', 'Subject', byId(4));
   check('Likes', 'Document ID', ids);
