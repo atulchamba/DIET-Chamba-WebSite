@@ -39,7 +39,8 @@ function ownToSign_(id) {
 }
 
 /**
- * The letters whose signed copy is not here yet: { docId: { row, writer, key, prefix, number, own, file } }. own: no number.
+ * The letters whose signed copy is not here yet: { docId: { row, writer, key, prefix, number, own, office, file } }. own: no number.
+ * office: the block office or school whose letter it is, else ''.
  * file: { id, name, mime } of a letter that was not written here ("Upload my own letter"), else null.
  */
 function isOutside_(r) { return OUTSIDE_OFFICE.test(String(r[TS['Number Prefix']])); }   // a block office or school numbers its letters itself
@@ -49,6 +50,7 @@ function unsignedLetters_() {
     if (!r[TS['Document ID']] || r[TS['Signed At']]) return;
     out[String(r[TS['Document ID']])] = { row: i + 2, writer: normaliseEmail_(r[TS['Writer']]), key: String(r[TS['Key']] || ''),
       prefix: isOutside_(r) ? '' : String(r[TS['Number Prefix']] || ''), number: String(r[TS['Typed Number']] || ''), own: !r[TS['Number Prefix']],
+      office: isOutside_(r) ? String(r[TS['Number Prefix']]) : '',
       at: r[TS['Recorded At']], source: String(r[TS['Source']] || ''), answers: String(r[TS['Answers']] || ''), reply: !!r[TS['Item ID']], file: ownFile_(r[TS['Source']]) };
   });
   return out;
@@ -89,8 +91,8 @@ function unsignedByKey_(me, key) {
 }
 
 /**
- * The record itself, for both kinds of letters. x: { kind, subject, dated 'yyyy-mm-dd', priority, number, prefix ('': no
- * line in the despatch register), office (key of the block office or school whose letter it is, or ''), source() (what the column Source gets) }. Returns { id, again }.
+ * The record itself, for both kinds of letters. x: { kind, subject, dated 'yyyy-mm-dd', priority, number, prefix ('' for one
+ * that DIET does not number), office (key of the block office or school whose letter it is, or ''; without both: no line in a despatch register), source() (what the column Source gets) }. Returns { id, again }.
  */
 function putUnsigned_(me, payload, itemId, x) {
   const key = clean_(payload.key, 60);
@@ -144,7 +146,7 @@ function putUnsigned_(me, payload, itemId, x) {
       else if (keep[k] && keep[k] !== docs[k].title) withScriptLock_(function() { const f = documentRow_(k); if (f) documentCellSetter_(f)(2, keep[k]); });
     });
   }
-  withScriptLock_(function() { registerUnsigned_(id, d, prefix, String(itemId || '')); });
+  withScriptLock_(function() { registerUnsigned_(id, d, prefix || x.office, String(itemId || '')); });
   forgetSaved_(function(r) { return String(r[SL['Key']]) === key && normaliseEmail_(r[SL['Writer']]) === me.email; });   // SavedLetters.gs
   audit_(me.email, again ? 'LETTER_TO_SIGN_CHANGED' : 'LETTER_TO_SIGN', id, d.title);
   return { id: id, again: again };
@@ -161,7 +163,7 @@ function letterNumber_(prefix, no) {
   return no.toUpperCase().indexOf(prefix.toUpperCase()) === 0 ? no : prefix + no;
 }
 
-/** Its line in the despatch register, without a number: added, changed, or taken out for a letter "From me". Holding the lock. */
+/** Its line in the despatch register, without a number: added, changed, or taken out for a letter "From me". prefix: DIET's or the DPO's, or an office key. Holding the lock. */
 function registerUnsigned_(id, d, prefix, itemId) {
   DESPATCH_BY_DOC_ = null;
   const entry = despatchByDoc_()[id];
@@ -200,7 +202,7 @@ function recordNewLetter(payload) {
  * open to others only when its signed copy is uploaded. Its despatch number is not compulsory.
  * payload: { file: { data, fileName, mimeType } (left out when the letter is changed and its file is not), kind, subject,
  *   addressedTo, priority, category, linkedIds, enclosures, key, answers,
- *   signed: true when the file is the signed letter itself; then despatchNo ('' without one) and issuedOn }.
+ *   signed: true when the file is the signed letter itself; then despatchNo ('' without one), issuedOn and office }.
  * The file waits in the owner's own folder (savedFolder_), where nobody with a role on the website can find it.
  */
 function recordOwnLetter(payload) {
@@ -213,7 +215,7 @@ function recordOwnLetter(payload) {
   const old = before ? unsignedLetters_()[before].file : null;
   const f = issueUpload_(payload.file, 'letter');
   if (!f && !old) throw new Error('Choose the letter\'s file.');
-  if (payload.signed) ownNumber_(before, payload);   // a wrong number is told before anything is kept
+  if (payload.signed) ownNumber_(before, payload, me.email);   // a wrong number is told before anything is kept
   let made = '';
   let saved = null;
   try {
@@ -229,18 +231,27 @@ function recordOwnLetter(payload) {
   if (f && old) trashDriveFile_(old.id);
   if (!payload.signed) return { docId: saved.id, message: 'Kept in To do. When the letter is signed, press “Upload signed letter” there.' };
   const file = payload.file || (function() { const k = keptFile_(old); return { data: k.data, fileName: k.name, mimeType: k.mimeType }; })();
-  return { docId: saved.id, signed: true, message: uploadSignedLetter({ documentId: saved.id, file: file, despatchNo: payload.despatchNo, issuedOn: payload.issuedOn }).message };
+  return { docId: saved.id, signed: true, message: uploadSignedLetter({ documentId: saved.id, file: file, despatchNo: payload.despatchNo, issuedOn: payload.issuedOn, office: payload.office }).message };
 }
 
 /**
  * The number typed for an uploaded letter: { no, ref (as printed), prefix, issuedOn }. A number of the DIET or of the DPO
  * (it starts like theirs) goes in the despatch register, and must be free there; any other is only kept with the letter.
+ * Written by somebody of a block office or school, every number goes in the register of that office: payload.office,
+ * when the writer has two (else their own one). office is then its key.
  */
-function ownNumber_(id, payload) {
+function ownNumber_(id, payload, writer) {
   const ref = typedNumber_(payload.despatchNo);
   const issuedOn = issueDay_(payload.issuedOn);
+  const offices = outsideOffices_(writer);
+  if (offices.length) {
+    const office = offices.find(function(o) { return o === payload.office; }) || offices[0];
+    DESPATCH_BY_DOC_ = null;
+    if (ref) checkDespatchNo_(id, office, ref, issuedOn);
+    return { no: ref, ref: ref, prefix: '', office: ref ? office : '', issuedOn: issuedOn };
+  }
   const sender = LETTERS.SENDERS.find(function(x) { return ref.length > x.prefix.length && ref.toUpperCase().indexOf(x.prefix.toUpperCase()) === 0; });
-  const out = { no: sender ? ref.slice(sender.prefix.length) : ref, ref: ref, prefix: sender ? sender.prefix : '', issuedOn: issuedOn };
+  const out = { no: sender ? ref.slice(sender.prefix.length) : ref, ref: ref, prefix: sender ? sender.prefix : '', office: '', issuedOn: issuedOn };
   if (sender) {
     DESPATCH_BY_DOC_ = null;
     checkDespatchNo_(id, sender.prefix.replace(/-+$/, ''), out.no, issuedOn);
@@ -278,9 +289,11 @@ function getUnsignedLetter(documentId) {
 
 /**
  * "Upload signed letter": the signed copy and its despatch number, together.
- * payload: { documentId, file: { data, fileName, mimeType }, despatchNo and issuedOn 'yyyy-mm-dd' (not for a letter "From me") }.
+ * payload: { documentId, file: { data, fileName, mimeType }, despatchNo and issuedOn 'yyyy-mm-dd' (not for a letter "From me"),
+ *   office (an uploaded letter of somebody with two offices: whose number it is) }.
  * A letter that was not written here needs no despatch number (user, 27 Dec 2026).
- * For the person who wrote it, the diary and despatch coordinator, Publishers and Administrators.
+ * For the person who wrote it, the diary and despatch coordinator, Publishers and Administrators, and for a letter
+ * of a block office or school whoever keeps its registers.
  */
 function uploadSignedLetter(payload) {
   const me = letterUser_();
@@ -288,15 +301,15 @@ function uploadSignedLetter(payload) {
   const id = String(payload.documentId || '');
   const letter = unsignedLetters_()[id];
   if (!letter) throw new Error('The signed copy of this letter is already here. Reload the page.');
-  if (!(letter.writer === me.email || me.isManager || isDiaryClerk_(me.email))) {
+  if (!(letter.writer === me.email || me.isManager || isDiaryClerk_(me.email) || (letter.office && keepsOffice_(me.email, letter.office)))) {
     throw new Error('Only the person who wrote the letter, the diary and despatch coordinator, or a Publisher, can upload its signed copy.');
   }
   const signed = issueUpload_(payload.file, 'signed letter');
   if (!signed) throw new Error('Choose the file of the signed letter (scan or photo).');
-  let no = '', issuedOn = null, ref = '', prefix = letter.prefix;
+  let no = '', issuedOn = null, ref = '', line = letter.prefix || letter.office;   // line: whose despatch register it goes in, or ''
   if (letter.file) {
-    const typed = ownNumber_(id, payload);
-    no = typed.no; ref = typed.ref; prefix = typed.prefix; issuedOn = typed.issuedOn;
+    const typed = ownNumber_(id, payload, letter.writer);
+    no = typed.no; ref = typed.ref; line = typed.prefix || typed.office; issuedOn = typed.issuedOn;
   } else if (!letter.own) {
     no = typedNumber_(payload.despatchNo);
     if (!no) throw new Error('Type the despatch number of the letter.');
@@ -306,13 +319,14 @@ function uploadSignedLetter(payload) {
   const before = documentRow_(id);
   if (!before) throw new Error('That document no longer exists.');
   const checkNumber = function() {
-    if (!prefix) return null;
-    if (letter.file) ownNumber_(id, payload);
+    if (!line) return null;
+    if (letter.file) ownNumber_(id, payload, letter.writer);
     DESPATCH_BY_DOC_ = null;
     const entry = despatchByDoc_()[id];
     if (letter.file) return entry;   // its line is made when all is well
-    if (!entry) throw new Error('This letter is not in the despatch register.');
-    checkDespatchNo_(id, String(entry.r[DC['Office']]), no, issuedOn);
+    // Without a line: a letter of a block office or school recorded before these had a register (28 Dec 2026).
+    if (!entry && !letter.office) throw new Error('This letter is not in the despatch register.');
+    checkDespatchNo_(id, entry ? String(entry.r[DC['Office']]) : letter.office, no, issuedOn);
     return entry;
   };
   checkNumber();
@@ -329,12 +343,12 @@ function uploadSignedLetter(payload) {
       page = String(found.r[8] || '');
       const set = documentCellSetter_(found);
       if (issuedOn) { set(4, ref); set(5, issuedOn); }
-      if (prefix && letter.file) {
-        registerUnsigned_(id, { title: String(found.r[1]), addressedTo: String(found.r[18] || ''), referenceNumber: ref, priority: '' }, prefix, '');
+      if (line && (letter.file || !entry)) {
+        registerUnsigned_(id, { title: String(found.r[1]), addressedTo: String(found.r[18] || ''), referenceNumber: ref, priority: '' }, line, '');
         entry = despatchByDoc_()[id];
-        db_().getSheetByName(TO_SIGN.SHEET).getRange(now.row, TS['Number Prefix'] + 1).setValue(prefix);
+        db_().getSheetByName(TO_SIGN.SHEET).getRange(now.row, TS['Number Prefix'] + 1).setValue(line);
       }
-      if (prefix) {
+      if (line) {
         entry.r[DC['Despatch No.']] = no;
         entry.r[DC['Year']] = Utilities.formatDate(issuedOn, Session.getScriptTimeZone(), 'yyyy');
         entry.r[DC['Issued At']] = issuedOn;

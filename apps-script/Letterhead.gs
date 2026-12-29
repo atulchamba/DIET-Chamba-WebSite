@@ -8,7 +8,7 @@
  *
  * The office is that of the letter which is answered, not of the person's group: staff of a block office also work
  * for the school of the Block Project Officer, and the head of that school has two offices (Charges.gs).
- * These offices number their letters themselves: they are not in the despatch register of DIET.
+ * These offices number their letters themselves, in their own despatch register (OfficeRegisters.gs).
  */
 const OWN_LETTERHEAD = {
   PROP: 'LETTERHEAD_',
