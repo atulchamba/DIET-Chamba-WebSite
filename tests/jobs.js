@@ -119,7 +119,7 @@ job('First screen: reply to a letter', 'owner dpo head coord teacher', ['submitL
   await p.fill('#nlTo', 'The Director, Shimla');
   await press(p, 'Next', WIN);
   await press(p, 'None', WIN);
-  await press(p, 'Send for review', WIN);
+  await press(p, who === 'head' ? 'Save reply' : 'Send for review', WIN);
   await p.waitForFunction(() => !document.querySelector('#ltDialog').open);
   must(await p.locator('.lt-msg.ok:visible').count(), 'Nothing says that it is sent.');
 });
@@ -1072,11 +1072,10 @@ job('Reply with AI from a block office or a school, with its own heading', 'bpo 
   must(W.as(O, 'getUnsignedCopy', [reply]).data, 'The Administrator cannot open the unsigned copy.');
   await press(p, /^✕$/, WIN);
   await signedCopy(p, reply, 'TISSA/17', true);
-  must(item().status === 'Action taken' && W.run('documentsById_')[reply].referenceNumber === 'TISSA/17', 'The signed reply is not reported with its number: ' + item().status);
+  must(item().status === 'Closed' && W.run('documentsById_')[reply].referenceNumber === 'TISSA/17', 'The signed reply is not reported with its number: ' + item().status);
   const boss = W.as(O, 'getMyLetters', []).items.find(x => x.id === item().id);
-  must(boss.canReview, 'DIET cannot close it.');
-  W.as(O, 'reviewLetterAction', [boss.id, 'close', '', '']);
-  must(line()['Office'] === office && line()['Despatch No.'] === 'TISSA/17' && !W.as(O, 'getMyLetters', []).register.some(x => x.docId === reply), 'Closing it puts it in the register of DIET, or its number is not in its own.');
+  must(!boss.canReview, 'DIET is asked to close the reply of another office.');
+  must(line()['Office'] === office && line()['Despatch No.'] === 'TISSA/17' && !W.as(O, 'getMyLetters', []).register.some(x => x.docId === reply), 'It is in the register of DIET, or its number is not in its own.');
 });
 job('The heading of a reply is that of the office that has the letter', 'owner', [], async () => {
   const png = 'iVBORw0KGgo' + 'A'.repeat(200);
@@ -1215,7 +1214,7 @@ job('Reply, question by question, from a file; the answers stay', 'coord teacher
   await press(p, 'Next', WIN);
   await p.setInputFiles('#nlEncl', LETTER);
   await press(p, 'Next', WIN);
-  await press(p, 'Send for review', WIN);
+  await press(p, who === 'head' ? 'Save reply' : 'Send for review', WIN);
   await p.waitForFunction(() => !document.querySelector('#ltDialog').open);
 });
 job('Late reply without a letter: asks why', 'coord', ['submitLetterAction'], async p => {
@@ -2200,6 +2199,49 @@ job('One person with two charges: the letters of each office apart', 'owner', []
   W.as('owner@example.com', 'setBlockCharge', ['head@example.com', false]);
   must(!row(at(block)) && !row(block) && row(school) && !row(school).charge && no('head', 'assignLetter', { documentId: at(early), coordinator: 'bpostaff@example.com', dueDate: W.d(3) }), 'The charge has ended, but its letters are still there.');
   must(W.run('accessFor_', ['head@example.com']).groups.join() === 'GSSS', 'They still have the documents of the BPOs.');
+});
+job('A head replies without being asked: done at once, nobody reviews it', 'head nohead bpo beeo', ['submitLetterAction'], async (p, c, who) => {
+  const O = 'owner@example.com', me = who + '@example.com', title = 'Date sheet of the annual examination', id = W.ids.all;
+  const items = w => W.as(w, 'getMyLetters', []).items.filter(x => x.docId === id && x.assigneeEmail === me);
+  // A letter of their own, uploaded.
+  await p.locator('article:visible', { hasText: title }).first().locator('button', { hasText: /^\W*Reply$/ }).click();
+  await press(p, 'Upload my own', WIN);
+  await p.setInputFiles('#nlFile', LETTER);
+  await p.fill('#nlTo', 'The Director, Shimla');
+  await press(p, 'Next', WIN);
+  await press(p, 'None', WIN);
+  const win = await p.innerText(WIN);
+  must(!/review/i.test(win), 'The window still speaks of a review: ' + win.replace(/\n/g, ' | '));
+  await shot(p, null, 'reply-' + who);
+  await press(p, 'Save reply', WIN);
+  await p.waitForFunction(() => !document.querySelector('#ltDialog').open);
+  await p.locator(':visible', { hasText: 'The letter is now under “Done”' }).first().waitFor();
+  const one = items(me)[0];
+  must(one.status === 'Closed' && one.assignedBy === me && !one.canReview, 'It waits for a review: ' + one.status + ', ' + one.assignedBy);
+  must(!items(O).some(x => x.canReview), 'The administrator has to review it.');
+  await p.click('#ltBar [data-ltview=done]');
+  const card = p.locator('#ltList article', { hasText: title }).first();
+  must(/^Done · action by you/.test(await card.locator('.lt-status').first().innerText()), 'The card says: ' + await card.innerText());
+  must(!/Assigned by/.test(await card.innerText()), 'It names somebody who assigned it.');
+  await shot(p, card, 'done-' + who);
+  // Printed and signed on paper: done with the signed copy, and pending until then.
+  const from = W.as(me, 'getMyLetters', []).aiSenders[0].name;
+  const made = W.as(me, 'makeLetterPdf', [{ itemId: 'doc:' + id, kind: 'Reply to the sender', to: 'The Director', subject: 'Printed reply', body: 'Sir,\n\nSent.', signature: 'Head', sender: from, language: 'English', dated: W.d(0), priority: 'Ordinary' }]);
+  const reply = W.as(me, 'recordReply', [{ itemId: 'doc:' + id, reply: true, note: 'Printed.', source: made.source, sourceSig: made.sourceSig, key: 'h1', addressedTo: 'The Director', answers: '{}' }]).docId;
+  must(items(me).filter(x => x.status === 'Assigned' && x.awaits === reply).length === 1, 'It does not wait for the signed copy.');
+  // Also one that was begun before, when it still went to the administrator.
+  const sh = W.run('lettersSheet_'), row = W.run('readLetterItems_').find(x => String(x.r[0]) === items(me).find(i => i.awaits).id).row;
+  sh.getRange(row, sh.getDataRange().getValues()[0].indexOf('Assigned By') + 1).setValue(O);
+  const said = W.as(me, 'uploadSignedLetter', [{ documentId: reply, file: file(), despatchNo: '77', issuedOn: W.d(0) }]).message;
+  must(/now under “Done”/.test(said) && !/to close/.test(said), 'It says: ' + said);
+  must(items(me).length === 2 && items(me).every(x => x.status === 'Closed') && !items(O).some(x => x.canReview), 'The signed reply waits for a review.');
+  must(!W.run('waitingLetters_')[reply], 'The reply is still kept back.');
+});
+job('A letter that a head assigned still comes back to the head', 'teacher', [], async () => {
+  const item = W.as('teacher@example.com', 'getMyLetters', []).items.find(x => x.mine && x.canAct);
+  W.as('teacher@example.com', 'submitLetterAction', [{ itemId: item.id, note: 'Done', noFile: true, files: [] }]);
+  const now = W.as('head@example.com', 'getMyLetters', []).items.find(x => x.id === item.id);
+  must(now.status === 'Action taken' && now.canReview, 'The head cannot review it: ' + now.status);
 });
 job('A signed reply to a letter can be assigned by the office at once', 'owner', [], async () => {
   const item = W.as('coord@example.com', 'getMyLetters', []).items.find(x => x.canAct && !x.isNew);

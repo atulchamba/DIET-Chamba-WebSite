@@ -580,6 +580,7 @@ function itemForClient_(r, docs, me) {
     isNew: String(r[LC['Assignee Type']]) === LETTERS.NEW_LETTER_TYPE,
     enclosures: allEnclosures_(docs, me.email)[String(r[LC['Document ID']])] || [],
     isSchool: isSchoolItem_(r),
+    noReview: isHeadReply_(r),   // done as soon as the reply is here
     ownDoc: !!doc.office && doc.office === itemOffice_(r),   // assigned in the office the document belongs to
     mine: assignee === me.email,
     canAct: (assignee === me.email || me.isAdmin) && isOpenStatus_(r[LC['Status']]),
@@ -872,7 +873,8 @@ function submitLetterAction(payload) {
     linkedIds.push(saved.id);
     fileIds.push(saved.fileId);
   });
-  const share = fileIds.map(function(id) { return shareFileIdWith_(id, [sender]); }).join('');
+  const final = isHeadReply_(r);   // nobody reviews it (Assign.gs)
+  const share = final ? '' : fileIds.map(function(id) { return shareFileIdWith_(id, [sender]); }).join('');
 
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
@@ -886,7 +888,7 @@ function submitLetterAction(payload) {
     // A returned letter keeps the earlier letters and adds the new ones.
     fresh[LC['Reply Document ID']] = splitIds_(fresh[LC['Reply Document ID']]).concat(ids).join(', ');
     fresh[LC['Action At']] = new Date();
-    fresh[LC['Status']] = LETTERS.WAITING_REVIEW;
+    fresh[LC['Status']] = final ? 'Closed' : LETTERS.WAITING_REVIEW;
     // Problems found on receipt end with the action; a missing enclosure is wanted until the letter is closed.
     fresh[LC['Receipt Issue']] = receiptIssues_(fresh[LC['Receipt Issue']], true);
     addHistory_(fresh, me.email, 'Action taken', note, ids, linkedIds, { orders: orders, delay: delay });
@@ -901,7 +903,12 @@ function submitLetterAction(payload) {
     try { assignSerials_(db_().getSheetByName(APP.SHEET)); } catch (e) { console.warn('Reply numbers not saved yet: ' + e.message); }
   }
 
-  const own = sender === me.email;   // their own reply: nobody else to tell
+  // As when a review is closed: the letters written wait in the despatch register of their office for a number.
+  if (final && ids.length) {
+    try { allotDespatchNumbers_(r, me.email, ids); } catch (e) { console.error('Not entered in the despatch register: ' + e.message); }
+  }
+
+  const own = final || sender === me.email;   // their own reply: nobody else to tell
   if (!own) sendLetterMail_(sender, 'Action taken: ' + (doc.title || 'letter'),
     who + ' has reported action on a letter you assigned.\n\n' + letterSummary_(doc, r) +
     '\nAction taken: ' + note + '\n' +
@@ -933,7 +940,7 @@ function submitLetterAction(payload) {
     }
   }
   const unassigned = payload.reply === true || isReplyId_(payload.itemId) ? unassignForReply_(me, r) : '';
-  return { docIds: ids, message: (own ? 'Saved. It is in "To review": press Close there to approve it.'
+  return { docIds: ids, message: (final ? 'Saved. The letter is now under “Done”.' : own ? 'Saved. It is in "To review": press Close there to approve it.'
     : 'Action reported. ' + sender + ' has been told and will review it.') +
     (files.length ? ' Your letter(s) are saved as private drafts linked to this letter.' : '') + unassigned + despatchNote + share };
 }
