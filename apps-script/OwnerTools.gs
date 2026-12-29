@@ -102,6 +102,7 @@ function ownerToolsFor_() {
     { label: 'Documents folder in Drive', url: folder(props.getProperty('ROOT_FOLDER_ID')) },
     { label: 'Restricted (Staff) folder', url: folder(props.getProperty('RESTRICTED_FOLDER_ID')) },
     { label: 'All users folder', url: folder(props.getProperty(ALL_USERS_FOLDER_PROP)) },
+    { label: 'Deleted documents folder', url: folder(props.getProperty(DELETED.FOLDER_PROP)) },
     { label: 'Drive inbox folder', url: folder(props.getProperty('INBOX_FOLDER_ID')) },
     { label: 'Backups folder', url: folder(props.getProperty('BACKUP_FOLDER_ID')) },
     { label: 'Apps Script project', url: scriptUrl + '/edit' },

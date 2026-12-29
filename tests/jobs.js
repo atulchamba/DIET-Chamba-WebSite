@@ -2511,6 +2511,7 @@ job('A letter deleted twice at the same moment takes no other letter with it', '
   const all = () => Object.keys(W.run('documentsById_'));
   const before = all();
   let tried = 0;
+  W.run('deletedFolder_');   // made before, so that the second delete comes when the first one has finished
   for (const id of before) {
     const start = W.snapshot();
     W.as('owner@example.com', 'deleteDocument', [id]);
@@ -2519,6 +2520,7 @@ job('A letter deleted twice at the same moment takes no other letter with it', '
     const two = W.twice('owner@example.com', 'deleteDocument', [id]);
     must(two.first.message && /not found/.test(String(two.second && two.second.message)), 'The answers are: ' + JSON.stringify(two.first) + ' and ' + (two.second && two.second.message));
     must(String(all()) === String(right), 'Deleting ' + id + ' twice leaves ' + all().length + ' documents, once ' + right.length + '.');
+    must(keptFolders().list.length === 1, 'It is kept ' + keptFolders().list.length + ' times.');
     W.restore(start);
     tried++;
   }
@@ -2537,6 +2539,80 @@ job('No action record stays without its letter', 'owner', [], async () => {
   must(!records().some(id => !docs[id]), 'A record stays without its letter.');
   const kept = letters.slice(2).filter(id => docs[id]);
   must(kept.every(id => records().includes(id)), 'The records of the other letters are gone.');
+});
+/** The folders in "Deleted documents": [{ name, files: [names], record (its words), node }], and who may look into it. */
+const keptFolders = () => {
+  const all = [...W.files.values()];
+  const root = W.files.get(W.props.DELETED_FOLDER_ID);
+  const list = !root ? [] : all.filter(f => f.parent === root.id && !f.trashed).map(f => {
+    const inside = all.filter(x => x.parent === f.id && !x.trashed).sort((a, b) => (a.name < b.name ? -1 : 1));
+    return { name: f.name, files: inside.map(x => x.name), nodes: inside, record: inside.length ? inside[0].bytes.toString('utf8') : '' };
+  });
+  return { root: root, list: list };
+};
+job('A deleted letter is kept in Drive with its enclosures and replies, in order', 'owner', [], async () => {
+  const id = W.ids.priv;   // assigned to the coordinator, who replied; one enclosure
+  const titles = Object.values(W.run('documentsById_')).length;
+  const reply = W.run('replyOrder_').find(x => x.root === id).id;
+  W.as('owner@example.com', 'addEnclosure', [Object.assign({ parentId: reply, title: 'Annexure of the reply' }, file())]);
+  const files = [id, reply].map(x => W.run('documentsById_')[x].fileId);
+  const says = W.as('owner@example.com', 'deleteDocument', [id]).message;
+  must(/are kept in “Deleted documents”/.test(says), 'It says: ' + says);
+  const k = keptFolders();
+  must(k.list.length === 1 && /^No\. \d+, \d\d \w{3} \d{4}, Private to DIET staff$/.test(k.list[0].name), 'The folder is called ' + k.list.map(f => f.name));
+  const kinds = k.list[0].files.map(n => n.replace(/ - .*/, ''));
+  must(kinds.join('|') === '00 Record|01 Letter|02 Enclosure|03 Reply|04 Enclosure of the reply', 'The files are: ' + k.list[0].files);
+  must(k.list[0].nodes.slice(1).every(f => f.bytes.length > 100), 'A file is empty.');
+  ['Private to DIET staff', 'Assigned to Co Ordinator', 'Please act', 'Reply written', 'Annexure of the reply', 'Own Er|owner@example.com'].forEach(t => must(new RegExp(t).test(k.list[0].record), 'The record does not have: ' + t));
+  must(files.every(f => W.files.get(f).trashed), 'The files are not in the trash of Google Drive.');
+  must(Object.values(W.run('documentsById_')).length === titles - 3, 'Not everything is deleted.');
+  // The number in DIET's diary comes first, then those of other offices.
+  const diary = W.run('db_').getSheetByName('Diary Register');
+  const line = (no, office) => { const heads = W.run('diarySheet_').getDataRange().getValues()[0]; return heads.map(h => ({ 'Diary No.': no, 'Document ID': W.ids.up, Office: office })[h] || ''); };
+  diary.appendRow(line('88', 'BPO:Tissa')); diary.appendRow(line('2346', ''));
+  W.as('owner@example.com', 'deleteDocument', [W.ids.up]);
+  const other = keptFolders().list.find(f => /^Diary 2346, /.test(f.name));
+  must(other && /2346, 88 \(BPO office, Tissa\)/.test(other.record), 'The diary numbers are: ' + keptFolders().list.map(f => f.name));
+  // Only Administrators can open it, also those made later, and nobody who is not one any more.
+  const opens = who => W.canOpen(k.list[0].nodes[1].id, who + '@example.com');
+  must(opens('owner') && opens('admin2') && !['coord', 'publisher', 'uploader', 'dpo', 'principal', 'staff', 'head'].some(opens), 'The wrong people can open it.');
+  W.as('owner@example.com', 'removeAuthorisedStaff', ['admin2@example.com']);
+  must(!opens('admin2'), 'Someone who is not an Administrator any more can open it.');
+  W.as('owner@example.com', 'addAuthorisedStaff', ['admin3@example.com', 'Administrator', 'Admin Three']);
+  must(opens('admin3'), 'A new Administrator cannot open it.');
+});
+job('Nothing is deleted when a file cannot be kept', 'owner', [], async () => {
+  const id = W.ids.priv;
+  const state = () => JSON.stringify([W.rows('Documents'), W.rows('Letter Actions')]) + [...W.files.values()].filter(f => f.kind === 'file' && !f.trashed && f.mime === 'application/pdf').length;
+  for (const part of [/^01 /, /^03 /, /^00 Record/]) {
+    const before = state();
+    W.driveFails = name => part.test(name);
+    let says = '';
+    try { W.as('owner@example.com', 'deleteDocument', [id]); } catch (e) { says = e.message; } finally { W.driveFails = null; }
+    must(/^Nothing is deleted/.test(says), 'With ' + part + ' it says: ' + says);
+    must(!keptFolders().list.length, 'A half-made folder is left.');
+    must(state().slice(0, -3) === before.slice(0, -3) && !W.files.get(W.run('documentsById_')[id].fileId).trashed, 'Something was deleted.');
+  }
+  // A file that someone removed from Google Drive long ago does not stop the delete; the record says it.
+  W.files.delete(W.run('documentsById_')[id].fileId);
+  W.as('owner@example.com', 'deleteDocument', [id]);
+  must(/no longer in Google Drive/.test(keptFolders().list[0].record) && !W.run('documentsById_')[id], 'A letter without its file cannot be deleted.');
+});
+job('Deleted twice at the same moment, a letter is kept once', 'owner', [], async () => {
+  W.twice('owner@example.com', 'deleteDocument', [W.ids.priv]);
+  must(keptFolders().list.length === 1, keptFolders().list.length + ' folders are left.');
+});
+job('An issued letter is kept as signed, with its other copies; an unsigned one has no file', 'owner', [], async () => {
+  const issued = letterFor('Issued letter to keep', OFFICE_LETTER);
+  signs(issued, '7171');
+  W.as('owner@example.com', 'deleteDocument', [issued]);
+  let k = keptFolders().list[0];
+  must(/^Despatch 7171, /.test(k.name) && k.files.some(n => /^\d\d Letter - /.test(n)) && k.files.some(n => /Enclosure - /.test(n)), 'It is kept as ' + k.name + ': ' + k.files);
+  must(!W.rows('Documents').some(d => d.ID === issued), 'It is still there.');
+  const waits = letterFor('Never signed letter', OFFICE_LETTER);
+  W.as('owner@example.com', 'deleteDocument', [waits]);
+  k = keptFolders().list.find(f => /Never signed/.test(f.name));
+  must(!k.files.some(n => /\d Letter/.test(n)) && /its signed copy was never uploaded/.test(k.record), 'It is kept as: ' + k.files);
 });
 job('Start afresh leaves no record of a letter', 'owner', [], async () => {
   letterFor('Letter before starting afresh', OFFICE_LETTER);

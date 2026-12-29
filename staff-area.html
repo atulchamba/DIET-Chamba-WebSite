@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; frame-src 'self' https://drive.google.com https://docs.google.com blob:; form-action 'self' https://script.google.com; base-uri 'none'; object-src 'none'">
   <meta name="robots" content="noindex">
-  <meta name="page-version" content="2898652428be">
+  <meta name="page-version" content="77fe03273b1b">
   <meta name="theme-color" content="#173b5f">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
@@ -6409,10 +6409,11 @@ const DocWindows = (function() {
       : (can.withWhom ? '\n\nIt is with ' + can.withWhom + ' for action now. They will no longer see it.' : '') +
       (d.enclosureOf ? '' : '\n\nIts enclosures are deleted with it.');
     ask({ title: 'Delete this document?', name: d.title, yes: 'Delete', red: true,
-      text: 'The file goes to the Google Drive trash and the document leaves the website.' + more }, () => {
-      if (button) button.disabled = true;
+      text: 'The document leaves the website. Its files and a record of it are kept in “Deleted documents” in Google Drive, which only Administrators can open.' + more }, () => {
+      const was = button && button.textContent;
+      if (button) { button.disabled = true; button.textContent = 'Deleting…'; }   // copying its files takes some seconds
       staffRun().withSuccessHandler(result => page.done(result.message))
-        .withFailureHandler(error => { if (button) button.disabled = false; page.showError(error); }).deleteDocument(d.id);
+        .withFailureHandler(error => { if (button) { button.disabled = false; button.textContent = was; } page.showError(error); }).deleteDocument(d.id);
     });
   }
 
