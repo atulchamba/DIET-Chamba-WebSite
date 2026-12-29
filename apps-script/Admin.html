@@ -49,6 +49,7 @@
   <!-- Before the page's own script: the lists use its Call and WhatsApp buttons (phoneLinks), and right
        after a sign-in they are drawn before anything below that script has been read. -->
   <?!= include_('WhatsAppUi') ?>
+  <?!= include_('SchoolGroupsUi') ?>
 
   <div class="wrap">
     <div id="message" class="msg" role="status" aria-live="polite"></div>
@@ -1278,6 +1279,7 @@ var ListTools = (function() {
       docs: () => state && (state.permissions || {}).publish ? listableDocs() : [],
       redraw: first => { if (first) managePage = 1; if (state) renderManage(); },
       changed: () => init(),
+      doc: id => state && docOf(id),
       buttons: id => { const d = state && docOf(id); return d ? docButtons(d) : ''; },
       addEnclosure: id => { const d = state && docOf(id); return d ? addEnclosureButton(d) : ''; },
       find: id => {

@@ -49,8 +49,7 @@ function keepsDiary_(me, office) {
 
 /** The delivery of a letter to this office through the website: { at }, or null. */
 function receivedByOffice_(office, docId) {
-  const got = receivedLetters_()[docId];
-  return got && officeReceives_(office).some(function(k) { return got.keys[k]; }) ? got : null;
+  return deliveryTo_(docId, officeReceives_(office));
 }
 
 /** The keys whose letters come to this office (Received.gs): its own, and those of all schools of its kind. */
@@ -87,10 +86,11 @@ function officeDiary_(office, docs) {
   const got = receivedLetters_();
   const keys = officeReceives_(office);
   Object.keys(got).forEach(function(id) {
-    if (by[id] || !docs[id] || !keys.some(function(k) { return got[id].keys[k]; })) return;
+    const came = !by[id] && docs[id] ? deliveryTo_(id, keys) : null;
+    if (!came) return;
     const d = receivedCopy_(docs[id]);
-    rows.push({ at: time(got[id].at), row: 0, entry: function() {
-      return { no: '', register: DIARY.REGISTERS.GENERAL, receivedOn: got[id].at ? Utilities.formatDate(got[id].at, tz, 'dd MMM yyyy') : '', mode: OFFICE_REGISTERS.WEBSITE,
+    rows.push({ at: time(came.at), row: 0, entry: function() {
+      return { no: '', register: DIARY.REGISTERS.GENERAL, receivedOn: came.at ? Utilities.formatDate(came.at, tz, 'dd MMM yyyy') : '', mode: OFFICE_REGISTERS.WEBSITE,
         docId: id, serial: String(d.serial || ''), letterNo: d.referenceNumber || '', dated: d.issueDate || '', from: d.sender || '', subject: d.title, markedTo: '', by: '', office: office };
     } });
   });

@@ -52,6 +52,7 @@
   <!-- Before the page's own script: the lists use its Call and WhatsApp buttons (phoneLinks), and right
        after a sign-in they are drawn before anything below that script has been read. -->
   <?!= include_('WhatsAppUi') ?>
+  <?!= include_('SchoolGroupsUi') ?>
 
   <main>
     <?!= include_('FirstUi') ?>
@@ -614,7 +615,7 @@ var ListTools = (function() {
             ${manageButtons(d.id)}
             ${LetterActions.ownButtons(d).join('')}${canAssign ? LetterActions.buttons(d, d.assigned).join('') : ''}
           </div>
-          ${d.received ? `<p class="uploader">Received${d.sender ? ' from ' + esc(d.sender) : ''} · ${esc(d.uploadedAt)}</p>` : CardKit.uploaderHtml(d.uploadedBy, d.uploaderEmail, d.uploadedAt)}
+          ${d.received ? `<p class="uploader">Received${d.sender ? ' from ' + esc(d.sender) : ''}${d.through ? ', forwarded by ' + esc(d.through) : ''} · ${esc(d.uploadedAt)}</p>` : CardKit.uploaderHtml(d.uploadedBy, d.uploaderEmail, d.uploadedAt)}
         </article>`).join('') :
         (Saved.emptyText(scopedDocs()) ? `<div class="empty">${Saved.emptyText(scopedDocs())}</div>` : LetterActions.empty() ? `<div class="empty">${LetterActions.empty()}</div>` : scope === 'office' && !scopedDocs().length ? '<div class="empty">Your office has no documents yet. Press Upload document in the menu (on a phone, Upload below).</div>'
           : scope === 'restricted' && !scopedDocs().length ? '<div class="empty">There are no Private documents for you yet. Press All to see the ones for all users.</div>' : '<div class="empty">No documents to show. Try another keyword, category or date, or check back later.</div>'); });
@@ -639,6 +640,7 @@ var ListTools = (function() {
       docs: () => canAssign ? allDocs : [],
       redraw: () => { if (firstLoadDone) setScope(scope); },
       changed: () => load(true),
+      doc: id => allDocs.find(x => x.id === id),
       buttons: id => manageButtons(id),
       addEnclosure: id => managed(id) ? addEnclosureButton(managedDoc(id)) : '',
       addStaff: () => SchoolStaff.forAssign(),

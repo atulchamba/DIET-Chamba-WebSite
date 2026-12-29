@@ -2101,7 +2101,7 @@ job('Received letter: Not assigned, then assigned by the head of the office', 'b
   await press(p, /^Not assigned/);
   const one = p.locator(`#docs article[data-doc="${id}"]`);
   must(/Received/i.test(await one.innerText()) && /Not assigned/.test(await one.innerText()) && !/Uploaded by/.test(await one.innerText()), 'The card is: ' + await one.innerText());
-  must(await names(one) === 'Assign, Reply, View', 'Its buttons are: ' + await names(one));
+  must(await names(one) === 'Assign, Forward, Reply, View', 'Its buttons are: ' + await names(one));
   await shot(p, one, 'received-bpo-phone');
   await one.getByRole('button', { name: 'Assign' }).click();
   await p.selectOption('#ltAsgWho', { label: 'Block Coordinator (Block Resource Coordinator)' });
@@ -2632,6 +2632,200 @@ job('Start afresh leaves no record of a letter', 'owner', [], async () => {
     const sh = W.run('db_').getSheetByName(n);
     must(!sh || sh.getLastRow() < 2, n + ' is not empty.');
   });
+});
+
+/* ---------- groups of schools, and Forward (SchoolGroups.gs) ---------- */
+/** Made-up schools: 56 GPS and 3 GMS of Tissa, one GPS of Salooni. One GPS has only a teacher, the first two no WhatsApp number. */
+const manySchools = () => {
+  const sh = W.run('db_').getSheetByName('Staff');
+  const add = (n, kind, block, name, x) => W.run('appendTextRow_', [sh, ['s' + n + '@example.com', '', '', x && x.teacher ? 'Teacher ' + n : 'Head ' + n, kind, '', block, x && x.teacher ? 'JBT' : 'Head Teacher',
+    n < 303 ? '' : '98333' + String(10000 + n), kind + ' ' + name, '02010200' + n]]);
+  for (let n = 301; n < 357; n++) add(n, 'GPS', 'Tissa', 'Village ' + n, { teacher: n === 356 });
+  for (let n = 401; n < 404; n++) add(n, 'GMS', 'Tissa', 'Place ' + n);
+  add(501, 'GPS', 'Salooni', 'Village 301');
+  W.run('refreshAccessListNow');
+};
+const code = n => '02010200' + n;
+const GPS_LINE = 'All Heads of GPS, Education Block Tissa';
+job('Whom the groups of schools stand for', 'owner', [], async () => {
+  manySchools();
+  const of = (...texts) => W.run('officesIn_', [texts]);
+  const is = (text, want) => { const got = of(text).keys.join(' '); must(got === want, '“' + text + '” goes to: ' + (got || 'nobody')); };
+  is(GPS_LINE, 'GPS:Tissa');
+  is('All Heads of GPS,\nEducation Block Tissa for n/a please', 'GPS:Tissa');
+  is('All Heads of Schools, Education Block Chamba', 'GSSS:Chamba GHS:Chamba GMS:Chamba GPS:Chamba');
+  is('All Heads of GMS, District Chamba', 'GMS:*');
+  is(GPS_LINE + ' (except GPS Village 303, GPS Village 304)', 'GPS:Tissa -SCHOOL:' + code(303) + ' -SCHOOL:' + code(304));
+  is(GPS_LINE + ' (except GPS Nowhere)', '');
+  is('All Heads of GPS, Education Block Nowhere', '');
+  const save = (who, x) => W.as(who + '@example.com', 'saveSchoolGroup', [x]);
+  const made = save('bpo', { name: 'Cluster, (Tissa)', schools: [code(305), code(306), code(501), 'x'] });
+  const g = made.own[0];
+  must(g.name === 'Cluster Tissa' && g.schools.join() === code(305) + ',' + code(306), 'The group is: ' + JSON.stringify(g));
+  is(g.line, 'SCHOOL:' + code(305) + ' SCHOOL:' + code(306));
+  is(g.line + ' (except GPS Village 305)', 'SCHOOL:' + code(306));
+  is('Heads of the Schools in the Group Another, Education Block Tissa', '');
+  must(/already a group/.test(no('beeo', 'saveSchoolGroup', { name: 'cluster tissa', schools: [code(305)] })), 'Two groups of a block have one name.');
+  must(no('beeo', 'deleteSchoolGroup', g.id) && no('beeo', 'saveSchoolGroup', { id: g.id, name: 'Mine', schools: [code(305)] }), 'Another office can change the group.');
+  save('bpo', { id: g.id, name: 'Cluster Bhanjraru', schools: [code(307)] });
+  is(g.line, 'SCHOOL:' + code(305) + ' SCHOOL:' + code(306));   // the letter that was printed with the old name
+  is('Heads of the Schools in the Group Cluster Bhanjraru, Education Block Tissa', 'SCHOOL:' + code(307));
+  // Who has groups, and of which schools.
+  const all = W.as('bpo@example.com', 'getSchoolGroups', []);
+  must(all.schools.every(s => s.block === 'Tissa') && all.offices.map(o => o.key).join() === 'BEEO:Tissa', 'A BPO gets another block.');
+  must(all.schools.find(s => s.udise === code(356)).email === '' && all.schools.find(s => s.udise === '02010100101').head === 'School Head', 'The heads are wrong.');
+  ['head', 'teacher', 'coord', 'staff', 'deo'].forEach(w => must(no(w, 'getSchoolGroups') && no(w, 'forwardLetter', { documentId: W.ids.all, to: [GPS_LINE] }) && !W.as(w + '@example.com', 'getMyLetters', []).schoolGroups, w + ' has groups of schools.'));
+  ['owner', 'publisher', 'dpo', 'principal'].forEach(w => must(W.as(w + '@example.com', 'getSchoolGroups', []).schools.some(s => s.block === 'Salooni'), w + ' does not get every block.'));
+});
+job('A letter to a group reaches its schools, and Forward reaches more', 'owner', [], async () => {
+  manySchools();
+  const id = letterFor('Letter for the primary schools 61', { to: GPS_LINE + ' (except GPS Village 304)', copyTo: '' });
+  signs(id, '6161');
+  must(has('s303', id) && has('nohead', id), 'A school of the group does not get the letter.');
+  ['s304', 's401', 's501', 'bpo'].forEach(w => must(!has(w, id) && no(w, 'openDocument', W.run('documentsById_')[id].fileId), w + ' gets the letter.'));
+  // To the block office, which forwards it.
+  const two = letterFor('Letter for the block office 62', { to: 'The Block Project Officer, Samagra Shiksha, Tissa, District Chamba', copyTo: '' });
+  const go = (who, to, doc) => W.as(who + '@example.com', 'forwardLetter', [{ documentId: doc || two, to: to }]);
+  must(no('bpo', 'forwardLetter', { documentId: two, to: [GPS_LINE] }), 'It is forwarded before it is signed.');
+  signs(two, '6262');
+  must(no('beeo', 'forwardLetter', { documentId: two, to: [GPS_LINE] }), 'An office that does not have the letter forwards it.');
+  ['All Heads of GPS, Education Block Salooni', 'All Heads of GPS, District Chamba', 'The Block Project Officer, Samagra Shiksha, Salooni, District Chamba', 'The Director, Shimla'].forEach(t =>
+    must(no('bpo', 'forwardLetter', { documentId: two, to: [t] }), 'A BPO forwards it to: ' + t));
+  must(no('bpo', 'forwardLetter', { documentId: W.ids.priv, to: [GPS_LINE] }), 'A private document of DIET is forwarded.');
+  const said = go('bpo', [GPS_LINE + ' (except GPS Village 303)', 'The Block Elementary Education Officer, Tissa, District Chamba']).message;
+  must(/all GPS of Tissa block, except GPS Village 303, BEEO Tissa/.test(said), 'The message is: ' + said);
+  const d = has('s304', two);
+  must(d && d.received && d.through === 'BPO office, Tissa' && d.sender === 'Principal, DIET Chamba' && W.as('s304@example.com', 'openDocument', [W.run('documentsById_')[two].fileId]).data, 'The school does not get the forwarded letter.');
+  must(!has('bpo', two).through && has('beeo', two) && !has('s303', two) && !has('s401', two), 'It is forwarded to the wrong ones.');
+  go('bpo', ['All Heads of GMS, Education Block Tissa']);
+  must(has('s401', two) && has('s304', two), 'Forwarded a second time, somebody lost it.');
+  W.as('s304@example.com', 'getMyLetters', []).schoolGroups === null || must(false, 'A school can forward.');
+  must(books('nohead', 'SCHOOL:02010100102').diary.some(x => x.docId === two), 'It is not in the diary of the school.');
+  W.as('owner@example.com', 'deleteDocument', [two]);
+  must(!has('s304', two) && W.rows('Letters Received').every(r => r['Document ID'] !== two), 'The deleted letter is still there.');
+});
+job('Groups of schools in the lists of recipients', 'bpo', ['getSchoolGroups', 'saveSchoolGroup'], async p => {
+  manySchools();
+  await menu(p, 'New letter');
+  await press(p, 'Say it', WIN).catch(() => press(p, 'AI', WIN));
+  await press(p, 'Block Project Officer', WIN);
+  if (await p.locator(PICK).count()) await p.locator(PICK + ' .lt-pickx').click();
+  await shot(p, null, 'to-question-phone');
+  await press(p, 'Choose from the list', WIN);
+  const row = t => p.locator(PICK + ' .sg-row', { hasText: t });
+  await row('All GPS').getByText('57 schools').waitFor();
+  must(/1 without a head or email · 2 without WhatsApp/.test(await row('All GPS').innerText()), 'The count is: ' + await row('All GPS').innerText());
+  must(await p.locator(PICK + ' .lt-pickrow', { hasText: 'BEEO Tissa' }).count() === 2 && !(await p.locator(PICK).innerText()).includes('Heads of all schools'), 'The list of the block is wrong.');
+  await row('All GPS').locator('.lt-tick').check();
+  await row('All GMS').locator('.lt-tick').check();
+  await shot(p, null, 'groups-phone');
+  await row('All GPS').getByRole('button', { name: 'See schools' }).click();
+  const LIST = '.sg-list[open]';
+  await p.locator(LIST + ' .lt-pickrow', { hasText: 'Village 303' }).locator('input').uncheck();
+  await shot(p, null, 'see-schools-phone');
+  await press(p, 'Untick all shown', LIST);
+  await p.locator(LIST + ' .lt-pickrow').first().locator('input').check();
+  await press(p, 'Done', LIST);
+  must(/Only 10 schools/.test(await p.locator(LIST + ' .lt-msg').innerText()), 'Many names may be printed.');
+  await press(p, 'Tick all shown', LIST);
+  await p.locator(LIST + ' .lt-pickrow', { hasText: 'Village 303' }).locator('input').uncheck();
+  await press(p, 'Done', LIST);
+  must(/56 schools, 1 taken out/.test(await row('All GPS').innerText()), 'It does not say that one is taken out.');
+  await press(p, 'Make my own group', PICK);
+  await p.fill(LIST + ' .sg-name', 'Cluster schools');
+  await p.fill(LIST + ' .lt-picksearch', 'village 31');
+  await press(p, 'Tick all shown', LIST);
+  await shot(p, null, 'own-group-phone');
+  await press(p, 'Save group', LIST);
+  await row('Cluster schools').waitFor();
+  must(await row('Cluster schools').locator('.lt-tick').isChecked() && /11 schools/.test(await row('Cluster schools').innerText()), 'The new group is not chosen: ' + await row('Cluster schools').innerText());
+  await row('Cluster schools').locator('.lt-tick').uncheck();
+  await row('Cluster schools').scrollIntoViewIfNeeded();
+  await shot(p, null, 'own-group-in-list-phone');
+  await press(p, 'Add selected recipients', PICK);
+  await p.waitForSelector(PICK);   // “Copy to” comes next
+  must(await p.locator(PICK + ' .sg-row', { hasText: 'All GPS' }).locator('.lt-tick').isDisabled(), 'A group in To can be in Copy to as well.');
+  await press(p, 'None', PICK);
+  await press(p, 'None', WIN);
+  await p.fill('#aiPoints', 'Send the enrolment by Friday');
+  await press(p, 'Write the letter', WIN);
+  await p.waitForSelector('.ls-answers');
+  const to = await p.inputValue('#aiDTo');
+  must(to.includes('(except GPS Village 303)') && to.includes('All Heads of GMS, Education Block Tissa'), 'The address is: ' + to);
+  const keys = W.run('officesIn_', [[to]]).keys.join(' ');
+  must(keys === 'GMS:Tissa GPS:Tissa -SCHOOL:' + code(303), 'The address goes to: ' + keys);
+  await shot(p, null, 'letter-to-groups-phone');
+});
+job('Groups of schools for every block', 'dpo', ['getSchoolGroups'], async p => {
+  manySchools();
+  await menu(p, 'New letter');
+  await press(p, 'AI', WIN);
+  await press(p, 'District Project Officer', WIN);
+  await p.waitForSelector(PICK);
+  await p.selectOption(PICK + ' .sg-block', 'Salooni');
+  const row = p.locator(PICK + ' .sg-row:visible', { hasText: 'All GPS' });
+  await row.getByText('1 school').waitFor();
+  must(await row.count() === 1, 'More than one block is shown.');
+  await row.locator('.lt-tick').check();
+  await press(p, 'Add selected recipients', PICK);
+  await p.locator(PICK + ' .lt-pickx').click();
+  must((await p.locator('#nlFields #aiWhoSum').textContent()) === 'All GPS of Salooni block', 'Chosen: ' + await p.locator('#nlFields #aiWhoSum').textContent());
+});
+job('Upload my own letter to a group of schools', 'bpo', ['recordOwnLetter'], async p => {
+  await menu(p, 'New letter');
+  await press(p, 'Upload my own', WIN);
+  await p.setInputFiles('#nlFile', LETTER);
+  await press(p, 'Letter to an office', WIN);
+  await p.fill('#nlSubject', 'My own letter 65');
+  await p.click('#nlToPick');
+  await p.locator(PICK + ' .sg-row', { hasText: 'All schools' }).locator('.lt-tick').check();
+  await press(p, 'Add selected recipients', PICK);
+  must(await p.inputValue('#nlTo') === 'All Heads of Schools, Education Block Tissa', 'The field says: ' + await p.inputValue('#nlTo'));
+  await press(p, 'Next', WIN);
+  await press(p, 'None', WIN);
+  await press(p, 'Yes, it is signed', WIN);
+  await press(p, 'Upload signed letter', WIN);
+  await p.waitForFunction(() => !document.querySelector('#ltDialog').open);
+  const id = Object.values(W.run('documentsById_')).find(d => d.title === 'My own letter 65').id;
+  ['head', 'nohead'].forEach(w => must(has(w, id), w + ' does not get it.'));
+  // Forward has the group of the letter chosen already.
+  await p.locator(`#docs article[data-doc="${id}"] [data-lt=forward]`).click();
+  await p.locator('#fwSum', { hasText: 'All schools of Tissa block' }).waitFor();
+});
+job('Forward a received letter: website, Gmail and WhatsApp', 'bpo beeo', ['forwardLetter'], async (p, c, who) => {
+  manySchools();
+  const id = letterFor('Number of students, school by school', { to: 'The Block Project Officer, Samagra Shiksha, Tissa, District Chamba', copyTo: OFFICE_LETTER.copyTo });
+  signs(id, '6363');
+  await p.reload();
+  await documents(p);
+  const one = p.locator(`#docs article[data-doc="${id}"]`);
+  await shot(p, one, 'forward-card-phone');
+  await one.getByRole('button', { name: 'Forward' }).click();
+  await p.click('#fwPick');
+  must(!(await p.locator(PICK).innerText()).includes('Deputy Commissioner'), 'Forward offers other offices.');
+  await p.locator(PICK + ' .sg-row', { hasText: 'All GPS' }).locator('.lt-tick').check();
+  await p.locator(PICK + ' .lt-pickrow', { hasText: who === 'bpo' ? 'BEEO Tissa' : 'BPO Tissa' }).locator('.lt-tick').check();
+  await press(p, 'Add selected recipients', PICK);
+  must(/58 recipients, 57 with an email ID/.test(await p.innerText('#fwPeople')), 'It says: ' + await p.innerText('#fwPeople'));
+  const mails = await p.locator('#fwSteps [data-mail]').evaluateAll(all => all.map(a => a.href));
+  must(mails.length === 2 && mails.every(m => /^mailto:\?bcc=/.test(m)), 'On the phone the emails are: ' + mails.length + ' ' + String(mails[0]).slice(0, 60));
+  const to = mails.map(m => new URLSearchParams(m.slice(8)).get('bcc').split(','));
+  must(to[0].length === 50 && to[1].length === 7 && new Set(to.flat()).size === 57 && to.flat().includes(who === 'bpo' ? 'beeo@example.com' : 'bpo@example.com'), 'The addresses are wrong.');
+  must(!to.flat().includes('s356@example.com') && !to.flat().includes('s501@example.com'), 'A teacher, or another block, gets the email.');
+  must((await p.locator('#fwSteps a.wa').getAttribute('href')).startsWith('https://wa.me/?text=Number%20of%20students'), 'WhatsApp has another text.');
+  await shot(p, null, 'forward-phone');
+  await press(p, 'Put it on the website', WIN);
+  await p.locator('#fwPut', { hasText: '✓' }).waitFor();
+  await p.locator('#fwSteps a.wa').scrollIntoViewIfNeeded();
+  await shot(p, null, 'forward-done-phone');
+  if (process.env.PICS) {
+    await p.setViewportSize({ width: 1280, height: 860 });
+    await shot(p, null, 'forward-computer');
+    await p.click('#fwPick');
+    await shot(p, null, 'forward-groups-computer');
+    await p.locator(PICK + ' .lt-pickx').click();
+  }
+  must(has('s305', id) && has('s305', id).through === (who === 'bpo' ? 'BPO office, Tissa' : 'BEEO office, Tissa'), 'The school does not get it.');
 });
 
 /* ---------- doing them ---------- */
