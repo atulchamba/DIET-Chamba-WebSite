@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; frame-src 'self' https://drive.google.com https://docs.google.com blob:; form-action 'self' https://script.google.com; base-uri 'none'; object-src 'none'">
   <meta name="robots" content="noindex">
-  <meta name="page-version" content="48d3f8999365">
+  <meta name="page-version" content="c1380386ad31">
   <meta name="theme-color" content="#173b5f">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
@@ -1391,7 +1391,7 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
 <script>
 window.SchoolGroups = (function() {
   const KINDS = ['Schools', 'GSSS', 'GHS', 'GMS', 'CGPS', 'GPS'];
-  const BELOW = { GSSS: ['Schools', 'GHS', 'GMS', 'CGPS', 'GPS'], CGPS: ['GPS'] };   // the groups of the head of one, and who can come under it
+  const BELOW = { GSSS: ['Schools', 'GHS', 'GMS', 'CGPS', 'GPS'] };   // the groups of the head of a cluster school, and who can come under it
   const MAX_EXCEPT = 10;      // more names than this do not fit in an address
   const BATCH = 50;           // addresses in one email
   let mine = null;            // of getMyLetters: { office, block, own, docs or not, sign }, or null: no groups
@@ -1410,9 +1410,8 @@ window.SchoolGroups = (function() {
   /* ---- the groups as recipients ---- */
   // The words of name are read back by the server (groupKeys_, SchoolGroups.gs): change them in both.
   const lineOf = (kind, block) => (kind === 'KGBV' ? 'All Wardens of ' : 'All Heads of ') + (MARKS[kind] ? MARKS[kind][0] : kind) + ', ' + (block ? 'Education Block ' + block : 'District Chamba');
-  // Under one GSSS or CGPS s. inside: with the GSSS itself ("in the Cluster").
+  // Under one GSSS s. inside: with the GSSS itself ("in the Cluster").
   const underOf = (kind, s, block, inside) => 'All Heads of ' + kind + (inside ? ' in the Cluster ' : ' under ') + s.ref + ', Education Block ' + block;
-  const oneCgps = s => ({ name: underOf('GPS', s, s.block), label: 'GPS under ' + s.name, short: 'GPS under ' + s.name, group: 'schools', kind: 'GPS', place: s.block, top: s.udise, sub: 'cgps' });
   const MARKS = { PMSHRI: ['PM SHRI Schools', 'All PM SHRI schools'], CBSE: ['CBSE Schools', 'All CBSE schools'], KGBVSCHOOL: ['Schools with KGBV', 'Schools with a KGBV hostel'] };   // printed, and in the list
   const LOWER = 'GMS / CGPS / GPS';   // whom a BEEO writes to
   const said = k => k === 'KGBV' ? 'KGBV Wardens' : MARKS[k] ? MARKS[k][1] : k === 'Schools' ? 'All schools' : 'All ' + k.replace(' / ', ', ').replace(' / ', ' and ');
@@ -1421,19 +1420,19 @@ window.SchoolGroups = (function() {
   function items(blocks) {
     if (!mine) return [];
     const own = mine.own.map(g => ({ name: g.line, label: g.name, short: 'Group ' + g.name, group: 'schools', own: g, place: '' }));
-    const all = full ? full.schools : [], centres = all.filter(s => s.kind === 'CGPS').map(oneCgps);
+    const all = full ? full.schools : [];
     const ones = all.filter(s => s.line).map(s => ({ name: s.line, label: s.name, group: 'schools', place: s.block, one: s.udise, warden: s.kind === 'KGBV', sub: 'one' }));
-    if (mine.top) {   // the head of a GSSS or CGPS: the schools below, and those above
+    if (mine.top) {   // the head of a GSSS: the schools below, and those above
       return own.concat(BELOW[mine.top.kind].map(k => {
-        const label = k === 'Schools' ? 'All schools under ' + mine.top.name : 'All ' + k + (mine.top.kind === 'CGPS' ? ' under ' + mine.top.name : '');
-        return { name: underOf(k, mine.top, mine.block), label: label, short: k === 'Schools' || mine.top.kind === 'CGPS' ? label : label + ' under ' + mine.top.name, group: 'schools', kind: k, place: mine.block, top: mine.top.udise };
-      }), centres, ones, (full ? full.offices : []).filter(s => s.line).map(s => ({ name: s.line, label: s.name, group: 'above', key: s.key })));
+        const label = k === 'Schools' ? 'All schools under ' + mine.top.name : 'All ' + k;
+        return { name: underOf(k, mine.top, mine.block), label: label, short: k === 'Schools' ? label : label + ' under ' + mine.top.name, group: 'schools', kind: k, place: mine.block, top: mine.top.udise };
+      }), ones, (full ? full.offices : []).filter(s => s.line).map(s => ({ name: s.line, label: s.name, group: 'above', key: s.key })));
     }
     const kinds = beeo() ? [LOWER, 'GMS', 'CGPS', 'GPS'] : KINDS.concat(Object.keys(MARKS), 'KGBV');
     const places = mine.block ? [mine.block] : [''].concat(blocks || []);
     return own.concat(...places.map(b => kinds.map(k => ({ name: lineOf(k, b), label: said(k), group: 'schools', kind: k, warden: k === 'KGBV', place: b,
         short: said(k) + (b ? ' of ' + b + ' block' : ' of the district') }))),
-      (beeo() ? [] : all.filter(s => s.kind === 'GSSS')).map(s => ({ name: underOf('Schools', s, s.block, true), label: 'Cluster ' + s.name, short: 'Cluster ' + s.name, group: 'schools', kind: 'Schools', place: s.block, top: s.udise, inside: true, sub: 'cluster' })), centres, ones);
+      (beeo() ? [] : all.filter(s => s.kind === 'GSSS')).map(s => ({ name: underOf('Schools', s, s.block, true), label: 'Cluster ' + s.name, short: 'Cluster ' + s.name, group: 'schools', kind: 'Schools', place: s.block, top: s.udise, inside: true, sub: 'cluster' })), ones);
   }
   // The schools above s, the nearest first, as far as they are in the list.
   let byCode = null, codesOf = null;
@@ -1459,11 +1458,11 @@ window.SchoolGroups = (function() {
     if (!full) return 'Counting…';
     const all = members(k), n = all.length - (out || []).length;
     if (!all.length) return k.top ? 'No school is entered under it yet' : k.kind === 'KGBV' ? 'No Warden is in the Staff list yet' : MARKS[k.kind] ? 'No school is marked so in the Staff list yet' : 'No school is in the Staff list yet';
-    if (k.one) return [all[0].head, !all[0].email ? 'No head or email' : !waOk(all[0]) ? 'No WhatsApp' : ''].filter(Boolean).join(' · ');
-    const noHead = all.filter(s => !s.email).length, noWa = all.filter(s => s.email && !waOk(s)).length;
+    if (k.one) return [all[0].head, !all[0].email ? 'No head or email' : !all[0].signIn ? 'Cannot sign in yet' : !waOk(all[0]) ? 'No WhatsApp' : ''].filter(Boolean).join(' · ');
+    const noHead = all.filter(s => !s.email).length, noWa = all.filter(s => s.email && !waOk(s)).length, noSign = all.filter(s => s.email && !s.signIn).length;
     const what = k.kind === 'KGBV' ? ' Warden' : ' school';
     return n + what + (n === 1 ? '' : 's') + ((out || []).length ? ', ' + out.length + ' taken out' : '') +
-      (noHead ? ' · ' + noHead + ' without a head or email' : '') + (noWa ? ' · ' + noWa + ' without WhatsApp' : '');
+      (noHead ? ' · ' + noHead + ' without a head or email' : '') + (noSign ? ' · ' + noSign + ' cannot sign in yet' : '') + (noWa ? ' · ' + noWa + ' without WhatsApp' : '');
   }
 
   // A letter to the schools with a KGBV goes with a copy to their Wardens (user, 29 Dec 2026): for each such group
@@ -4566,7 +4565,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const sub = (kind, title) => { const rows = of.filter(x => x.k.sub === kind); return !rows.length ? '' : `<details class="sg-more"${rows.some(x => now.sel[x.k.name]) ? ' open' : ''}><summary>${title} (<span class="sg-n"></span>)</summary><div class="lt-pickrows">${rows.map(groupRow).join('')}</div></details>`; };
         return `<section data-group="schools"><h4>${e(TITLES.schools)}</h4>${SchoolGroups.block() ? '' : `<select class="sg-block" aria-label="Block">${[''].concat(data.blocks || []).map(b => `<option value="${e(b)}"${b === place ? ' selected' : ''}>${e(b || 'All blocks')}</option>`).join('')}</select>`}
           <div class="lt-pickrows">${of.filter(x => !x.k.own && !x.k.sub).concat(all.filter(x => x.k.group === 'above' || myBlockOffice(x.k)), of.filter(x => x.k.own)).map(groupRow).join('')}</div>
-          ${sub('cluster', 'One cluster')}${sub('cgps', 'GPS under one CGPS')}${sub('one', 'One school')}${SchoolGroups.noCluster() && of.some(x => x.k.sub) ? `<p class="lt-meta">${SchoolGroups.noCluster()} schools have no cluster school in the Staff list yet.</p>` : ''}
+          ${sub('cluster', 'One cluster')}${sub('one', 'One school')}${SchoolGroups.noCluster() && of.some(x => x.k.sub) ? `<p class="lt-meta">${SchoolGroups.noCluster()} schools have no cluster school in the Staff list yet.</p>` : ''}
           <button type="button" class="btn secondary small" data-newgroup>+ Make my own group</button></section>`;
       };
       const mineOnly = !!SchoolGroups.block();
@@ -7370,21 +7369,25 @@ const DocWindows = (function() {
           document.head.appendChild(tag);
         });
       },
-      /** The rows as { sheetRow, <key>: text }. keys: { key: pattern of its heading }; optional: keys that may be missing. */
-      read(file, keys, headings, optional) {
+      /** The rows as { sheetRow, <key>: text }. keys: { key: pattern of its heading }; optional: keys that may be missing; every: keys that take all the columns with such a heading. */
+      read(file, keys, headings, optional, every) {
         return SheetFile.library().then(() => file.arrayBuffer()).then(buffer => {
           const book = XLSX.read(buffer, { type: 'array' });
           const grid = XLSX.utils.sheet_to_json(book.Sheets[book.SheetNames[0]], { header: 1, raw: false, defval: '', blankrows: true });
           if (!grid.length) throw new Error('The sheet is empty.');
-          const head = grid[0].map(h => String(h || '').trim().toLowerCase());
+          // The headings are in the first row, or below a title.
+          const named = r => r.map(h => String(h || '').trim().toLowerCase());
+          const top = Math.max(0, grid.slice(0, 15).findIndex(r => Object.keys(keys).every(k => optional.includes(k) || named(r).some(h => keys[k].test(h)))));
+          const head = named(grid[top]);
           const col = {};
           Object.keys(keys).forEach(k => { col[k] = head.findIndex(h => keys[k].test(h)); });
           if (Object.keys(keys).some(k => col[k] === -1 && !optional.includes(k))) {
             throw new Error('The first row must have the headings ' + headings.join(', ') + '.');
           }
-          return grid.slice(1).map((r, i) => {
-            const row = { sheetRow: i + 2 };
+          return grid.slice(top + 1).map((r, i) => {
+            const row = { sheetRow: top + i + 2 };
             Object.keys(keys).forEach(k => { row[k] = col[k] === -1 ? '' : String(r[col[k]] == null ? '' : r[col[k]]).trim(); });
+            (every || []).forEach(k => { row[k] = head.map((h, n) => keys[k].test(h) ? String(r[n] || '').trim() : '').filter(Boolean).join(' | '); });
             return row;
           });
         });

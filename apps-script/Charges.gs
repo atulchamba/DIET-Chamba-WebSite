@@ -105,6 +105,7 @@ function setBlockCharge(email, on) {
   const who = p.name || email;
   let office = '';
   if (on) {
+    if (noEmail_(email)) throw new Error('Add the email of this head first.');
     if (!schoolHead_(email)) throw new Error(who + ' is not the head of a school. Press "Make Office Head" first, in the group of their school.');
     const block = blockName_(p.block);
     if (!block) throw new Error('Choose their block in Edit details first.');
