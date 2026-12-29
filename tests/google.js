@@ -261,7 +261,7 @@ function World(owner) {
     return f.id;
   }
   function newSheet(name) {
-    return { name, rows: [], fmt: {}, maxR: 1000, maxC: 26, frozen: 0, sid: ++n };
+    return { name, rows: [], fmt: {}, links: {}, maxR: 1000, maxC: 26, frozen: 0, sid: ++n };
   }
   function put(s, r, c, v) {
     if (v === undefined || v === null) v = '';
@@ -276,6 +276,7 @@ function World(owner) {
     if (text && typeof v === 'number') v = String(v);
     if (v instanceof Date) v = new Date(v);
     s.rows[r - 1][c - 1] = v;
+    delete s.links[r + ',' + c]; // a new value has no links
   }
   // What the running script reads: see W.twice.
   const seen = s => (W.stale && [...W.stale.values()].flatMap(b => b.sheets).find(x => x.sid === s.sid)) || s;
@@ -293,6 +294,36 @@ function World(owner) {
       for (let i = r.length; i > m; i--) if (r[i - 1] !== '' && r[i - 1] !== undefined) return i;
       return m;
     }, 0);
+  /** A cell's text with its links [[start, end, address]]. */
+  function richText(text, links) {
+    return {
+      links,
+      getText: () => text,
+      getRuns() {
+        const cuts = [...new Set([0, text.length, ...links.flatMap(l => [l[0], l[1]])])].sort((a, b) => a - b);
+        return cuts.slice(1).map((end, i) => ({
+          getStartIndex: () => cuts[i],
+          getEndIndex: () => end,
+          getLinkUrl: () => (links.find(l => l[0] <= cuts[i] && l[1] >= end) || [])[2] || null,
+        }));
+      },
+      copy() {
+        let now = links.slice();
+        const b = {
+          setLinkUrl(...a) {
+            const [from, to, url] = a.length === 1 ? [0, text.length, a[0]] : a;
+            if (!(from >= 0 && to > from && to <= text.length)) throw new Error('Invalid argument: link position');
+            now = now.filter(l => l[1] <= from || l[0] >= to);
+            if (url) now.push([from, to, url]);
+            now.sort((x, y) => x[0] - y[0]);
+            return b;
+          },
+          build: () => richText(text, now),
+        };
+        return b;
+      },
+    };
+  }
   function range(s, r, c, nr, nc) {
     nr = nr === undefined ? 1 : nr;
     nc = nc === undefined ? 1 : nc;
@@ -346,6 +377,19 @@ function World(owner) {
       clearContent() {
         return each((a, b) => {
           if (s.rows[a - 1]) s.rows[a - 1][b - 1] = '';
+          delete s.links[a + ',' + b];
+        });
+      },
+      getRichTextValues: () =>
+        grid((a, b) => {
+          const v = at(s, a, b);
+          return typeof v === 'string' ? richText(v, s.links[a + ',' + b] || []) : richText('', []);
+        }),
+      setRichTextValues(v) {
+        if (v.length !== nr || Array.from(v).some(x => x.length !== nc)) throw new Error('rich text size');
+        return each((a, b, i, j) => {
+          put(s, a, b, v[i][j].getText());
+          s.links[a + ',' + b] = v[i][j].links;
         });
       },
       setFontWeight: () => o,
@@ -379,12 +423,16 @@ function World(owner) {
       },
       deleteRow(r) {
         s.rows.splice(r - 1, 1);
-        const f = {};
-        Object.keys(s.fmt).forEach(k => {
-          const [a, b] = k.split(',').map(Number);
-          if (a !== r) f[(a > r ? a - 1 : a) + ',' + b] = s.fmt[k];
-        });
-        s.fmt = f;
+        const up = map => {
+          const f = {};
+          Object.keys(map).forEach(k => {
+            const [a, b] = k.split(',').map(Number);
+            if (a !== r) f[(a > r ? a - 1 : a) + ',' + b] = map[k];
+          });
+          return f;
+        };
+        s.fmt = up(s.fmt);
+        s.links = up(s.links);
         s.maxR--;
         return o;
       },

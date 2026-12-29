@@ -3050,6 +3050,8 @@ function visibilityTick_() {
   if (changed) noteChange_();
   // Give the website its own copy of files that staff uploaded (they own the originals).
   try { adoptUploadedFiles_(90 * 1000); } catch (e) { failures.push('Taking ownership of uploads: ' + e.message); }
+  // Documents open when clicked in the database spreadsheet (SheetLinks.gs). Only a help: no email when it fails.
+  try { sheetLinksTick_(); } catch (e) { console.warn('Links in the spreadsheet: ' + e.message); }
 
   if (failures.length) {
     // Tell the owner at most once every 6 hours.

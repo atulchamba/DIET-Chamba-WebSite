@@ -1969,6 +1969,48 @@ const shot = async (p, one, name) => {
 const has = (who, id) => W.as(who + '@example.com', 'getMembersPageData', []).documents.find(d => d.id === id);
 const no = (who, fn, ...a) => { try { W.as(who + '@example.com', fn, a); } catch (err) { return err.message; } return ''; };
 
+job('Documents open when clicked in the database spreadsheet', 'owner', [], async () => {
+  const drive = id => 'https://drive.google.com/file/d/' + id + '/view';
+  const sheets = () => W.sheets.get(W.props.DATABASE_ID).sheets;
+  const all = () => JSON.stringify(sheets().map(s => [s.name, s.rows, s.fmt]));
+  /** The links of one column: { row: [address, ...] }, checked against the text that carries them. */
+  const linksIn = (name, heading) => {
+    const s = sheets().find(x => x.name === name), c = s.rows[0].indexOf(heading) + 1;
+    must(c, name + ' has no column ' + heading);
+    return s.rows.slice(1).map((r, i) => ({ row: r, text: r[c - 1], links: (s.links[(i + 2) + ',' + c] || []).map(l => [String(r[c - 1]).slice(l[0], l[1]), l[2]]) })).filter(x => x.text);
+  };
+  W.as('owner@example.com', 'toggleLike', [W.ids.all]);
+  W.as('coord@example.com', 'saveLetterForLater', [{ key: 'links-1', title: 'Kept for later', to: 'BPO', answers: '{}', files: [{ n: 1, title: 'Annexure', doc: W.ids.all }] }]);
+  const before = all();
+  const done = W.run('linkSheets_');
+  must(done > 100, 'Only ' + done + ' cells got a link.');
+  must(all() === before, 'The text or the form of a cell changed.');
+  must(W.run('linkSheets_') === 0, 'A second run changes the links again.');
+  const files = Object.fromEntries(Object.values(W.run('documentsById_')).map(d => [d.id, d.fileId]));
+  const check = (name, heading, want) => {
+    const cells = linksIn(name, heading);
+    must(cells.length, name + ' has nothing in ' + heading);
+    cells.forEach(x => must(JSON.stringify(x.links) === JSON.stringify(want(x)), name + ', ' + heading + ': ' + JSON.stringify(x.links) + ' on ' + x.text));
+  };
+  const own = x => [[x.text, drive(x.row[8])]], byId = col => x => [[x.text, drive(files[x.row[col]])]];
+  const ids = x => x.text.split(', ').map(id => [id, drive(files[id])]);
+  ['Title', 'File Name', 'Drive File ID'].forEach(h => check('Documents', h, own));
+  ['Document ID', 'Reply Document ID'].forEach(h => check('Letter Actions', h, ids));
+  check('Diary Register', 'Subject', byId(5));
+  check('Despatch Register', 'Subject', byId(4));
+  check('Likes', 'Document ID', ids);
+  check('Saved Letters', 'Files', () => [[W.ids.all, drive(files[W.ids.all])]]);
+  check('Audit Log', 'Target ID', x => (files[x.text] ? [[x.text, drive(files[x.text])]] : []));
+  // Edited, deleted and new rows: put right by the next run, and the timer asks for the opening of the spreadsheet once.
+  W.as('owner@example.com', 'updateDocumentMetadata', [W.ids.long, { title: 'Another title', category: W.run('getCategories_')[0] }]);
+  W.as('owner@example.com', 'deleteDocument', [W.ids.exp]);
+  W.run('sheetLinksTick_');
+  W.run('sheetLinksTick_');
+  must(W.triggers.filter(t => t.fn === 'sheetOpened_').length === 1, 'The opening of the spreadsheet is not watched once.');
+  check('Documents', 'Title', own);
+  must(linksIn('Documents', 'Title').some(x => x.text === 'Another title'), 'The new title is missing.');
+  check('Audit Log', 'Target ID', x => (files[x.text] && x.text !== W.ids.exp ? [[x.text, drive(files[x.text])]] : []));
+});
 job('Whom a letter is written to', 'owner', [], async () => {
   const of = (...texts) => W.run('officesIn_', [texts]);
   const is = (text, want) => { const got = of(text).keys.join(' '); must(got === want, '“' + text + '” goes to: ' + (got || 'nobody')); };
