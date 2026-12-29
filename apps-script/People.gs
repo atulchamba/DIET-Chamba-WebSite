@@ -12,6 +12,7 @@
  *   Q School Marks   (a school's head: which of SCHOOL_MARKS the school has, user 29 Dec 2026)
  *   R KGBV Name   (a school's head: the name of the KGBV hostel attached to the school)
  *   S School Email   (the school's own address, from the UDISE sheet: to write to, never to sign in with)
+ *   T National Code   (a teacher's, from the UDISE report: only to recognise the same person in the next one, UdiseTeachers.gs)
  *  - Role: Uploader, Publisher or Administrator (a "manager"), or blank.
  *  - Group: DIET (called Staff before), DEOs, BPOs, BEEOs, GSSS, GHS, GMS, CGPS, GPS or KGBV Wardens, or blank.
  *  - Source: "Interventions" (a coordinator, kept in step with the Interventions sheet),
@@ -33,9 +34,9 @@
  * "Members (old)". Until then everything reads the Members sheet as before.
  */
 
-const PEOPLE_HEADERS = ['Email', 'Role', 'Added At', 'Name', 'Group', 'Source', 'Block', 'Designation', 'Mobile', 'School', 'UDISE', 'Office Head Of', 'School Interventions', 'Second Charge', 'Drive Access', 'Reports To (UDISE)', 'School Marks', 'KGBV Name', 'School Email'];
+const PEOPLE_HEADERS = ['Email', 'Role', 'Added At', 'Name', 'Group', 'Source', 'Block', 'Designation', 'Mobile', 'School', 'UDISE', 'Office Head Of', 'School Interventions', 'Second Charge', 'Drive Access', 'Reports To (UDISE)', 'School Marks', 'KGBV Name', 'School Email', 'National Code'];
 const PC = { email: 1, role: 2, added: 3, name: 4, group: 5, source: 6, block: 7,
-  designation: 8, mobile: 9, school: 10, udise: 11, head: 12, interventions: 13, charge: 14, drive: 15, parent: 16, marks: 17, hostel: 18, contact: 19 };   // Staff sheet columns
+  designation: 8, mobile: 9, school: 10, udise: 11, head: 12, interventions: 13, charge: 14, drive: 15, parent: 16, marks: 17, hostel: 18, contact: 19, code: 20 };   // Staff sheet columns
 // A PM SHRI or CBSE school is also a GSSS, GHS, GMS, CGPS or GPS, and keeps that group. KGBV: the hostel is attached to it.
 const SCHOOL_MARKS = ['PM SHRI', 'CBSE', 'KGBV'];
 const WARDENS = 'KGBV Wardens';
@@ -157,7 +158,8 @@ function memberMap_() {
         parent: udiseKey_(r[15]),
         marks: SCHOOL_MARKS.filter(function(k) { return splitInterventions_(r[16]).indexOf(k) !== -1; }),
         hostel: String(r[17] == null ? '' : r[17]).trim(),
-        contact: normaliseEmail_(r[18])
+        contact: normaliseEmail_(r[18]),
+        code: String(r[19] == null ? '' : r[19]).trim()
       };
     });
     if (SNAP_) SNAP_[' members'] = out;
@@ -203,7 +205,7 @@ function keepSchoolRow_(sh, email, m) {
   if (people.some(function(x) { return x !== p && officeKeyOf_(x) === office && (noEmail_(x.email) || isHeadDesignation_(x.group, x.designation)); })) return false;
   ensurePeopleHeaders_(sh);
   sh.getRange(m.row, PC.email).setNumberFormat('@').setValue(noEmailKey_(p.udise));
-  [PC.name, PC.source, PC.designation, PC.mobile, PC.head, PC.interventions, PC.charge, PC.drive].forEach(function(col) { sh.getRange(m.row, col).setValue(''); });
+  [PC.name, PC.source, PC.designation, PC.mobile, PC.head, PC.interventions, PC.charge, PC.drive, PC.code].forEach(function(col) { sh.getRange(m.row, col).setValue(''); });
   return true;
 }
 
@@ -276,7 +278,7 @@ function getPeople_() {
       return { email: e, name: name, role: m.role, group: m.group,
         block: m.block || k.block || '', source: m.source,
         designation: m.designation || k.designation || '', mobile: m.mobile || k.mobile || '',
-        school: m.school || k.school || '', udise: m.udise || k.udise || '', interventions: m.interventions || [], charge: m.charge || '', parent: m.parent || '', marks: m.marks || [], hostel: m.hostel || '', contact: m.contact || '' };
+        school: m.school || k.school || '', udise: m.udise || k.udise || '', interventions: m.interventions || [], charge: m.charge || '', parent: m.parent || '', marks: m.marks || [], hostel: m.hostel || '', contact: m.contact || '', code: m.code || '' };
     })
     .sort(function(a, b) {
       const rank = function(p) { return p.role ? APP.ROLES.length - APP.ROLES.indexOf(p.role) : p.group ? 10 : 20; };
@@ -390,6 +392,7 @@ function addPerson(email, access, name, block, details) {
   } finally {
     releaseLock_(lock);
   }
+  if (d.udise) dropTeachers_([{ udise: d.udise, name: name, email: email }]);   // no longer waiting (UdiseTeachers.gs)
   shareWithHeadsNow_();
   return result;
 }

@@ -3313,6 +3313,126 @@ job('Upload from Excel: a school without the email of its head', 'owner', [], as
   // Later without the email: the person stays.
   must(up({ school: 'GPS Y New', name: 'Z Head' }).changed === 1 && person('yy@example.com').name === 'Y Head' && person('yy@example.com').school === 'GPS Y New', 'The person was changed: ' + JSON.stringify(person('yy@example.com')));
 });
+/** The teachers' report of UDISE+, with made-up people and its private columns. */
+const teacherSheet = rows => {
+  const head = ['UDISE_CODE', 'School_Name', 'School Initials', 'Block_Name_&_Code', 'School_Management_Code', 'School_Category_Code', 'School_Type_Code', 'Teaching_Staff_Name', 'Gender', 'DOB', 'Social_Category', 'Academic_Qualification', 'Trade', 'Professional_Qualification',
+    'Nature_Of_Appointment', 'Staff_Type', 'Doj_Service', 'Yoj_Present_School', 'Class_Taught', 'Appointed_For_Level', 'Appt_For_Subject', 'Sub_Taught_1', 'Sub_Taught_2', 'Mobile_No', 'Aadhaar_Name', 'National_Code', 'emailID', 'Registration Status'];
+  const row = o => head.map(h => ({ UDISE_CODE: o.udise, School_Name: o.school || 'A SCHOOL', 'Block_Name_&_Code': 'TISSA (020113)', School_Management_Code: o.by || '1-Department of Education', Teaching_Staff_Name: o.name, Gender: 'PRIVATE-GENDER', DOB: 'PRIVATE-DOB', Social_Category: 'PRIVATE-CATEGORY',
+    Staff_Type: o.type || '17-JBT', Appt_For_Subject: o.subject || '1-All subjects', Mobile_No: o.mobile || '98XXXXXX11', Aadhaar_Name: 'PRIVATE-AADHAAR', National_Code: o.code || '', emailID: o.email || '' }[h] || ''));
+  const book = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([head].concat(rows.map(row))), 'Report');
+  return { name: 'teachers.xlsx', mimeType: 'a/b', buffer: XLSX.write(book, { type: 'buffer', bookType: 'xlsx' }) };
+};
+const GSSS_T = 2010100101, GPS_T = 2010100102;
+const TEACHER_ROWS = [
+  { udise: GPS_T, name: 'ANU SAMPLE', code: 'TP00000001' },
+  { udise: GPS_T, name: 'BINA SAMPLE', code: 'TP00000002' },
+  { udise: GSSS_T, name: 'CHAND SAMPLE', type: '12-TGT', subject: '41-Hindi', code: 'TR00000003', mobile: 9876520003 },
+  { udise: GSSS_T, name: 'DEV SAMPLE', type: '14-PGT', subject: '45-History', code: 'TR00000004' },
+  { udise: GSSS_T, name: 'SCHOOL HEAD', type: '1-Principal', code: 'TR00000005' },
+  { udise: GSSS_T, name: 'SOMEBODY ELSE', type: '1-Principal', code: 'TR00000006' },
+  { udise: 2019999901, school: 'GPS NOT THERE', name: 'ESHA SAMPLE', code: 'TP00000007' },
+  { udise: GSSS_T, name: 'PRIVATE TEACHER', by: '5-Private Unaided' },
+  { udise: 'xx', name: 'WRONG CODE' },
+  { udise: GPS_T, name: 'ANU SAMPLE', code: 'TP00000001' }
+];
+const waiting = () => W.rows('Teachers to add');
+const waits = name => waiting().find(t => t.Name === name);
+job('Teachers from the UDISE report: seen first, then they wait in the tab', 'owner', ['uploadPeopleSheet', 'uploadSchoolsTab'], async p => {
+  const before = W.rows('Staff').length;
+  await menu(p, 'Upload from Excel');
+  let sent = '';
+  p.on('request', r => { sent += r.postData() || ''; });
+  await p.setInputFiles('#xlFile-teachers', teacherSheet(TEACHER_ROWS));
+  await xlSays(p, 'teachers', '4 new, 1 with a mistake');
+  must(/CHAND SAMPLE/.test(sent) && !/PRIVATE-/.test(sent), 'Private columns were sent, or nothing was seen.');
+  must(!waiting().length && W.rows('Staff').length === before, 'Saved before Save was pressed.');
+  const notes = await p.textContent('#xlNotes-teachers');
+  must(/1 teacher of 1 school left out.*GPS Not There/.test(notes) && /1 person is in Staff already/.test(notes) && /Somebody Else, Principal, GSSS Tissa/.test(notes) && /1 teacher of private/.test(notes) && /1 line is in the report twice/.test(notes), 'The notes: ' + notes);
+  await p.click('#xlList-teachers > summary');
+  must(/4 teachers of 2 schools before saving/.test(await p.textContent('#xlList-teachers > summary')) && /Chand SampleTGT \(Hindi\) · GSSS Tissa · Tissa block · new/.test(await p.textContent('#xlList-teachers ul')), 'The list: ' + await p.textContent('#xlList-teachers'));
+  await shot(p, null, 'teachers-phone');
+  await press(p, 'Save 4 teachers');
+  await xlSays(p, 'teachers', '4 added');
+  must(waiting().length === 4 && W.rows('Staff').length === before && waits('Chand Sample')['WhatsApp Number'] === '9876520003' && waits('Anu Sample')['WhatsApp Number'] === '' && waits('Anu Sample')['National Code'] === 'TP00000001', 'The tab: ' + JSON.stringify(waiting()));
+  must(person('head@example.com').code === 'TR00000005', 'The head is not recognised next time.');
+  must(!/PRIVATE-/.test(JSON.stringify(waiting()) + JSON.stringify(W.rows('Staff'))), 'Private columns were kept.');
+  await p.setInputFiles('#xlFile-teachers', teacherSheet(TEACHER_ROWS));
+  await xlSays(p, 'teachers', '4 already the same, 1 with a mistake');
+  // An email typed in the tab, then read from there: into Staff, out of the tab.
+  const sh = W.run('db_').getSheetByName('Teachers to add'), row = waiting().findIndex(t => t.Name === 'Dev Sample') + 2;
+  sh.getRange(row, 6, 1, 2).setValues([['9876520004', 'dev@example.com']]);
+  await p.locator('[data-xl-tab="teachers"]').click();
+  await xlSays(p, 'teachers', '1 new');
+  await press(p, 'Save 1 person');
+  await xlSays(p, 'teachers', '1 added');
+  const dev = person('dev@example.com');
+  must(dev && dev.group === 'GSSS' && dev.udise === '02010100101' && dev.code === 'TR00000004' && !waits('Dev Sample') && waiting().length === 3, 'After the tab: ' + JSON.stringify([dev, waiting()]));
+});
+job('Teachers from the UDISE report: the head of the school adds one', 'nohead', ['addSchoolStaff'], async p => {
+  W.as('owner@example.com', 'uploadPeopleSheet', ['teachers', [{ udise: '02010100102', name: 'ANU SAMPLE', type: '17-JBT', code: 'TP00000001' }, { udise: '02010100101', name: 'CHAND SAMPLE', type: '12-TGT', code: 'TR00000003' }], true]);
+  await p.reload();
+  await menu(p, 'Staff of my school');
+  must(/Anu Sample/.test(await p.textContent('#ssWaitRows')) && !/Chand/.test(await p.textContent('#ssWaitRows')), 'The head sees: ' + await p.textContent('#ssWaitRows'));
+  await shot(p, null, 'head-waiting-phone');
+  await p.locator('[data-ss-wait="0"]').click();
+  must(await p.inputValue('#ssName') === 'Anu Sample' && await p.inputValue('#ssDesignation') === 'JBT', 'The form is not filled in.');
+  await p.fill('#ssMobile', '9876520001');
+  await p.fill('#ssEmail', 'anu@example.com');
+  await shot(p, null, 'head-adds-phone');
+  await p.click('#ssSend');
+  await p.waitForFunction(() => /anu@example.com/.test(document.querySelector('#ssRows').innerText));
+  must(await p.locator('#ssWaiting').isHidden() && !waits('Anu Sample') && waits('Chand Sample') && person('anu@example.com').code === 'TP00000001', 'Still waiting: ' + JSON.stringify([waiting(), person('anu@example.com')]));
+});
+job('A newer UDISE report is an update: teachers who moved, left or have details already', 'owner', ['uploadPeopleSheet'], async p => {
+  const up = (rows, save) => W.as('owner@example.com', 'uploadPeopleSheet', ['teachers', rows, save !== false]);
+  const A = '02010100101', B = '02010100102', r = (udise, name, code, x) => Object.assign({ udise, name, code, type: '17-JBT', mobile: '98XXXXXX11' }, x);
+  const first = [r(A, 'STAYS ONE', 'TP00000011'), r(A, 'MOVES TWO', 'TP00000012'), r(A, 'LEAVES THREE', 'TP00000013'), r(A, 'JOINED FOUR', 'TP00000014'), r(A, 'JOINED FIVE', 'TP00000015'), r(A, 'NO CODE', '')];
+  must(up(first).added === 6, 'Not added.');
+  const sh = W.run('db_').getSheetByName('Teachers to add'), row = waiting().findIndex(t => t.Name === 'Moves Two') + 2;
+  sh.getRange(row, 6).setValue('9876520012');
+  W.as('owner@example.com', 'addPerson', ['four@example.com', 'GSSS', 'Joined Four', 'Tissa', { designation: 'JBT', mobile: '9876520014', school: 'GSSS Tissa', udise: A }]);
+  W.as('owner@example.com', 'addPerson', ['five@example.com', 'GSSS', 'Joined Five', 'Tissa', { designation: 'JBT', mobile: '9876520015', school: 'GSSS Tissa', udise: A }]);
+  must(person('four@example.com').code === 'TP00000014' && waiting().length === 4, 'The code did not go along: ' + JSON.stringify(waiting()));
+  // Two moved (one waits, one is in Staff and has a new spelling), one left the tab, one left Staff, one has got a code.
+  const second = [r(A, 'STAYS ONE', 'TP00000011'), r(B, 'MOVES TWO', 'TP00000012'), r(B, 'JOINED FOUR K', 'TP00000014'), r(A, 'NO CODE', 'TP00000016')];
+  await menu(p, 'Upload from Excel');
+  await p.setInputFiles('#xlFile-teachers', teacherSheet(second.map(x => Object.assign({}, x, { udise: Number(x.udise) }))));
+  await xlSays(p, 'teachers', '2 to change, 1 in Staff to move to another school, 1 to take out, 1 already the same');
+  await p.click('#xlList-teachers > summary');
+  const list = await p.textContent('#xlList-teachers ul'), notes = await p.textContent('#xlNotes-teachers');
+  must(/Moves Two.*moves here from GSSS Tissa/.test(list) && /Joined Four.*in Staff, moves here from GSSS Tissa/.test(list) && /Leaves Three.*not in this report, leaves the tab/.test(list), 'The list: ' + list);
+  must(/1 person in Staff came from an earlier report and is not in this one.*Joined Five/.test(notes), 'The notes: ' + notes);
+  await shot(p, null, 'teachers-again-phone');
+  await press(p, 'Save 4 teachers');
+  await xlSays(p, 'teachers', '1 in Staff moved to another school');
+  const two = waits('Moves Two'), four = person('four@example.com');
+  must(two['UDISE Code'] === B && two['WhatsApp Number'] === '9876520012' && !waits('Leaves Three') && waiting().length === 3 && waits('No Code')['National Code'] === 'TP00000016', 'The tab: ' + JSON.stringify(waiting()));
+  must(four.udise === B && four.group === 'GPS' && four.mobile === '9876520014' && four.name === 'Joined Four' && W.run('getAccess_', ['four@example.com']).groups.join() === 'GPS', 'In Staff: ' + JSON.stringify(four));
+  must(person('five@example.com').udise === A, 'Somebody was removed from Staff.');
+  must(/3 already the same/.test(up(second).message), 'A third time: ' + up(second).message);
+  // A head is never moved by the report.
+  up([r(A, 'SCHOOL HEAD', 'TR00000017', { type: '1-Principal' })]);
+  const said = up([r(B, 'SCHOOL HEAD', 'TR00000017', { type: '1-Principal' })]);
+  must(!said.moved && /head moved.*School Head, from GSSS Tissa to/.test(said.notes.join()) && person('head@example.com').udise === A, 'The head: ' + JSON.stringify(said));
+});
+job('A newer UDISE sheet of schools: another head, and a school that is not in it', 'owner', [], async () => {
+  const S = '02010700201', up = (rows, save) => W.as('owner@example.com', 'uploadPeopleSheet', ['udise', rows, save !== false]);
+  const row = x => Object.assign({ udise: S, school: 'GPS AGAIN', block: 'TISSA (020113)', cluster: 'GSSS TISSA (CLU1)', head: 'OLD HEAD', mobile: '9876520021', management: '1' }, x);
+  up([row({}), row({ udise: '02010700202', school: 'GPS SECOND', mobile: '9876520022', head: 'OTHER HEAD' })]);
+  const said = up([row({ head: 'NEW HEAD', mobile: '98XXXXXX21' })], false);
+  must(said.schools[0][5] === 'new head, before: Old Head' && /1 school has another head than before/.test(said.notes.join()) && /not in this sheet: .*GPS Second/.test(said.notes.join()), 'Not shown: ' + JSON.stringify(said));
+  up([row({ head: 'NEW HEAD', mobile: '98XXXXXX21' })]);
+  let now = person('no-email-' + S);
+  must(now.name === 'New Head' && now.mobile === '' && person('no-email-02010700202'), 'The new head has the old number: ' + JSON.stringify(now));
+  // The number is known now; an empty or hidden one does not take it away.
+  up([row({ head: 'NEW HEAD', mobile: '9876520023' })]);
+  up([row({ head: 'NEW HEAD', mobile: '98XXXXXX23' })]);
+  must(person('no-email-' + S).mobile === '9876520023', 'The number is gone.');
+  // A head who signs in stays, and it is shown.
+  const kept = up([row({ udise: '02010100101', school: 'GSSS TISSA', head: 'SOMEBODY ELSE' })], false);
+  must(kept.schools[0][5] === 'the sheet has Somebody Else as head', 'The head: ' + JSON.stringify(kept.schools));
+});
 job('A new group of users gets its list by itself', 'owner', [], async () => {
   delete W.props.GROUP_INDEX_CGPS;
   W.run('visibilityTick_');
@@ -3330,14 +3450,14 @@ job('Schools filled in and shown in the database spreadsheet', 'owner', ['upload
   must(titles.join() === t.headings.join(), 'The tab has other headings than the template: ' + titles);
   const type = (row, o) => titles.forEach((h, i) => { if (o[h] !== undefined) add.getRange(row, i + 1).setValue(o[h]); });
   const says = async what => { await xlSays(p, 'schools', what); };
-  await press(p, 'Read from the Google Sheet');
+  await p.locator('[data-xl-tab="schools"]').click();
   await says('tab is empty');
   const expected = () => c.S.calls.splice(0, c.S.calls.length, ...c.S.calls.filter(x => x.ok !== false));   // refused, as it should be
   type(2, { 'School Type': 'CGPS', 'School Name': 'CGPS One', 'Block': 'Tissa', 'UDISE Code': '02010100701', 'Reports To (UDISE)': '02010100101', 'Name of Head': 'Head One', 'WhatsApp Number': '9876507001', 'Email': 'h1@example.com',
     'KGBV Hostel Attached': 'Yes', 'KGBV Name': 'Tissa', 'Name of Warden': 'W One', 'Warden WhatsApp Number': '9876507002', 'Warden Email': 'wd1@example.com' });
   type(3, { 'School Type': 'GPS', 'School Name': 'GPS Two', 'Block': 'Tissa', 'UDISE Code': '0201', 'Name of Head': 'Head Two', 'WhatsApp Number': '9876507003', 'Email': 'h2@example.com' });
   type(5, { 'School Type': 'GPS', 'School Name': 'GPS Three', 'Block': 'Tissa', 'UDISE Code': '02010100703', 'Reports To (UDISE)': '02010100101', 'Name of Head': 'Head Three', 'WhatsApp Number': '9876507004', 'Email': 'h3@example.com' });
-  await press(p, 'Read from the Google Sheet');
+  await p.locator('[data-xl-tab="schools"]').click();
   await says('3 new, 1 with a mistake');
   must(/Row 3: .*UDISE/.test(await p.textContent('#xlErrors-schools')) && !person('h1@example.com'), 'The mistake is not shown, or it is saved already.');
   // Changed after the check: not saved unseen.
@@ -3346,7 +3466,7 @@ job('Schools filled in and shown in the database spreadsheet', 'owner', ['upload
   await says('was changed after it was read');
   expected();
   must(!person('h1@example.com'), 'It is saved all the same.');
-  await press(p, 'Read from the Google Sheet');
+  await p.locator('[data-xl-tab="schools"]').click();
   await says('3 new, 1 with a mistake');
   await press(p, 'Save 3 people');
   await says('3 added, 1 left out');
@@ -3366,7 +3486,7 @@ job('Schools filled in and shown in the database spreadsheet', 'owner', ['upload
   must(no('publisher', 'uploadSchoolsTab', false, ''), 'A Publisher reads the tab.');
   add.getRange(3, 1, 1, titles.length).clearContent();
   type(2, { 'School Type': 'CGPS', 'School Name': 'CGPS One', 'Block': 'Tissa', 'UDISE Code': '02010100701', 'Name of Head': 'Head One', 'WhatsApp Number': '9876507001', 'Email': 'h1@example.com' });
-  await press(p, 'Read from the Google Sheet');
+  await p.locator('[data-xl-tab="schools"]').click();
   await says('1 already the same');
   await press(p, 'Clear');
   await xlSays(p, 'schools', '1 already the same');

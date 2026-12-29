@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; frame-src 'self' https://drive.google.com https://docs.google.com blob:; form-action 'self' https://script.google.com; base-uri 'none'; object-src 'none'">
   <meta name="robots" content="noindex">
-  <meta name="page-version" content="e55627ff7b1b">
+  <meta name="page-version" content="7ed33d68063a">
   <meta name="theme-color" content="#173b5f">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
@@ -6228,7 +6228,7 @@ The Principal, GSSS Tissa"></textarea></label>
   .xl-list ul{list-style:none;margin:var(--s-2) 0;padding:0;max-height:60vh;overflow-y:auto}
   .xl-list small{display:block;color:var(--n-600);font-size:var(--fs-sm)}
 </style>
-<p class="note">Download a template, fill it in on a computer or phone, and upload it here. Nothing is saved until you have seen the result and pressed Save. For the schools you can use the UDISE sheet as it is. Upload the schools first, because the staff of a school need their school in the list.</p>
+<p class="note">Download a template, fill it in on a computer or phone, and upload it here. Nothing is saved until you have seen the result and pressed Save. For the schools you can use the UDISE sheet as it is. Upload the schools before the teachers and staff, because the staff of a school need their school in the list.</p>
 <div id="xlKinds"></div>
 <script>
   (function() {
@@ -6241,7 +6241,7 @@ The Principal, GSSS Tissa"></textarea></label>
     const RULES = ['Fill in the first sheet, one row for each person, from row 2. Do not change the headings.',
       'Grey headings may stay empty. When a person is already in the website’s Staff list (same email), their details are changed and nobody is added twice.'];
     const KINDS = [
-      { id: 'udise', title: '1. Schools from the UDISE sheet', every: ['board'], note: 'Upload the school report of UDISE+ as an Excel file. Extra columns do no harm. These are used: ' +
+      { id: 'udise', upload: 'Upload UDISE sheet…', title: '1. Schools from the UDISE sheet', every: ['board'], note: 'Upload the school report of UDISE+ as an Excel file. Extra columns do no harm. These are used: ' +
           'UDISE_Code, School_Name, Block_Name_&amp;_Code, CRC_Name_&amp;_Code, Hos/In-Charge_Type, Hos/In-Charge_Name, Mobile_(HOS), HOS_Email, School_Email, School_Managment_Code, Pm_Shri_School and both columns Aff_Board_Name_Sec. ' +
           'The emails there are kept only to write to the school. A head signs in after you add their own Google email in Staff or in the next template. You see the list of schools before you save.',
         columns: () => [
@@ -6251,7 +6251,16 @@ The Principal, GSSS Tissa"></textarea></label>
           { key: 'mobile', find: /^mobile.*hos/, title: 'Mobile_(HOS)', optional: true }, { key: 'headEmail', find: /^hos.*e-?mail/, title: 'HOS_Email', optional: true },
           { key: 'schoolEmail', find: /^school_?\s?e-?mail/, title: 'School_Email', optional: true }, { key: 'management', find: /^school_?\s?manag/, title: 'School_Managment_Code' },
           { key: 'pmshri', find: /^pm_?\s?shri/, title: 'Pm_Shri_School', optional: true }, { key: 'board', find: /^aff_?\s?board_?\s?name/, title: 'Aff_Board_Name_Sec', optional: true }] },
-      { id: 'schools', title: '2. Schools and their heads', file: 'Schools and heads.xlsx', tab: 'Schools', note: 'One row for each school: type, name, block, UDISE code, the school it reports to, the head’s details, and whether it is a PM SHRI or CBSE school. When a KGBV hostel is attached to the school, its name and Warden go in the same row. You can also fill in the tab “Schools to add” in the website’s Google Sheet and press Read from the Google Sheet; saved rows then leave that tab. The tab “All schools” there shows every school in the list.',
+      { id: 'teachers', title: '2. Teachers from the UDISE report', tabName: 'Teachers to add', upload: 'Upload UDISE report…', note: 'Upload the schools first. These columns are used: UDISE_CODE, School_Name, Block_Name_&amp;_Code, School_Management_Code, Teaching_Staff_Name, ' +
+          'Staff_Type, Appt_For_Subject, Mobile_No, emailID and National_Code. The National_Code is kept only to recognise the same teacher in the next report, also after a transfer. Everything else in the report, such as the date of birth or the Aadhaar name, stays on your computer. The teachers wait in the tab “Teachers to add” of the website’s Google Sheet. ' +
+          'The head of each school sees them under Staff of my school and adds the WhatsApp number and email. You can also fill in those two in the tab and press Read from the Google Sheet. After that they are in Staff and can sign in.',
+        columns: () => [
+          { key: 'udise', find: /^udise/, title: 'UDISE_CODE' }, { key: 'school', find: /^school_?\s?name/, title: 'School_Name', optional: true },
+          { key: 'block', find: /^block_?\s?name/, title: 'Block_Name_&_Code', optional: true }, { key: 'management', find: /^school_?\s?manag/, title: 'School_Management_Code' },
+          { key: 'name', find: /^teaching_?\s?staff_?\s?name/, title: 'Teaching_Staff_Name' }, { key: 'type', find: /^staff_?\s?type/, title: 'Staff_Type' },
+          { key: 'subject', find: /^appt_?\s?for_?\s?subject/, title: 'Appt_For_Subject', optional: true }, { key: 'mobile', find: /^mobile/, title: 'Mobile_No', optional: true },
+          { key: 'email', find: /^e-?mail/, title: 'emailID', optional: true }, { key: 'code', find: /^national_?\s?code/, title: 'National_Code', optional: true }] },
+      { id: 'schools', title: '3. Schools and their heads', file: 'Schools and heads.xlsx', tab: 'Schools', tabName: 'Schools to add', note: 'One row for each school: type, name, block, UDISE code, the school it reports to, the head’s details, and whether it is a PM SHRI or CBSE school. When a KGBV hostel is attached to the school, its name and Warden go in the same row. You can also fill in the tab “Schools to add” in the website’s Google Sheet and press Read from the Google Sheet; saved rows then leave that tab. The tab “All schools” there shows every school in the list.',
         columns: () => [
           { key: 'type', find: /type/, title: 'School Type', width: 13, list: SCHOOLS, help: 'Choose GSSS (the cluster school), GHS, GMS, CGPS or GPS.', example: 'GSSS' },
           { key: 'school', find: /school name/, title: 'School Name', width: 34, help: 'The name as it should appear on the website and in letters.', example: 'GSSS Example' },
@@ -6271,14 +6280,14 @@ The Principal, GSSS Tissa"></textarea></label>
           { key: 'wardenMobile', find: /warden.*(whatsapp|mobile|phone)/, title: 'Warden WhatsApp Number', width: 18, optional: true, help: '10 digits.', example: '9876543211' },
           { key: 'wardenEmail', find: /warden.*mail/, title: 'Warden Email', width: 30, optional: true, help: 'The Warden’s own Google account, different from that of the head and of everybody else.', example: 'warden@gmail.com' },
           { key: 'bpo', find: /bpo/, title: 'Also BPO of the Block', width: 14, optional: true, list: ['Yes', 'No'], help: 'Yes only for the Principal who is also the Block Project Officer.', example: 'Yes' }] },
-      { id: 'offices', title: '3. BPOs and BEEOs', file: 'BPOs and BEEOs.xlsx', tab: 'BPOs and BEEOs', note: 'One row for each officer. A BPO who is also a Principal can be marked in the schools template instead.',
+      { id: 'offices', title: '4. BPOs and BEEOs', file: 'BPOs and BEEOs.xlsx', tab: 'BPOs and BEEOs', note: 'One row for each officer. A BPO who is also a Principal can be marked in the schools template instead.',
         columns: () => [
           { key: 'office', find: /^office/, title: 'Office', width: 12, list: ['BPO', 'BEEO'], help: 'Choose BPO or BEEO.', example: 'BEEO' },
           { key: 'block', find: /^block/, title: 'Block', width: 15, list: blocks(), help: 'Choose the education block.', example: blocks()[0] },
           { key: 'name', find: /^name/, title: 'Name', width: 28, help: 'The officer’s name.', example: NAME },
           { key: 'designation', find: /designation/, title: 'Designation', width: 22, free: true, list: ['BPO', 'Officiating BPO', 'BEEO', 'Officiating BEEO'], help: 'Choose the designation.', example: 'BEEO' },
           PHONE, EMAIL] },
-      { id: 'staff', title: '4. Staff and their interventions', file: 'Staff and interventions.xlsx', tab: 'Staff', note: 'Everyone else: DIET staff, teachers of a school, and staff of a BPO or BEEO office.',
+      { id: 'staff', title: '5. Staff and their interventions', file: 'Staff and interventions.xlsx', tab: 'Staff', note: 'Everyone else: DIET staff, teachers of a school, and staff of a BPO or BEEO office.',
         columns: () => [
           { key: 'name', find: /^name/, title: 'Name', width: 28, help: 'The person’s name.', example: NAME },
           { key: 'designation', find: /designation/, title: 'Designation', width: 22, help: 'For example Lecturer, PGT or TGT (Arts). Heads of schools, BPOs and BEEOs go in the other two templates.', example: 'TGT (Arts)' },
@@ -6293,10 +6302,10 @@ The Principal, GSSS Tissa"></textarea></label>
 
     $('xlKinds').innerHTML = KINDS.map(k => `<h3>${k.title}</h3><p class="note">${k.note}</p>
       <div class="formactions" style="margin-top:0">
-        ${k.id === 'udise' ? '' : `<button type="button" class="btn secondary" data-xl-get="${k.id}" aria-label="Download template: ${k.title.slice(3)}">Download template</button>`}
-        <label class="btn secondary" for="xlFile-${k.id}" style="cursor:pointer">${k.id === 'udise' ? 'Upload UDISE sheet…' : 'Upload filled sheet…'}</label>
+        ${k.upload ? '' : `<button type="button" class="btn secondary" data-xl-get="${k.id}" aria-label="Download template: ${k.title.slice(3)}">Download template</button>`}
+        <label class="btn secondary" for="xlFile-${k.id}" style="cursor:pointer">${k.upload || 'Upload filled sheet…'}</label>
         <input id="xlFile-${k.id}" data-xl-file="${k.id}" type="file" accept=".xlsx,.xls,.csv" hidden>
-        ${k.id === 'schools' ? '<button type="button" class="btn secondary" data-xl-tab="schools">Read from the Google Sheet</button>' : ''}
+        ${k.tabName ? `<button type="button" class="btn secondary" data-xl-tab="${k.id}"${k.id === 'teachers' ? ' aria-label="Read from the Google Sheet: teachers"' : ''}>Read from the Google Sheet</button>` : ''}
         <button type="button" class="btn" data-xl-save="${k.id}" hidden>Save</button>
         <button type="button" class="btn gray" data-xl-cancel="${k.id}" hidden>Cancel</button>
       </div>
@@ -6316,21 +6325,26 @@ The Principal, GSSS Tissa"></textarea></label>
     function details(id, r) {
       list($('xlErrors-' + id), r ? r.errors.map(x => 'Row ' + x.row + ': ' + x.message) : [], r ? r.wrong - r.errors.length : 0);
       list($('xlNotes-' + id), r ? r.notes : [], 0);
-      schools($('xlList-' + id), r && r.schools || []);
+      if (r && r.teachers) preview($('xlList-' + id), r.teachers, r.teachers.length + (r.teachers.length === 1 ? ' teacher' : ' teachers') + ' of ' + new Set(r.teachers.map(t => t[2] + t[3])).size + ' schools', 'Search a teacher or school…', t => [t[1] || 'no designation', t[2], t[3] + ' block', states(t[4])]);
+      else {
+        const all = r && r.schools || [];
+        preview($('xlList-' + id), all, all.length + ' schools', 'Search a school or head…', s => [s[1], s[2] + ' block', s[1] === 'GSSS' ? 'cluster school' : s[3] ? 'cluster ' + s[3] : 'no cluster', s[4] || 'no head', states(s[5])],
+          SCHOOLS.map(t => [t, all.filter(s => s[1] === t).length]).filter(t => t[1]).map(t => t[1] + ' ' + t[0]).join(', '));
+      }
     }
-    // The schools as they will be saved: [[name, type, block, cluster, head, new | changed | same]].
-    function schools(where, all) {
+    // The schools or teachers as they will be saved. line: what is written under the name, which comes first in each row.
+    const states = s => s === 'same' ? 'already the same' : s;
+    function preview(where, all, title, hint, line, more) {
       where.hidden = !all.length;
       where.open = false;
       if (!all.length) { where.innerHTML = ''; return; }
-      const types = SCHOOLS.map(t => [t, all.filter(s => s[1] === t).length]).filter(t => t[1]).map(t => t[1] + ' ' + t[0]).join(', ');
-      where.innerHTML = `<summary>See the ${all.length} schools before saving (${types})</summary>
-        <input type="search" aria-label="Search the schools" placeholder="Search a school or head…"><ul></ul>`;
+      where.innerHTML = `<summary>See the ${title} before saving${more ? ` (${more})` : ''}</summary>
+        <input type="search" aria-label="Search the list" placeholder="${hint}"><ul></ul>`;
       const draw = () => {
         const words = where.querySelector('input').value.toLowerCase().split(/\s+/).filter(Boolean);
         const hits = all.filter(s => words.every(w => s.join(' ').toLowerCase().includes(w)));
-        where.querySelector('ul').innerHTML = hits.slice(0, 200).map(s => `<li>${esc(s[0])}<small>${esc([s[1], s[2] + ' block', s[1] === 'GSSS' ? 'cluster school' : s[3] ? 'cluster ' + s[3] : 'no cluster', s[4] || 'no head', s[5] === 'same' ? 'already the same' : s[5]].join(' · '))}</small></li>`).join('') +
-          (hits.length > 200 ? `<li>The first 200 of ${hits.length} are shown. Search to see the others.</li>` : !hits.length ? '<li>No school matches.</li>' : '');
+        where.querySelector('ul').innerHTML = hits.slice(0, 200).map(s => `<li>${esc(s[0])}<small>${esc(line(s).join(' · '))}</small></li>`).join('') +
+          (hits.length > 200 ? `<li>The first 200 of ${hits.length} are shown. Search to see the others.</li>` : !hits.length ? '<li>Nothing matches.</li>' : '');
       };
       where.querySelector('input').addEventListener('input', draw);
       draw();
@@ -6347,21 +6361,22 @@ The Principal, GSSS Tissa"></textarea></label>
       busy(id, false);
       clear(id);
       details(id, r);
-      const good = r.added + r.changed;
+      const good = r.added + r.changed + (r.left || 0) + (r.moved || 0) || r.linked || 0;
       say(id, from + ': ' + r.message + (good ? ' Nothing is saved yet.' + (r.wrong ? ' The rows with a mistake will be left out; you can correct them and ' + (what.stamp ? 'read the tab' : 'upload the sheet') + ' again later.' : '') : what.stamp && r.same ? ' Press Clear to empty those rows of the tab.' : ' There is nothing to save.'), good > 0);
       if (!good && !(what.stamp && r.same)) return;
       rows[id] = what;
-      part('save', id).textContent = !good ? 'Clear' : 'Save ' + good + (id === 'udise' ? good === 1 ? ' school' : ' schools' : good === 1 ? ' person' : ' people');
+      part('save', id).textContent = !good ? 'Clear' : 'Save ' + good + (id === 'udise' ? good === 1 ? ' school' : ' schools' : id === 'teachers' && !what.stamp ? good === 1 ? ' teacher' : ' teachers' : good === 1 ? ' person' : ' people');
       part('save', id).hidden = part('cancel', id).hidden = false;
     }
 
     function readTab(id) {
       clear(id);
       details(id, null);
-      say(id, 'Reading the tab “Schools to add”…', true);
+      const tab = KINDS.find(k => k.id === id).tabName;
+      say(id, 'Reading the tab “' + tab + '”…', true);
       busy(id, true);
-      staffRun().withSuccessHandler(r => checked(id, 'Schools to add', r, { stamp: r.stamp }))
-        .withFailureHandler(error => { busy(id, false); say(id, errText(error), false); }).uploadSchoolsTab(false, '');
+      staffRun().withSuccessHandler(r => checked(id, tab, r, { stamp: r.stamp }))
+        .withFailureHandler(error => { busy(id, false); say(id, errText(error), false); }).uploadSchoolsTab(false, '', id);
     }
 
     function choose(kind, file) {
@@ -6397,7 +6412,7 @@ The Principal, GSSS Tissa"></textarea></label>
         busy(id, false);
         say(id, errText(error), false);
       });
-      if (rows[id].stamp) run.uploadSchoolsTab(true, rows[id].stamp);
+      if (rows[id].stamp) run.uploadSchoolsTab(true, rows[id].stamp, id);
       else run.uploadPeopleSheet(id, rows[id], true);
     }
 
