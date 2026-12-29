@@ -17,9 +17,10 @@
  * has GPS under it. Staff has the school directly above in "Reports To"; the cluster is found by going up.
  *
  * Some schools are PM SHRI or CBSE schools too (user, 29 Dec 2026): marks on a school that keeps its own type. A
- * school that is in two groups gets the letter once. A KGBV is attached to a school, but its Warden gets letters
- * separately; it is not one of "all schools" or of a cluster.
- *   All Heads of PM SHRI Schools, District Chamba        All Wardens of KGBV, Education Block Tissa
+ * school that is in two groups gets the letter once. A letter for a KGBV goes to the head of the school it
+ * is attached to, with a copy to its Warden, who is not one of "all schools" or of a cluster.
+ *   All Heads of PM SHRI Schools, District Chamba
+ *   All Heads of Schools with KGBV, Education Block Tissa         All Wardens of KGBV, Education Block Tissa   (Copy to)
  *
  * Who has them: everybody who writes for a BPO or BEEO office, for its own block only; the head of a GSSS or CGPS,
  * for the schools under it; and DIET's heads, Publishers and Administrators, for any block or all.
@@ -34,8 +35,8 @@ const SCHOOL_GROUPS = {
   MAX: 40,             // groups of one office
   MAX_SCHOOLS: 1000,   // in one group
   STANDARD: /^All Heads of (Schools|GMS \/ CGPS \/ GPS|GSSS|GHS|GMS|CGPS|GPS)(?: (in the Cluster|under) ([^,]+))?, (?:Education Block (.+)|District Chamba)$/i,
-  MARK_LINE: /^All (Heads of PM SHRI Schools|Heads of CBSE Schools|Wardens of KGBV), (?:Education Block (.+)|District Chamba)$/i,
-  MARKS: { PMSHRI: 'PM SHRI schools', CBSE: 'CBSE schools' },   // in messages
+  MARK_LINE: /^All (Heads of PM SHRI Schools|Heads of CBSE Schools|Heads of Schools with KGBV|Wardens of KGBV), (?:Education Block (.+)|District Chamba)$/i,
+  MARKS: { PMSHRI: 'PM SHRI schools', CBSE: 'CBSE schools', KGBVSCHOOL: 'schools with a KGBV' },   // in messages
   TYPES: ['GSSS', 'GHS', 'GMS', 'CGPS', 'GPS'],   // "all schools"
   BELOW: { GSSS: ['GHS', 'GMS', 'CGPS', 'GPS'], CGPS: ['GPS'] },   // who can come under a school
   OWN: /\bSchools in the Group\b/i,
@@ -83,12 +84,12 @@ function schoolsAbove_() {
   return up;
 }
 
-/** { udise: its marks, ['PMSHRI', 'KGBV'] }. */
+/** { udise: its marks, ['PMSHRI', 'KGBVSCHOOL'] }. KGBVSCHOOL: a KGBV is attached to it. */
 function schoolMarks_() {
   const out = {};
   getPeople_().forEach(function(p) {
-    const u = udiseKey_(p.udise);
-    if (u) (p.marks || []).forEach(function(m) { m = String(m).replace(/\s/g, '').toUpperCase(); out[u] = out[u] || []; if (SCHOOL_GROUPS.MARKS[m] && out[u].indexOf(m) === -1) out[u].push(m); });
+    const u = udiseKey_(p.group === 'KGBV' ? p.parent : p.udise);
+    if (u) (p.group === 'KGBV' ? ['KGBVSCHOOL'] : p.marks || []).forEach(function(m) { m = String(m).replace(/\s/g, '').toUpperCase(); out[u] = out[u] || []; if (SCHOOL_GROUPS.MARKS[m] && out[u].indexOf(m) === -1) out[u].push(m); });
   });
   return out;
 }
@@ -292,7 +293,7 @@ function groupKeys_(line) {
   if (mark) {
     block = mark[2] ? blockName_(mark[2]) : '';
     if (mark[2] && !block) return [];
-    keys = [(/kgbv/i.test(mark[1]) ? 'KGBV' : /cbse/i.test(mark[1]) ? 'CBSE' : 'PMSHRI') + ':' + (block || '*')];
+    keys = [(/^wardens/i.test(mark[1]) ? 'KGBV' : /kgbv/i.test(mark[1]) ? 'KGBVSCHOOL' : /cbse/i.test(mark[1]) ? 'CBSE' : 'PMSHRI') + ':' + (block || '*')];
   } else if (std) {
     block = std[4] ? blockName_(std[4]) : '';
     if (std[4] && !block) return [];

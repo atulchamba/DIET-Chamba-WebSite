@@ -1559,7 +1559,7 @@ document.addEventListener('DOMContentLoaded', function() {
     // first: on top of the list, and chosen until the person takes them out (the sender, for a reply).
     // The groups are printed after the offices. Forward goes only to them and the offices of blocks.
     const list = () => {
-      const groups = SchoolGroups.items(data.blocks);
+      const groups = SchoolGroups.items(data.blocks).filter(k => o.wardens || o.forward || !k.warden);   // Wardens get a copy
       if (o.forward) return recipientList().filter(k => SchoolGroups.block() ? myBlockOffice(k) : k.group === 'bpo' || k.group === 'beeo').map(k => Object.assign({}, k, { key: k.label.replace(' ', ':') }, SchoolGroups.block() ? { all: '' } : {})).concat(groups);
       return (o.first || []).concat(recipientList(), groups, o.extra || [], typed.filter(t => !groups.some(g => g.name === t.name)));
     };
@@ -1679,7 +1679,11 @@ document.addEventListener('DOMContentLoaded', function() {
 
     d.addEventListener('change', ev => {
       const t = ev.target, r = t.closest('.lt-pickrow'), k = r && items[r.dataset.n];
-      if (t.classList.contains('lt-tick')) { if (t.checked) tick(k); else delete now.sel[k.name]; }
+      if (t.classList.contains('lt-tick')) {
+        if (t.checked) tick(k); else delete now.sel[k.name];
+        const w = o.forward && t.checked && k.kind === 'KGBVSCHOOL' && items.find(x => x.kind === 'KGBV' && x.place === k.place);
+        if (w) tick(w);
+      }
       else if (t.classList.contains('sg-block')) { place = t.value; search(); return; }
       else if (t.classList.contains('lt-na')) { now.sel[k.name].na = t.checked; if (!t.checked) now.naAll = false; }
       else if (t.classList.contains('lt-picknum')) now.numbered = t.checked;
@@ -1734,6 +1738,17 @@ document.addEventListener('DOMContentLoaded', function() {
 
     d.addEventListener('close', () => { if (!applied && o.onCancel) o.onCancel(); });
 
+    // Copy to: the Wardens that go with what is chosen in "Send to" (SchoolGroups.wardensOf), "for n/a please". Chosen
+    // once, so that they can be taken out; and gone again with their schools.
+    let offered = [];
+    const suggest = all => {
+      offered.filter(n => !all.some(w => w.name === n)).forEach(n => { delete saved.sel[n]; });
+      const add = all.filter(w => offered.indexOf(w.name) < 0);
+      add.forEach(w => { saved.sel[w.name] = saved.sel[w.name] || { na: true }; });
+      all.forEach(w => { if (saved.sel[w.name]) Object.assign(saved.sel[w.name], { out: w.out, except: w.except }); });
+      offered = all.map(w => w.name);
+    };
+
     // Chooses exactly these groups (or these names) without opening the list ([] = nobody).
     const only = (groups, names) => {
       const before = JSON.stringify(saved);
@@ -1745,10 +1760,11 @@ document.addEventListener('DOMContentLoaded', function() {
     };
 
     // What is chosen, to open the letter again later. A name that has left the list since is kept as a written one.
-    const state = () => ({ chosen: saved, typed: typed.map(k => k.name) });
+    const state = () => ({ chosen: saved, typed: typed.map(k => k.name), offered: offered });
     const restore = s => {
       s.typed.concat(Object.keys(s.chosen.sel)).forEach(name => { if (!list().some(k => k.name === name)) typed.push({ name: name, label: name, group: 'typed' }); });
       now = saved = s.chosen;
+      offered = s.offered || [];
     };
 
     const chosen = () => list().filter(k => saved.sel[k.name]);
@@ -1783,6 +1799,7 @@ document.addEventListener('DOMContentLoaded', function() {
         q(window.matchMedia('(pointer:fine)').matches ? '.lt-picksearch' : '.lt-picklist').focus();
       },
       only: only,
+      suggest: suggest,
       chosen: chosen,
       names: () => chosen().map(k => k.name),
       numbered: () => saved.numbered,
@@ -1893,6 +1910,7 @@ The Principal, GSSS Tissa"></textarea></label>
       // the lines may have been corrected by hand).
       onApply: changed => {
         const copies = copyTo();
+        copyPick.suggest(SchoolGroups.wardensOf(whoPick));
         syncTo();
         if (!$('aiDraft').hidden && changed) {
           $('aiDTo').value = toText(recipients());
@@ -1901,7 +1919,7 @@ The Principal, GSSS Tissa"></textarea></label>
         if (opts.onPicked) opts.onPicked('to');
       } });
     const copyPick = recipientPicker(pickHost, { title: 'Forward a copy of letter for information to', apply: 'Add selected recipients',
-      none: opts.steps, onCancel: opts.onCancel,
+      none: opts.steps, onCancel: opts.onCancel, wardens: true,
       endorse: true, numbered: true, extra: i.sender ? [{ name: i.sender, label: i.sender + ' (sender)', group: 'sender' }] : [],
       taken: () => typedTo() ? [] : whoPick.names(),   // an office the letter is sent to gets no copy
       onApply: changed => {
@@ -2696,10 +2714,16 @@ The Principal, GSSS Tissa"></textarea></label>
         Object.assign({ fresh: true, steps: true, linked: linker.docs, attached: attach.names, say: dlgMsg }, on)); }
     });
     // A letter that is not written here: its offices, chosen from the same list and written in the field.
+    const picks = {}, put = id => { $(id).value = picks[id].lines(k => k.group === 'schools' ? k.name : (k.block ? 'All ' : '') + (k.label || k.name)).join('; '); };
     [['nlTo', 'Select Addressee (To) Recipients'], ['nlCopy', 'Forward a copy of letter for information to']].forEach(([id, title]) => {
-      const pick = recipientPicker($('ltDialogBody'), { title: title, apply: 'Add selected recipients', onApply: changed => {
+      const pick = picks[id] = recipientPicker($('ltDialogBody'), { title: title, wardens: id === 'nlCopy', apply: 'Add selected recipients', onApply: changed => {
         if (!changed) return;
-        $(id).value = pick.lines(k => k.group === 'schools' ? k.name : (k.block ? 'All ' : '') + (k.label || k.name)).join('; ');
+        put(id);
+        if (id === 'nlTo') {
+          const had = picks.nlCopy.lines(k => k.name).join();
+          picks.nlCopy.suggest(SchoolGroups.wardensOf(pick));
+          if (picks.nlCopy.lines(k => k.name).join() !== had) put('nlCopy');
+        }
         delete $('ltDialogBody').dataset.kept;
       } });
       $(id + 'Pick').addEventListener('click', pick.open);

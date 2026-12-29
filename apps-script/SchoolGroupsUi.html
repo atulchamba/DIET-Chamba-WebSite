@@ -43,16 +43,16 @@ window.SchoolGroups = (function() {
   // Under one GSSS or CGPS s. inside: with the GSSS itself ("in the Cluster").
   const underOf = (kind, s, block, inside) => 'All Heads of ' + kind + (inside ? ' in the Cluster ' : ' under ') + s.ref + ', Education Block ' + block;
   const oneCgps = s => ({ name: underOf('GPS', s, s.block), label: 'GPS under ' + s.name, short: 'GPS under ' + s.name, group: 'schools', kind: 'GPS', place: s.block, top: s.udise, sub: 'cgps' });
-  const MARKS = { PMSHRI: ['PM SHRI Schools', 'All PM SHRI schools'], CBSE: ['CBSE Schools', 'All CBSE schools'] };   // printed, and in the list
+  const MARKS = { PMSHRI: ['PM SHRI Schools', 'All PM SHRI schools'], CBSE: ['CBSE Schools', 'All CBSE schools'], KGBVSCHOOL: ['Schools with KGBV', 'Schools with a KGBV'] };   // printed, and in the list
   const LOWER = 'GMS / CGPS / GPS';   // whom a BEEO writes to
-  const said = k => MARKS[k] ? MARKS[k][1] : k === 'Schools' ? 'All schools' : 'All ' + k.replace(' / ', ', ').replace(' / ', ' and ');
+  const said = k => k === 'KGBV' ? 'Wardens of KGBV' : MARKS[k] ? MARKS[k][1] : k === 'Schools' ? 'All schools' : 'All ' + k.replace(' / ', ', ').replace(' / ', ' and ');
   const beeo = () => /^BEEO:/.test(mine.office);
   const has = (k, s) => (k === 'Schools' && s.kind !== 'KGBV') || s.marks.includes(k) || k.split(' / ').includes(s.kind);
   function items(blocks) {
     if (!mine) return [];
     const own = mine.own.map(g => ({ name: g.line, label: g.name, short: 'Group ' + g.name, group: 'schools', own: g, place: '' }));
     const all = full ? full.schools : [], centres = all.filter(s => s.kind === 'CGPS').map(oneCgps);
-    const ones = all.filter(s => s.line).map(s => ({ name: s.line, label: s.name, group: 'schools', place: s.block, one: s.udise, sub: 'one' }));
+    const ones = all.filter(s => s.line).map(s => ({ name: s.line, label: s.name, group: 'schools', place: s.block, one: s.udise, warden: s.kind === 'KGBV', sub: 'one' }));
     if (mine.top) {   // the head of a GSSS or CGPS: the schools below, and those above
       return own.concat(BELOW[mine.top.kind].map(k => {
         const label = k === 'Schools' ? 'All schools under ' + mine.top.name : 'All ' + k + (mine.top.kind === 'CGPS' ? ' under ' + mine.top.name : '');
@@ -61,7 +61,7 @@ window.SchoolGroups = (function() {
     }
     const kinds = beeo() ? [LOWER, 'GMS', 'CGPS', 'GPS'] : KINDS.concat(Object.keys(MARKS), 'KGBV');
     const places = mine.block ? [mine.block] : [''].concat(blocks || []);
-    return own.concat(...places.map(b => kinds.map(k => ({ name: lineOf(k, b), label: said(k), group: 'schools', kind: k, place: b,
+    return own.concat(...places.map(b => kinds.map(k => ({ name: lineOf(k, b), label: said(k), group: 'schools', kind: k, warden: k === 'KGBV', place: b,
         short: said(k) + (b ? ' of ' + b + ' block' : ' of the district') }))),
       (beeo() ? [] : all.filter(s => s.kind === 'GSSS')).map(s => ({ name: underOf('Schools', s, s.block, true), label: 'Cluster ' + s.name, short: 'Cluster ' + s.name, group: 'schools', kind: 'Schools', place: s.block, top: s.udise, inside: true, sub: 'cluster' })), centres, ones);
   }
@@ -94,6 +94,14 @@ window.SchoolGroups = (function() {
     return n + (n === 1 ? ' school' : ' schools') + ((out || []).length ? ', ' + out.length + ' taken out' : '') +
       (noHead ? ' · ' + noHead + ' without a head or email' : '') + (noWa ? ' · ' + noWa + ' without WhatsApp' : '');
   }
+
+  // A letter to the schools with a KGBV goes with a copy to their Wardens (user, 29 Dec 2026): for each such group
+  // chosen in pick, the Wardens as a recipient, without those whose school was taken out. [{ name, out, except }]
+  const wardensOf = pick => !mine ? [] : pick.chosen().filter(k => k.kind === 'KGBVSCHOOL').map(k => {
+    const w = { name: lineOf('KGBV', k.place), kind: 'KGBV', place: k.place }, gone = pick.out(k.name);
+    const out = members(w).filter(s => gone.includes(s.up)).map(s => s.udise);
+    return { name: w.name, out: out, except: exceptOf(out, w) };
+  });
 
   /* ---- the list of schools with ticks: to take some out of a group, or to make a group ---- */
   // o: { title, schools, ticked: [udise], apply, name: with a box for the name, remove(): with Delete, max: how many may be taken out, done(ticked, name): a Promise or nothing }
@@ -254,6 +262,6 @@ window.SchoolGroups = (function() {
   }
 
   return { set: set, items: items, members: members, exceptOf: exceptOf, countText: countText, load: load, ready: () => !!full, check: check, edit: edit, may: may, forward: forward,
-    on: () => !!mine, top: () => mine && mine.top || null, noCluster: noCluster, allLine: () => mine.top ? underOf(BELOW[mine.top.kind][0], mine.top, mine.block) : lineOf(beeo() ? LOWER : 'Schools', mine.block), beeo: () => !!mine && beeo(), block: () => mine ? mine.block : '', lineOf: lineOf };
+    wardensOf: wardensOf, on: () => !!mine, top: () => mine && mine.top || null, noCluster: noCluster, allLine: () => mine.top ? underOf(BELOW[mine.top.kind][0], mine.top, mine.block) : lineOf(beeo() ? LOWER : 'Schools', mine.block), beeo: () => !!mine && beeo(), block: () => mine ? mine.block : '', lineOf: lineOf };
 })();
 </script>

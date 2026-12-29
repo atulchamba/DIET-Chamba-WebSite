@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; frame-src 'self' https://drive.google.com https://docs.google.com blob:; form-action 'self' https://script.google.com; base-uri 'none'; object-src 'none'">
   <meta name="robots" content="noindex">
-  <meta name="page-version" content="28b8bc06cda5">
+  <meta name="page-version" content="a2beb82bdd03">
   <meta name="theme-color" content="#173b5f">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
@@ -1413,16 +1413,16 @@ window.SchoolGroups = (function() {
   // Under one GSSS or CGPS s. inside: with the GSSS itself ("in the Cluster").
   const underOf = (kind, s, block, inside) => 'All Heads of ' + kind + (inside ? ' in the Cluster ' : ' under ') + s.ref + ', Education Block ' + block;
   const oneCgps = s => ({ name: underOf('GPS', s, s.block), label: 'GPS under ' + s.name, short: 'GPS under ' + s.name, group: 'schools', kind: 'GPS', place: s.block, top: s.udise, sub: 'cgps' });
-  const MARKS = { PMSHRI: ['PM SHRI Schools', 'All PM SHRI schools'], CBSE: ['CBSE Schools', 'All CBSE schools'] };   // printed, and in the list
+  const MARKS = { PMSHRI: ['PM SHRI Schools', 'All PM SHRI schools'], CBSE: ['CBSE Schools', 'All CBSE schools'], KGBVSCHOOL: ['Schools with KGBV', 'Schools with a KGBV'] };   // printed, and in the list
   const LOWER = 'GMS / CGPS / GPS';   // whom a BEEO writes to
-  const said = k => MARKS[k] ? MARKS[k][1] : k === 'Schools' ? 'All schools' : 'All ' + k.replace(' / ', ', ').replace(' / ', ' and ');
+  const said = k => k === 'KGBV' ? 'Wardens of KGBV' : MARKS[k] ? MARKS[k][1] : k === 'Schools' ? 'All schools' : 'All ' + k.replace(' / ', ', ').replace(' / ', ' and ');
   const beeo = () => /^BEEO:/.test(mine.office);
   const has = (k, s) => (k === 'Schools' && s.kind !== 'KGBV') || s.marks.includes(k) || k.split(' / ').includes(s.kind);
   function items(blocks) {
     if (!mine) return [];
     const own = mine.own.map(g => ({ name: g.line, label: g.name, short: 'Group ' + g.name, group: 'schools', own: g, place: '' }));
     const all = full ? full.schools : [], centres = all.filter(s => s.kind === 'CGPS').map(oneCgps);
-    const ones = all.filter(s => s.line).map(s => ({ name: s.line, label: s.name, group: 'schools', place: s.block, one: s.udise, sub: 'one' }));
+    const ones = all.filter(s => s.line).map(s => ({ name: s.line, label: s.name, group: 'schools', place: s.block, one: s.udise, warden: s.kind === 'KGBV', sub: 'one' }));
     if (mine.top) {   // the head of a GSSS or CGPS: the schools below, and those above
       return own.concat(BELOW[mine.top.kind].map(k => {
         const label = k === 'Schools' ? 'All schools under ' + mine.top.name : 'All ' + k + (mine.top.kind === 'CGPS' ? ' under ' + mine.top.name : '');
@@ -1431,7 +1431,7 @@ window.SchoolGroups = (function() {
     }
     const kinds = beeo() ? [LOWER, 'GMS', 'CGPS', 'GPS'] : KINDS.concat(Object.keys(MARKS), 'KGBV');
     const places = mine.block ? [mine.block] : [''].concat(blocks || []);
-    return own.concat(...places.map(b => kinds.map(k => ({ name: lineOf(k, b), label: said(k), group: 'schools', kind: k, place: b,
+    return own.concat(...places.map(b => kinds.map(k => ({ name: lineOf(k, b), label: said(k), group: 'schools', kind: k, warden: k === 'KGBV', place: b,
         short: said(k) + (b ? ' of ' + b + ' block' : ' of the district') }))),
       (beeo() ? [] : all.filter(s => s.kind === 'GSSS')).map(s => ({ name: underOf('Schools', s, s.block, true), label: 'Cluster ' + s.name, short: 'Cluster ' + s.name, group: 'schools', kind: 'Schools', place: s.block, top: s.udise, inside: true, sub: 'cluster' })), centres, ones);
   }
@@ -1464,6 +1464,14 @@ window.SchoolGroups = (function() {
     return n + (n === 1 ? ' school' : ' schools') + ((out || []).length ? ', ' + out.length + ' taken out' : '') +
       (noHead ? ' · ' + noHead + ' without a head or email' : '') + (noWa ? ' · ' + noWa + ' without WhatsApp' : '');
   }
+
+  // A letter to the schools with a KGBV goes with a copy to their Wardens (user, 29 Dec 2026): for each such group
+  // chosen in pick, the Wardens as a recipient, without those whose school was taken out. [{ name, out, except }]
+  const wardensOf = pick => !mine ? [] : pick.chosen().filter(k => k.kind === 'KGBVSCHOOL').map(k => {
+    const w = { name: lineOf('KGBV', k.place), kind: 'KGBV', place: k.place }, gone = pick.out(k.name);
+    const out = members(w).filter(s => gone.includes(s.up)).map(s => s.udise);
+    return { name: w.name, out: out, except: exceptOf(out, w) };
+  });
 
   /* ---- the list of schools with ticks: to take some out of a group, or to make a group ---- */
   // o: { title, schools, ticked: [udise], apply, name: with a box for the name, remove(): with Delete, max: how many may be taken out, done(ticked, name): a Promise or nothing }
@@ -1624,7 +1632,7 @@ window.SchoolGroups = (function() {
   }
 
   return { set: set, items: items, members: members, exceptOf: exceptOf, countText: countText, load: load, ready: () => !!full, check: check, edit: edit, may: may, forward: forward,
-    on: () => !!mine, top: () => mine && mine.top || null, noCluster: noCluster, allLine: () => mine.top ? underOf(BELOW[mine.top.kind][0], mine.top, mine.block) : lineOf(beeo() ? LOWER : 'Schools', mine.block), beeo: () => !!mine && beeo(), block: () => mine ? mine.block : '', lineOf: lineOf };
+    wardensOf: wardensOf, on: () => !!mine, top: () => mine && mine.top || null, noCluster: noCluster, allLine: () => mine.top ? underOf(BELOW[mine.top.kind][0], mine.top, mine.block) : lineOf(beeo() ? LOWER : 'Schools', mine.block), beeo: () => !!mine && beeo(), block: () => mine ? mine.block : '', lineOf: lineOf };
 })();
 </script>
 
@@ -4512,7 +4520,7 @@ document.addEventListener('DOMContentLoaded', function() {
     // first: on top of the list, and chosen until the person takes them out (the sender, for a reply).
     // The groups are printed after the offices. Forward goes only to them and the offices of blocks.
     const list = () => {
-      const groups = SchoolGroups.items(data.blocks);
+      const groups = SchoolGroups.items(data.blocks).filter(k => o.wardens || o.forward || !k.warden);   // Wardens get a copy
       if (o.forward) return recipientList().filter(k => SchoolGroups.block() ? myBlockOffice(k) : k.group === 'bpo' || k.group === 'beeo').map(k => Object.assign({}, k, { key: k.label.replace(' ', ':') }, SchoolGroups.block() ? { all: '' } : {})).concat(groups);
       return (o.first || []).concat(recipientList(), groups, o.extra || [], typed.filter(t => !groups.some(g => g.name === t.name)));
     };
@@ -4632,7 +4640,11 @@ document.addEventListener('DOMContentLoaded', function() {
 
     d.addEventListener('change', ev => {
       const t = ev.target, r = t.closest('.lt-pickrow'), k = r && items[r.dataset.n];
-      if (t.classList.contains('lt-tick')) { if (t.checked) tick(k); else delete now.sel[k.name]; }
+      if (t.classList.contains('lt-tick')) {
+        if (t.checked) tick(k); else delete now.sel[k.name];
+        const w = o.forward && t.checked && k.kind === 'KGBVSCHOOL' && items.find(x => x.kind === 'KGBV' && x.place === k.place);
+        if (w) tick(w);
+      }
       else if (t.classList.contains('sg-block')) { place = t.value; search(); return; }
       else if (t.classList.contains('lt-na')) { now.sel[k.name].na = t.checked; if (!t.checked) now.naAll = false; }
       else if (t.classList.contains('lt-picknum')) now.numbered = t.checked;
@@ -4687,6 +4699,17 @@ document.addEventListener('DOMContentLoaded', function() {
 
     d.addEventListener('close', () => { if (!applied && o.onCancel) o.onCancel(); });
 
+    // Copy to: the Wardens that go with what is chosen in "Send to" (SchoolGroups.wardensOf), "for n/a please". Chosen
+    // once, so that they can be taken out; and gone again with their schools.
+    let offered = [];
+    const suggest = all => {
+      offered.filter(n => !all.some(w => w.name === n)).forEach(n => { delete saved.sel[n]; });
+      const add = all.filter(w => offered.indexOf(w.name) < 0);
+      add.forEach(w => { saved.sel[w.name] = saved.sel[w.name] || { na: true }; });
+      all.forEach(w => { if (saved.sel[w.name]) Object.assign(saved.sel[w.name], { out: w.out, except: w.except }); });
+      offered = all.map(w => w.name);
+    };
+
     // Chooses exactly these groups (or these names) without opening the list ([] = nobody).
     const only = (groups, names) => {
       const before = JSON.stringify(saved);
@@ -4698,10 +4721,11 @@ document.addEventListener('DOMContentLoaded', function() {
     };
 
     // What is chosen, to open the letter again later. A name that has left the list since is kept as a written one.
-    const state = () => ({ chosen: saved, typed: typed.map(k => k.name) });
+    const state = () => ({ chosen: saved, typed: typed.map(k => k.name), offered: offered });
     const restore = s => {
       s.typed.concat(Object.keys(s.chosen.sel)).forEach(name => { if (!list().some(k => k.name === name)) typed.push({ name: name, label: name, group: 'typed' }); });
       now = saved = s.chosen;
+      offered = s.offered || [];
     };
 
     const chosen = () => list().filter(k => saved.sel[k.name]);
@@ -4736,6 +4760,7 @@ document.addEventListener('DOMContentLoaded', function() {
         q(window.matchMedia('(pointer:fine)').matches ? '.lt-picksearch' : '.lt-picklist').focus();
       },
       only: only,
+      suggest: suggest,
       chosen: chosen,
       names: () => chosen().map(k => k.name),
       numbered: () => saved.numbered,
@@ -4846,6 +4871,7 @@ The Principal, GSSS Tissa"></textarea></label>
       // the lines may have been corrected by hand).
       onApply: changed => {
         const copies = copyTo();
+        copyPick.suggest(SchoolGroups.wardensOf(whoPick));
         syncTo();
         if (!$('aiDraft').hidden && changed) {
           $('aiDTo').value = toText(recipients());
@@ -4854,7 +4880,7 @@ The Principal, GSSS Tissa"></textarea></label>
         if (opts.onPicked) opts.onPicked('to');
       } });
     const copyPick = recipientPicker(pickHost, { title: 'Forward a copy of letter for information to', apply: 'Add selected recipients',
-      none: opts.steps, onCancel: opts.onCancel,
+      none: opts.steps, onCancel: opts.onCancel, wardens: true,
       endorse: true, numbered: true, extra: i.sender ? [{ name: i.sender, label: i.sender + ' (sender)', group: 'sender' }] : [],
       taken: () => typedTo() ? [] : whoPick.names(),   // an office the letter is sent to gets no copy
       onApply: changed => {
@@ -5649,10 +5675,16 @@ The Principal, GSSS Tissa"></textarea></label>
         Object.assign({ fresh: true, steps: true, linked: linker.docs, attached: attach.names, say: dlgMsg }, on)); }
     });
     // A letter that is not written here: its offices, chosen from the same list and written in the field.
+    const picks = {}, put = id => { $(id).value = picks[id].lines(k => k.group === 'schools' ? k.name : (k.block ? 'All ' : '') + (k.label || k.name)).join('; '); };
     [['nlTo', 'Select Addressee (To) Recipients'], ['nlCopy', 'Forward a copy of letter for information to']].forEach(([id, title]) => {
-      const pick = recipientPicker($('ltDialogBody'), { title: title, apply: 'Add selected recipients', onApply: changed => {
+      const pick = picks[id] = recipientPicker($('ltDialogBody'), { title: title, wardens: id === 'nlCopy', apply: 'Add selected recipients', onApply: changed => {
         if (!changed) return;
-        $(id).value = pick.lines(k => k.group === 'schools' ? k.name : (k.block ? 'All ' : '') + (k.label || k.name)).join('; ');
+        put(id);
+        if (id === 'nlTo') {
+          const had = picks.nlCopy.lines(k => k.name).join();
+          picks.nlCopy.suggest(SchoolGroups.wardensOf(pick));
+          if (picks.nlCopy.lines(k => k.name).join() !== had) put('nlCopy');
+        }
         delete $('ltDialogBody').dataset.kept;
       } });
       $(id + 'Pick').addEventListener('click', pick.open);

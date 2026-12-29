@@ -2864,6 +2864,7 @@ job('PM SHRI, CBSE and KGBV schools: who gets a letter, and once only', 'owner',
   is('All Heads of PM SHRI Schools, District Chamba', 'PMSHRI:*');
   is('All Heads of CBSE Schools, Education Block Tissa', 'CBSE:Tissa');
   is('All Wardens of KGBV, District Chamba for n/a please', 'KGBV:*');
+  is('All Heads of Schools with KGBV, Education Block Tissa', 'KGBVSCHOOL:Tissa');
   is('All Heads of PM SHRI Schools, District Chamba (except GPS Village 310)', 'PMSHRI:* -SCHOOL:' + code(310));
   is('All Heads of PM SHRI Schools, Education Block Nowhere', '');
   // Taken out of one group, but in another one: it stays in.
@@ -2881,6 +2882,7 @@ job('PM SHRI, CBSE and KGBV schools: who gets a letter, and once only', 'owner',
   signs(two, '8282');
   const go = t => W.as('bpo@example.com', 'forwardLetter', [{ documentId: two, to: [t] }]).message;
   must(/all KGBV of Tissa block/.test(go('All Wardens of KGBV, Education Block Tissa')) && has('s701', two) && !has('s401', two), 'The Warden does not get it, or the school does.');
+  must(/all schools with a KGBV of Tissa block/.test(go('All Heads of Schools with KGBV, Education Block Tissa')) && has('s401', two) && !has('s402', two), 'The head of the school with the KGBV does not get it.');
   must(no('bpo', 'forwardLetter', { documentId: two, to: ['All Heads of PM SHRI Schools, District Chamba'] }), 'A BPO writes to the whole district.');
 });
 job('The DPO writes to the schools of the district', 'dpo', ['getSchoolGroups'], async p => {
@@ -2893,13 +2895,39 @@ job('The DPO writes to the schools of the district', 'dpo', ['getSchoolGroups'],
   await press(p, 'Choose from the list', WIN);
   const row = t => p.locator(PICK + ' .sg-row:visible', { hasText: t });
   await row('All PM SHRI schools').getByText('3 schools').waitFor();
-  for (const k of ['All schools', 'All GSSS', 'All GHS', 'All GMS', 'All CGPS', 'All GPS', 'All CBSE schools', 'All KGBV']) must(await row(k).count() === 1, k + ' is not there once.');
+  for (const k of ['All schools', 'All GSSS', 'All GHS', 'All GMS', 'All CGPS', 'All GPS', 'All CBSE schools', 'Schools with a KGBV']) must(await row(k).count() === 1, k + ' is not there once.');
+  must(await row('Wardens').count() === 0, 'Send to offers the Wardens.');
   await row('All GPS').locator('.lt-tick').check();
   await row('All PM SHRI schools').locator('.lt-tick').check();
   await shot(p, null, 'dpo-groups-phone');
   await press(p, 'Add selected recipients', PICK);
   await p.locator(PICK + ' .lt-pickx').click();
   must((await p.locator('#nlFields #aiWhoSum').textContent()) === 'All GPS of the district; All PM SHRI schools of the district', 'Chosen: ' + await p.locator('#nlFields #aiWhoSum').textContent());
+});
+job('A letter for the KGBV: to the heads of their schools, copy to the Wardens', 'dpo', ['getSchoolGroups'], async p => {
+  marked();
+  await menu(p, 'New letter');
+  await press(p, 'AI', WIN);
+  await press(p, 'District Project Officer', WIN);
+  if (await p.locator(PICK).count()) await p.locator(PICK + ' .lt-pickx').click();
+  await press(p, 'Choose from the list', WIN);
+  const row = t => p.locator(PICK + ' .sg-row:visible', { hasText: t });
+  await row('Schools with a KGBV').getByText('1 school').waitFor();
+  await row('Schools with a KGBV').locator('.lt-tick').check();
+  await press(p, 'Add selected recipients', PICK);
+  await row('Wardens of KGBV').waitFor();   // “Copy to” comes next
+  must(await row('Wardens of KGBV').locator('.lt-tick').isChecked() && await row('Wardens of KGBV').locator('.lt-na').isChecked(), 'The Wardens are not offered for a copy.');
+  await row('Wardens of KGBV').scrollIntoViewIfNeeded();
+  await shot(p, null, 'kgbv-copy-phone');
+  await press(p, 'Add selected recipients', PICK);
+  await press(p, 'None', WIN);
+  await p.fill('#aiPoints', 'Send the enrolment by Friday');
+  await press(p, 'Write the letter', WIN);
+  await p.waitForSelector('.ls-answers');
+  await shot(p, null, 'kgbv-letter-phone');
+  const to = await p.inputValue('#aiDTo'), copy = await p.inputValue('#aiDCopy');
+  must(/All Heads of Schools with KGBV/.test(to) && !/Warden/.test(to) && /All Wardens of KGBV, District Chamba for n\/a please/.test(copy), 'To: ' + to + ' Copy to: ' + copy);
+  must(W.run('officesIn_', [[to, copy]]).keys.join(' ') === 'KGBVSCHOOL:* KGBV:*', 'It goes to: ' + W.run('officesIn_', [[to, copy]]).keys);
 });
 job('Clusters in the lists of recipients', 'bpo beeo', ['getSchoolGroups'], async (p, c, who) => {
   clusters();
