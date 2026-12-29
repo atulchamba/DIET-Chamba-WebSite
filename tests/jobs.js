@@ -393,7 +393,7 @@ job('New letter, question by question, with AI', 'owner coord', ['draftLetterWit
   await signedCopy(p, id, '2026/77');
 });
 /** "Upload signed letter" in To do. */
-// block: a letter of a block office, with a number of its own that is not in the register of DIET.
+// block: a letter of a block office, with a number of its own, in the register of that office.
 const signedCopy = async (p, id, number, block) => {
   await press(p, /^To do/);
   await p.click(`#ltList [data-lt=sign][data-doc="${id}"]`);
@@ -407,7 +407,7 @@ const signedCopy = async (p, id, number, block) => {
   const writer = doc.uploadedBy;
   must(W.as(writer, 'openDocument', [doc.fileId]).data, 'The signed letter does not open.');
   const line = W.run('despatchByDoc_')[id];
-  must(block ? !line && doc.referenceNumber === number : number ? line && line.r.includes(number) && doc.referenceNumber.endsWith(number) : !line, 'The despatch register is wrong.');
+  must(block ? line && /:/.test(line.r[1]) && line.r[0] === number && doc.referenceNumber === number : number ? line && line.r.includes(number) && doc.referenceNumber.endsWith(number) : !line, 'The despatch register is wrong.');
   let said = '';
   try { W.as(writer, 'getUnsignedLetter', [id]); } catch (err) { said = err.message; }
   must(/signed copy of this letter is already here/.test(said), 'It can still be edited.');
@@ -1066,8 +1066,9 @@ job('Reply with AI from a block office or a school, with its own heading', 'bpo 
     must((await p.inputValue('#aiSign')).includes('Tissa') && await p.inputValue('[data-of=aiSignName]') === { bpo: 'Block Programme', beeo: 'Block Elementary', head: 'School Head' }[who], 'The signature is wrong.');
     await paper(p, 'download');
   } finally { W.gemini = answer; }
+  const line = () => W.rows('Despatch Register').find(r => r['Document ID'] === reply);
   const reply = unsigned().pop(), item = () => W.as(who + '@example.com', 'getMyLetters', []).items.find(x => x.docId === id && x.mine);
-  must(item().awaits === reply && item().status === 'Assigned' && !W.run('despatchByDoc_')[reply], 'The reply does not wait for its signed copy, or stands in the register of DIET.');
+  must(item().awaits === reply && item().status === 'Assigned' && line()['Office'] === office && !line()['Despatch No.'], 'The reply does not wait for its signed copy, or does not stand in the register of its own office.');
   must(W.as(O, 'getUnsignedCopy', [reply]).data, 'The Administrator cannot open the unsigned copy.');
   await press(p, /^✕$/, WIN);
   await signedCopy(p, reply, 'TISSA/17', true);
@@ -1075,7 +1076,7 @@ job('Reply with AI from a block office or a school, with its own heading', 'bpo 
   const boss = W.as(O, 'getMyLetters', []).items.find(x => x.id === item().id);
   must(boss.canReview, 'DIET cannot close it.');
   W.as(O, 'reviewLetterAction', [boss.id, 'close', '', '']);
-  must(!W.run('despatchByDoc_')[reply], 'Closing it puts it in the register of DIET.');
+  must(line()['Office'] === office && line()['Despatch No.'] === 'TISSA/17' && !W.as(O, 'getMyLetters', []).register.some(x => x.docId === reply), 'Closing it puts it in the register of DIET, or its number is not in its own.');
 });
 job('The heading of a reply is that of the office that has the letter', 'owner', [], async () => {
   const png = 'iVBORw0KGgo' + 'A'.repeat(200);
@@ -1919,7 +1920,7 @@ job('Edit and Delete a letter from Pending with staff', 'owner dpo', ['updateDoc
   if (await yes.count()) await yes.last().click();
   await one('A new subject 77').waitFor({ state: 'detached' });
 });
-job('Registers and reports: not for others', 'head coord teacher staff', [], async p => {
+job('Registers and reports: not for others', 'coord teacher staff', [], async p => {
   must(await p.evaluate(() => document.querySelector('#tabs [data-registers]').hidden), 'The menu is shown.');
 });
 job('Lists fit the computer screen', 'deo diary dpo owner', [], async (p, c, who) => {
@@ -2294,6 +2295,183 @@ job('Upload my own letter: its offices are chosen from the list', 'coord', ['rec
   const id = Object.values(W.run('documentsById_')).find(d => d.title === 'My own letter 44').id;
   ['bpo', 'beeo', 'head'].forEach(w => must(has(w, id), w + ' does not get it.'));
   must(!has('nohead', id), 'A primary school gets it.');
+});
+
+/** The registers of an office, as this person gets them; office: its key. */
+const books = (who, office) => W.as(who + '@example.com', 'getMyLetters', []).offices.find(o => o.office === office);
+const SCHOOL = 'SCHOOL:02010100101';
+/** Uploaded by the head of an office. */
+const officeDoc = (who, title, x) => {
+  W.as(who + '@example.com', 'saveOfficeDocument', [Object.assign({ title: title, category: W.run('getCategories_')[0], visibility: 'Private', privacy: { who: 'staff' }, status: 'Published', issueDate: W.d(-3), sender: 'The Director', addressedTo: 'Office' }, file(), x)]);
+  return Object.values(W.run('documentsById_')).find(d => d.title === title).id;
+};
+job('Each office has its own diary: numbers, letters and people', 'owner', [], async () => {
+  const id = letterFor('Letter for the diaries 61', OFFICE_LETTER), O = 'owner@example.com';
+  const at = (who, office) => ((books(who, office) || {}).diary || []).find(x => x.docId === id);
+  must(!at('bpo', 'BPO:Tissa'), 'An unsigned letter is in the diary.');
+  signs(id, '6161');
+  const offices = { bpo: 'BPO:Tissa', beeo: 'BEEO:Tissa', head: SCHOOL };
+  Object.keys(offices).forEach(w => {
+    const x = at(w, offices[w]);
+    must(x && !x.no && x.mode === 'Website' && x.from === 'Principal, DIET Chamba' && x.letterNo.endsWith('6161'), w + ' has not the received letter in the diary: ' + JSON.stringify(x));
+    must(W.as(w + '@example.com', 'getMyLetters', []).offices.length === 1, w + ' sees the registers of another office.');
+  });
+  must(!W.rows('Diary Register').some(r => r['Document ID'] === id), 'Lines are written for letters without a number.');
+  ['teacher', 'staff', 'coord', 'dpo', 'principal', 'owner', 'deo'].forEach(w => must(!W.as(w + '@example.com', 'getMyLetters', []).offices.length, w + ' has the registers of an office.'));
+  must((books('nohead', 'SCHOOL:02010100102') || {}).diary.length === 0, 'A school without Office Head has no registers of its own.');
+
+  // The same number in two offices, but only once in one.
+  W.as('bpo@example.com', 'setDiaryNumber', [id, '12', 'BPO:Tissa']);
+  W.as('head@example.com', 'setDiaryNumber', [id, '12', SCHOOL]);
+  must(at('bpo', 'BPO:Tissa').no === '12' && at('head', SCHOOL).no === '12' && !at('beeo', 'BEEO:Tissa').no, 'The numbers of the offices are mixed up.');
+  must(no('bpo', 'setDiaryNumber', id, '13', SCHOOL) && no('bpo', 'setDiaryNumber', id, '13') && no('teacher', 'setDiaryNumber', id, '13', SCHOOL) && no('owner', 'setDiaryNumber', id, '13', SCHOOL), 'Somebody else can number the letters of an office.');
+  must(/not in the diary yet/.test(no('nohead', 'setDiaryNumber', id, '13', 'SCHOOL:02010100102')), 'A letter that did not come to the office can be numbered.');
+  const two = officeDoc('head', 'Letter by post 62');
+  must(/already given/.test(no('head', 'enterInOfficeDiary', { office: SCHOOL, documentId: two, diaryNo: '12', receivedOn: W.d(0), mode: 'Post' })), 'One number can be given twice.');
+  must(no('bpo', 'enterInOfficeDiary', { office: 'BPO:Tissa', documentId: two, diaryNo: '14' }), 'An office can enter the letter of another.');
+
+  // Entered when it is assigned; the number typed before stays, and the DIET register has none of this.
+  W.as('head@example.com', 'assignLetter', [{ documentId: two, coordinator: 'teacher@example.com', dueDate: W.d(3), diaryNo: '15', receivedOn: W.d(-1), receivedMode: 'Post' }]);
+  W.as('head@example.com', 'assignLetter', [{ documentId: id, coordinator: 'teacher@example.com', dueDate: W.d(3) }]);
+  const diary = books('head', SCHOOL).diary;
+  must(diary.find(x => x.docId === two).no === '15' && diary.find(x => x.docId === two).mode === 'Post' && at('head', SCHOOL).no === '12' && at('head', SCHOOL).markedTo === 'School Teacher', 'Assigning does not enter the letter: ' + JSON.stringify(diary.slice(0, 2)));
+  must(W.as('teacher@example.com', 'getMyLetters', []).items.find(x => x.docId === id).diary.no === '12', 'The teacher does not see the diary number of the school.');
+  must(!W.as(O, 'getMyLetters', []).diary.some(x => x.docId === id || x.docId === two), 'DIET has it in its own diary.');
+  must(!W.as(O, 'getMyLetters', []).items.some(i => i.isSchool && i.diary && i.diary.canNumber), 'DIET is asked for the numbers of a school.');
+
+  // A clerk of the office keeps its registers, and nothing of DIET's.
+  W.as(O, 'addPerson', ['schoolclerk@example.com', 'GSSS', 'School Clerk', 'Tissa', { designation: 'Clerk, Diary and Despatch', mobile: '9822222211', school: 'GSSS Tissa', udise: '02010100101' }]);
+  const clerk = W.as('schoolclerk@example.com', 'getMyLetters', []);
+  must(!clerk.isClerk && !clerk.diary.length && clerk.offices.length === 1 && clerk.offices[0].office === SCHOOL, 'The clerk of a school has the registers of DIET, or not those of the school.');
+  must(!W.run('diaryClerks_').includes('schoolclerk@example.com'), 'The clerk of a school gets the emails of DIET’s clerks.');
+
+  // A new year starts again from 1.
+  const third = officeDoc('head', 'Letter of last year 63');
+  W.as('head@example.com', 'enterInOfficeDiary', [{ office: SCHOOL, documentId: third, diaryNo: '15', receivedOn: String(new Date().getFullYear() - 1) + '-03-01', mode: 'Post' }]);
+});
+job('Each office has its own despatch register', 'owner', [], async () => {
+  const O = 'owner@example.com', line = id => W.rows('Despatch Register').find(r => r['Document ID'] === id);
+  const make = (who, sender, title) => {
+    const made = W.as(who + '@example.com', 'makeLetterPdf', [{ kind: 'Letter to an office', to: 'The Director', subject: title, body: 'Sir,\n\nB.', signature: 'x', sender: sender, language: 'English', dated: W.d(0) }]);
+    return W.as(who + '@example.com', 'recordNewLetter', [{ source: made.source, sourceSig: made.sourceSig, addressedTo: 'The Director', key: title, answers: '{}' }]).docId;
+  };
+  const upload = (who, id, no) => W.as(who + '@example.com', 'uploadSignedLetter', [{ documentId: id, file: file(), despatchNo: no, issuedOn: W.d(0) }]);
+  const a = make('teacher', 'Principal, GSSS Tissa', 'School letter 71'), b = make('bpo', 'Block Project Officer, Tissa', 'Block letter 72'), c2 = make('teacher', 'Principal, GSSS Tissa', 'School letter 73');
+  const of = (who, office, id) => books(who, office).register.find(x => x.docId === id);
+  must(of('head', SCHOOL, a).unsigned && of('bpo', 'BPO:Tissa', b) && !of('bpo', 'BPO:Tissa', a), 'The letters are not in the registers of their offices.');
+  must(no('bpo', 'uploadSignedLetter', { documentId: a, file: file(), despatchNo: '1', issuedOn: W.d(0) }), 'Another office can upload the signed copy.');
+  upload('head', a, '1');   // the head keeps the register, the teacher wrote the letter
+  upload('bpo', b, '1');
+  must(/already recorded/.test(no('teacher', 'uploadSignedLetter', { documentId: c2, file: file(), despatchNo: '1', issuedOn: W.d(0) })), 'One number can be given twice.');
+  must(of('head', SCHOOL, a).no === '1' && of('head', SCHOOL, a).url && W.as('head@example.com', 'openDocument', [W.run('documentsById_')[a].fileId]).data && of('bpo', 'BPO:Tissa', b).no === '1', 'The numbers are not in the registers.');
+  must(!W.as(O, 'getMyLetters', []).register.some(x => [a, b, c2].includes(x.docId)) && !W.as('despatch@example.com', 'getMyLetters', []).register.some(x => x.outside), 'DIET has them in its own register.');
+  // Recorded before the offices had registers: it gets its line with the signed copy.
+  const sh = W.run('despatchSheet_');
+  W.run('despatchByDoc_'); sh.deleteRow(W.rows('Despatch Register').findIndex(r => r['Document ID'] === c2) + 2);
+  must(!line(c2), 'The check itself is wrong: the line is still there.');
+  upload('teacher', c2, '2');
+  must(line(c2)['Office'] === SCHOOL && line(c2)['Despatch No.'] === '2', 'A letter from before has no line.');
+
+  // A letter that was uploaded: with its number, and for an office that has none, not at all.
+  const own = (title, x) => W.as('teacher@example.com', 'recordOwnLetter', [Object.assign({ key: title, file: file(), kind: 'Letter to an office', subject: title, addressedTo: 'The Director', answers: '{}', signed: true, issuedOn: W.d(0) }, x)]).docId;
+  must(line(own('Uploaded 74', { despatchNo: 'SCH/3' }))['Office'] === SCHOOL && !line(own('Uploaded 75', { despatchNo: '' })), 'An uploaded letter is not in the register with its number.');
+
+  // Letters uploaded with a reply: in the register when it is closed, but not one more thing to do.
+  const item = W.as('teacher@example.com', 'getMyLetters', []).items.find(x => x.canAct && x.isSchool);
+  const reply = W.as('teacher@example.com', 'submitLetterAction', [{ itemId: item.id, note: 'Done', files: [Object.assign({ kind: 'Reply to the sender', addressedTo: 'The Director' }, file())] }]).docIds[0];
+  W.as('head@example.com', 'reviewLetterAction', [item.id, 'close', '', '']);
+  must(of('head', SCHOOL, reply) && !of('head', SCHOOL, reply).issued, 'The reply is not in the register of the school.');
+  must(!W.as('head@example.com', 'getMyLetters', []).items.find(x => x.id === item.id).despatch.length, 'The closed letter still waits.');
+  must(no('bpo', 'recordLetterIssue', { documentId: reply, despatchNo: '5', issuedOn: W.d(0), mode: 'Post', referenceNumber: '5' }) && no('despatch', 'recordLetterIssue', { documentId: reply, despatchNo: '5', issuedOn: W.d(0), mode: 'Post', referenceNumber: '5' }), 'Another office can record its issue.');
+  W.as('head@example.com', 'recordLetterIssue', [{ documentId: reply, despatchNo: '5', issuedOn: W.d(0), mode: 'Post', referenceNumber: '5', file: file() }]);
+  must(of('head', SCHOOL, reply).no === '5', 'Its number is not in the register.');
+});
+job('One person with two charges: the registers of each office apart', 'head', ['setDiaryNumber', 'recordOwnLetter'], async p => {
+  twoCharges();
+  W.as('owner@example.com', 'setBlockCharge', ['head@example.com', true]);
+  const block = letterFor('Funds of Samagra Shiksha for the block', { to: TO_BPO }), school = letterFor('Date sheet of the school', { to: TO_SCHOOL });
+  signs(block, '8181'); signs(school, '8282');
+  await p.reload();
+  await documents(p);
+  await menu(p, 'Registers');
+  const groups = await p.locator('#ltRegBar .lt-groupname').allInnerTexts();
+  must(groups.join() === 'GSSS Tissa,BPO office, Tissa', 'The groups are: ' + groups);
+  const list = p.locator('#ltRegList');
+  must(/Date sheet of the school/.test(await list.innerText()) && !/Funds of/.test(await list.innerText()), 'The diary of the school shows other letters.');
+  await shot(p, null, 'registers-two-school');
+  await p.click('[data-ltreg="diary@BPO:Tissa"]');
+  must(/Funds of/.test(await list.innerText()) && !/Date sheet of the school/.test(await list.innerText()), 'The diary of the block office shows other letters.');
+  await shot(p, null, 'registers-two-block');
+  await press(p, 'Add diary no', '#ltRegList');
+  await p.fill('#ltDyNo', '1');
+  await press(p, 'Save', WIN);
+  await p.waitForFunction(() => /\(0|^Diary$/.test(document.querySelector('[data-ltreg="diary@BPO:Tissa"]').innerText) || !/without/.test(document.querySelector('[data-ltreg="diary@BPO:Tissa"]').innerText));
+  must(books('head', 'BPO:Tissa').diary[0].no === '1' && !books('head', SCHOOL).diary.find(x => x.docId === school).no, 'The number is in the wrong diary.');
+  // An uploaded letter asks for which office it was written.
+  await menu(p, 'New letter');
+  await press(p, 'Upload my own', WIN);
+  await p.setInputFiles('#nlFile', LETTER);
+  await press(p, 'Letter to an office', WIN);
+  await p.fill('#nlSubject', 'Report of the block 83');
+  await p.fill('#nlTo', 'The Director, Shimla');
+  await press(p, 'Next', WIN);
+  await press(p, 'None', WIN);
+  await press(p, 'Yes, it is signed', WIN);
+  await p.selectOption('#ltSignOffice', 'BPO:Tissa');
+  await p.fill('#ltSignNo', 'BPO/83');
+  await press(p, 'Upload signed letter', WIN);
+  await p.waitForFunction(() => !document.querySelector('#ltDialog').open);
+  must(books('head', 'BPO:Tissa').register[0].no === 'BPO/83' && !books('head', SCHOOL).register.length, 'It is in the register of the wrong office.');
+});
+job('Registers of a block office or school on the page', 'head bpo', ['enterInOfficeDiary', 'assignLetter', 'uploadSignedLetter'], async (p, c, who) => {
+  const O = 'owner@example.com', office = who === 'bpo' ? 'BPO:Tissa' : SCHOOL, name = who === 'bpo' ? 'Block Project Officer, Tissa' : 'Principal, GSSS Tissa';
+  if (who === 'bpo') W.as(O, 'addPerson', ['bpostaff@example.com', 'BPOs', 'Block Coordinator', 'Tissa', { designation: 'Block Resource Coordinator', mobile: '9822222201' }]);
+  const got = letterFor('Training of teachers in January', { to: who === 'bpo' ? TO_BPO : TO_SCHOOL }), mine = officeDoc(who, 'Letter received by post');
+  signs(got, '9191');
+  const made = W.as(who + '@example.com', 'makeLetterPdf', [{ kind: 'Letter to an office', to: 'The Director', subject: 'List of children with special needs', body: 'Sir,\n\nB.', signature: 'x', sender: name, language: 'English', dated: W.d(0) }]);
+  W.as(who + '@example.com', 'recordNewLetter', [{ source: made.source, sourceSig: made.sourceSig, addressedTo: 'The Director', key: 'w', answers: '{}' }]);
+  await p.reload();
+  await documents(p);
+  await menu(p, 'Registers');
+  await press(p, 'Enter a letter');
+  await p.selectOption('#ltEntDoc', mine);
+  await p.fill('#ltEntDiary', '101');
+  await p.selectOption('#ltEntMode', 'Post');
+  await shot(p, null, who + '-enter');
+  await press(p, 'Save', WIN);
+  await p.waitForFunction(() => /101/.test(document.querySelector('#ltRegList').innerText));
+  await shot(p, null, who + '-diary');
+  // Assign: the number is asked, the letter came through the website.
+  await menu(p, 'Documents and letters');
+  await press(p, /^Not assigned/);
+  await p.locator('article:visible', { hasText: 'Training of teachers' }).locator('button', { hasText: /^\W*Assign$/ }).click();
+  must(await p.inputValue('#ltAsgMode') === 'Website', 'It is not said how the letter came.');
+  await p.locator('#ltAsgWho').evaluate(s => (s.selectedIndex = 1));
+  await p.fill('#ltAsgDiary', '102');
+  await shot(p, null, who + '-assign');
+  await press(p, /^Assign$/, WIN);
+  await p.waitForFunction(() => !document.querySelector('#ltAsgForm')?.checkVisibility());
+  must(books(who, office).diary.find(x => x.docId === got).no === '102', 'The number is not in the diary.');
+  await p.reload();
+  await documents(p);
+  await menu(p, 'Registers');
+  await press(p, /^Despatch/);
+  await press(p, 'Upload signed letter', '#ltRegList');
+  await p.setInputFiles('#ltSignFile', LETTER);
+  await p.fill('#ltSignNo', '55');
+  await press(p, 'Upload', WIN);
+  await p.waitForFunction(() => /55/.test(document.querySelector('#ltRegList').innerText));
+  must(await p.locator('#ltRegList a', { hasText: 'List of children' }).count(), 'The signed letter cannot be opened.');
+  await shot(p, null, who + '-despatch');
+  for (const chip of [/^Diary/, /^Despatch/]) {
+    await press(p, chip);
+    for (const width of [320, 360, 768, 980, 1280]) {
+      await p.setViewportSize({ width: width, height: 800 });
+      await p.waitForTimeout(80);
+      if (width === 1280) await shot(p, null, who + '-' + String(chip).slice(2, -1) + '-computer');
+      must(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && ![...document.querySelectorAll('#ltRegList table')].some(t => t.getBoundingClientRect().width > t.parentElement.clientWidth + 1)), 'It is too wide at ' + width + ' points.');
+    }
+  }
 });
 
 job('A letter deleted twice at the same moment takes no other letter with it', 'owner', [], async () => {

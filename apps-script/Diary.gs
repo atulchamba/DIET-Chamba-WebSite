@@ -19,9 +19,9 @@
 const DIARY = {
   SHEET: 'Diary Register',
   HEADERS: ['Diary No.', 'Register', 'Year', 'Received On', 'Mode', 'Document ID', 'Serial No.', 'Letter No.',
-    'Letter Dated', 'From', 'Subject', 'Item ID', 'Marked To', 'Entered By', 'Entered At'],
+    'Letter Dated', 'From', 'Subject', 'Item ID', 'Marked To', 'Entered By', 'Entered At', 'Office'],   // Office: empty = DIET (OfficeRegisters.gs)
   REGISTERS: { GENERAL: 'General', SEPARATE: 'Time-bound / D.O.' },
-  MODES: ['Email', 'Post', 'By hand', 'Drive inbox', 'Fax', 'Other'],
+  MODES: ['Email', 'Post', 'By hand', 'Drive inbox', 'Fax', 'Other'],   // and OFFICE_REGISTERS.WEBSITE
   PROBLEMS: ['Not my subject', 'Enclosure missing', 'Not signed', 'Not legible'],
   MISSING: 'Enclosure missing',
   NOT_MINE: 'Not my subject',       // item status while it waits to be marked to someone else
@@ -40,7 +40,8 @@ DIARY.HEADERS.forEach(function(h, i) { YC[h] = i; });
  * (user, 20 Dec 2026: "ask to send email to Diary Clerk, who will issue Diary number ... when action
  * is taken send mail to Dispatch Clerk who will issue dispatch number").
  * The coordinator of an intervention named "Diary" (or "Dispatch" / "Despatch") in the Interventions
- * sheet, and anyone in Staff whose Designation has that word. "Diary and Dispatch" is both.
+ * sheet, and anyone of the DIET office in Staff whose Designation has that word. "Diary and Dispatch" is both.
+ * The clerks of a block office or school keep their own office's registers only (keptOffices_, OfficeRegisters.gs).
  */
 let CLERKS_ = null;
 function clerks_() {
@@ -60,7 +61,10 @@ function clerks_() {
     // ... and anyone in Staff whose designation says so.
     let map = {};
     try { map = memberMap_(); } catch (e) { map = {}; }
-    Object.keys(map).forEach(function(e) { if (re.test(map[e].designation || '')) add(e, map[e].name); });
+    Object.keys(map).forEach(function(e) {
+      const outside = !map[e].role && map[e].group && map[e].group !== DIET_GROUP;
+      if (!outside && re.test(map[e].designation || '')) add(e, map[e].name);
+    });
     return out;
   };
   CLERKS_ = { diary: pick(DIARY.DIARY_CLERK), despatch: pick(DIARY.DESPATCH_CLERK) };
@@ -89,22 +93,28 @@ function isDiaryClerk_(email) {
 }
 
 function diarySheet_() {
-  return ensureSheet_(db_(), DIARY.SHEET, DIARY.HEADERS);
+  const sh = ensureSheet_(db_(), DIARY.SHEET, DIARY.HEADERS);
+  // A register made before a column was added gets its header.
+  if (sh.getLastColumn() < DIARY.HEADERS.length) sh.getRange(1, 1, 1, DIARY.HEADERS.length).setValues([DIARY.HEADERS]);
+  return sh;
 }
 
-let DIARY_BY_DOC_ = null;
-function diaryByDoc_() {
+let DIARY_BY_DOC_ = null;   // { office: { docId: { row, r } } }
+/** The diary of one office (default: DIET) as { docId: { row, r } }. The same letter can be in the diaries of several offices. */
+function diaryByDoc_(office) {
   if (!DIARY_BY_DOC_) {
     DIARY_BY_DOC_ = {};
     const sh = diarySheet_();
     const last = sh.getLastRow();
     if (last >= 2) {
       sh.getRange(2, 1, last - 1, DIARY.HEADERS.length).getValues().forEach(function(r, i) {
-        if (r[YC['Document ID']]) DIARY_BY_DOC_[String(r[YC['Document ID']])] = { row: i + 2, r: r };
+        if (!r[YC['Document ID']]) return;
+        const key = String(r[YC['Office']] || OFFICE.DIET);
+        (DIARY_BY_DOC_[key] = DIARY_BY_DOC_[key] || {})[String(r[YC['Document ID']])] = { row: i + 2, r: r };
       });
     }
   }
-  return DIARY_BY_DOC_;
+  return DIARY_BY_DOC_[office || OFFICE.DIET] || {};
 }
 
 /** A diary or despatch number as typed: trimmed, at most 60 characters. */
@@ -112,12 +122,21 @@ function typedNumber_(value) {
   return clean_(value, 60).replace(/^(no\.?|dy\.?\s*no\.?|diary\s*no\.?)\s*/i, '').trim();
 }
 
-/** Throws when another letter in the same register already has this number. */
-function checkDiaryNumberFree_(no, docId) {
+/** The day of receipt typed on the page ('yyyy-mm-dd', else today), checked. */
+function receiptDay_(receivedOn) {
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(String(receivedOn || '')) ? new Date(receivedOn + 'T12:00:00') : new Date();
+  if (day.getTime() > Date.now() + 86400000) throw new Error('The date of receipt cannot be in the future.');
+  return day;
+}
+
+/** Throws when another letter in the diary of the same office already has this number. A new year starts again from 1. */
+function checkDiaryNumberFree_(no, docId, office, receivedOn) {
   if (!no) return;
-  const by = diaryByDoc_();
+  const by = diaryByDoc_(office);
+  const have = by[String(docId)];
+  const year = have ? String(have.r[YC['Year']]) : Utilities.formatDate(receiptDay_(receivedOn), Session.getScriptTimeZone(), 'yyyy');
   const clash = Object.keys(by).find(function(k) {
-    return k !== String(docId) && String(by[k].r[YC['Diary No.']]).toLowerCase() === no.toLowerCase();
+    return k !== String(docId) && String(by[k].r[YC['Year']]) === year && String(by[k].r[YC['Diary No.']]).toLowerCase() === no.toLowerCase();
   });
   if (clash) throw new Error('Diary No. ' + no + ' is already given to "' + by[clash].r[YC['Subject']] + '". Check the number in the office diary.');
 }
@@ -127,13 +146,13 @@ function checkDiaryNumberFree_(no, docId) {
  * info: { diaryNo (typed from the office diary, may be blank), receivedOn 'yyyy-mm-dd', mode,
  *         isDo (D.O. letter), priority, itemId, markedTo, by }.
  * A letter already in the diary keeps its entry; a number typed later fills a blank one.
- * Returns the diary number ('' if none was typed).
+ * office: whose diary (default: DIET). Returns the diary number ('' if none was typed).
  */
-function diariseLetter_(doc, info) {
+function diariseLetter_(doc, info, office) {
   DIARY_BY_DOC_ = null;
   const typed = typedNumber_(info.diaryNo);
-  checkDiaryNumberFree_(typed, doc.id);
-  const have = diaryByDoc_()[doc.id];
+  checkDiaryNumberFree_(typed, doc.id, office, info.receivedOn);
+  const have = diaryByDoc_(office)[doc.id];
   if (have) {
     // Entered at upload (for the Diary Clerk) and now sent for action: fill in what was blank.
     const sh = diarySheet_();
@@ -146,8 +165,7 @@ function diariseLetter_(doc, info) {
     return String(have.r[YC['Diary No.']]);
   }
   const tz = Session.getScriptTimeZone();
-  const day = /^\d{4}-\d{2}-\d{2}$/.test(String(info.receivedOn || '')) ? new Date(info.receivedOn + 'T12:00:00') : new Date();
-  if (day.getTime() > Date.now() + 86400000) throw new Error('The date of receipt cannot be in the future.');
+  const day = receiptDay_(info.receivedOn);
   const year = Utilities.formatDate(day, tz, 'yyyy');
   const separate = !!info.isDo || letterPriority_(info.priority) === 'Time-bound';
   const no = typed;
@@ -156,7 +174,7 @@ function diariseLetter_(doc, info) {
   row[YC['Register']] = separate ? DIARY.REGISTERS.SEPARATE : DIARY.REGISTERS.GENERAL;
   row[YC['Year']] = year;
   row[YC['Received On']] = day;
-  row[YC['Mode']] = DIARY.MODES.indexOf(String(info.mode)) !== -1 ? String(info.mode) : '';
+  row[YC['Mode']] = DIARY.MODES.concat(OFFICE_REGISTERS.WEBSITE).indexOf(String(info.mode)) !== -1 ? String(info.mode) : '';
   row[YC['Document ID']] = doc.id;
   row[YC['Serial No.']] = String(doc.serial || '');
   row[YC['Letter No.']] = clean_(doc.referenceNumber, 100);
@@ -167,6 +185,7 @@ function diariseLetter_(doc, info) {
   row[YC['Marked To']] = clean_(info.markedTo, 200);
   row[YC['Entered By']] = info.by;
   row[YC['Entered At']] = new Date();
+  row[YC['Office']] = OUTSIDE_OFFICE.test(office) ? office : '';
   appendTextRow_(diarySheet_(), row);
   DIARY_BY_DOC_ = null;
   return no;
@@ -188,16 +207,18 @@ function diaryEntryForClient_(x) {
     from: String(r[YC['From']]),
     subject: String(r[YC['Subject']]),
     markedTo: String(r[YC['Marked To']]),
-    by: String(r[YC['Entered By']])
+    by: String(r[YC['Entered By']]),
+    office: String(r[YC['Office']] || '')   // '' = DIET
   };
 }
 
-function diaryForDoc_(docId) {
-  const x = diaryByDoc_()[String(docId)];
+/** The entry of a letter in the diary of an office (default: DIET), or null. */
+function diaryForDoc_(docId, office) {
+  const x = diaryByDoc_(office)[String(docId)];
   return x ? diaryEntryForClient_(x) : null;
 }
 
-/** The diary for Publishers and Administrators, newest first. */
+/** DIET's diary for Publishers and Administrators, newest first. */
 function diaryRegisterForClient_() {
   const by = diaryByDoc_();
   return Object.keys(by).map(function(k) { return by[k]; })
@@ -348,23 +369,35 @@ function remarkLetter(itemId, coordinator, note) {
 
 /**
  * The diary and despatch coordinator, Publishers and Administrators: type (or correct) the diary number of a letter already in
- * the diary, e.g. one sent for action before its number was known.
+ * the diary, e.g. one sent for action before its number was known. office: the key of a block office or school, for whoever
+ * keeps its registers (OfficeRegisters.gs); there a letter that came through the website gets its line now.
  */
-function setDiaryNumber(docId, diaryNo) {
+function setDiaryNumber(docId, diaryNo, office) {
   const me = letterUser_();
-  if (!me.isManager && !isDiaryClerk_(me.email)) throw new Error('Only the diary and despatch coordinator, or a Publisher, can enter diary numbers.');
+  docId = docOfKey_(docId);
+  office = OUTSIDE_OFFICE.test(office) ? String(office) : OFFICE.DIET;
+  if (office !== OFFICE.DIET && !keepsOffice_(me.email, office)) throw new Error('Only the head of the office, or its diary and despatch clerk, can enter diary numbers.');
+  if (!keepsDiary_(me, office)) throw new Error('Only the diary and despatch coordinator, or a Publisher, can enter diary numbers.');
   const no = typedNumber_(diaryNo);
   if (!no) throw new Error('Type the diary number from the office diary.');
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
     DIARY_BY_DOC_ = null;
-    const have = diaryByDoc_()[String(docId)];
+    const have = diaryByDoc_(office)[docId];
+    const doc = !have && office !== OFFICE.DIET ? documentsById_()[docId] : null;
+    const got = doc && receivedByOffice_(office, docId);
+    if (got) {
+      const x = receivedForDiary_(doc, got);
+      diariseLetter_(x.doc, Object.assign(x.info, { diaryNo: no, by: me.email }), office);
+      audit_(me.email, 'DIARY_NUMBER', docId, office + ' | ' + no);
+      return { message: 'Diary No. ' + no + ' saved.' };
+    }
     if (!have) throw new Error('This letter is not in the diary yet: it is entered when it is uploaded with "Email the Diary Clerk" ticked, or when it is sent for action.');
-    checkDiaryNumberFree_(no, docId);
+    checkDiaryNumberFree_(no, docId, office);
     diarySheet_().getRange(have.row, YC['Diary No.'] + 1).setNumberFormat('@').setValue(no);
     DIARY_BY_DOC_ = null;
-    audit_(me.email, 'DIARY_NUMBER', String(docId), no);
+    audit_(me.email, 'DIARY_NUMBER', docId, (office === OFFICE.DIET ? '' : office + ' | ') + no);
   } finally {
     releaseLock_(lock);
   }
