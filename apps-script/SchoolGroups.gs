@@ -16,6 +16,10 @@
  * A block has clusters (user, 29 Dec 2026): a GSSS is the cluster school of its GHS, GMS, CGPS and GPS, and a CGPS
  * has GPS under it. Staff has the school directly above in "Reports To"; the cluster is found by going up.
  *
+ * Some schools are PM SHRI or CBSE schools too, or have a KGBV attached (user, 29 Dec 2026): marks on a school that
+ * keeps its own type. A school that is in two groups gets the letter once.
+ *   All Heads of PM SHRI Schools, District Chamba        All Heads of Schools with KGBV, Education Block Tissa
+ *
  * Who has them: everybody who writes for a BPO or BEEO office, for its own block only; the head of a GSSS or CGPS,
  * for the schools under it; and DIET's heads, Publishers and Administrators, for any block or all.
  *
@@ -29,6 +33,8 @@ const SCHOOL_GROUPS = {
   MAX: 40,             // groups of one office
   MAX_SCHOOLS: 1000,   // in one group
   STANDARD: /^All Heads of (Schools|GMS \/ CGPS \/ GPS|GSSS|GHS|GMS|CGPS|GPS)(?: (in the Cluster|under) ([^,]+))?, (?:Education Block (.+)|District Chamba)$/i,
+  MARK_LINE: /^All Heads of (PM SHRI Schools|CBSE Schools|Schools with KGBV), (?:Education Block (.+)|District Chamba)$/i,
+  MARKS: { PMSHRI: ['PM SHRI Schools', 'PM SHRI schools'], CBSE: ['CBSE Schools', 'CBSE schools'], KGBV: ['Schools with KGBV', 'schools with a KGBV'] },   // as printed in the line, and in messages
   BELOW: { GSSS: ['GHS', 'GMS', 'CGPS', 'GPS'], CGPS: ['GPS'] },   // who can come under a school
   OWN: /\bSchools in the Group\b/i,
   EXCEPT: /\s*\(except ([^()]*)\)$/i
@@ -75,6 +81,22 @@ function schoolsAbove_() {
   return up;
 }
 
+/** { udise: its marks, ['PMSHRI', 'KGBV'] }. */
+function schoolMarks_() {
+  const out = {};
+  getPeople_().forEach(function(p) {
+    const u = udiseKey_(p.udise);
+    if (u) (p.marks || []).forEach(function(m) { m = String(m).replace(/\s/g, '').toUpperCase(); out[u] = out[u] || []; if (SCHOOL_GROUPS.MARKS[m] && out[u].indexOf(m) === -1) out[u].push(m); });
+  });
+  return out;
+}
+
+/** The groups a school is in: every GPS, those of its block, those under its CGPS and in its cluster; and the same for its marks. */
+function groupKeysOf_(udise, kind, block) {
+  const places = ['*'].concat(block || [], udise, chainAbove_(udise, schoolsAbove_()));
+  return [].concat.apply([], [kind].concat(schoolMarks_()[udise] || []).map(function(k) { return places.map(function(of) { return k + ':' + of; }); }));
+}
+
 /** The schools above this one, the nearest first: [CGPS, GSSS]. up: of schoolsAbove_. */
 function chainAbove_(udise, up) {
   const out = [];
@@ -100,11 +122,11 @@ function scopeSchools_(scope) {
 }
 
 /**
- * Every school in Staff with a UDISE code: [{ udise, kind, block, name, ref, up, head, email, mobile }]. block: '' for all.
+ * Every school in Staff with a UDISE code: [{ udise, kind, block, name, ref, up, marks, head, email, mobile }]. block: '' for all.
  * ref: the name as the lines have it, with the code where another school of the block has the same name. up: the school directly above.
  */
 function groupSchools_(block) {
-  const people = {}, seen = {}, up = schoolsAbove_(), same = {};
+  const people = {}, seen = {}, up = schoolsAbove_(), marks = schoolMarks_(), same = {};
   getPeople_().forEach(function(p) { people[p.email] = p; });
   Object.keys(people).forEach(function(e) {
     const p = people[e], office = officeKeyOf_(p);
@@ -118,6 +140,7 @@ function groupSchools_(block) {
     if (p) Object.assign(s, { kind: p.group, block: blockName_(p.block) || s.block, name: p.school || s.name, head: p.name || p.email, email: p.email, mobile: p.mobile });
     s.name = printedName_(s.name || p && p.name || 'School ' + s.udise);
     s.up = up[s.udise] || '';
+    s.marks = marks[s.udise] || [];
     const k = s.block + '|' + plainName_(s.name);
     same[k] = (same[k] || 0) + 1;
     return s;
@@ -262,8 +285,13 @@ function groupKeys_(line) {
   const m = line.match(SCHOOL_GROUPS.EXCEPT);
   const base = m ? line.slice(0, m.index) : line;
   const std = base.match(SCHOOL_GROUPS.STANDARD);
+  const mark = base.match(SCHOOL_GROUPS.MARK_LINE);
   let keys = [], block = '';
-  if (std) {
+  if (mark) {
+    block = mark[2] ? blockName_(mark[2]) : '';
+    if (mark[2] && !block) return [];
+    keys = Object.keys(SCHOOL_GROUPS.MARKS).filter(function(k) { return SCHOOL_GROUPS.MARKS[k][0].toLowerCase() === mark[1].toLowerCase(); }).map(function(k) { return k + ':' + (block || '*'); });
+  } else if (std) {
     block = std[4] ? blockName_(std[4]) : '';
     if (std[4] && !block) return [];
     let of = block || '*', kinds = DIRECTORY_SCHOOL_GROUPS;
@@ -291,7 +319,7 @@ function groupKeys_(line) {
     return hits.length === 1;
   });
   if (!known) return [];   // better nobody than a school that was taken out
-  return std ? keys.concat(out.map(function(u) { return '-SCHOOL:' + u; })) : keys.filter(function(k) { return out.indexOf(k.slice(7)) === -1; });
+  return std || mark ? keys.concat(out.map(function(u) { return '-SCHOOL:' + u; })) : keys.filter(function(k) { return out.indexOf(k.slice(7)) === -1; });
 }
 
 /* ---------------- Forward ---------------- */
@@ -332,7 +360,7 @@ function forwardLetter(payload) {
     if (!read.keys.every(function(k) {
       const kind = k.split(':')[0], of = k.split(':')[1];
       if (/^-?SCHOOL$/.test(kind)) return own[of] || above.indexOf(of) !== -1;
-      if (DIRECTORY_SCHOOL_GROUPS.indexOf(kind) === -1) return of === scope.block;   // BPO, BEEO
+      if (DIRECTORY_SCHOOL_GROUPS.indexOf(kind) === -1 && (scope.top || !SCHOOL_GROUPS.MARKS[kind])) return of === scope.block;   // BPO, BEEO
       return own[of] || (scope.top ? of === scope.top.udise : of === scope.block);
     })) {
       throw new Error('You can only forward letters to the schools ' + (scope.top ? 'under ' + scope.top.name + ' and the offices above it.' : 'and offices of ' + scope.block + ' block.'));

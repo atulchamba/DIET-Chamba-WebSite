@@ -2453,9 +2453,9 @@ The Principal, GSSS Tissa"></textarea></label>
         const n = (data.blocks || []).length;
         const all = [['All BEEOs', ['beeo']], ['All BPOs', ['bpo']], ['All BPOs and BEEOs', ['bpo', 'beeo']]].map(g =>
           ({ icon: '👥', name: g[0], hint: 'All ' + n + ' blocks', tap: () => o.ai().who.only(g[1]) }));
-        const list = { icon: '📋', name: 'Choose from the list', hint: SchoolGroups.block() ? SchoolGroups.top() ? 'Only some of your schools, your own group, offices, or write an address' : 'Only GPS or another kind, one cluster, your own group, offices, or write an address' : 'Offices, one block, schools, or write an address', tap: () => o.ai().who.open() };
+        const list = { icon: '📋', name: 'Choose from the list', hint: SchoolGroups.block() ? SchoolGroups.top() ? 'Only some of your schools, your own group, offices, or write an address' : 'Only GPS or another kind, one cluster, your own group, offices, or write an address' : SchoolGroups.on() ? 'Offices, one block, only GSSS or another kind, PM SHRI, CBSE, KGBV, or write an address' : 'Offices, one block, schools, or write an address', tap: () => o.ai().who.open() };
         const my = SchoolGroups.block(), other = my && BLOCK_OFFICES.find(x => x.office(my) !== ownOfficeName());
-        const near = !my ? [] : [{ icon: '🏫', name: SchoolGroups.top() ? 'All schools under my school' : SchoolGroups.beeo() ? 'All GMS, CGPS and GPS of my block' : 'All schools of my block', hint: SchoolGroups.top() ? SchoolGroups.top().name : my + ' block', tap: () => o.ai().who.only([], [SchoolGroups.allLine()]) },
+        const near = !my ? (SchoolGroups.on() ? [{ icon: '🏫', name: 'All schools of the district', hint: 'All ' + n + ' blocks', tap: () => o.ai().who.only([], [SchoolGroups.lineOf('Schools', '')]) }] : []) : [{ icon: '🏫', name: SchoolGroups.top() ? 'All schools under my school' : SchoolGroups.beeo() ? 'All GMS, CGPS and GPS of my block' : 'All schools of my block', hint: SchoolGroups.top() ? SchoolGroups.top().name : my + ' block', tap: () => o.ai().who.only([], [SchoolGroups.allLine()]) },
           { icon: '👤', name: other.short + ' of my block', hint: my, tap: () => o.ai().who.only([], [other.office(my)]) }];
         ask('Who is it to?');
         chosen(o.ai().whoText());

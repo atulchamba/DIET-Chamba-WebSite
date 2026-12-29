@@ -15,6 +15,7 @@
  * Received" keeps it, one row for each letter, as office keys (Offices.gs) or a whole group:
  *   BPO:Tissa   BEEO:Tissa   DEO:Tissa   SCHOOL:<udise>   GSSS:Tissa (all of the block)   GSSS:* (all)
  *   GPS:<udise>       every GPS under this GSSS or CGPS
+ *   PMSHRI:Tissa   CBSE:*   KGBV:*   the schools with this mark
  *   -SCHOOL:<udise>   not this one of the groups beside it (SchoolGroups.gs)
  * A letter that somebody forwards gets one more row, with the office that forwarded it.
  * So somebody who is entered in Staff later finds the letters that came to their office before.
@@ -101,7 +102,7 @@ function schoolsInStaff_() {
 /** texts: "To", "Copy to". Returns { keys, others: the recipients who are not offices of the website }. */
 function officesIn_(texts) {
   const schools = schoolsInStaff_();
-  const out = { keys: [], others: [] };
+  const out = { keys: [], others: [] }, lists = [];
   texts.forEach(function(text) {
     const lines = recipientLines_(text);
     let found = lines.map(function(line) { return officesOfLine_(line, schools); });
@@ -110,11 +111,21 @@ function officesIn_(texts) {
       const whole = officesOfLine_(lines.join(', '), schools);
       if (whole.length) found = [whole];
     }
+    lists.push.apply(lists, found);
     found.forEach(function(keys, n) {
       if (!keys.length) out.others.push(lines[n]);
       keys.forEach(function(k) { if (out.keys.indexOf(k) === -1) out.keys.push(k); });
     });
   });
+  // Taken out of one group, but in another one of the letter: the school gets it.
+  if (out.keys.some(function(k) { return k[0] === '-'; })) {
+    const all = groupSchools_('');
+    out.keys = out.keys.filter(function(k) {
+      const s = k[0] === '-' && all.find(function(x) { return '-SCHOOL:' + x.udise === k; });
+      const of = s && ['SCHOOL:' + s.udise].concat(groupKeysOf_(s.udise, s.kind, s.block));
+      return !s || !lists.some(function(keys) { return keys.indexOf(k) === -1 && keys.some(function(x) { return of.indexOf(x) !== -1; }); });
+    });
+  }
   return out;
 }
 
@@ -164,8 +175,9 @@ function officeKeysText_(keys) {
     if (kind === '-SCHOOL') return out.concat('except ' + by[kind].map(function(u) { return officeName_('SCHOOL:' + u); }).join(' and '));
     if (kind === 'SCHOOL' && by[kind].length > 8) return out.concat(by[kind].length + ' schools');
     if (kind === 'SCHOOL') return out.concat(by[kind].map(function(u) { return officeName_('SCHOOL:' + u); }));
-    if (DIRECTORY_SCHOOL_GROUPS.indexOf(kind) !== -1) {
-      return out.concat(by[kind].indexOf('*') !== -1 ? 'all ' + kind : 'all ' + kind + ' of ' + by[kind].join(', ') + (by[kind].length === 1 ? ' block' : ' blocks'));
+    const mark = SCHOOL_GROUPS.MARKS[kind], said = mark ? mark[1] : kind;
+    if (mark || DIRECTORY_SCHOOL_GROUPS.indexOf(kind) !== -1) {
+      return out.concat(by[kind].indexOf('*') !== -1 ? 'all ' + said : 'all ' + said + ' of ' + by[kind].join(', ') + (by[kind].length === 1 ? ' block' : ' blocks'));
     }
     return out.concat(by[kind].length > 1 && by[kind].length === blocks.length ? 'All ' + kind + 's' : by[kind].map(function(b) { return kind + ' ' + b; }));
   }, under);
@@ -284,11 +296,6 @@ function deliveryTo_(docId, keys) {
 function ensureReceivedHeaders_(sh) {   // the sheet was made before its last column
   const n = RECEIVED.HEADERS.length, cell = sh.getRange(1, n);
   if (!cell.getValue()) cell.setValue(RECEIVED.HEADERS[n - 1]);
-}
-
-/** The groups a school is in: every GPS, those of its block, those under its CGPS and in its cluster (SchoolGroups.gs). */
-function groupKeysOf_(udise, kind, block) {
-  return ['*'].concat(block || [], udise, chainAbove_(udise, schoolsAbove_())).map(function(of) { return kind + ':' + of; });
 }
 
 let RECEIVES_FOR_MEMO_ = {};

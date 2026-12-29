@@ -39,14 +39,15 @@ window.SchoolGroups = (function() {
 
   /* ---- the groups as recipients ---- */
   // The words of name are read back by the server (groupKeys_, SchoolGroups.gs): change them in both.
-  const lineOf = (kind, block) => 'All Heads of ' + kind + ', ' + (block ? 'Education Block ' + block : 'District Chamba');
+  const lineOf = (kind, block) => 'All Heads of ' + (MARKS[kind] ? MARKS[kind][0] : kind) + ', ' + (block ? 'Education Block ' + block : 'District Chamba');
   // Under one GSSS or CGPS s. inside: with the GSSS itself ("in the Cluster").
   const underOf = (kind, s, block, inside) => 'All Heads of ' + kind + (inside ? ' in the Cluster ' : ' under ') + s.ref + ', Education Block ' + block;
   const oneCgps = s => ({ name: underOf('GPS', s, s.block), label: 'GPS under ' + s.name, short: 'GPS under ' + s.name, group: 'schools', kind: 'GPS', place: s.block, top: s.udise, sub: 'cgps' });
+  const MARKS = { PMSHRI: ['PM SHRI Schools', 'All PM SHRI schools'], CBSE: ['CBSE Schools', 'All CBSE schools'], KGBV: ['Schools with KGBV', 'Schools with a KGBV'] };   // printed, and in the list
   const LOWER = 'GMS / CGPS / GPS';   // whom a BEEO writes to
-  const said = k => k === 'Schools' ? 'All schools' : 'All ' + k.replace(' / ', ', ').replace(' / ', ' and ');
+  const said = k => MARKS[k] ? MARKS[k][1] : k === 'Schools' ? 'All schools' : 'All ' + k.replace(' / ', ', ').replace(' / ', ' and ');
   const beeo = () => /^BEEO:/.test(mine.office);
-  const has = (k, s) => k === 'Schools' || k.split(' / ').includes(s.kind);
+  const has = (k, s) => k === 'Schools' || s.marks.includes(k) || k.split(' / ').includes(s.kind);
   function items(blocks) {
     if (!mine) return [];
     const own = mine.own.map(g => ({ name: g.line, label: g.name, short: 'Group ' + g.name, group: 'schools', own: g, place: '' }));
@@ -58,7 +59,7 @@ window.SchoolGroups = (function() {
         return { name: underOf(k, mine.top, mine.block), label: label, short: k === 'Schools' || mine.top.kind === 'CGPS' ? label : label + ' under ' + mine.top.name, group: 'schools', kind: k, place: mine.block, top: mine.top.udise };
       }), centres, ones, (full ? full.offices : []).filter(s => s.line).map(s => ({ name: s.line, label: s.name, group: 'above', key: s.key })));
     }
-    const kinds = beeo() ? [LOWER, 'GMS', 'CGPS', 'GPS'] : KINDS;
+    const kinds = beeo() ? [LOWER, 'GMS', 'CGPS', 'GPS'] : KINDS.concat(Object.keys(MARKS));
     const places = mine.block ? [mine.block] : [''].concat(blocks || []);
     return own.concat(...places.map(b => kinds.map(k => ({ name: lineOf(k, b), label: said(k), group: 'schools', kind: k, place: b,
         short: said(k) + (b ? ' of ' + b + ' block' : ' of the district') }))),
@@ -87,7 +88,7 @@ window.SchoolGroups = (function() {
   function countText(k, out) {
     if (!full) return 'Counting…';
     const all = members(k), n = all.length - (out || []).length;
-    if (!all.length) return k.top ? 'No school is entered under it yet' : 'No school is in the Staff list yet';
+    if (!all.length) return k.top ? 'No school is entered under it yet' : MARKS[k.kind] ? 'No school is marked so in the Staff list yet' : 'No school is in the Staff list yet';
     if (k.one) return [all[0].head, !all[0].email ? 'No head or email' : !waOk(all[0]) ? 'No WhatsApp' : ''].filter(Boolean).join(' · ');
     const noHead = all.filter(s => !s.email).length, noWa = all.filter(s => s.email && !waOk(s)).length;
     return n + (n === 1 ? ' school' : ' schools') + ((out || []).length ? ', ' + out.length + ' taken out' : '') +
@@ -121,7 +122,7 @@ window.SchoolGroups = (function() {
     const draw = () => {
       const words = q('.lt-picksearch').value.toLowerCase().split(/\s+/).filter(Boolean), block = q('select') ? q('select').value : '';
       shown = o.schools.filter(s => (!kind || s.kind === kind) && (!block || s.block === block) &&
-        words.every(w => (s.name + ' ' + s.head + ' ' + s.udise + ' ' + s.block + ' ' + s.kind + ' ' + under(s)).toLowerCase().includes(w)));
+        words.every(w => (s.name + ' ' + s.head + ' ' + s.udise + ' ' + s.block + ' ' + s.kind + ' ' + under(s) + ' ' + s.marks.map(m => MARKS[m][0]).join(' ')).toLowerCase().includes(w)));
       q('.lt-picklist').innerHTML = `<div class="lt-pickrows">${shown.slice(0, 300).map(s => `<div class="lt-pickrow"><label><input type="checkbox" value="${esc(s.udise)}"${on.has(s.udise) ? ' checked' : ''}>
         <span>${esc(s.name)}<small>${esc([s.head, blocks.length > 1 ? s.block : '', under(s)].filter(Boolean).join(' · '))}${!s.email ? '<span class="sg-warn">No head or email in the Staff list</span>' : !waOk(s) ? ' · <span class="sg-warn">No WhatsApp number</span>' : ''}</small></span></label></div>`).join('')}</div>` +
         (shown.length > 300 ? `<p class="lt-meta">The first 300 of ${shown.length} are shown. Search to see the others.</p>` : !shown.length ? '<p class="lt-meta">No school matches.</p>' : '');
