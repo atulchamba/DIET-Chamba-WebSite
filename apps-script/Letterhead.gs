@@ -25,7 +25,8 @@ function outsideOffices_(email) {
 
 /** The head of this office, one of getPeople_ or officeStaff_, or undefined. */
 function outsideHead_(office) {
-  const staff = officeStaff_(office), group = { BPO: 'BPOs', BEEO: 'BEEOs' }[office.split(':')[0]] || 'SCHOOL';
+  const staff = officeStaff_(office);
+  const group = { BPO: 'BPOs', BEEO: 'BEEOs' }[office.split(':')[0]] || (getPeople_().find(function(p) { return officeKeyOf_(p) === office; }) || {}).group;
   return (group === 'BPOs' && chargeHolder_(office)) || staff.find(function(p) { return p.head; }) ||
     staff.find(function(p) { return isHeadDesignation_(group, p.designation); });
 }
@@ -37,8 +38,8 @@ function ownLetterhead_(office) {
 
 /** "GSSS Karian" as it is written in a letter: "Government Senior Secondary School Karian". */
 function fullSchoolName_(name) {
-  const full = { GSSS: 'Senior Secondary', GHS: 'High', GMS: 'Middle', GPS: 'Primary' };
-  return String(name).replace(/^\s*(G\.?\s?S\.?\s?S\.?\s?S|G\.?\s?H\.?\s?S|G\.?\s?M\.?\s?S|G\.?\s?P\.?\s?S)\b\.?[\s,]*/i, function(m, short) {
+  const full = { GSSS: 'Senior Secondary', GHS: 'High', GMS: 'Middle', CGPS: 'Centre Primary', GPS: 'Primary' };
+  return String(name).replace(/^\s*K\.?\s?G\.?\s?B\.?\s?V\b\.?[\s,]*/i, 'Kasturba Gandhi Balika Vidyalaya ').replace(/^\s*(G\.?\s?S\.?\s?S\.?\s?S|G\.?\s?H\.?\s?S|G\.?\s?M\.?\s?S|C\.?\s?G\.?\s?P\.?\s?S|G\.?\s?P\.?\s?S)\b\.?[\s,]*/i, function(m, short) {
     return 'Government ' + full[short.replace(/[^a-z]/gi, '').toUpperCase()] + ' School ';
   }).trim();
 }
@@ -51,9 +52,9 @@ function officeSender_(office) {
   if (type === 'SCHOOL') {
     const one = getPeople_().find(function(p) { return officeKeyOf_(p) === office; });
     const head = outsideHead_(office);
-    const said = String(head && head.designation || '').match(/principal|head\s*-?\s*(?:master|mistress|teacher)/i);
-    post = said ? said[0].toLowerCase().replace(/^./, function(c) { return c.toUpperCase(); }).replace(/\s*-?\s*teacher$/, ' Teacher').replace(/^Head\s*-?\s*m/, 'Headm')
-      : one && one.group === 'GSSS' ? 'Principal' : one && one.group === 'GHS' ? 'Headmaster' : 'Head Teacher';
+    const said = String(head && head.designation || '').match(/principal|warden|(?:cent(?:re|er)\s+)?head\s*-?\s*(?:master|mistress|teacher)/i);
+    post = said ? said[0].toLowerCase().replace(/^./, function(c) { return c.toUpperCase(); }).replace(/\s*-?\s*teacher$/, ' Teacher').replace(/^Head\s*-?\s*m/, 'Headm').replace(/^Cent(?:re|er)\s+head/, 'Centre Head')
+      : one && one.group === 'GSSS' ? 'Principal' : one && one.group === 'GHS' ? 'Headmaster' : one && one.group === 'GMS' ? 'Incharge' : one && one.group === 'CGPS' ? 'Centre Head Teacher' : one && one.group === 'KGBV' ? 'Warden' : 'Head Teacher';
     name = officeName_(office);
     const block = one ? blockName_(one.block) : '';
     address = [name, block ? 'Education Block ' + block : ''].filter(Boolean);

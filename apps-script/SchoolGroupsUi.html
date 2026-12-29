@@ -1,0 +1,267 @@
+<!-- Groups of schools in the lists of recipients, and Forward (user, 29 Dec 2026). Shared by Admin.html and
+     Members.html (include_('SchoolGroupsUi')). LettersUi.html uses it. Server side: SchoolGroups.gs. -->
+<style>
+  .sg-row{display:flex;flex-wrap:wrap;align-items:center;gap:0 var(--s-2)}
+  .sg-row>label:first-child{flex:1 1 140px;min-width:0}
+  .sg-row .btn{flex:none}
+  .sg-row .lt-red{flex:1 0 100%;margin-left:26px}
+  .sg-more>summary{padding:10px 0;font-weight:600;cursor:pointer}
+  .sg-block{width:100%;margin:var(--s-2) 0}
+  .sg-list .lt-pickrow small{display:block;color:var(--n-600);font-size:var(--fs-sm);overflow-wrap:anywhere}
+  .sg-list .lt-pickrow span{min-width:0}
+  .sg-warn{color:var(--danger-600)}
+  .sg-list .sg-name{width:100%}
+  @media (pointer:coarse),(max-width:640px){.lt-pickrows:not(.two) .lt-pickrow label{gap:var(--s-2)}}
+  .fw-step{margin-top:var(--s-4);padding-top:var(--s-3);border-top:1px solid var(--n-200)}
+  .fw-step h3{margin:0 0 4px;font-size:var(--fs-base)}
+  .fw-step p{margin:0 0 var(--s-2)}
+  .fw-step .lt-acts{margin:0}
+  .fw-step .btn.sent{opacity:.65}
+</style>
+<script>
+window.SchoolGroups = (function() {
+  const KINDS = ['Schools', 'GSSS', 'GHS', 'GMS', 'CGPS', 'GPS'];
+  const BELOW = { GSSS: ['Schools', 'GHS', 'GMS', 'CGPS', 'GPS'], CGPS: ['GPS'] };   // the groups of the head of one, and who can come under it
+  const MAX_EXCEPT = 10;      // more names than this do not fit in an address
+  const BATCH = 50;           // addresses in one email
+  let mine = null;            // of getMyLetters: { office, block, own, docs or not, sign }, or null: no groups
+  let full = null;            // of getSchoolGroups: { schools, offices, own }
+  let asking = null;
+  const text = err => err && err.message ? err.message : String(err);
+  const call = (name, ...a) => new Promise((ok, no) => { staffRun().withSuccessHandler(ok).withFailureHandler(no)[name](...a); });
+
+  function set(d) { mine = d || null; }
+  // Read again each time a list opens: a school may have been added since. The earlier answer serves meanwhile.
+  function load() {
+    if (!asking) asking = call('getSchoolGroups').then(r => { full = r; if (mine) mine.own = r.own; asking = null; }, err => { asking = null; throw err; });
+    return asking;
+  }
+
+  /* ---- the groups as recipients ---- */
+  // The words of name are read back by the server (groupKeys_, SchoolGroups.gs): change them in both.
+  const lineOf = (kind, block) => (kind === 'KGBV' ? 'All Wardens of ' : 'All Heads of ') + (MARKS[kind] ? MARKS[kind][0] : kind) + ', ' + (block ? 'Education Block ' + block : 'District Chamba');
+  // Under one GSSS or CGPS s. inside: with the GSSS itself ("in the Cluster").
+  const underOf = (kind, s, block, inside) => 'All Heads of ' + kind + (inside ? ' in the Cluster ' : ' under ') + s.ref + ', Education Block ' + block;
+  const oneCgps = s => ({ name: underOf('GPS', s, s.block), label: 'GPS under ' + s.name, short: 'GPS under ' + s.name, group: 'schools', kind: 'GPS', place: s.block, top: s.udise, sub: 'cgps' });
+  const MARKS = { PMSHRI: ['PM SHRI Schools', 'All PM SHRI schools'], CBSE: ['CBSE Schools', 'All CBSE schools'], KGBVSCHOOL: ['Schools with KGBV', 'Schools with a KGBV'] };   // printed, and in the list
+  const LOWER = 'GMS / CGPS / GPS';   // whom a BEEO writes to
+  const said = k => k === 'KGBV' ? 'Wardens of KGBV' : MARKS[k] ? MARKS[k][1] : k === 'Schools' ? 'All schools' : 'All ' + k.replace(' / ', ', ').replace(' / ', ' and ');
+  const beeo = () => /^BEEO:/.test(mine.office);
+  const has = (k, s) => (k === 'Schools' && s.kind !== 'KGBV') || s.marks.includes(k) || k.split(' / ').includes(s.kind);
+  function items(blocks) {
+    if (!mine) return [];
+    const own = mine.own.map(g => ({ name: g.line, label: g.name, short: 'Group ' + g.name, group: 'schools', own: g, place: '' }));
+    const all = full ? full.schools : [], centres = all.filter(s => s.kind === 'CGPS').map(oneCgps);
+    const ones = all.filter(s => s.line).map(s => ({ name: s.line, label: s.name, group: 'schools', place: s.block, one: s.udise, warden: s.kind === 'KGBV', sub: 'one' }));
+    if (mine.top) {   // the head of a GSSS or CGPS: the schools below, and those above
+      return own.concat(BELOW[mine.top.kind].map(k => {
+        const label = k === 'Schools' ? 'All schools under ' + mine.top.name : 'All ' + k + (mine.top.kind === 'CGPS' ? ' under ' + mine.top.name : '');
+        return { name: underOf(k, mine.top, mine.block), label: label, short: k === 'Schools' || mine.top.kind === 'CGPS' ? label : label + ' under ' + mine.top.name, group: 'schools', kind: k, place: mine.block, top: mine.top.udise };
+      }), centres, ones, (full ? full.offices : []).filter(s => s.line).map(s => ({ name: s.line, label: s.name, group: 'above', key: s.key })));
+    }
+    const kinds = beeo() ? [LOWER, 'GMS', 'CGPS', 'GPS'] : KINDS.concat(Object.keys(MARKS), 'KGBV');
+    const places = mine.block ? [mine.block] : [''].concat(blocks || []);
+    return own.concat(...places.map(b => kinds.map(k => ({ name: lineOf(k, b), label: said(k), group: 'schools', kind: k, warden: k === 'KGBV', place: b,
+        short: said(k) + (b ? ' of ' + b + ' block' : ' of the district') }))),
+      (beeo() ? [] : all.filter(s => s.kind === 'GSSS')).map(s => ({ name: underOf('Schools', s, s.block, true), label: 'Cluster ' + s.name, short: 'Cluster ' + s.name, group: 'schools', kind: 'Schools', place: s.block, top: s.udise, inside: true, sub: 'cluster' })), centres, ones);
+  }
+  // The schools above s, the nearest first, as far as they are in the list.
+  let byCode = null, codesOf = null;
+  function above(s) {
+    if (codesOf !== full) { byCode = new Map(full.schools.map(x => [x.udise, x])); codesOf = full; }
+    const out = [];
+    for (let u = s.up; u && u !== s.udise && !out.includes(u); u = (byCode.get(u) || {}).up) out.push(u);
+    return out;
+  }
+  const clusterOf = s => { const u = [s.udise].concat(above(s)).find(x => (byCode.get(x) || {}).kind === 'GSSS'); return u ? byCode.get(u) : null; };
+  const members = k => !full ? [] : full.schools.filter(s => k.one ? s.udise === k.one : k.own ? k.own.schools.includes(s.udise) : has(k.kind, s) && (!k.place || s.block === k.place) &&
+    (!k.top || (k.inside && s.udise === k.top) || above(s).includes(k.top)));
+  const noCluster = () => !full || !mine.block || mine.top || beeo() ? 0 : full.schools.filter(s => s.kind !== 'KGBV' && !clusterOf(s)).length;
+  // How a school is named after "except": with its code when another one there has the same name.
+  const named = (s, all) => all.filter(x => x.name.toLowerCase() === s.name.toLowerCase()).length > 1 ? s.name + ' ' + s.udise : s.name;
+  const exceptOf = (out, k) => {
+    const all = full ? full.schools.filter(s => !k.place || s.block === k.place) : [];
+    const names = all.filter(s => out.includes(s.udise)).map(s => k.place ? s.ref : named(s, all));
+    return names.length ? ' (except ' + names.join(', ') + ')' : '';
+  };
+  const waOk = s => !!waNumber(s.mobile);
+  function countText(k, out) {
+    if (!full) return 'Counting…';
+    const all = members(k), n = all.length - (out || []).length;
+    if (!all.length) return k.top ? 'No school is entered under it yet' : MARKS[k.kind] ? 'No school is marked so in the Staff list yet' : 'No school is in the Staff list yet';
+    if (k.one) return [all[0].head, !all[0].email ? 'No head or email' : !waOk(all[0]) ? 'No WhatsApp' : ''].filter(Boolean).join(' · ');
+    const noHead = all.filter(s => !s.email).length, noWa = all.filter(s => s.email && !waOk(s)).length;
+    return n + (n === 1 ? ' school' : ' schools') + ((out || []).length ? ', ' + out.length + ' taken out' : '') +
+      (noHead ? ' · ' + noHead + ' without a head or email' : '') + (noWa ? ' · ' + noWa + ' without WhatsApp' : '');
+  }
+
+  // A letter to the schools with a KGBV goes with a copy to their Wardens (user, 29 Dec 2026): for each such group
+  // chosen in pick, the Wardens as a recipient, without those whose school was taken out. [{ name, out, except }]
+  const wardensOf = pick => !mine ? [] : pick.chosen().filter(k => k.kind === 'KGBVSCHOOL').map(k => {
+    const w = { name: lineOf('KGBV', k.place), kind: 'KGBV', place: k.place }, gone = pick.out(k.name);
+    const out = members(w).filter(s => gone.includes(s.up)).map(s => s.udise);
+    return { name: w.name, out: out, except: exceptOf(out, w) };
+  });
+
+  /* ---- the list of schools with ticks: to take some out of a group, or to make a group ---- */
+  // o: { title, schools, ticked: [udise], apply, name: with a box for the name, remove(): with Delete, max: how many may be taken out, done(ticked, name): a Promise or nothing }
+  function schoolList(host, o) {
+    const on = new Set(o.ticked);
+    const d = document.createElement('dialog');
+    d.className = 'lt-pick sg-list';
+    d.setAttribute('aria-label', o.title);
+    const blocks = [...new Set(o.schools.map(s => s.block).filter(Boolean))].sort();
+    const kinds = KINDS.slice(1).concat('KGBV').filter(k => o.schools.some(s => s.kind === k));
+    d.innerHTML = `<div class="lt-pickhead"><h3>${esc(o.title)}</h3><button type="button" class="lt-pickx" aria-label="Close without saving">✕</button></div>
+      ${o.name === undefined ? '' : `<input class="sg-name" maxlength="60" aria-label="Name of the group" placeholder="Name of the group, e.g. Cluster schools" value="${esc(o.name)}">`}
+      <input type="search" class="lt-picksearch" aria-label="Search schools" placeholder="Search a school or head…">
+      <div class="lt-pickchips">${blocks.length > 1 ? `<select aria-label="Block"><option value="">All blocks</option>${blocks.map(b => `<option>${esc(b)}</option>`).join('')}</select>` : ''}
+        ${kinds.length > 1 ? kinds.map(k => `<button type="button" class="lt-chip" aria-pressed="false" data-kind="${k}">${k}</button>`).join('') : ''}</div>
+      <div class="lt-picklist" tabindex="-1"></div><p class="lt-msg" role="status"></p>
+      <div class="lt-pickfoot"><span class="lt-pickcount" role="status"></span><button type="button" class="btn secondary small" data-do="shown">Tick all shown</button>
+        <button type="button" class="btn secondary small" data-do="none">Untick all shown</button>
+        <span class="lt-pickacts">${o.remove ? '<button type="button" class="btn red" data-do="remove">Delete</button>' : ''}<button type="button" class="btn" data-do="apply">${esc(o.apply)}</button></span></div>`;
+    host.appendChild(d);
+    const q = s => d.querySelector(s);
+    const say = (t, ok) => { q('.lt-msg').textContent = t; q('.lt-msg').className = 'lt-msg' + (t ? ok ? ' ok' : ' bad' : ''); };
+    let kind = '', shown = [];
+    const under = s => { const c = clusterOf(s); return c && c !== s ? 'Cluster ' + c.name : ''; };
+    const count = () => { q('.lt-pickcount').textContent = on.size + ' of ' + o.schools.length + ' ticked'; };
+    const draw = () => {
+      const words = q('.lt-picksearch').value.toLowerCase().split(/\s+/).filter(Boolean), block = q('select') ? q('select').value : '';
+      shown = o.schools.filter(s => (!kind || s.kind === kind) && (!block || s.block === block) &&
+        words.every(w => (s.name + ' ' + s.head + ' ' + s.udise + ' ' + s.block + ' ' + s.kind + ' ' + under(s) + ' ' + s.marks.map(m => MARKS[m][0]).join(' ')).toLowerCase().includes(w)));
+      q('.lt-picklist').innerHTML = `<div class="lt-pickrows">${shown.slice(0, 300).map(s => `<div class="lt-pickrow"><label><input type="checkbox" value="${esc(s.udise)}"${on.has(s.udise) ? ' checked' : ''}>
+        <span>${esc(s.name)}<small>${esc([s.head, blocks.length > 1 ? s.block : '', under(s)].filter(Boolean).join(' · '))}${!s.email ? '<span class="sg-warn">No head or email in the Staff list</span>' : !waOk(s) ? ' · <span class="sg-warn">No WhatsApp number</span>' : ''}</small></span></label></div>`).join('')}</div>` +
+        (shown.length > 300 ? `<p class="lt-meta">The first 300 of ${shown.length} are shown. Search to see the others.</p>` : !shown.length ? '<p class="lt-meta">No school matches.</p>' : '');
+      count();
+    };
+    q('.lt-picksearch').addEventListener('input', draw);
+    if (q('select')) q('select').addEventListener('change', draw);
+    q('.lt-picklist').addEventListener('change', ev => { if (ev.target.checked) on.add(ev.target.value); else on.delete(ev.target.value); say('', true); count(); });
+    d.addEventListener('close', () => d.remove());
+    d.addEventListener('click', ev => {
+      const b = ev.target.closest('button');
+      if (!b) return;
+      if (b.dataset.kind) {
+        kind = kind === b.dataset.kind ? '' : b.dataset.kind;
+        d.querySelectorAll('[data-kind]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.kind === kind)));
+        draw();
+      } else if (b.classList.contains('lt-pickx')) d.close();
+      else if (b.dataset.do === 'shown' || b.dataset.do === 'none') { shown.forEach(s => b.dataset.do === 'shown' ? on.add(s.udise) : on.delete(s.udise)); say('', true); draw(); }
+      else {
+        if (b.dataset.do === 'apply') {
+          if (!on.size) { say('Tick at least one school.', false); return; }
+          if (o.max !== undefined && o.schools.length - on.size > o.max) {
+            say('Only ' + o.max + ' schools can be taken out here, because their names are printed in the letter. For fewer schools, close this and press “Make my own group”.', false); return;
+          }
+          if (o.name !== undefined && q('.sg-name').value.trim().length < 2) { say('Write a name for the group.', false); q('.sg-name').focus(); return; }
+        }
+        const go = () => {
+          const said = b.dataset.do === 'remove' ? o.remove() : o.done([...on], o.name === undefined ? '' : q('.sg-name').value.trim());
+          if (!said) { d.close(); return; }
+          b.disabled = true; say('Saving…', true);
+          said.then(() => d.close(), err => { b.disabled = false; say(text(err), false); });
+        };
+        if (b.dataset.do === 'remove') DocWindows.ask({ title: 'Delete this group?', name: o.name, text: 'The schools themselves stay.', yes: 'Delete', red: true }, go); else go();
+      }
+    });
+    draw();
+    d.showModal();
+  }
+  // Which schools of group k get the letter. out: those taken out. done(out)
+  function check(host, k, out, done) {
+    const all = members(k);
+    schoolList(host, { title: k.short, schools: all, ticked: all.map(s => s.udise).filter(u => !out.includes(u)), apply: 'Done', max: MAX_EXCEPT,
+      done: ticked => { done(all.map(s => s.udise).filter(u => !ticked.includes(u))); } });
+  }
+  // A group of the office's own, new (g null) or changed. done(the group, or null when it is deleted)
+  function edit(host, g, done) {
+    const kept = (res, id) => { mine.own = full.own = res.own; done(res.own.find(x => x.id === id) || null); };
+    schoolList(host, { title: g ? 'Change the group' : 'Make my own group', schools: full.schools, ticked: g ? g.schools : [], apply: 'Save group', name: g ? g.name : '',
+      remove: g ? () => call('deleteSchoolGroup', g.id).then(res => kept(res, '')) : null,
+      done: (ticked, name) => call('saveSchoolGroup', { id: g ? g.id : '', name: name, schools: ticked }).then(res => kept(res, res.id)) });
+  }
+
+  /* ---- Forward ---- */
+  const may = id => { id = String(id).split('@')[0]; return !!mine && (mine.docs ? mine.docs.includes(id) : !mine.not.includes(id)); };
+  // d: { id, title, reference, dated, url, to }. x: { open(html), picker(host, o): recipientPicker, email, changed() }
+  function forward(d, x) {
+    x.open(`<h2>Forward this letter</h2><p class="lt-meta">${esc(d.title)}${d.reference ? ' · No. ' + esc(d.reference) : ''}</p>
+      <button type="button" class="btn secondary lt-pickbtn" id="fwPick">📋 Send to <span class="lt-meta">(tap to choose)</span></button>
+      <div id="fwSum" class="lt-picksum">Nobody chosen yet.</div><div id="fwPeople"></div><div id="fwSteps" hidden></div>
+      <p id="ltDlgMsg" class="lt-msg" role="status"></p>
+      <div class="lt-acts"><button type="button" class="btn secondary" data-lt="cancel">Close</button></div>`);
+    const $ = id => document.getElementById(id);
+    const say = (t, ok) => { const m = $('ltDlgMsg'); if (m) { m.textContent = t; m.className = 'lt-msg' + (t ? ok ? ' ok' : ' bad' : ''); } };
+    const file = /\/file\/d\/([\w-]+)/.exec(d.url || '');
+    const link = file ? 'https:\/\/atulchamba.github.io/DIET-Chamba-WebSite/staff.html?open=' + file[1] : '';
+    const about = d.title + (d.reference ? '\nNo. ' + d.reference : '') + (d.dated ? '\nDated ' + d.dated : '');
+    const pick = x.picker($('ltDialogBody'), { title: 'Forward to', apply: 'Add selected recipients', need: true, forward: true, onApply: draw });
+    $('fwPick').addEventListener('click', pick.open);
+
+    function people() {
+      const by = {};
+      pick.chosen().forEach(k => {
+        if (k.group === 'schools') { const out = pick.out(k.name); members(k).filter(s => !out.includes(s.udise)).forEach(s => { by['SCHOOL:' + s.udise] = s; }); return; }
+        const o = full.offices.find(y => y.key === k.key);
+        if (o) by[o.key] = o;
+      });
+      return Object.values(by);
+    }
+    function draw() {
+      if (!$('fwSum')) return;
+      const all = people(), some = pick.chosen().length > 0;
+      const emails = [...new Set(all.map(s => s.email).filter(Boolean))], no = all.filter(s => !s.email), noWa = all.filter(s => s.email && !waOk(s));
+      $('fwSum').textContent = pick.summary() || 'Nobody chosen yet.';
+      const list = (rows, what) => rows.length ? `<details><summary class="sg-warn">${rows.length} without ${what}</summary><p class="lt-meta">${rows.map(s => esc(s.name)).join(', ')}</p></details>` : '';
+      $('fwPeople').innerHTML = some ? `<p><strong>${all.length}</strong> ${all.length === 1 ? 'recipient' : 'recipients'}, <strong>${emails.length}</strong> with an email ID</p>${list(no, 'a head or email in the Staff list')}${list(noWa, 'a WhatsApp number')}` : '';
+      $('fwSteps').hidden = !some;
+      if (!some) return;
+      const phone = window.matchMedia('(pointer:coarse)').matches;
+      const words = 'Sir/Madam,\n\nPlease find attached this letter:\n\n' + about + (link ? '\n\nIf you sign in to the DIET Chamba website, you can also open it there:\n' + link : '') + '\n\n' + mine.sign.join('\n');
+      const mail = part => {
+        const f = [['bcc', part.join(',')], [phone ? 'subject' : 'su', d.title.slice(0, 200)], ['body', words]].map(y => y[0] + '=' + encodeURIComponent(y[1])).join('&');
+        return phone ? 'mailto:?' + f : 'https:\/\/mail.google.com/mail/?authuser=' + encodeURIComponent(x.email) + '&view=cm&fs=1&' + f;
+      };
+      const parts = [];
+      for (let n = 0; n < emails.length; n += BATCH) parts.push(emails.slice(n, n + BATCH));
+      $('fwSteps').innerHTML = `<section class="fw-step"><h3>1. On the website</h3><p class="lt-meta">Each of them finds the letter in “Documents and letters” when they sign in.</p>
+          <div class="lt-acts"><button type="button" class="btn" id="fwPut">Put it on the website for them</button></div></section>
+        <section class="fw-step"><h3>2. By email, from your own Gmail</h3>
+          ${parts.length ? `<p class="lt-meta">Gmail opens with the addresses in Bcc, so nobody sees the others. Download the letter, attach it there, and press Send.${parts.length > 1 ? ' Do this once for each button.' : ''}</p>
+          <div class="lt-acts">${d.url ? `<a class="btn secondary" href="${esc(d.url)}" target="_blank" rel="noopener" data-title="${esc(d.title)}">Open the letter to download</a>` : ''}
+            ${parts.map((p, n) => `<a class="btn" data-mail href="${esc(mail(p))}" target="_blank" rel="noopener">Open Gmail${parts.length > 1 ? ' (' + (n * BATCH + 1) + ' to ' + (n * BATCH + p.length) + ')' : ''}</a>`).join('')}
+            <button type="button" class="btn secondary" id="fwCopy">Copy the email IDs</button></div>` : '<p class="lt-meta">None of them has an email ID in the Staff list yet.</p>'}</section>
+        <section class="fw-step"><h3>3. On WhatsApp</h3><p class="lt-meta">WhatsApp opens with the message typed in. Choose the group of your schools there, and attach the letter if you want.</p>
+          <div class="lt-acts"><a class="btn wa" href="https:\/\/wa.me/?text=${encodeURIComponent(about + (link ? '\n' + link : ''))}" target="_blank" rel="noopener">Share on WhatsApp</a></div></section>`;
+      $('fwPut').addEventListener('click', () => {
+        $('fwPut').disabled = true; say('Saving…', true);
+        const here = $('fwPut');
+        call('forwardLetter', { documentId: d.id, to: pick.lines(k => k.name) }).then(res => {
+          if (!here.isConnected) return;
+          here.textContent = '✓ On the website'; say(res.message, true); x.changed();
+        }, err => { here.disabled = false; say(text(err), false); });
+      });
+      $('fwSteps').querySelectorAll('[data-mail]').forEach(a => a.addEventListener('click', () => a.classList.add('sent')));
+      if ($('fwCopy')) $('fwCopy').addEventListener('click', () => {
+        const all = emails.join(', '), done = () => say('Copied. Paste them in Bcc.', true);
+        const old = () => {   // where the page may not use the clipboard
+          const t = document.createElement('textarea');
+          t.value = all; $('ltDialogBody').appendChild(t); t.select();
+          const ok = document.execCommand('copy');
+          t.remove();
+          if (ok) done(); else say('The email IDs could not be copied.', false);
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(all).then(done, old); else old();
+      });
+    }
+    // A letter that is written to one of the groups: they are chosen already.
+    say('Getting the schools…', true);
+    load().then(() => { if ($('fwSum') && pick.fromText(d.to || '')) draw(); say('', true); }, err => say(text(err), false));
+  }
+
+  return { set: set, items: items, members: members, exceptOf: exceptOf, countText: countText, load: load, ready: () => !!full, check: check, edit: edit, may: may, forward: forward,
+    wardensOf: wardensOf, on: () => !!mine, top: () => mine && mine.top || null, noCluster: noCluster, allLine: () => mine.top ? underOf(BELOW[mine.top.kind][0], mine.top, mine.block) : lineOf(beeo() ? LOWER : 'Schools', mine.block), beeo: () => !!mine && beeo(), block: () => mine ? mine.block : '', lineOf: lineOf };
+})();
+</script>

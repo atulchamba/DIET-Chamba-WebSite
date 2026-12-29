@@ -1,0 +1,138 @@
+<!-- Excel sheets in the browser: reads a filled-in one, makes a blank one to download. Shared by Members.html
+     (DEO directory, Staff of my school) and Admin.html (Upload from Excel). -->
+<script>
+  window.SheetFile = (function() {
+    const xml = v => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '')
+      .replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const letter = i => String.fromCharCode(65 + i);   // at most 26 columns
+
+    function save(name, blob) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    }
+
+    /** A .zip file, not compressed: an Excel file is one. files: [[name, text]]. */
+    function zip(files) {
+      const table = Array.from({ length: 256 }, (x, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
+      const crc = bytes => { let c = 0xFFFFFFFF; for (const b of bytes) c = table[(c ^ b) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+      const numbers = list => new Uint8Array(list.flatMap(([size, v]) => Array.from({ length: size }, (x, i) => (v >>> (8 * i)) & 255)));
+      const parts = [], index = [];
+      let at = 0;
+      const add = (list, bytes) => { list.push(bytes); return bytes.length; };
+      let indexSize = 0;
+      files.forEach(([name, text]) => {
+        const n = new TextEncoder().encode(name), body = new TextEncoder().encode(text);
+        // version, UTF-8 names, stored, time, date (1 Jan 2026), check, size, size, name, extra
+        const about = [[2, 20], [2, 0x800], [2, 0], [2, 0], [2, 23585], [4, crc(body)], [4, body.length], [4, body.length], [2, n.length], [2, 0]];
+        const start = at;
+        at += add(parts, numbers([[4, 0x04034b50]].concat(about))) + add(parts, n) + add(parts, body);
+        indexSize += add(index, numbers([[4, 0x02014b50], [2, 20]].concat(about, [[2, 0], [2, 0], [2, 0], [4, 0], [4, start]]))) + add(index, n);
+      });
+      const end = numbers([[4, 0x06054b50], [2, 0], [2, 0], [2, files.length], [2, files.length], [4, indexSize], [4, at], [2, 0]]);
+      return new Blob(parts.concat(index, [end]), { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    }
+
+    // Styles by number: 0 plain, 1 text (keeps the 0 in front of a UDISE code), 2 heading, 3 wrapped, 4 bold, 5 heading of a column that may stay empty.
+    const STYLES = '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+      '<fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>' +
+      '<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>' +
+      '<fill><patternFill patternType="solid"><fgColor rgb="FF233C7A"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FF64748B"/></patternFill></fill></fills>' +
+      '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
+      '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="6">' +
+      '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
+      '<xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>' +
+      '<xf numFmtId="49" fontId="1" fillId="2" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>' +
+      '<xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>' +
+      '<xf numFmtId="49" fontId="2" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>' +
+      '<xf numFmtId="49" fontId="1" fillId="3" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>' +
+      '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+
+    /** rows: [[ [text, style], ... ]]; widths in characters; checks: dropdowns; frozen: the heading row stays in view. */
+    function sheet(rows, widths, frozen, checks) {
+      return '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"' + (frozen ? ' tabSelected="1"' : '') + '>' +
+        (frozen ? '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A2" sqref="A2"/>' : '') + '</sheetView></sheetViews>' +
+        '<cols>' + widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" style="1" customWidth="1"/>`).join('') + '</cols><sheetData>' +
+        rows.map((r, y) => `<row r="${y + 1}"${frozen && !y ? ' ht="32" customHeight="1"' : ''}>` + r.map(([v, s], x) =>
+          v === '' ? '' : `<c r="${letter(x)}${y + 1}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${xml(v)}</t></is></c>`).join('') + '</row>').join('') +
+        '</sheetData>' + (checks && checks.length ? `<dataValidations count="${checks.length}">${checks.join('')}</dataValidations>` : '') + '</worksheet>';
+    }
+
+    return {
+      library() {
+        if (window.XLSX) return Promise.resolve();
+        return new Promise((resolve, reject) => {
+          const tag = document.createElement('script');
+          tag.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+          tag.onload = () => resolve();
+          tag.onerror = () => reject(new Error('Could not load the Excel reader. Check the internet connection and try again.'));
+          document.head.appendChild(tag);
+        });
+      },
+      /** The rows as { sheetRow, <key>: text }. keys: { key: pattern of its heading }; optional: keys that may be missing. */
+      read(file, keys, headings, optional) {
+        return SheetFile.library().then(() => file.arrayBuffer()).then(buffer => {
+          const book = XLSX.read(buffer, { type: 'array' });
+          const grid = XLSX.utils.sheet_to_json(book.Sheets[book.SheetNames[0]], { header: 1, raw: false, defval: '', blankrows: true });
+          if (!grid.length) throw new Error('The sheet is empty.');
+          const head = grid[0].map(h => String(h || '').trim().toLowerCase());
+          const col = {};
+          Object.keys(keys).forEach(k => { col[k] = head.findIndex(h => keys[k].test(h)); });
+          if (Object.keys(keys).some(k => col[k] === -1 && !optional.includes(k))) {
+            throw new Error('The first row must have the headings ' + headings.join(', ') + '.');
+          }
+          return grid.slice(1).map((r, i) => {
+            const row = { sheetRow: i + 2 };
+            Object.keys(keys).forEach(k => { row[k] = col[k] === -1 ? '' : String(r[col[k]] == null ? '' : r[col[k]]).trim(); });
+            return row;
+          });
+        });
+      },
+      blank(name, headings, example) {
+        const cell = v => /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+        save(name, new Blob(['\ufeff' + [headings, example].map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+      },
+      /**
+       * A blank Excel file with dropdowns. The first sheet is empty under its headings, so that no example is
+       * uploaded by mistake; "How to fill" explains each column with an example, "Lists" has the choices.
+       * columns: [{ title, width, help, example, optional, list, free }]; free: something else may be typed too.
+       */
+      template(name, tab, intro, columns) {
+        const lists = columns.filter(c => c.list && c.list.length);
+        const checks = lists.map((c, i) => {
+          const at = letter(columns.indexOf(c));
+          return `<dataValidation type="list" allowBlank="1" ${c.free ? '' : 'showErrorMessage="1" errorTitle="Please check" error="Choose from the list." '}sqref="${at}2:${at}3000">` +
+            `<formula1>Lists!$${letter(i)}$2:$${letter(i)}$${c.list.length + 1}</formula1></dataValidation>`;
+        });
+        const longest = Math.max(0, ...lists.map(c => c.list.length));
+        const listRows = [lists.map(c => [c.title, 2])];
+        for (let y = 0; y < longest; y++) listRows.push(lists.map(c => [c.list[y] || '', 1]));
+        const sheets = [
+          [tab, sheet([columns.map(c => [c.title, c.optional ? 5 : 2])], columns.map(c => c.width), true, checks)],
+          ['How to fill', sheet(intro.map(t => [['', 3], [t, 3]]).concat([[['Column', 2], ['What to write', 2], ['Example', 2]]],
+            columns.map(c => [[c.title, 4], [(c.optional ? 'May stay empty. ' : '') + c.help, 3], [c.example || '', 3]])), [24, 80, 34])]
+        ];
+        if (lists.length) sheets.push(['Lists', sheet(listRows, lists.map(c => Math.min(60, Math.max(16, ...c.list.map(v => v.length + 2)))))]);
+        const type = 'application/vnd.openxmlformats-officedocument.spreadsheetml.';
+        const rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+        const head = '<' + '?xml version="1.0" encoding="UTF-8" standalone="yes"?' + '>\n';   // in parts: Apps Script reads these marks itself
+        save(name, zip([
+          ['[Content_Types].xml', '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' +
+            `<Override PartName="/xl/workbook.xml" ContentType="${type}sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="${type}styles+xml"/>` +
+            sheets.map((s, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="${type}worksheet+xml"/>`).join('') + '</Types>'],
+          ['_rels/.rels', `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${rel}/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+          ['xl/workbook.xml', `<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="${rel}"><bookViews><workbookView activeTab="0"/></bookViews><sheets>` +
+            sheets.map((s, i) => `<sheet name="${xml(s[0])}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('') + '</sheets></workbook>'],
+          ['xl/_rels/workbook.xml.rels', '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+            sheets.map((s, i) => `<Relationship Id="rId${i + 1}" Type="${rel}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('') +
+            `<Relationship Id="rId${sheets.length + 1}" Type="${rel}/styles" Target="styles.xml"/></Relationships>`],
+          ['xl/styles.xml', STYLES]
+        ].concat(sheets.map((s, i) => [`xl/worksheets/sheet${i + 1}.xml`, s[1]])).map(([n, t]) => [n, head + t])));
+      }
+    };
+  })();
+</script>

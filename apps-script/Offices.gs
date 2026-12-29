@@ -7,7 +7,7 @@
  *
  * Office keys:
  *   DIET            the DIET office: group DIET, all its employees (the Principal and the DPO are both here)
- *   SCHOOL:<udise>  a school: group GSSS, GHS, GMS or GPS with a UDISE code
+ *   SCHOOL:<udise>  a school: group GSSS, GHS, GMS, CGPS, GPS or KGBV with a UDISE code
  *   BPO:<block>     a BPO's office: group BPOs with a block
  *   BEEO:<block>    a BEEO's office: group BEEOs with a block
  *
@@ -123,7 +123,9 @@ function officeForUpload_(email) {
 const HEAD_WORDS = {
   DIET: 'principal',
   DPO: 'd\\.?\\s?p\\.?\\s?o|district\\s+project\\s+officer|deputy\\s+director',
-  SCHOOL: '(?:(?:centre|center|central)\\s+)?head\\s*-?\\s*(?:master|mistress|teacher)|principal|hm|cht|ht',
+  SCHOOL: '(?:(?:centre|center|central)\\s+)?head\\s*-?\\s*(?:master|mistress|teacher)|principal|hm|cht|ht|' +
+    'in-?\\s?charge(?=\\s*(?:$|[(,]?\\s*(?:gsss|ghs|gms|cgps|gps|(?:middle\\s+)?school)\\b))',   // the head of a GMS (user, 29 Dec 2026), not "Incharge MDM"
+  KGBV: '(?:hostel\\s+)?warden',
   BPOs: 'b\\.?\\s?p\\.?\\s?o|block\\s+(?:project|programme?)\\s+officer',
   BEEOs: 'b\\.?\\s?e\\.?\\s?(?:e\\.?\\s?)?o|block\\s+(?:(?:elementary|primary)\\s+)?education\\s+officer'
 };
@@ -483,7 +485,7 @@ function peopleWithHeads_() {
     p.canHead = !p.role && (p.group === DIET_GROUP || p.group === 'BPOs' || p.group === 'BEEOs' || DIRECTORY_SCHOOL_GROUPS.indexOf(p.group) !== -1);
     const second = secondCharge_(p);
     p.chargeOf = second ? second.slice(4) : '';   // also the Block Project Officer of this block (Charges.gs)
-    p.canCharge = !p.role && !!schoolHead_(p.email);
+    p.canCharge = !p.role && !!(assignerFor_(p.email) || {}).udise;   // the head of a school
     p.checkOffice = looksLikeOtherOffice_(p);
     return p;
   });

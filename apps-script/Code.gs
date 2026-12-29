@@ -9,7 +9,7 @@ const APP = {
   INTERVENTIONS: 'Interventions',
   LIKES: 'Likes',
   // User groups. "DIET" (all DIET employees) was called "Staff" until Dec 2026 (groupName_).
-  GROUPS: ['DIET', 'DEOs', 'BPOs', 'BEEOs', 'GSSS', 'GHS', 'GMS', 'GPS'],
+  GROUPS: ['DIET', 'DEOs', 'BPOs', 'BEEOs', 'GSSS', 'GHS', 'GMS', 'CGPS', 'GPS', 'KGBV'],
   // All users = everyone who can sign in (called "Public" until 25 Dec 2026, AllUsers.gs). Private = the
   // ticked groups. No document is open to the public.
   // "Restricted" was merged into Private on 20 Dec 2026; old rows saying Restricted read as Private.
@@ -1654,6 +1654,27 @@ function groupIndexKey_(group) {
   return 'GROUP_INDEX_' + String(group).toUpperCase();
 }
 
+/** Makes the group's Staff area list in the folder, when there is none yet. */
+function makeGroupIndex_(group, folder) {
+  const props = PropertiesService.getScriptProperties();
+  if (props.getProperty(groupIndexKey_(group))) return;
+  const idx = SpreadsheetApp.create('DIET Chamba WebSite – ' + group + ' Area Index');
+  const ish = idx.getSheets()[0];
+  ish.setName('Index');
+  ish.appendRow(['ID', 'Title', 'Category', 'Reference Number', 'Issue Date', 'Description', 'File Name', 'Drive File ID', 'Updated At']);
+  ish.setFrozenRows(1);
+  DriveApp.getFileById(idx.getId()).moveTo(folder);   // managers can edit it through the main folder
+  props.setProperty(groupIndexKey_(group), idx.getId());
+}
+
+/** A group that came after setupGroups() was run (CGPS, 29 Dec 2026) gets its list by itself, from the timer. */
+function addNewGroups_() {
+  const props = PropertiesService.getScriptProperties();
+  const folderId = props.getProperty('GROUP_FOLDER_ID');
+  if (!folderId) return;
+  APP.GROUPS.filter(g => g !== DIET_GROUP && !props.getProperty(groupIndexKey_(g))).forEach(g => makeGroupIndex_(g, DriveApp.getFolderById(folderId)));
+}
+
 /** The Drive file of a group's Staff area list (not used for the DIET group). */
 function groupIndexFile_(group) {
   const id = PropertiesService.getScriptProperties().getProperty(groupIndexKey_(group));
@@ -1725,8 +1746,9 @@ function shortList_(emails) {
 /**
  * When one person joins or leaves a group: shares the Private documents ticked for addGroup
  * with them, and stops sharing the ones ticked only for removeGroup. Returns '' or a warning.
+ * quiet: without Google's "shared with you" emails.
  */
-function syncMemberDocShares_(email, removeGroup, addGroup) {
+function syncMemberDocShares_(email, removeGroup, addGroup, quiet) {
   const nowMs = Date.now();
   const failed = [];
   getAllDocuments_().forEach(function(d) {
@@ -1738,6 +1760,7 @@ function syncMemberDocShares_(email, removeGroup, addGroup) {
       (d.audience.indexOf(removeGroup) !== -1 || d.audience.indexOf(headsOnly_(removeGroup)) !== -1);
     if (!should && !had) return;
     try {
+      if (should && quiet) { shareFolderQuietly_(d.fileId, email); return; }   // without Google's email
       const file = DriveApp.getFileById(d.fileId);
       if (should) file.addViewer(email);
       else file.removeViewer(email);
@@ -1775,15 +1798,7 @@ function setupGroups() {
     const members = getMembersList_();
     APP.GROUPS.filter(g => g !== DIET_GROUP).forEach(function(group) {
       const key = groupIndexKey_(group);
-      if (!props.getProperty(key)) {
-        const idx = SpreadsheetApp.create('DIET Chamba WebSite – ' + group + ' Area Index');
-        const ish = idx.getSheets()[0];
-        ish.setName('Index');
-        ish.appendRow(['ID', 'Title', 'Category', 'Reference Number', 'Issue Date', 'Description', 'File Name', 'Drive File ID', 'Updated At']);
-        ish.setFrozenRows(1);
-        DriveApp.getFileById(idx.getId()).moveTo(folder);   // managers can edit it through the main folder
-        props.setProperty(key, idx.getId());
-      }
+      makeGroupIndex_(group, folder);
       const emails = members.filter(m => m.group === group).map(m => normaliseEmail_(m.email)).filter(Boolean);
       if (emails.length) {
         const file = DriveApp.getFileById(props.getProperty(key));
@@ -2050,8 +2065,8 @@ function removeMemberAs_(actor, email) {
  * changes the access the same way. People an Administrator added by hand are never changed.
  */
 
-const DIRECTORY_GROUPS = ['BEEOs', 'BPOs', 'GSSS', 'GHS', 'GMS', 'GPS'];
-const DIRECTORY_SCHOOL_GROUPS = ['GSSS', 'GHS', 'GMS', 'GPS'];   // these need a UDISE code
+const DIRECTORY_GROUPS = ['BEEOs', 'BPOs', 'GSSS', 'GHS', 'GMS', 'CGPS', 'GPS', 'KGBV'];
+const DIRECTORY_SCHOOL_GROUPS = ['GSSS', 'GHS', 'GMS', 'CGPS', 'GPS', 'KGBV'];   // these need a UDISE code
 // Column positions are fixed: new columns are only ever added at the end.
 const DIRECTORY_HEADERS = ['ID', 'Group', 'Name', 'School / Office', 'Block', 'Mobile', 'Email',
   'Entered By', 'Updated At', 'Status', 'UDISE Code'];
@@ -3005,12 +3020,15 @@ function visibilityTick_() {
   // Members into the Staff sheet, once (People.gs).
   step('Staff sheet merge', function() { if (!staffMerged_()) peopleSheet_(); });
   step('Staff group renamed DIET', renameStaffGroup_);
+  step('New user groups', addNewGroups_);
   // Interventions point to their coordinator by mobile (People.gs).
   step('Interventions by mobile', linkInterventionsByMobile_);
   // DEO directory entries become group access (and stop it when removed).
   step('DEO directory', syncDirectory_);
   // Coordinators in the Interventions sheet are Staff (InterventionStaff.gs; off until turned on).
   step('Coordinators to DIET', function() { syncInterventionStaff_(25); });
+  // People from an Excel sheet get their Google Drive access (ExcelUpload.gs).
+  try { shareNewPeople_(45 * 1000); } catch (e) { failures.push('Sharing with people from Excel: ' + e.message); }
   // A person who joined or left an office with a head: its files' Drive sharing follows (Offices.gs).
   try { officeSharingTick_(90 * 1000); } catch (e) { failures.push('Office sharing: ' + e.message); }
   // Who counts as a head changed: documents shared with "heads only" follow.
@@ -3050,6 +3068,8 @@ function visibilityTick_() {
   if (changed) noteChange_();
   // Give the website its own copy of files that staff uploaded (they own the originals).
   try { adoptUploadedFiles_(90 * 1000); } catch (e) { failures.push('Taking ownership of uploads: ' + e.message); }
+  // Documents open when clicked in the database spreadsheet (SheetLinks.gs). Only a help: no email when it fails.
+  try { sheetLinksTick_(); } catch (e) { console.warn('Links in the spreadsheet: ' + e.message); }
 
   if (failures.length) {
     // Tell the owner at most once every 6 hours.
