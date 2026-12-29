@@ -83,10 +83,11 @@ let OFFICE_PEOPLE_MEMO_ = null;
 /** { byEmail: { email: { email, name, designation, role, source, office, head } }, byOffice: { key: [person] } }. */
 function officePeople_() {
   if (OFFICE_PEOPLE_MEMO_) return OFFICE_PEOPLE_MEMO_;
-  const out = { byEmail: {}, byOffice: {} };
+  const out = { byEmail: {}, byOffice: {}, schools: {} };   // schools: { office key: the school's name }, also without anybody who signs in
   const map = memberMap_();
   getPeople_().forEach(function(p) {
     const office = officeKeyOf_(p);
+    if (office && p.school && !out.schools[office]) out.schools[office] = p.school;
     if (!office || !isValidEmail_(p.email)) return;
     const pinned = String((map[p.email] || {}).headOf || '');
     const person = { email: p.email, name: p.name || p.email, designation: p.designation, school: p.school, group: p.group,
@@ -123,7 +124,7 @@ function officeName_(office) {
   if (m[1] !== 'SCHOOL') return m[1] + ' office, ' + m[2];
   if (isHostel_(office)) return hostelNames_()[office] || 'KGBV Hostel';
   const named = officeStaff_(office).find(function(p) { return p.school; });
-  return named ? named.school : 'School ' + m[2];
+  return named ? named.school : officePeople_().schools[office] || 'School ' + m[2];
 }
 
 /**
@@ -505,10 +506,11 @@ function peopleWithHeads_() {
   return getPeople_().map(function(p) {
     const h = officeHead_(p.email);
     p.headOf = h ? officeName_(h.office) : '';
-    p.canHead = !p.role && (p.group === DIET_GROUP || p.group === 'BPOs' || p.group === 'BEEOs' || DIRECTORY_SCHOOL_GROUPS.indexOf(p.group) !== -1);
+    p.noEmail = noEmail_(p.email);
+    p.canHead = !p.role && !p.noEmail && (p.group === DIET_GROUP || p.group === 'BPOs' || p.group === 'BEEOs' || DIRECTORY_SCHOOL_GROUPS.indexOf(p.group) !== -1);
     const second = secondCharge_(p);
     p.chargeOf = second ? second.slice(4) : '';   // also the Block Project Officer of this block (Charges.gs)
-    p.canCharge = !p.role && p.group !== WARDENS && !!(assignerFor_(p.email) || {}).udise;   // the head of a school
+    p.canCharge = !p.role && !p.noEmail && p.group !== WARDENS && !!(assignerFor_(p.email) || {}).udise;   // the head of a school
     p.checkOffice = looksLikeOtherOffice_(p);
     return p;
   });
@@ -522,6 +524,7 @@ function setOfficeHead(email, on) {
   if (!p) throw new Error('Person not found. Refresh the page and try again.');
   let office = '';
   if (on) {
+    if (noEmail_(email)) throw new Error('Add the email of this head first.');
     if (p.role) {
       throw new Error((p.name || email) + ' has the role ' + p.role + '. ' + (p.role === 'Uploader'
         ? 'Remove that role first, then make them Office Head.' : 'That role already lets them do all this for every office.'));

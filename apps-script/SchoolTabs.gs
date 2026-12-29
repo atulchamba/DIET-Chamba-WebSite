@@ -15,14 +15,14 @@ const SCHOOL_TABS = {
   // As in ExcelUploadUi.html: key, heading, width, may stay empty, choices.
   COLUMNS: [
     ['type', 'School Type', 100, false, 'types'], ['school', 'School Name', 230], ['block', 'Block', 110, false, 'blocks'], ['udise', 'UDISE Code', 115],
-    ['parent', 'Reports To (UDISE)', 130, true], ['name', 'Name of Head', 190], ['designation', 'Designation', 170, true],
-    ['mobile', 'WhatsApp Number', 125], ['email', 'Email', 210], ['pmshri', 'PM SHRI', 80, true, 'yes'], ['cbse', 'CBSE', 80, true, 'yes'],
+    ['parent', 'Reports To (UDISE)', 130, true], ['name', 'Name of Head', 190, true], ['designation', 'Designation', 170, true],
+    ['mobile', 'WhatsApp Number', 125, true], ['email', 'Email', 210, true], ['pmshri', 'PM SHRI', 80, true, 'yes'], ['cbse', 'CBSE', 80, true, 'yes'],
     ['kgbv', 'KGBV Hostel Attached', 105, true, 'yes'], ['kgbvName', 'KGBV Name', 160, true], ['warden', 'Name of Warden', 170, true],
     ['wardenMobile', 'Warden WhatsApp Number', 125, true], ['wardenEmail', 'Warden Email', 210, true], ['bpo', 'Also BPO of the Block', 105, true, 'yes']
   ],
   ALL_HEADERS: ['Block', 'Cluster', 'School Type', 'School Name', 'UDISE Code', 'Reports To', 'Head', 'Designation', 'WhatsApp Number', 'Email',
-    'PM SHRI', 'CBSE', 'KGBV Hostel', 'Warden', 'Warden WhatsApp Number', 'Warden Email'],
-  ALL_WIDTHS: [110, 190, 90, 230, 115, 190, 190, 170, 125, 210, 80, 80, 160, 170, 125, 210]
+    'PM SHRI', 'CBSE', 'KGBV Hostel', 'Warden', 'Warden WhatsApp Number', 'Warden Email', 'School Email'],
+  ALL_WIDTHS: [110, 190, 90, 230, 115, 190, 190, 170, 125, 210, 80, 80, 160, 170, 125, 210, 210]
 };
 
 /* ---------------- "Schools to add" ---------------- */
@@ -118,8 +118,7 @@ function clearSavedSchools_(tab, wrongRows) {
 /** Every school in Staff as a row of the tab, by block, cluster and type. */
 function allSchoolRows_() {
   return withSnapshot_(function() {
-    const all = groupSchools_(''), at = {}, wardens = {}, people = {}, hostels = hostelNames_();
-    getPeople_().forEach(function(p) { people[p.email] = p; });
+    const all = groupSchools_(''), at = {}, wardens = {}, hostels = hostelNames_();
     all.forEach(function(s) { (s.kind === 'KGBV' ? wardens : at)[s.kind === 'KGBV' ? s.up : s.udise] = s; });
     const up = schoolsAbove_(), name = function(u) { return at[u] ? at[u].name : u; };
     const clusterOf = function(s) {
@@ -130,8 +129,8 @@ function allSchoolRows_() {
     return all.filter(function(s) { return s.kind !== 'KGBV'; }).map(function(s) {
       const w = wardens[s.udise] || {};
       const hostel = yes(s, 'KGBVSCHOOL') && (hostels[hostelKey_(s.udise)] || 'Yes');
-      return [s.block, clusterOf(s), s.kind, s.name, s.udise, s.up ? name(s.up) : '', s.head, (people[s.email] || {}).designation || '', s.mobile, s.email,
-        yes(s, 'PMSHRI'), yes(s, 'CBSE'), hostel, w.head || '', w.mobile || '', w.email || ''].map(function(v) { return String(v == null ? '' : v); });
+      return [s.block, clusterOf(s), s.kind, s.name, s.udise, s.up ? name(s.up) : '', s.head, s.post, s.mobile, s.signIn ? s.email : '',
+        yes(s, 'PMSHRI'), yes(s, 'CBSE'), hostel, w.head || '', w.mobile || '', w.email || '', s.contact].map(function(v) { return String(v == null ? '' : v); });
     }).sort(function(a, b) {
       const kind = function(r) { return DIRECTORY_SCHOOL_GROUPS.indexOf(r[2]); };
       return a[0].localeCompare(b[0]) || (!a[1] - !b[1]) || a[1].localeCompare(b[1]) || kind(a) - kind(b) || a[3].localeCompare(b[3]);

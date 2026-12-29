@@ -11,14 +11,18 @@
  *   P Reports To (UDISE)   (a school's head: the school directly above, see below)
  *   Q School Marks   (a school's head: which of SCHOOL_MARKS the school has, user 29 Dec 2026)
  *   R KGBV Name   (a school's head: the name of the KGBV hostel attached to the school)
+ *   S School Email   (the school's own address, from the UDISE sheet: to write to, never to sign in with)
  *  - Role: Uploader, Publisher or Administrator (a "manager"), or blank.
  *  - Group: DIET (called Staff before), DEOs, BPOs, BEEOs, GSSS, GHS, GMS, CGPS, GPS or KGBV Wardens, or blank.
  *  - Source: "Interventions" (a coordinator, kept in step with the Interventions sheet),
  *    "Directory" (entered by a DEO in the DEO directory), "School head" (added by the head of
  *    their school, SchoolStaff.gs), "Office head" (the same in a BPO or BEEO office) or blank (added by an administrator).
  *  - Reports To: the schools of a block are in clusters (user, 29 Dec 2026). GHS, GMS and CGPS come under
- *    their cluster school, a GSSS; a GPS under its CGPS (or straight under the GSSS). Only the school directly
- *    above is kept, by its UDISE code, so the cluster of a GPS is found through its CGPS.
+ *    their cluster school, a GSSS; a GPS too, not under a CGPS (user, 29 Dec 2026, later the same day).
+ *    The UDISE code of the cluster school is kept.
+ *  - A school whose head has no email here yet (user, 29 Dec 2026: the schools come from the UDISE sheet, the emails
+ *    later) has a row like any head, with "no-email-<UDISE code>" in column A (noEmail_). It has the head's name and
+ *    number, counts in the groups of schools, and signs nobody in. With an email it becomes the row of that person.
  *  - A KGBV (Kasturba Gandhi Balika Vidyalaya) is a hostel, not a school: its girls go to the school it is attached
  *    to (user, 29 Dec 2026). The school has the mark KGBV and the hostel's name. Its Warden is in the group
  *    KGBV Wardens with that school's name and UDISE code, but gets letters separately, so the hostel has an
@@ -29,14 +33,19 @@
  * "Members (old)". Until then everything reads the Members sheet as before.
  */
 
-const PEOPLE_HEADERS = ['Email', 'Role', 'Added At', 'Name', 'Group', 'Source', 'Block', 'Designation', 'Mobile', 'School', 'UDISE', 'Office Head Of', 'School Interventions', 'Second Charge', 'Drive Access', 'Reports To (UDISE)', 'School Marks', 'KGBV Name'];
+const PEOPLE_HEADERS = ['Email', 'Role', 'Added At', 'Name', 'Group', 'Source', 'Block', 'Designation', 'Mobile', 'School', 'UDISE', 'Office Head Of', 'School Interventions', 'Second Charge', 'Drive Access', 'Reports To (UDISE)', 'School Marks', 'KGBV Name', 'School Email'];
 const PC = { email: 1, role: 2, added: 3, name: 4, group: 5, source: 6, block: 7,
-  designation: 8, mobile: 9, school: 10, udise: 11, head: 12, interventions: 13, charge: 14, drive: 15, parent: 16, marks: 17, hostel: 18 };   // Staff sheet columns
+  designation: 8, mobile: 9, school: 10, udise: 11, head: 12, interventions: 13, charge: 14, drive: 15, parent: 16, marks: 17, hostel: 18, contact: 19 };   // Staff sheet columns
 // A PM SHRI or CBSE school is also a GSSS, GHS, GMS, CGPS or GPS, and keeps that group. KGBV: the hostel is attached to it.
 const SCHOOL_MARKS = ['PM SHRI', 'CBSE', 'KGBV'];
 const WARDENS = 'KGBV Wardens';
 const STAFF_MERGED_PROP = 'STAFF_MERGED';
 const OLD_MEMBERS_NAME = 'Members (old)';
+const NO_EMAIL = 'no-email-';
+
+/** What stands in column A for a school whose head has no email yet. */
+function noEmailKey_(udise) { return NO_EMAIL + udiseKey_(udise); }
+function noEmail_(email) { return String(email || '').indexOf(NO_EMAIL) === 0; }
 
 function staffMerged_() {
   return PropertiesService.getScriptProperties().getProperty(STAFF_MERGED_PROP) === '1';
@@ -147,7 +156,8 @@ function memberMap_() {
         drive: String(r[14] == null ? '' : r[14]).trim(),
         parent: udiseKey_(r[15]),
         marks: SCHOOL_MARKS.filter(function(k) { return splitInterventions_(r[16]).indexOf(k) !== -1; }),
-        hostel: String(r[17] == null ? '' : r[17]).trim()
+        hostel: String(r[17] == null ? '' : r[17]).trim(),
+        contact: normaliseEmail_(r[18])
       };
     });
     if (SNAP_) SNAP_[' members'] = out;
@@ -170,7 +180,7 @@ function setMemberCells_(sh, row, group, source, block) {
   const range = sh.getRange(row, PC.group, 1, 3);
   // Moved to another group by an administrator, or out of it: no longer an Office Head, no school's interventions, no second charge, nothing of a school.
   if (groupName_(range.getValues()[0][0]) !== String(group || '')) {
-    [PC.head, PC.interventions, PC.charge, PC.parent, PC.marks, PC.hostel].forEach(function(col) { if (sh.getMaxColumns() >= col) sh.getRange(row, col).setValue(''); });
+    [PC.head, PC.interventions, PC.charge, PC.parent, PC.marks, PC.hostel, PC.contact].forEach(function(col) { if (sh.getMaxColumns() >= col) sh.getRange(row, col).setValue(''); });
   }
   range.setNumberFormat('@');
   range.setValues([[group || '', source || '', block || '']]);
@@ -181,6 +191,42 @@ function dropMemberRow_(sh, row) {
   const role = String(sh.getRange(row, PC.role).getValue() || '').trim();
   if (APP.ROLES.indexOf(role) !== -1) setMemberCells_(sh, row, '', '', '');
   else sh.deleteRow(row);
+}
+
+/**
+ * The head of a school leaves the list: the school stays, with its cluster and marks, until the next head is added.
+ * Returns false when there is no such school, or somebody else heads it. The caller holds the lock.
+ */
+function keepSchoolRow_(sh, email, m) {
+  const people = getPeople_(), p = people.find(function(x) { return x.email === email; }), office = p && !p.role ? officeKeyOf_(p) : '';
+  if (!/^SCHOOL:/.test(office) || isHostel_(office) || noEmail_(email) || m.source === DIRECTORY_SOURCE || !isHeadDesignation_(p.group, p.designation)) return false;
+  if (people.some(function(x) { return x !== p && officeKeyOf_(x) === office && (noEmail_(x.email) || isHeadDesignation_(x.group, x.designation)); })) return false;
+  ensurePeopleHeaders_(sh);
+  sh.getRange(m.row, PC.email).setNumberFormat('@').setValue(noEmailKey_(p.udise));
+  [PC.name, PC.source, PC.designation, PC.mobile, PC.head, PC.interventions, PC.charge, PC.drive].forEach(function(col) { sh.getRange(m.row, col).setValue(''); });
+  return true;
+}
+
+/** A school had no email of its head, and the head was added on a row of their own: one row again. The caller holds the lock. */
+function joinNoEmailRows_(sh) {
+  const map = memberMap_();
+  if (!Object.keys(map).some(noEmail_)) return 0;
+  const heads = {}, gone = [];
+  getPeople_().forEach(function(p) {
+    if (noEmail_(p.email) || p.role || p.group === WARDENS || !(p.designation ? isHeadDesignation_(p.group, p.designation) : p.source === DIRECTORY_SOURCE)) return;
+    const office = officeKeyOf_(p);
+    if (/^SCHOOL:/.test(office)) heads[office] = heads[office] || p.email;
+  });
+  Object.keys(map).filter(noEmail_).forEach(function(e) {
+    const from = map[e], to = map[heads[officeKeyOf_(from)]];
+    if (!to) return;
+    ['parent', 'hostel', 'contact'].forEach(function(k) { if (from[k] && !to[k]) sh.getRange(to.row, PC[k]).setNumberFormat('@').setValue(from[k]); });
+    if (from.marks.length && !to.marks.length) sh.getRange(to.row, PC.marks).setNumberFormat('@').setValue(from.marks.join(SCHOOL_STAFF.SEP));
+    gone.push(from.row);
+  });
+  gone.sort(function(a, b) { return b - a; }).forEach(function(row) { sh.deleteRow(row); });
+  if (gone.length) officeForget_();
+  return gone.length;
 }
 
 /** Adds a person to a group: on their row when they have one, else on a new row. */
@@ -230,7 +276,7 @@ function getPeople_() {
       return { email: e, name: name, role: m.role, group: m.group,
         block: m.block || k.block || '', source: m.source,
         designation: m.designation || k.designation || '', mobile: m.mobile || k.mobile || '',
-        school: m.school || k.school || '', udise: m.udise || k.udise || '', interventions: m.interventions || [], charge: m.charge || '', parent: m.parent || '', marks: m.marks || [], hostel: m.hostel || '' };
+        school: m.school || k.school || '', udise: m.udise || k.udise || '', interventions: m.interventions || [], charge: m.charge || '', parent: m.parent || '', marks: m.marks || [], hostel: m.hostel || '', contact: m.contact || '' };
     })
     .sort(function(a, b) {
       const rank = function(p) { return p.role ? APP.ROLES.length - APP.ROLES.indexOf(p.role) : p.group ? 10 : 20; };
@@ -296,7 +342,7 @@ function writePersonDetails_(sh, row, d, block) {
   const range = sh.getRange(row, PC.designation, 1, 4);
   // Another school: what they looked after, the school above and the marks were for the old one.
   const oldUdise = udiseKey_(range.getValues()[0][3]);
-  if (oldUdise && oldUdise !== udiseKey_(d.udise)) [PC.interventions, PC.parent, PC.marks, PC.hostel].forEach(function(col) { sh.getRange(row, col).setValue(''); });
+  if (oldUdise && oldUdise !== udiseKey_(d.udise)) [PC.interventions, PC.parent, PC.marks, PC.hostel, PC.contact].forEach(function(col) { sh.getRange(row, col).setValue(''); });
   range.setNumberFormat('@');
   range.setValues([[d.designation, d.mobile, d.school, d.udise]]);
   PEOPLE_CONTACTS_MEMO_ = null;
@@ -340,6 +386,7 @@ function addPerson(email, access, name, block, details) {
     const sh = peopleSheet_();
     const m = memberMap_()[email];
     if (m) writePersonDetails_(sh, m.row, d, block);
+    joinNoEmailRows_(sh);
   } finally {
     releaseLock_(lock);
   }
@@ -396,6 +443,7 @@ function checkAccess(email) {
 function removePerson(email) {
   requireRole_(['Administrator']);
   email = normaliseEmail_(email);
+  if (noEmail_(email)) return { message: removeContactRow_(email) };   // a school whose head has no email yet
   const messages = [];
   if (getStaffRole_(email)) messages.push(removeAuthorisedStaff(email).message);
   const m = memberMap_()[email];
@@ -413,13 +461,13 @@ function removeContactRow_(email) {
   try {
     const sh = peopleSheet_();
     const m = memberMap_()[email];
-    if (!m || m.role || m.group) throw new Error('Person not found. Refresh the page and try again.');
+    if (!m || m.role || (m.group && !noEmail_(email))) throw new Error('Person not found. Refresh the page and try again.');
     sh.deleteRow(m.row);
     audit_(actor, 'REMOVE_CONTACT', email, m.name || '');
   } finally {
     releaseLock_(lock);
   }
-  return email + ' was removed from the list.';
+  return (noEmail_(email) ? 'The school' : email) + ' was removed from the list.';
 }
 
 /**
@@ -490,6 +538,7 @@ function peopleContacts_() {
       const map = memberMap_();
       Object.keys(map).forEach(function(e) {
         const m = map[e];
+        if (noEmail_(e)) return;
         if (m.designation || m.mobile) out[e] = { name: m.name, designation: m.designation || '', mobile: m.mobile || '' };
       });
     }
@@ -528,6 +577,7 @@ function peopleIndex_() {
       const map = memberMap_();
       Object.keys(map).forEach(function(e) {
         const m = map[e];
+        if (noEmail_(e)) return;
         const p = { email: e, name: m.name || '', designation: m.designation || '', mobile: m.mobile || '' };
         out.byEmail[e] = p;
         const k = mobileKey_(m.mobile);
@@ -678,6 +728,7 @@ function changePersonEmail(oldEmail, newEmail) {
   if (oldEmail === normaliseEmail_(actor)) {
     throw new Error('You cannot change your own email here. Ask another administrator, or add your new email as a person first.');
   }
+  const first = noEmail_(oldEmail);   // the first email of a school's head: nothing to take away
   const warnings = [];
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
@@ -705,12 +756,12 @@ function changePersonEmail(oldEmail, newEmail) {
     PEOPLE_INDEX_MEMO_ = null;
 
     // 3. Where the old email is written elsewhere.
-    replaceEmailInSheet_(db_().getSheetByName(APP.INTERVENTIONS), [5, 6], oldEmail, newEmail);
-    try {
+    if (!first) replaceEmailInSheet_(db_().getSheetByName(APP.INTERVENTIONS), [5, 6], oldEmail, newEmail);
+    if (!first) try {
       const lsh = db_().getSheetByName(LETTERS.SHEET);
       replaceEmailInSheet_(lsh, [LC['Assignee Email'] + 1, LC['Assigned By'] + 1], oldEmail, newEmail);
     } catch (e) { warnings.push('letters assigned to them still show the old email'); }
-    try { replaceOfficeStaffEmail_(oldEmail, newEmail); }   // private documents shown to chosen staff
+    if (!first) try { replaceOfficeStaffEmail_(oldEmail, newEmail); }   // private documents shown to chosen staff
     catch (e) { warnings.push('documents shown to them still name the old email'); }
 
     // 4. The old address loses its access.
@@ -720,7 +771,7 @@ function changePersonEmail(oldEmail, newEmail) {
     }
     if (m.group === DIET_GROUP) {
       try { DriveApp.getFolderById(prop_('RESTRICTED_FOLDER_ID')).removeViewer(oldEmail); } catch (e) { warnings.push('Staff folder'); }
-    } else if (m.group) {
+    } else if (m.group && !first) {
       try { groupIndexFile_(m.group).removeViewer(oldEmail); } catch (e) { warnings.push(m.group + ' list'); }
     }
     audit_(actor, 'CHANGE_EMAIL', oldEmail, newEmail);
@@ -730,7 +781,7 @@ function changePersonEmail(oldEmail, newEmail) {
   // Slower Drive work, outside the lock.
   let extra = '';
   if (m.group && m.group !== DIET_GROUP) {
-    extra += syncMemberDocShares_(oldEmail, m.group, null);
+    if (!first) extra += syncMemberDocShares_(oldEmail, m.group, null);
     extra += syncMemberDocShares_(newEmail, null, m.group);
   }
   if (m.group === 'DEOs') {
@@ -742,7 +793,7 @@ function changePersonEmail(oldEmail, newEmail) {
   shareWithHeadsNow_();
   return {
     email: newEmail,
-    message: (m.name || oldEmail) + ' now uses ' + newEmail + '. ' + oldEmail + ' can no longer sign in.' + extra +
+    message: first ? (m.name || m.school) + ' can sign in now with ' + newEmail + '.' + extra : (m.name || oldEmail) + ' now uses ' + newEmail + '. ' + oldEmail + ' can no longer sign in.' + extra +
       (warnings.length ? ' WARNING: could not change: ' + warnings.join(', ') + '. Check it in Google Drive.' : '')
   };
 }

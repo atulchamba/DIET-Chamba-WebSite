@@ -14,7 +14,7 @@
  * Who gets it is read from the letter's own "To" and "Copy to" (officesIn_). The sheet "Letters
  * Received" keeps it, one row for each letter, as office keys (Offices.gs) or a whole group:
  *   BPO:Tissa   BEEO:Tissa   DEO:Tissa   SCHOOL:<udise>   GSSS:Tissa (all of the block)   GSSS:* (all)
- *   GPS:<udise>       every GPS under this GSSS or CGPS
+ *   GPS:<udise>       every GPS under this GSSS
  *   PMSHRI:Tissa   CBSE:*   the schools with this mark
  *   -SCHOOL:<udise>   not this one of the groups beside it (SchoolGroups.gs)
  * A letter that somebody forwards gets one more row, with the office that forwarded it.
@@ -164,7 +164,7 @@ function recipientsOf_(letter, addressedTo) {
 /** Office keys in words: ["All BPOs", "BEEO Tissa", "all GSSS of Tissa block", "GSSS Tissa"]. */
 function officeKeysText_(keys) {
   const blocks = getBlocks_();
-  // Kinds of schools under one GSSS or CGPS (GPS:<udise>, GSSS:<udise> the school itself): in words, before the others.
+  // Kinds of schools under one GSSS (GPS:<udise>, GSSS:<udise> the school itself): in words, before the others.
   const tops = {};
   keys = keys.filter(function(k) {
     const m = k.match(/^(G[A-Z]+|CGPS):(\d{11})$/);

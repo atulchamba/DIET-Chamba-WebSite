@@ -1061,6 +1061,7 @@ function setStaffName(email, name, details, block) {
     cell.setValue(name);
     if (d) {
       writePersonDetails_(sh, index + 2, d, block);
+      if (noEmail_(email)) sh.getRange(index + 2, PC.email).setNumberFormat('@').setValue(noEmailKey_(d.udise));   // the code may be corrected
       alsoNote = moveInterventionDetailsToPeople_(email);
     }
     audit_(actor, 'SET_STAFF_NAME', email, name + (d ? ' | ' + [d.designation, d.mobile, d.school, d.udise].join(' | ') : ''));
@@ -1068,7 +1069,7 @@ function setStaffName(email, name, details, block) {
     releaseLock_(lock);
   }
   if (d) shareWithHeadsNow_();   // the designation, block or school may have changed
-  if (d) return { message: 'Details saved for ' + (name || email) + '.' + alsoNote };
+  if (d) return { message: 'Details saved for ' + (name || (noEmail_(email) ? d.school : email)) + '.' + alsoNote };
   return { message: name ? email + ' will be shown as "' + name + '".' : 'Name removed for ' + email + '.' };
 }
 
@@ -1853,7 +1854,7 @@ function setupGroups() {
 function getMembersList_() {
   if (staffMerged_()) {
     const map = memberMap_();
-    return Object.keys(map).filter(e => map[e].group).map(e => ({
+    return Object.keys(map).filter(e => map[e].group && !noEmail_(e)).map(e => ({
       email: e, group: map[e].group, source: map[e].source, block: map[e].block, name: map[e].name
     }));
   }
@@ -1985,6 +1986,12 @@ function setMemberGroupImpl_(email, group) {
     if (old === group) return { message: 'No change: ' + email + ' is already in ' + group + '.' };
     const person = getPeople_().find(p => p.email === email) || m;
     requireOfficePlace_(group, person.block, person.udise, true);
+    if (noEmail_(email)) {   // no sign-in, so nothing in Google Drive
+      if (DIRECTORY_SCHOOL_GROUPS.indexOf(group) === -1) throw new Error('This is a school whose head has no email yet. Add the email in Edit details first.');
+      sh.getRange(m.row, PC.group).setValue(group);
+      audit_(actor, 'SET_MEMBER_GROUP', email, old + ' -> ' + group);
+      return { message: (m.school || 'The school') + ' is now in ' + group + '.' };
+    }
 
     // Give the new access first, so a failure leaves them where they were.
     const newAccess = group === DIET_GROUP
@@ -2038,7 +2045,8 @@ function removeMemberAs_(actor, email) {
         'Remove or change their email in the Interventions tab instead.');
     }
 
-    dropMemberRow_(sh, m.row);
+    const stays = keepSchoolRow_(sh, email, m);   // People.gs
+    if (!stays) dropMemberRow_(sh, m.row);
     let warning = '';
     try {
       const access = group === DIET_GROUP
@@ -2051,7 +2059,7 @@ function removeMemberAs_(actor, email) {
     if (group !== DIET_GROUP) warning += syncMemberDocShares_(email, group, null);
     if (group === 'DEOs') warning += setDirectoryEditor_(email, false);
     audit_(actor, 'REMOVE_MEMBER', email, group + (warning ? ' | Drive revoke failed' : ''));
-    return { message: email + ' was removed from ' + group + '.' + warning };
+    return { message: email + ' was removed from ' + group + '.' + (stays ? ' ' + (m.school || 'The school') + ' stays in the list, without a head.' : '') + warning };
   } finally {
     releaseLock_(lock);
   }
@@ -3029,6 +3037,8 @@ function visibilityTick_() {
   // DEO directory entries become group access (and stop it when removed).
   step('DEO directory', syncDirectory_);
   // Coordinators in the Interventions sheet are Staff (InterventionStaff.gs; off until turned on).
+  // A school from the UDISE sheet whose head was added since (People.gs).
+  step('Schools without an email', function() { joinNoEmailRows_(peopleSheet_()); });
   step('Coordinators to DIET', function() { syncInterventionStaff_(25); });
   // People from an Excel sheet get their Google Drive access (ExcelUpload.gs).
   try { shareNewPeople_(45 * 1000); } catch (e) { failures.push('Sharing with people from Excel: ' + e.message); }

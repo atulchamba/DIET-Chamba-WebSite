@@ -819,14 +819,14 @@ var ListTools = (function() {
       const blocks = state.blocks || [];
       const q = (document.getElementById('peopleFilter').value || '').trim().toLowerCase();
       const all = state.signIns || [];
-      const people = all.filter(p => !q || [p.name, p.email, p.role, p.group || (p.role ? '' : 'no sign-in'), p.block, p.designation, p.mobile, p.school, p.udise, p.headOf ? 'office head ' + p.headOf : '', p.chargeOf ? 'also block project officer ' + p.chargeOf : '', p.checkOffice ? 'another office' : '', p.source === 'Interventions' ? 'coordinator' : p.source]
+      const people = all.filter(p => !q || [p.name, p.email, p.role, p.group || (p.role ? '' : 'no sign-in'), p.block, p.designation, p.mobile, p.school, p.udise, p.noEmail ? 'no email yet' : '', p.headOf ? 'office head ' + p.headOf : '', p.chargeOf ? 'also block project officer ' + p.chargeOf : '', p.checkOffice ? 'another office' : '', p.source === 'Interventions' ? 'coordinator' : p.source]
         .join(' ').toLowerCase().includes(q));
       document.getElementById('peopleCount').textContent = all.length;
       document.getElementById('memberRows').innerHTML = people.map(m =>
         `<tr><td data-label="Name" class="cellname">${esc(m.name || '—')}</td>
           <td data-label="Designation">${esc(m.designation || '')}</td>
           <td data-label="WhatsApp number">${phoneLinks(m.mobile, esc(m.mobile))}</td>
-          <td data-label="Email"><div>${esc(m.email)}${sourceTag(m)}</div></td>
+          <td data-label="Email"><div>${m.noEmail ? '<span class="note">No email yet: cannot sign in</span>' : esc(m.email)}${sourceTag(m)}</div></td>
           <td data-label="Access">${!m.role && !m.group ? '<span class="note">No sign-in</span>' : ''}${m.role ? `<strong>${esc(m.role)}</strong>${m.group ? '<br>' : ''}` : ''}${m.group
             ? `<select class="grpSelect" data-email="${esc(m.email)}" aria-label="Group">
                 ${groups.map(g => `<option${g === m.group ? ' selected' : ''}>${esc(g)}</option>`).join('')}
@@ -1114,7 +1114,7 @@ var ListTools = (function() {
         out.push({ name: name, designation: c.designation || '', phone: c.phone || '', email: c.email || '', from: c.from });
       };
       // Only people in the Staff sheet (user, 20 Dec 2026): their details are kept there.
-      (state.signIns || []).forEach(p => add({ name: p.name, designation: p.designation, phone: p.mobile, email: p.email, from: 'people' }));
+      (state.signIns || []).filter(p => !p.noEmail).forEach(p => add({ name: p.name, designation: p.designation, phone: p.mobile, email: p.email, from: 'people' }));
       return out.sort((a, b) => a.name.localeCompare(b.name));
     }
     let ivChoices = [];
@@ -1170,7 +1170,7 @@ var ListTools = (function() {
       pdEditing = (state.signIns || []).find(p => p.email === email);
       if (!pdEditing) return;
       const set = (id, v) => { document.getElementById(id).value = v || ''; };
-      document.getElementById('pdEmail').value = pdEditing.email;
+      document.getElementById('pdEmail').value = pdEditing.noEmail ? '' : pdEditing.email;
       set('pdName', pdEditing.name); set('pdDesignation', pdEditing.designation); set('pdMobile', pdEditing.mobile);
       set('pdSchool', pdEditing.school); set('pdUdise', pdEditing.udise);
       // A DEO's block is changed with the Block list on their row.
@@ -1218,7 +1218,7 @@ var ListTools = (function() {
     }
     function savePersonDialog() {
       const button = document.getElementById('pdSave');
-      const newEmail = val('pdEmail').trim().toLowerCase();
+      const newEmail = val('pdEmail').trim().toLowerCase() || (pdEditing.noEmail ? pdEditing.email : '');
       if (!newEmail) { showError({ message: 'Enter the person’s email ID.' }); return; }
       button.disabled = true;
       const fail = error => { button.disabled = false; showError(error); };
@@ -1239,8 +1239,8 @@ var ListTools = (function() {
       if (newEmail === pdEditing.email) { saveDetails(pdEditing.email, ''); return; }
       button.disabled = false;
       const from = pdEditing.email;
-      DocWindows.ask({ title: 'Change this email?', name: from + ' to ' + newEmail, yes: 'Change',
-        text: 'The new email gets the same access at once, and ' + from + ' can no longer sign in.' }, () => {
+      DocWindows.ask({ title: pdEditing.noEmail ? 'Let this head sign in?' : 'Change this email?', name: pdEditing.noEmail ? newEmail : from + ' to ' + newEmail, yes: pdEditing.noEmail ? 'Yes, add the email' : 'Change',
+        text: pdEditing.noEmail ? 'With this email they can sign in for ' + (pdEditing.school || 'their school') + ' at once. It must be their own Google account.' : 'The new email gets the same access at once, and ' + from + ' can no longer sign in.' }, () => {
         button.disabled = true;
         staffRun().withSuccessHandler(result => saveDetails(result.email || newEmail, result.message))
           .withFailureHandler(fail).changePersonEmail(from, newEmail);
@@ -1469,7 +1469,8 @@ var ListTools = (function() {
         remove('End this role?', email, 'They stop being ' + button.dataset.role + '. As a coordinator in the Interventions list they stay in the DIET group.',
           run => run.removeAuthorisedStaff(email));
       } else if (action === 'remove-person') {
-        remove('Remove all website access?', email, '', run => run.removePerson(email));
+        const school = (state.signIns || []).find(p => p.email === email && p.noEmail);
+        remove(school ? 'Remove this school from the list?' : 'Remove all website access?', school ? school.school || school.name : email, '', run => run.removePerson(email));
       } else if (action === 'remove-member') {
         remove('Remove from their group?', email, '', run => run.removeMember(email));
       }
