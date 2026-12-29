@@ -2653,7 +2653,7 @@ job('Whom the groups of schools stand for', 'owner', [], async () => {
   const is = (text, want) => { const got = of(text).keys.join(' '); must(got === want, '“' + text + '” goes to: ' + (got || 'nobody')); };
   is(GPS_LINE, 'GPS:Tissa');
   is('All Heads of GPS,\nEducation Block Tissa for n/a please', 'GPS:Tissa');
-  is('All Heads of Schools, Education Block Chamba', 'GSSS:Chamba GHS:Chamba GMS:Chamba GPS:Chamba');
+  is('All Heads of Schools, Education Block Chamba', 'GSSS:Chamba GHS:Chamba GMS:Chamba CGPS:Chamba GPS:Chamba');
   is('All Heads of GMS, District Chamba', 'GMS:*');
   is(GPS_LINE + ' (except GPS Village 303, GPS Village 304)', 'GPS:Tissa -SCHOOL:' + code(303) + ' -SCHOOL:' + code(304));
   is(GPS_LINE + ' (except GPS Nowhere)', '');
@@ -2674,7 +2674,7 @@ job('Whom the groups of schools stand for', 'owner', [], async () => {
   const all = W.as('bpo@example.com', 'getSchoolGroups', []);
   must(all.schools.every(s => s.block === 'Tissa') && all.offices.map(o => o.key).join() === 'BEEO:Tissa', 'A BPO gets another block.');
   must(all.schools.find(s => s.udise === code(356)).email === '' && all.schools.find(s => s.udise === '02010100101').head === 'School Head', 'The heads are wrong.');
-  ['head', 'teacher', 'coord', 'staff', 'deo'].forEach(w => must(no(w, 'getSchoolGroups') && no(w, 'forwardLetter', { documentId: W.ids.all, to: [GPS_LINE] }) && !W.as(w + '@example.com', 'getMyLetters', []).schoolGroups, w + ' has groups of schools.'));
+  ['nohead', 'teacher', 'coord', 'staff', 'deo'].forEach(w => must(no(w, 'getSchoolGroups') && no(w, 'forwardLetter', { documentId: W.ids.all, to: [GPS_LINE] }) && !W.as(w + '@example.com', 'getMyLetters', []).schoolGroups, w + ' has groups of schools.'));
   ['owner', 'publisher', 'dpo', 'principal'].forEach(w => must(W.as(w + '@example.com', 'getSchoolGroups', []).schools.some(s => s.block === 'Salooni'), w + ' does not get every block.'));
 });
 job('A letter to a group reaches its schools, and Forward reaches more', 'owner', [], async () => {
@@ -2874,6 +2874,35 @@ job('Clusters in the lists of recipients', 'bpo beeo', ['getSchoolGroups'], asyn
   await row(/^\s*GSSS Far 502/).locator('.lt-tick').check();
   await shot(p, null, 'one-school-' + who + '-phone');
   await press(p, 'Add selected recipients', PICK);
+});
+job('A Principal writes and forwards to the schools of the cluster', 'head', ['forwardLetter'], async p => {
+  clusters();
+  const id = letterFor('Letter for the Principal 73', { to: W.as('bpo@example.com', 'getSchoolGroups', []).schools.find(s => s.kind === 'GSSS' && !/Far/.test(s.name)).line, copyTo: '' });
+  signs(id, '7373');
+  await p.reload();
+  await documents(p);
+  await p.locator(`#docs article[data-doc="${id}"]`).getByRole('button', { name: 'Forward' }).click();
+  await p.click('#fwPick');
+  const row = t => p.locator(PICK + ' .sg-row', { hasText: t });
+  await row('All schools under').getByText('12 schools').waitFor();
+  must(await p.locator(PICK + ' .lt-pickrow', { hasText: /^\s*(BPO|BEEO) Tissa/ }).count() === 2 && await row('All GSSS').count() === 0, 'The list is: ' + await p.locator(PICK).innerText());
+  await shot(p, null, 'principal-groups-phone');
+  await row('All CGPS').locator('.lt-tick').check();
+  await row('All GMS').locator('.lt-tick').check();
+  await press(p, 'Add selected recipients', PICK);
+  await p.locator('#fwPeople', { hasText: '2 recipients, 2 with an email ID' }).waitFor();
+  await shot(p, null, 'principal-forward-phone');
+  await press(p, 'Put it on the website', WIN);
+  await p.locator('#fwPut', { hasText: '✓' }).waitFor();
+  must(has('s601', id) && has('s401', id) && !has('s402', id) && !has('s310', id), 'The wrong schools get it.');
+  await press(p, 'Close', WIN);
+  await menu(p, 'New letter');
+  await press(p, 'AI', WIN);
+  await press(p, 'Principal', WIN);
+  if (await p.locator(PICK).count()) await p.locator(PICK + ' .lt-pickx').click();
+  await shot(p, null, 'principal-to-phone');
+  await press(p, 'All schools under my school', WIN);
+  must(/All schools under GSSS/.test(await p.locator('#aiWhoSum').textContent()), 'Chosen: ' + await p.locator('#aiWhoSum').textContent());
 });
 job('Forward a received letter: website, Gmail and WhatsApp', 'bpo beeo', ['forwardLetter'], async (p, c, who) => {
   manySchools();
