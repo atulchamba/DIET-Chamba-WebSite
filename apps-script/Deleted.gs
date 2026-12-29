@@ -174,16 +174,18 @@ function deletedName_(d) {
   const no = deletedDiary_(d.id)[0];
   const line = despatchByDoc_()[d.id];
   const sent = line && String(line.r[DC['Despatch No.']] || '');
-  return [no ? 'Diary ' + no : sent ? 'Despatch ' + sent : 'No. ' + (d.serial || '-'), d.issueDate || d.uploadedAt.slice(0, 11),
+  return [no ? 'Diary ' + no.no : sent ? 'Despatch ' + sent : 'No. ' + (d.serial || '-'), d.issueDate || d.uploadedAt.slice(0, 11),
     d.title.replace(/\s+/g, ' ').trim().slice(0, 90)].filter(Boolean).join(', ');
 }
 
-/** The diary numbers of a document. */
+/** The diary numbers of a document, DIET's first; the same letter can be in the diaries of several offices. */
 function deletedDiary_(id) {
   const sh = diarySheet_();
   if (sh.getLastRow() < 2) return [];
   return sh.getRange(2, 1, sh.getLastRow() - 1, DIARY.HEADERS.length).getValues()
-    .filter(function(r) { return String(r[YC['Document ID']]) === id && r[YC['Diary No.']]; }).map(function(r) { return String(r[YC['Diary No.']]); });
+    .filter(function(r) { return String(r[YC['Document ID']]) === id && r[YC['Diary No.']]; })
+    .sort(function(a, b) { return (a[YC['Office']] ? 1 : 0) - (b[YC['Office']] ? 1 : 0); })
+    .map(function(r) { return { no: String(r[YC['Diary No.']]), office: r[YC['Office']] ? officeName_(r[YC['Office']]) : '' }; });
 }
 
 /** The record page (HTML, which Google makes a Google Doc of). */
@@ -206,7 +208,7 @@ function deletedRecord_(me, id, plan, docs) {
     return line && line[DC['Despatch No.']] ? String(line[DC['Despatch No.']]) + (line[DC['Issued At']] ? ', ' + formatDay_(toDate_(line[DC['Issued At']])) : '') : '';
   };
   const now = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd MMM yyyy, HH:mm');
-  const facts = [['Subject', d.title], ['Number on the website', d.serial], ['Diary number', deletedDiary_(id).join(', ')], ['Despatch number', sent(id)],
+  const facts = [['Subject', d.title], ['Number on the website', d.serial], ['Diary number', deletedDiary_(id).map(function(x) { return x.no + (x.office ? ' (' + x.office + ')' : ''); }).join(', ')], ['Despatch number', sent(id)],
     ['Letter number', d.referenceNumber], ['Dated', d.issueDate], ['From', d.sender], ['To', d.addressedTo], ['Category', d.category],
     ['Intervention', d.intervention], ['Coordinator', d.coordinator], ['Description', d.description], ['Who could see it', d.visibility + ', ' + d.status],
     ['Uploaded', d.uploadedAt + ' by ' + who(d.uploadedBy)], ['Alternate link', d.alternateUrl], ['Deleted', now + ' by ' + who(me.email)]]
