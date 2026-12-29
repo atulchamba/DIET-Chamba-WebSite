@@ -24,18 +24,28 @@ const UDISE_SHEET = {
   SHORT: /^(?:G[GBM]?(?:SSS|HS|MS|PS)|GCPS|CGPS|CPS|PM|SHRI|KGBV|CBSE|DAV|DIET|HP|I{1,3}|IV|VI{0,3})$/
 };
 
-/** What uploadPeopleSheet does with the report: planExcel_ of the template's rows, with schools: [[name, type, block, cluster, head, new | changed | same]]. */
+/** What uploadPeopleSheet does with the report: planExcel_ of the template's rows, with schools: [[name, type, block, cluster, head, new | changed | same, or what is new about the head]]. */
 function planUdise_(rows) {
   const read = readUdise_(rows);
   const plan = planExcel_('schools', read.rows, true);
   plan.errors = read.errors.concat(plan.errors).sort(function(a, b) { return a.row - b.row; });
   plan.notes = read.notes.concat(plan.notes);
+  // Schools that are in the list and not in the sheet: said, never removed.
+  const here = {}, blocks = {};
+  rows.forEach(function(r) { here[udiseKey_(String(r && r.udise || '').replace(/\.0+$/, ''))] = true; });
+  plan.people.forEach(function(p) { blocks[p.block] = true; });
+  const gone = groupSchools_('').filter(function(s) { return s.kind !== 'KGBV' && blocks[s.block] && !here[s.udise]; }).map(function(s) { return s.name; });
+  if (gone.length) plan.notes.push(gone.length + (gone.length === 1 ? ' school of these blocks is' : ' schools of these blocks are') + ' in the list, but not in this sheet: ' + gone.slice(0, 10).join(', ') +
+    (gone.length > 10 ? ' and ' + (gone.length - 10) + ' more' : '') + '. Nothing is changed for them.');
   const names = {};
   plan.people.forEach(function(p) { names[p.udise] = p.school; });
   plan.schools = plan.people.map(function(p) {
     const above = p.parent || (p.parent === undefined && p.old && p.old.parent) || '';
-    return [p.school, p.group, p.block, above ? names[above] || read.names[above] || above : '', p.name, !p.old ? 'new' : p.changed ? 'changed' : 'same'];
+    return [p.school, p.group, p.block, above ? names[above] || read.names[above] || above : '', p.name, p.headNow || (!p.old ? 'new' : p.changed ? 'changed' : 'same')];
   });
+  const other = plan.people.filter(function(p) { return /^new head/.test(p.headNow); }).length;
+  if (other) plan.notes.push(other + (other === 1 ? ' school has' : ' schools have') + ' another head than before. They come first in the list below.');
+  plan.schools.sort(function(a, b) { return (/ head/.test(a[5]) ? 0 : 1) - (/ head/.test(b[5]) ? 0 : 1); });
   return plan;
 }
 
