@@ -22,7 +22,7 @@
 
 const ASSIGN = {
   SCHOOL_STAFF: 'School staff',     // Assignee Type: assigned by a school head
-  SCHOOL_REPLY: 'School reply',     // a school head's reply, reviewed at DIET
+  SCHOOL_REPLY: 'School reply',     // a school head's own reply, which nobody reviews (isHeadReply_)
   OFFICE_STAFF: 'Office staff',     // the same two for a BPO or BEEO office
   OFFICE_REPLY: 'Office reply',
   OWN_REPLY: 'Own reply',           // a reply by an office assigner, approved by themselves
@@ -126,6 +126,14 @@ function canOpenLetter_(me, d) {
 function isSchoolItem_(r) {
   const type = String(r[LC['Assignee Type']]);
   return [ASSIGN.SCHOOL_STAFF, ASSIGN.SCHOOL_REPLY, ASSIGN.OFFICE_STAFF, ASSIGN.OFFICE_REPLY].indexOf(type) !== -1;
+}
+
+/**
+ * A reply that the head of a school, BPO or BEEO office made on their own, to a letter that nobody assigned
+ * to them. Nobody reviews it: it is closed as soon as the reply is here (user, 29 Dec 2026).
+ */
+function isHeadReply_(r) {
+  return [ASSIGN.SCHOOL_REPLY, ASSIGN.OFFICE_REPLY].indexOf(String(r[LC['Assignee Type']])) !== -1;
 }
 
 /** The office an item was assigned in: DIET, a school (its UDISE code) or a BPO or BEEO office (kept in "Block"). */
@@ -295,8 +303,8 @@ function isReplyId_(itemId) { return String(itemId || '').indexOf(ASSIGN.REPLY_I
 
 /**
  * The item a reply belongs to: the person's own open item on that letter, or a new one that is not
- * saved yet (row 0). The office approves its own replies; a school head's goes to the Publisher or
- * Administrator who uploaded the letter, else to the first Administrator.
+ * saved yet (row 0). DIET's office approves its own replies; the reply of the head of a school, BPO or
+ * BEEO office is reviewed by nobody (isHeadReply_).
  */
 function replyItem_(me, itemId) {
   const key = String(itemId).slice(ASSIGN.REPLY_ID.length);
@@ -309,21 +317,12 @@ function replyItem_(me, itemId) {
       isOpenStatus_(x.r[LC['Status']]);
   });
   if (mine) return mine;
-  let reviewer = me.email;
-  // On a document of their own office a head's reply is theirs to approve; otherwise DIET reviews it.
-  if (by.mode === 'school' && !(by.any && doc.office === by.office)) {
-    const all = letterReviewers_();
-    const rev = all.find(function(x) { return x.email === normaliseEmail_(doc.uploadedBy); }) ||
-      all.find(function(x) { return x.role === 'Administrator'; });
-    if (!rev) throw new Error('There is no administrator to send the reply to.');
-    reviewer = rev.email;
-  }
   const due = startOfToday_();
   due.setDate(due.getDate() + ASSIGN.REPLY_DAYS);
   const id = Utilities.getUuid();
   const cells = itemOfficeCells_(by);
   return { row: 0, r: newItemRow_(id, '', id, doc.id, me.email, peopleNames_()[me.email] || me.email,
-    by.mode !== 'school' ? ASSIGN.OWN_REPLY : by.udise ? ASSIGN.SCHOOL_REPLY : ASSIGN.OFFICE_REPLY, cells.block, cells.udise, reviewer, due) };
+    by.mode !== 'school' ? ASSIGN.OWN_REPLY : by.udise ? ASSIGN.SCHOOL_REPLY : ASSIGN.OFFICE_REPLY, cells.block, cells.udise, me.email, due) };
 }
 
 /** Saves the reply's item, just before its letters are saved (submitLetterAction). */
