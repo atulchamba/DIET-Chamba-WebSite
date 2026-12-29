@@ -14,7 +14,8 @@
  *
  * saveUnsigned_ is for a new letter and for a reply alike. A reply (recordReply) also adds a step to the
  * history of the letter that it answers. That letter stays with the person who replied until the signed
- * copy is here; only then does it go to whoever assigned it, to close (finishReply_).
+ * copy is here; only then does it go to whoever assigned it, to close (finishReply_). A head's own reply,
+ * to a letter that nobody assigned, is done then (isHeadReply_, Assign.gs).
  */
 const TO_SIGN = {
   SHEET: 'Letters To Sign',
@@ -464,7 +465,7 @@ function finishReply_(id, fileId) {
     if (reported) {
       r[LC['Action Note']] = step.note;
       r[LC['Action At']] = new Date();
-      r[LC['Status']] = LETTERS.WAITING_REVIEW;
+      r[LC['Status']] = isHeadReply_(r) ? 'Closed' : LETTERS.WAITING_REVIEW;
       r[LC['Receipt Issue']] = receiptIssues_(r[LC['Receipt Issue']], true);
     }
     addHistory_(r, step.by, reported ? 'Action taken' : 'Signed copy of the reply uploaded', step.note, step.docs, step.linked, { orders: step.orders, delay: step.delay });
@@ -472,6 +473,7 @@ function finishReply_(id, fileId) {
     if (reported) audit_(step.by, 'LETTER_ACTION_TAKEN', String(r[LC['ID']]), clean_(step.note, 200));
   });
   if (!r) return '';
+  if (isHeadReply_(r)) return reported ? ' The letter that it answers is now under “Done”.' : '';
   const sender = normaliseEmail_(r[LC['Assigned By']]);
   const share = shareFileIdWith_(fileId, [sender]);
   if (!reported) return share;

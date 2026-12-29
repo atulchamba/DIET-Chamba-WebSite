@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; frame-src 'self' https://drive.google.com https://docs.google.com blob:; form-action 'self' https://script.google.com; base-uri 'none'; object-src 'none'">
   <meta name="robots" content="noindex">
-  <meta name="page-version" content="907d89373ced">
+  <meta name="page-version" content="91b9398e0d12">
   <meta name="theme-color" content="#173b5f">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
@@ -3624,7 +3624,7 @@ document.addEventListener('DOMContentLoaded', function() {
       <dl class="facts">${i.isNew
         ? fact('Ref. no.', i.reference) + fact('Written by', i.assigneeName || i.assigneeEmail) + fact('Review by', i.assignedBy) + fact('On', i.assignedAt)
         : fact('Diary No.', i.diary ? (i.diary.no || 'not given') + ' · ' + i.diary.receivedOn + (i.diary.mode ? ' (' + i.diary.mode + ')' : '') : '') +
-          fact('Ref. no.', i.reference) + fact('From', i.sender) + fact('Assigned by', i.assignedBy) + fact('On', i.assignedAt)}</dl>
+          fact('Ref. no.', i.reference) + fact('From', i.sender) + fact('Assigned by', i.noReview ? '' : i.assignedBy) + fact('On', i.assignedAt)}</dl>
       ${(i.enclosures || []).length ? `<details class="lt-trail"><summary>Enclosures (${i.enclosures.length})</summary><ul class="lt-encl">${i.enclosures.map(x =>
         `<li><strong class="lt-no">${e(x.no)}</strong> <a href="${e(x.url)}" target="_blank" rel="noopener">${e(x.title)}</a> <span class="lt-meta">(${e(x.visibility)})</span></li>`).join('')}</ul></details>` : ''}
       ${look || owes(i) ? '' : LetterPage.addEnclosure(i.docId)}
@@ -3885,7 +3885,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const names = rows => rows.map(x => x.coordinator).join(', ');
     const others = (list || []).filter(x => !mine || x.id !== mine.id);
     const freed = x => x.canReassign && !isSchoolHead();
-    return Object.assign({ fromList: true, unassigns: names(others.filter(freed)), staysWith: names(others.filter(x => !freed(x))) }, mine || { id: 'doc:' + d.id, isReply: true, isSchool: isSchoolHead(), ownOffice: !!d.ownOffice, charge: d.charge || '', title: d.title, serial: d.serial, sender: d.sender || '',
+    return Object.assign({ fromList: true, unassigns: names(others.filter(freed)), staysWith: names(others.filter(x => !freed(x))) }, mine || { id: 'doc:' + d.id, isReply: true, isSchool: isSchoolHead(), noReview: isSchoolHead(), charge: d.charge || '', title: d.title, serial: d.serial, sender: d.sender || '',
       reference: d.referenceNumber || '', dated: String(d.issueDateIso || '').split('-').reverse().join('-'), docUrl: d.viewUrl || '' });
   }
   // For the document lists (Manage documents, Staff area). done(message) runs after saving.
@@ -4489,10 +4489,10 @@ document.addEventListener('DOMContentLoaded', function() {
             </div></details>
           ${(data.despatchClerks || []).length && !i.isSchool ? `<label class="lt-full" id="ltEmailDespatchBox" style="flex-direction:row;font-weight:400;align-items:center;gap:6px"><input type="checkbox" id="ltEmailDespatch" checked> Email the letter(s) I wrote to ${e(data.despatchClerks.map(p => p.name).join(', '))} (Dispatch) for dispatch numbers</label>` : ''}
           <p class="lt-full lt-meta" style="margin:0"><span id="ltSavedNote">Each letter is saved on the website as a private draft linked to this letter. </span>${i.isReply
-            ? (i.isSchool && !i.ownOffice ? 'Your reply goes to DIET Chamba, who will accept it or return it with a comment.' : 'Your reply then waits in To review: press Close there to approve it for issue.')
+            ? (i.noReview ? 'When you send your reply, the letter is done. Nobody has to approve it.' : 'Your reply then waits in To review: press Close there to approve it for issue.')
             : 'A Publisher can publish it if others should see it.'}</p>
         </div>
-        <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltActBtn" hidden>${i.isReply ? 'Send reply' : 'Send for review'}</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div>
+        <div class="lt-full lt-acts"><button class="btn" type="submit" id="ltActBtn" hidden>${i.isReply || i.noReview ? 'Send reply' : 'Send for review'}</button><button class="btn secondary" type="button" data-lt="cancel">Cancel</button></div>
       </form><p id="ltDlgMsg" class="lt-msg"></p>`);
     const rowsNow = () => Array.from(document.querySelectorAll('.lt-filerow'));
     const hasFile = row => row.querySelector('.ltFile').files.length > 0;
@@ -5727,7 +5727,7 @@ The Principal, GSSS Tissa"></textarea></label>
       $('nlFoot').hidden = n === 1 && $('nlNext').hidden;
       $('nlBack').hidden = n === 1;
       $('nlSend').hidden = reply ? at !== 'done' : at !== 'signed' || given.signed === undefined;
-      $('nlSend').textContent = !reply ? given.signed ? 'Upload signed letter' : 'Keep in To do' : way === 'none' ? 'Send report for review' : 'Send for review/signature';
+      $('nlSend').textContent = !reply ? given.signed ? 'Upload signed letter' : 'Keep in To do' : reply.noReview ? (way === 'none' ? 'Save report' : 'Save reply') : way === 'none' ? 'Send report for review' : 'Send for review/signature';
     }
     // Apply in one of the two lists. Schools: the blocks are asked on the same screen first.
     function picked(which) {
