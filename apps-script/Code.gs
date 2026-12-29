@@ -1725,8 +1725,9 @@ function shortList_(emails) {
 /**
  * When one person joins or leaves a group: shares the Private documents ticked for addGroup
  * with them, and stops sharing the ones ticked only for removeGroup. Returns '' or a warning.
+ * quiet: without Google's "shared with you" emails.
  */
-function syncMemberDocShares_(email, removeGroup, addGroup) {
+function syncMemberDocShares_(email, removeGroup, addGroup, quiet) {
   const nowMs = Date.now();
   const failed = [];
   getAllDocuments_().forEach(function(d) {
@@ -1738,6 +1739,7 @@ function syncMemberDocShares_(email, removeGroup, addGroup) {
       (d.audience.indexOf(removeGroup) !== -1 || d.audience.indexOf(headsOnly_(removeGroup)) !== -1);
     if (!should && !had) return;
     try {
+      if (should && quiet) { shareFolderQuietly_(d.fileId, email); return; }   // without Google's email
       const file = DriveApp.getFileById(d.fileId);
       if (should) file.addViewer(email);
       else file.removeViewer(email);
@@ -3011,6 +3013,8 @@ function visibilityTick_() {
   step('DEO directory', syncDirectory_);
   // Coordinators in the Interventions sheet are Staff (InterventionStaff.gs; off until turned on).
   step('Coordinators to DIET', function() { syncInterventionStaff_(25); });
+  // People from an Excel sheet get their Google Drive access (ExcelUpload.gs).
+  try { shareNewPeople_(45 * 1000); } catch (e) { failures.push('Sharing with people from Excel: ' + e.message); }
   // A person who joined or left an office with a head: its files' Drive sharing follows (Offices.gs).
   try { officeSharingTick_(90 * 1000); } catch (e) { failures.push('Office sharing: ' + e.message); }
   // Who counts as a head changed: documents shared with "heads only" follow.

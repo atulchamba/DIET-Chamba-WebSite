@@ -483,7 +483,7 @@ function peopleWithHeads_() {
     p.canHead = !p.role && (p.group === DIET_GROUP || p.group === 'BPOs' || p.group === 'BEEOs' || DIRECTORY_SCHOOL_GROUPS.indexOf(p.group) !== -1);
     const second = secondCharge_(p);
     p.chargeOf = second ? second.slice(4) : '';   // also the Block Project Officer of this block (Charges.gs)
-    p.canCharge = !p.role && !!schoolHead_(p.email);
+    p.canCharge = !p.role && !!(assignerFor_(p.email) || {}).udise;   // the head of a school
     p.checkOffice = looksLikeOtherOffice_(p);
     return p;
   });
