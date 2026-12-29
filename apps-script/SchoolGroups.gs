@@ -17,8 +17,8 @@
  * has GPS under it. Staff has the school directly above in "Reports To"; the cluster is found by going up.
  *
  * Some schools are PM SHRI or CBSE schools too (user, 29 Dec 2026): marks on a school that keeps its own type. A
- * school that is in two groups gets the letter once. A letter for a KGBV goes to the head of the school it
- * is attached to, with a copy to its Warden, who is not one of "all schools" or of a cluster.
+ * school that is in two groups gets the letter once. A KGBV is a hostel attached to
+ * a school: a letter for it goes to the head of that school, with a copy to its Warden, who is not one of "all schools" or of a cluster.
  *   All Heads of PM SHRI Schools, District Chamba
  *   All Heads of Schools with KGBV, Education Block Tissa         All Wardens of KGBV, Education Block Tissa   (Copy to)
  *
@@ -36,7 +36,7 @@ const SCHOOL_GROUPS = {
   MAX_SCHOOLS: 1000,   // in one group
   STANDARD: /^All Heads of (Schools|GMS \/ CGPS \/ GPS|GSSS|GHS|GMS|CGPS|GPS)(?: (in the Cluster|under) ([^,]+))?, (?:Education Block (.+)|District Chamba)$/i,
   MARK_LINE: /^All (Heads of PM SHRI Schools|Heads of CBSE Schools|Heads of Schools with KGBV|Wardens of KGBV), (?:Education Block (.+)|District Chamba)$/i,
-  MARKS: { PMSHRI: 'PM SHRI schools', CBSE: 'CBSE schools', KGBVSCHOOL: 'schools with a KGBV' },   // in messages
+  MARKS: { PMSHRI: 'PM SHRI schools', CBSE: 'CBSE schools', KGBVSCHOOL: 'schools with a KGBV hostel' },   // in messages
   TYPES: ['GSSS', 'GHS', 'GMS', 'CGPS', 'GPS'],   // "all schools"
   BELOW: { GSSS: ['GHS', 'GMS', 'CGPS', 'GPS'], CGPS: ['GPS'] },   // who can come under a school
   OWN: /\bSchools in the Group\b/i,
@@ -78,24 +78,26 @@ function officeContact_(office) {
 function schoolsAbove_() {
   const up = {};
   getPeople_().forEach(function(p) {
+    if (p.group === WARDENS && udiseKey_(p.udise)) { up[hostelKey_(p.udise).slice(7)] = udiseKey_(p.udise); return; }   // a hostel: its school
     const own = udiseKey_(p.udise), above = udiseKey_(p.parent);
     if (own && above && above !== own && DIRECTORY_SCHOOL_GROUPS.indexOf(p.group) !== -1) up[own] = above;
   });
   return up;
 }
 
-/** { udise: its marks, ['PMSHRI', 'KGBVSCHOOL'] }. KGBVSCHOOL: a KGBV is attached to it. */
+/** { udise: its marks, ['PMSHRI', 'KGBVSCHOOL'] }. KGBVSCHOOL: a KGBV hostel is attached to it. */
 function schoolMarks_() {
   const out = {};
   getPeople_().forEach(function(p) {
-    const u = udiseKey_(p.group === 'KGBV' ? p.parent : p.udise);
-    if (u) (p.group === 'KGBV' ? ['KGBVSCHOOL'] : p.marks || []).forEach(function(m) { m = String(m).replace(/\s/g, '').toUpperCase(); out[u] = out[u] || []; if (SCHOOL_GROUPS.MARKS[m] && out[u].indexOf(m) === -1) out[u].push(m); });
+    const u = udiseKey_(p.udise);
+    if (u) (p.group === WARDENS ? ['KGBV'] : p.marks || []).forEach(function(m) { m = m === 'KGBV' ? 'KGBVSCHOOL' : String(m).replace(/\s/g, '').toUpperCase(); out[u] = out[u] || []; if (SCHOOL_GROUPS.MARKS[m] && out[u].indexOf(m) === -1) out[u].push(m); });
   });
   return out;
 }
 
 /** The groups a school is in: every GPS, those of its block, those under its CGPS and in its cluster; and the same for its marks. */
 function groupKeysOf_(udise, kind, block) {
+  if (kind === WARDENS) kind = 'KGBV';
   const places = ['*'].concat(block || [], udise, chainAbove_(udise, schoolsAbove_()));
   return [].concat.apply([], [kind].concat(schoolMarks_()[udise] || []).map(function(k) { return places.map(function(of) { return k + ':' + of; }); }));
 }
@@ -111,6 +113,7 @@ function chainAbove_(udise, up) {
 function oneSchoolLine_(s, all) {
   const post = { GSSS: 'Principal', GHS: 'Head Master', GMS: 'Incharge', CGPS: 'Centre Head Teacher', GPS: 'Head Teacher', KGBV: 'Warden' }[s.kind];
   const name = ' ' + plainName_(s.name);
+  all = all.filter(function(x) { return isHostel_(x.udise) === isHostel_(s.udise); });
   const sure = all.some(function(x) { return x.udise === s.udise && x.name === name.slice(1); }) &&
     !all.some(function(x) { return x.udise !== s.udise && x.name && name.endsWith(' ' + x.name); });
   return 'The ' + post + ', ' + s.name + (sure ? '' : ' ' + s.udise) + ', Education Block ' + s.block;
@@ -129,7 +132,7 @@ function scopeSchools_(scope) {
  * ref: the name as the lines have it, with the code where another school of the block has the same name. up: the school directly above.
  */
 function groupSchools_(block) {
-  const people = {}, seen = {}, up = schoolsAbove_(), marks = schoolMarks_(), same = {};
+  const people = {}, seen = {}, up = schoolsAbove_(), marks = schoolMarks_(), same = {}, hostels = hostelNames_(), kinds = DIRECTORY_SCHOOL_GROUPS.concat('KGBV');
   getPeople_().forEach(function(p) { people[p.email] = p; });
   Object.keys(people).forEach(function(e) {
     const p = people[e], office = officeKeyOf_(p);
@@ -141,6 +144,7 @@ function groupSchools_(block) {
   return Object.keys(seen).map(function(office) {
     const s = seen[office], head = officeContact_(office), p = head && people[head.email];
     if (p) Object.assign(s, { kind: p.group, block: blockName_(p.block) || s.block, name: p.school || s.name, head: p.name || p.email, email: p.email, mobile: p.mobile });
+    if (isHostel_(office)) Object.assign(s, { kind: 'KGBV', name: hostels[office] });
     s.name = printedName_(s.name || p && p.name || 'School ' + s.udise);
     s.up = up[s.udise] || '';
     s.marks = marks[s.udise] || [];
@@ -149,7 +153,7 @@ function groupSchools_(block) {
     return s;
   }).map(function(s) { return Object.assign(s, { ref: same[s.block + '|' + plainName_(s.name)] > 1 ? s.name + ' ' + s.udise : s.name }); })
     .filter(function(s) { return !block || s.block === block; })
-    .sort(function(a, b) { return DIRECTORY_SCHOOL_GROUPS.indexOf(a.kind) - DIRECTORY_SCHOOL_GROUPS.indexOf(b.kind) || a.name.localeCompare(b.name); });
+    .sort(function(a, b) { return kinds.indexOf(a.kind) - kinds.indexOf(b.kind) || a.name.localeCompare(b.name); });
 }
 
 /** A name as it can stand in the lines above: no commas or brackets, which end a name there. */

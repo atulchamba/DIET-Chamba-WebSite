@@ -42,7 +42,7 @@ function schoolInterventions_() {
 function schoolHead_(email) {
   email = normaliseEmail_(email);
   const by = assignerFor_(email);
-  if (!by || by.mode !== 'school' || !by.udise) return null;
+  if (!by || by.mode !== 'school' || !by.udise || isHostel_(by.office)) return null;
   const p = getPeople_().find(function(x) { return x.email === email; });
   return p ? { email: email, name: p.name || email, udise: by.udise, office: by.office, group: p.group, block: p.block, school: p.school } : null;
 }
@@ -54,7 +54,7 @@ function schoolHead_(email) {
 function staffHead_(email) {
   email = normaliseEmail_(email);
   const by = assignerFor_(email);
-  if (!by || by.mode !== 'school') return null;
+  if (!by || by.mode !== 'school' || isHostel_(by.office)) return null;
   const p = getPeople_().find(function(x) { return x.email === email; });
   return p ? { email: email, name: p.name || email, udise: by.udise, office: by.office,
     offices: chargesOf_(email).map(function(c) { return c.office; }), group: p.group, block: p.block,
@@ -74,7 +74,7 @@ function addedByHead_(p) { return p.source === SCHOOL_STAFF.SOURCE || p.source =
 
 /** True for someone of the head's own office, or of their second one: the people offered in Assign (assigneesFor_). */
 function inOwnOffice_(head, p) {
-  return !p.role && ((!!head.udise && udiseKey_(p.udise) === head.udise) || head.offices.indexOf(officeKeyOf_(p)) !== -1);
+  return !p.role && p.group !== WARDENS && ((!!head.udise && udiseKey_(p.udise) === head.udise) || head.offices.indexOf(officeKeyOf_(p)) !== -1);
 }
 
 /** The staff of the head's office, without the head. */

@@ -7,7 +7,7 @@
  *
  * The DIET Principal: group DIET, designation "Principal", also officiating or in-charge
  * (isHeadDesignation_, Offices.gs; user, 27 Dec 2026), no UDISE code.
- * A school head: in a school group (GSSS, GHS, GMS, CGPS, GPS, KGBV) with a UDISE code. The directory keeps
+ * A school head: in a school group (GSSS, GHS, GMS, CGPS, GPS) with a UDISE code. The directory keeps
  * one entry per school and no designation, so an entry without a designation counts as the head;
  * with one, it must be a head's (Principal, Headmaster, Head Teacher ...). The people of a school
  * are those in the Staff sheet or the DEO directory with the same UDISE code.
@@ -71,11 +71,12 @@ function findAssigner_(email) {
     const key = officeKeyOf_(p);
     return key && !officeHasHead_(key) && headsBlockOffice_(p) ? { mode: 'school', any: false, udise: '', office: key } : null;
   }
-  if (!m || DIRECTORY_SCHOOL_GROUPS.indexOf(m.group) === -1) return null;
+  if (!m || (m.group !== WARDENS && DIRECTORY_SCHOOL_GROUPS.indexOf(m.group) === -1)) return null;   // a Warden: their hostel
   if (designation && !isHeadDesignation_(m.group, designation) &&
     (!ASSIGN.SCHOOL_HEAD.test(designation) || ASSIGN.NOT_HEAD.test(designation))) return null;
-  const udise = udiseKey_(m.udise || (personDetailSources_()[email] || {}).udise);
-  const office = 'SCHOOL:' + udise;
+  const code = udiseKey_(m.udise || (personDetailSources_()[email] || {}).udise);
+  const office = m.group === WARDENS ? hostelKey_(code) : 'SCHOOL:' + code;
+  const udise = office.slice(7);
   return udise && !officeHasHead_(office) ? { mode: 'school', any: false, udise: udise, office: office } : null;
 }
 
@@ -95,7 +96,7 @@ function assigneesFor_(by, me) {
   const charges = chargesOf_(me.email);
   const offices = charges.length > 1 && charges.some(function(c) { return c.office === by.office; }) ? charges : [by];
   return getPeople_().filter(function(p) {
-    return offices.some(function(o) { return o.udise ? udiseKey_(p.udise) === o.udise : officeKeyOf_(p) === o.office; });
+    return offices.some(function(o) { return o.udise ? p.group !== WARDENS && udiseKey_(p.udise) === o.udise : officeKeyOf_(p) === o.office; });
   }).filter(function(p) {
     return p.email !== me.email && isValidEmail_(p.email);
   }).map(function(p) { return { value: p.email, name: p.name || p.email, designation: p.designation, email: p.email, interventions: p.interventions }; });

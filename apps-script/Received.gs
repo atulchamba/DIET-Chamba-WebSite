@@ -74,7 +74,12 @@ function officesOfLine_(line, schools) {
   if (keys.length) return keys;
 
   if (RECEIVED.MANY.test(text) && (all || named.length)) {
-    const kinds = RECEIVED.SCHOOLS.filter(function(s) { return s.words.test(text); });
+    let kinds = RECEIVED.SCHOOLS.filter(function(s) { return s.words.test(text); });
+    // "Heads of the schools with a KGBV": those schools, not their Wardens. With a kind beside it: better nobody than too many.
+    if (!/\bwardens?\b/i.test(text) && kinds.some(function(s) { return s.key === 'KGBV'; })) {
+      if (kinds.length > 1) return [];
+      kinds = [{ key: 'KGBVSCHOOL' }];
+    }
     (kinds.length ? kinds : /\bschools\b/i.test(text) ? RECEIVED.SCHOOLS.filter(function(s) { return s.key !== 'KGBV'; }) : []).forEach(function(s) {
       (named.length ? named : ['*']).forEach(function(b) { keys.push(s.key + ':' + b); });
     });
@@ -83,20 +88,21 @@ function officesOfLine_(line, schools) {
   // One school, by its UDISE code or its name as in Staff; not when two schools have that name.
   const code = text.match(/\b\d{11}\b/);
   if (code) return schools.some(function(s) { return s.udise === code[0]; }) ? ['SCHOOL:' + code[0]] : [];
-  const parts = line.split(',').map(plainName_);
+  const parts = line.split(',').map(plainName_), warden = /\bwarden\b/i.test(line);   // a hostel can have the school's name in its own
   const hits = {};
-  schools.forEach(function(s) { if (s.name && parts.some(function(p) { return (' ' + p).endsWith(' ' + s.name); })) hits[s.udise] = true; });
+  schools.forEach(function(s) { if (s.name && isHostel_(s.udise) === warden && parts.some(function(p) { return (' ' + p).endsWith(' ' + s.name); })) hits[s.udise] = true; });
   const found = Object.keys(hits);
   return found.length === 1 ? ['SCHOOL:' + found[0]] : [];
 }
 
 function plainName_(v) { return String(v || '').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim(); }
 
-/** The schools with somebody in Staff: [{ udise, name }]. */
+/** The schools and KGBV hostels with somebody in Staff: [{ udise, name }]. */
 function schoolsInStaff_() {
   const seen = {};
-  return getPeople_().filter(function(p) { return !p.role && DIRECTORY_SCHOOL_GROUPS.indexOf(p.group) !== -1 && udiseKey_(p.udise); })
-    .map(function(p) { return { udise: udiseKey_(p.udise), name: plainName_(p.school) }; })
+  const hostels = hostelNames_();
+  return getPeople_().filter(function(p) { return !p.role && (p.group === WARDENS || DIRECTORY_SCHOOL_GROUPS.indexOf(p.group) !== -1) && udiseKey_(p.udise); })
+    .map(function(p) { return p.group === WARDENS ? { udise: hostelKey_(p.udise).slice(7), name: plainName_(hostels[hostelKey_(p.udise)]) } : { udise: udiseKey_(p.udise), name: plainName_(p.school) }; })
     .filter(function(s) { const k = s.udise + s.name; return !seen[k] && (seen[k] = true); });
 }
 
@@ -176,8 +182,8 @@ function officeKeysText_(keys) {
     if (kind === '-SCHOOL') return out.concat('except ' + by[kind].map(function(u) { return officeName_('SCHOOL:' + u); }).join(' and '));
     if (kind === 'SCHOOL' && by[kind].length > 8) return out.concat(by[kind].length + ' schools');
     if (kind === 'SCHOOL') return out.concat(by[kind].map(function(u) { return officeName_('SCHOOL:' + u); }));
-    const mark = SCHOOL_GROUPS.MARKS[kind], said = mark || kind;
-    if (mark || DIRECTORY_SCHOOL_GROUPS.indexOf(kind) !== -1) {
+    const mark = SCHOOL_GROUPS.MARKS[kind], said = mark || (kind === 'KGBV' ? 'KGBV Wardens' : kind);
+    if (mark || kind === 'KGBV' || DIRECTORY_SCHOOL_GROUPS.indexOf(kind) !== -1) {
       return out.concat(by[kind].indexOf('*') !== -1 ? 'all ' + said : 'all ' + said + ' of ' + by[kind].join(', ') + (by[kind].length === 1 ? ' block' : ' blocks'));
     }
     return out.concat(by[kind].length > 1 && by[kind].length === blocks.length ? 'All ' + kind + 's' : by[kind].map(function(b) { return kind + ' ' + b; }));

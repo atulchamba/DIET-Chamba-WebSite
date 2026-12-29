@@ -54,7 +54,7 @@ function officeSender_(office) {
     const head = outsideHead_(office);
     const said = String(head && head.designation || '').match(/principal|warden|(?:cent(?:re|er)\s+)?head\s*-?\s*(?:master|mistress|teacher)/i);
     post = said ? said[0].toLowerCase().replace(/^./, function(c) { return c.toUpperCase(); }).replace(/\s*-?\s*teacher$/, ' Teacher').replace(/^Head\s*-?\s*m/, 'Headm').replace(/^Cent(?:re|er)\s+head/, 'Centre Head')
-      : one && one.group === 'GSSS' ? 'Principal' : one && one.group === 'GHS' ? 'Headmaster' : one && one.group === 'GMS' ? 'Incharge' : one && one.group === 'CGPS' ? 'Centre Head Teacher' : one && one.group === 'KGBV' ? 'Warden' : 'Head Teacher';
+      : one && one.group === 'GSSS' ? 'Principal' : one && one.group === 'GHS' ? 'Headmaster' : one && one.group === 'GMS' ? 'Incharge' : one && one.group === 'CGPS' ? 'Centre Head Teacher' : one && one.group === WARDENS ? 'Warden' : 'Head Teacher';
     name = officeName_(office);
     const block = one ? blockName_(one.block) : '';
     address = [name, block ? 'Education Block ' + block : ''].filter(Boolean);

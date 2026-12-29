@@ -43,9 +43,9 @@ window.SchoolGroups = (function() {
   // Under one GSSS or CGPS s. inside: with the GSSS itself ("in the Cluster").
   const underOf = (kind, s, block, inside) => 'All Heads of ' + kind + (inside ? ' in the Cluster ' : ' under ') + s.ref + ', Education Block ' + block;
   const oneCgps = s => ({ name: underOf('GPS', s, s.block), label: 'GPS under ' + s.name, short: 'GPS under ' + s.name, group: 'schools', kind: 'GPS', place: s.block, top: s.udise, sub: 'cgps' });
-  const MARKS = { PMSHRI: ['PM SHRI Schools', 'All PM SHRI schools'], CBSE: ['CBSE Schools', 'All CBSE schools'], KGBVSCHOOL: ['Schools with KGBV', 'Schools with a KGBV'] };   // printed, and in the list
+  const MARKS = { PMSHRI: ['PM SHRI Schools', 'All PM SHRI schools'], CBSE: ['CBSE Schools', 'All CBSE schools'], KGBVSCHOOL: ['Schools with KGBV', 'Schools with a KGBV hostel'] };   // printed, and in the list
   const LOWER = 'GMS / CGPS / GPS';   // whom a BEEO writes to
-  const said = k => k === 'KGBV' ? 'Wardens of KGBV' : MARKS[k] ? MARKS[k][1] : k === 'Schools' ? 'All schools' : 'All ' + k.replace(' / ', ', ').replace(' / ', ' and ');
+  const said = k => k === 'KGBV' ? 'KGBV Wardens' : MARKS[k] ? MARKS[k][1] : k === 'Schools' ? 'All schools' : 'All ' + k.replace(' / ', ', ').replace(' / ', ' and ');
   const beeo = () => /^BEEO:/.test(mine.office);
   const has = (k, s) => (k === 'Schools' && s.kind !== 'KGBV') || s.marks.includes(k) || k.split(' / ').includes(s.kind);
   function items(blocks) {
@@ -88,10 +88,11 @@ window.SchoolGroups = (function() {
   function countText(k, out) {
     if (!full) return 'Counting…';
     const all = members(k), n = all.length - (out || []).length;
-    if (!all.length) return k.top ? 'No school is entered under it yet' : MARKS[k.kind] ? 'No school is marked so in the Staff list yet' : 'No school is in the Staff list yet';
+    if (!all.length) return k.top ? 'No school is entered under it yet' : k.kind === 'KGBV' ? 'No Warden is in the Staff list yet' : MARKS[k.kind] ? 'No school is marked so in the Staff list yet' : 'No school is in the Staff list yet';
     if (k.one) return [all[0].head, !all[0].email ? 'No head or email' : !waOk(all[0]) ? 'No WhatsApp' : ''].filter(Boolean).join(' · ');
     const noHead = all.filter(s => !s.email).length, noWa = all.filter(s => s.email && !waOk(s)).length;
-    return n + (n === 1 ? ' school' : ' schools') + ((out || []).length ? ', ' + out.length + ' taken out' : '') +
+    const what = k.kind === 'KGBV' ? ' Warden' : ' school';
+    return n + what + (n === 1 ? '' : 's') + ((out || []).length ? ', ' + out.length + ' taken out' : '') +
       (noHead ? ' · ' + noHead + ' without a head or email' : '') + (noWa ? ' · ' + noWa + ' without WhatsApp' : '');
   }
 
@@ -116,7 +117,7 @@ window.SchoolGroups = (function() {
       ${o.name === undefined ? '' : `<input class="sg-name" maxlength="60" aria-label="Name of the group" placeholder="Name of the group, e.g. Cluster schools" value="${esc(o.name)}">`}
       <input type="search" class="lt-picksearch" aria-label="Search schools" placeholder="Search a school or head…">
       <div class="lt-pickchips">${blocks.length > 1 ? `<select aria-label="Block"><option value="">All blocks</option>${blocks.map(b => `<option>${esc(b)}</option>`).join('')}</select>` : ''}
-        ${kinds.length > 1 ? kinds.map(k => `<button type="button" class="lt-chip" aria-pressed="false" data-kind="${k}">${k}</button>`).join('') : ''}</div>
+        ${kinds.length > 1 ? kinds.map(k => `<button type="button" class="lt-chip" aria-pressed="false" data-kind="${k}">${k === 'KGBV' ? 'KGBV Wardens' : k}</button>`).join('') : ''}</div>
       <div class="lt-picklist" tabindex="-1"></div><p class="lt-msg" role="status"></p>
       <div class="lt-pickfoot"><span class="lt-pickcount" role="status"></span><button type="button" class="btn secondary small" data-do="shown">Tick all shown</button>
         <button type="button" class="btn secondary small" data-do="none">Untick all shown</button>
