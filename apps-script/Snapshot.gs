@@ -51,5 +51,7 @@ function snapRows_(name, width) {
 
 /** Forget a sheet in the running snapshot (after this run wrote to it). */
 function snapForget_(name) {
-  if (SNAP_) delete SNAP_[name];
+  if (!SNAP_) return;
+  delete SNAP_[name];
+  if (name === APP.STAFF) { delete SNAP_[' members']; delete SNAP_[' people']; }
 }

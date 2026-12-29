@@ -7,7 +7,7 @@
  *
  * The DIET Principal: group DIET, designation "Principal", also officiating or in-charge
  * (isHeadDesignation_, Offices.gs; user, 27 Dec 2026), no UDISE code.
- * A school head: in a school group (GSSS, GHS, GMS, CGPS, GPS) with a UDISE code. The directory keeps
+ * A school head: in a school group (GSSS, GHS, GMS, CGPS, GPS, KGBV) with a UDISE code. The directory keeps
  * one entry per school and no designation, so an entry without a designation counts as the head;
  * with one, it must be a head's (Principal, Headmaster, Head Teacher ...). The people of a school
  * are those in the Staff sheet or the DEO directory with the same UDISE code.

@@ -2,7 +2,7 @@
  * DIET Chamba WebSite - the Administrator adds many people from an Excel sheet (user, 29 Dec 2026)
  *
  * Admin > "Upload from Excel" gives a blank template for each kind of data and takes it back filled in:
- *   schools : a school and its head, one row for each school (group GSSS, GHS, GMS, CGPS or GPS)
+ *   schools : a school and its head, one row for each school (group GSSS, GHS, GMS, CGPS, GPS or KGBV)
  *             and the school it reports to (clusters: user, 29 Dec 2026; People.gs, "Reports To")
  *   offices : the BPO and the BEEO of each block
  *   staff   : everyone else at DIET, in a school or in a block office, with their interventions
@@ -11,7 +11,7 @@
  * The page first sends the rows with save = false: nothing is changed, and the answer says what is new,
  * what changes and which rows have a mistake. With save = true the good rows are saved and the others left out.
  * A person is found by email: someone already in the list is changed, never added twice. An empty
- * "Interventions", "Reports To" or "Also BPO" cell leaves what is there.
+ * "Interventions", "Reports To", "PM SHRI", "CBSE" or "Also BPO" cell leaves what is there.
  *
  * People can sign in as soon as they are saved. Google Drive's own sharing is slow, one person at a
  * time, so the Staff sheet's column O "Drive Access" says "Waiting" and shareNewPeople_ does it in the
@@ -19,10 +19,11 @@
  */
 
 const EXCEL_UPLOAD = {
+  MARKS: { 'PM SHRI': 'pmshri', CBSE: 'cbse' },   // the template's column for each of SCHOOL_MARKS
   // The head of each type of school (user, 29 Dec 2026): written when the designation is left empty.
-  HEADS: { GSSS: 'Principal', GHS: 'Headmaster', GMS: 'Incharge', CGPS: 'Centre Head Teacher', GPS: 'Head Teacher' },
-  // The type of school that each type may report to; a GSSS is the cluster school.
-  ABOVE: { GSSS: [], GHS: ['GSSS'], GMS: ['GSSS'], CGPS: ['GSSS'], GPS: ['CGPS', 'GSSS'] },
+  HEADS: { GSSS: 'Principal', GHS: 'Headmaster', GMS: 'Incharge', CGPS: 'Centre Head Teacher', GPS: 'Head Teacher', KGBV: 'Warden' },
+  // The type of school that each type may report to; a GSSS is the cluster school. A KGBV is attached to any school.
+  ABOVE: { GSSS: [], GHS: ['GSSS'], GMS: ['GSSS'], CGPS: ['GSSS'], GPS: ['CGPS', 'GSSS'], KGBV: ['GSSS', 'GHS', 'GMS', 'CGPS', 'GPS'] },
   MAX: 2500,          // rows in one sheet: Chamba has about 1,700 schools
   SHOW: 200,          // mistakes and notes shown on the page
   WAITING: 'Waiting',
@@ -93,8 +94,8 @@ function planExcel_(kind, rows) {
     if (secondCharge_(p)) ctx.holder[p.charge] = p.email;
   });
   // A school may report to one that is further down in the same sheet.
-  if (kind === 'schools') rows.forEach(function(r) {
-    const udise = r && udiseKey_(String(r.udise || '').replace(/\.0+$/, ''));
+  if (kind === 'schools') rows.forEach(function(r) {   // nothing reports to a KGBV
+    const udise = r && String(r.type || '').trim().toUpperCase() !== 'KGBV' && udiseKey_(String(r.udise || '').replace(/\.0+$/, ''));
     if (udise) ctx.schools['SCHOOL:' + udise] = { group: String(r.type || '').trim().toUpperCase(), block: String(r.block || '').trim(), school: clean_(r.school, 200) };
   });
   const check = { schools: excelSchool_, offices: excelOffice_, staff: excelStaff_ }[kind];
@@ -120,6 +121,10 @@ function planExcel_(kind, rows) {
     }
   });
   const alone = plan.people.filter(function(p) { return p.reports && !p.parent && !(p.old && p.old.parent && udiseKey_(p.old.udise) === p.udise); }).length;
+  const marked = SCHOOL_MARKS.map(function(k) { return [k, plan.people.filter(function(p) { return p.marks && p.marks.indexOf(k) !== -1; }).length]; }).filter(function(x) { return x[1]; });
+  const kgbv = plan.people.filter(function(p) { return p.reports && p.group === 'KGBV'; }).length;
+  if (kgbv) marked.push(['KGBV', kgbv]);
+  if (marked.length) plan.notes.push('In this sheet: ' + marked.map(function(x) { return x[1] + ' ' + x[0]; }).join(', ') + '.');
   if (alone) plan.notes.push(alone + (alone === 1 ? ' school has' : ' schools have') + ' no "Reports To (UDISE)" code, so the website cannot put ' + (alone === 1 ? 'it' : 'them') + ' in a cluster yet.');
   return plan;
 }
@@ -175,22 +180,42 @@ function excelSchool_(r, ctx) {
   p.school = clean_(r.school, 200);
   if (!p.school) throw new Error('The school name is missing.');
   p.block = normaliseBlock_(r.block, false);
-  p.udise = excelUdise_(r.udise);
+  if (group === 'KGBV') {
+    p.parent = String(r.parent || '').trim() ? excelParent_(p, r.parent, ctx) : there && there.group === group ? there.parent : '';
+    if (!p.parent) throw new Error('Write the UDISE code of the school that the KGBV is attached to in "Reports To (UDISE)".');
+    p.udise = String(r.udise || '').trim() ? excelUdise_(r.udise) : kgbvCode_(p.parent);
+    if (p.udise === p.parent) throw new Error('The UDISE code is that of the school the KGBV is attached to. Leave "UDISE Code" empty, unless the KGBV has its own.');
+  } else p.udise = excelUdise_(r.udise);
   if (!isHeadDesignation_(group, p.designation)) {
     throw new Error('"' + p.designation + '" is not the designation of a school head. Write ' + EXCEL_UPLOAD.HEADS[group] + ' or Officiating ' + EXCEL_UPLOAD.HEADS[group] + ', or leave it empty.');
   }
   excelMayJoin_(p, ctx);
   p.reports = group !== 'GSSS';
-  if (String(r.parent || '').trim()) p.parent = excelParent_(p, r.parent, ctx);
+  if (group !== 'KGBV' && String(r.parent || '').trim()) p.parent = excelParent_(p, r.parent, ctx);
+  // Yes adds a mark, No takes it away, empty (or a template without the column) leaves it.
+  const has = there && udiseKey_(there.udise) === p.udise ? there.marks : [];
+  p.marks = SCHOOL_MARKS.filter(function(mark) {
+    const said = excelYes_(r[EXCEL_UPLOAD.MARKS[mark]], mark);
+    return said === null ? has.indexOf(mark) !== -1 : said;
+  });
   p.headOf = 'SCHOOL:' + p.udise;
   excelOneHead_(p, p.headOf, ctx);
-  const also = String(r.bpo || '').trim().toLowerCase();
-  if (also && !/^(yes|y|no|n)$/.test(also)) throw new Error('"Also BPO" must be Yes or No, or empty.');
-  if (/^y/.test(also)) {
+  const also = excelYes_(r.bpo, 'Also BPO');
+  if (also) {
     excelOneHead_(p, 'BPO:' + p.block, ctx);
     p.charge = 'BPO:' + p.block;
-  } else if (also) p.charge = '';
+  } else if (also === false) p.charge = '';
   return p;
+}
+
+/** The code of a KGBV without a UDISE code of its own: real codes here begin with 02, so it is no school's. */
+function kgbvCode_(parent) { return '9' + parent.slice(1); }
+
+/** A Yes/No cell: true, false, or null when empty. */
+function excelYes_(value, heading) {
+  const v = String(value || '').trim().toLowerCase();
+  if (v && !/^(yes|y|no|n)$/.test(v)) throw new Error('"' + heading + '" must be Yes or No, or empty.');
+  return v ? v.charAt(0) === 'y' : null;
 }
 
 /** The UDISE code of the school directly above, checked. */
@@ -288,6 +313,7 @@ function excelDiffers_(p) {
   return excelRetry_(m) || ['name', 'designation', 'mobile', 'school', 'block', 'group'].some(function(k) { return !excelKeeps_(p, k) && String(m[k] || '') !== p[k]; }) ||
     (!excelKeeps_(p, 'udise') && udiseKey_(m.udise) !== p.udise) ||
     (p.charge !== undefined && m.charge !== p.charge) || (p.parent !== undefined && m.parent !== p.parent) ||
+    (p.marks !== undefined && m.marks.join('|') !== p.marks.join('|')) ||
     (p.interventions !== undefined && m.interventions.join('|') !== p.interventions.join('|'));
 }
 
@@ -307,11 +333,12 @@ function writeExcelPeople_(sh, people) {
   const cells = function(row, p) {   // row: the person's present cells, or an empty row
     const put = function(key, value) { row[PC[key] - 1] = value; };
     const other = p.old && ((p.udise && udiseKey_(p.old.udise) !== p.udise) || (!p.udise && p.block && blockName_(p.old.block) !== p.block));
-    if (other) { put('interventions', ''); put('parent', ''); }   // those were of the office they were in before
+    if (other) { put('interventions', ''); put('parent', ''); put('marks', ''); }   // those were of the office they were in before
     ['name', 'designation', 'mobile', 'school', 'udise', 'block', 'group'].forEach(function(k) { if (!excelKeeps_(p, k)) put(k, p[k]); });
     if (p.interventions !== undefined) put('interventions', p.interventions.join(SCHOOL_STAFF.SEP));
     if (p.charge !== undefined) put('charge', p.charge);
     if (p.parent !== undefined) put('parent', p.parent);
+    if (p.marks !== undefined) put('marks', p.marks.join(SCHOOL_STAFF.SEP));
     if (!p.old || (!p.old.group && !p.old.role) || excelRetry_(p.old)) put('drive', EXCEL_UPLOAD.WAITING);
     return row;
   };

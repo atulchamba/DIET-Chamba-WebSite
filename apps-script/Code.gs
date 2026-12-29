@@ -9,7 +9,7 @@ const APP = {
   INTERVENTIONS: 'Interventions',
   LIKES: 'Likes',
   // User groups. "DIET" (all DIET employees) was called "Staff" until Dec 2026 (groupName_).
-  GROUPS: ['DIET', 'DEOs', 'BPOs', 'BEEOs', 'GSSS', 'GHS', 'GMS', 'CGPS', 'GPS'],
+  GROUPS: ['DIET', 'DEOs', 'BPOs', 'BEEOs', 'GSSS', 'GHS', 'GMS', 'CGPS', 'GPS', 'KGBV'],
   // All users = everyone who can sign in (called "Public" until 25 Dec 2026, AllUsers.gs). Private = the
   // ticked groups. No document is open to the public.
   // "Restricted" was merged into Private on 20 Dec 2026; old rows saying Restricted read as Private.
@@ -2065,8 +2065,8 @@ function removeMemberAs_(actor, email) {
  * changes the access the same way. People an Administrator added by hand are never changed.
  */
 
-const DIRECTORY_GROUPS = ['BEEOs', 'BPOs', 'GSSS', 'GHS', 'GMS', 'CGPS', 'GPS'];
-const DIRECTORY_SCHOOL_GROUPS = ['GSSS', 'GHS', 'GMS', 'CGPS', 'GPS'];   // these need a UDISE code
+const DIRECTORY_GROUPS = ['BEEOs', 'BPOs', 'GSSS', 'GHS', 'GMS', 'CGPS', 'GPS', 'KGBV'];
+const DIRECTORY_SCHOOL_GROUPS = ['GSSS', 'GHS', 'GMS', 'CGPS', 'GPS', 'KGBV'];   // these need a UDISE code
 // Column positions are fixed: new columns are only ever added at the end.
 const DIRECTORY_HEADERS = ['ID', 'Group', 'Name', 'School / Office', 'Block', 'Mobile', 'Email',
   'Entered By', 'Updated At', 'Status', 'UDISE Code'];
