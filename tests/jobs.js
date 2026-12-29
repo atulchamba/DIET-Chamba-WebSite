@@ -2880,15 +2880,16 @@ job('Clusters: whom the groups stand for, and who may use them', 'owner', [], as
   must(g.schools.length === 2, 'A CGPS puts other schools in its group.');
   is(g.line, 'SCHOOL:' + code(310) + ' SCHOOL:' + code(311));
 });
-/** PM SHRI: GSSS Tissa, GPS 310, GPS 501 of Salooni. CBSE: GSSS Tissa. A KGBV is attached to GMS 401. */
+/** PM SHRI: GSSS Tissa, GPS 310, GPS 501 of Salooni. CBSE: GSSS Tissa. The hostel KGBV Mehla is attached to GMS 401. */
 const marked = () => {
   clusters();
   const sh = W.run('db_').getSheetByName('Staff'), rows = sh.getDataRange().getValues(), at = rows[0].indexOf('School Marks') + 1;
   must(at, 'Staff has no column for the marks of a school.');
   const put = (u, text) => { const n = rows.findIndex(r => String(r[10]) === u && !/^(JBT|TGT|PGT|Lecturer)/i.test(r[7])); sh.getRange(n + 1, at).setValue(text); };
   put('02010100101', 'PM SHRI | CBSE'); put(code(310), 'PM SHRI'); put(code(501), 'PM SHRI');
-  const c = rows[0].indexOf('Reports To (UDISE)');
-  W.run('appendTextRow_', [sh, Object.assign(Array(rows[0].length).fill(''), { 0: 's701@example.com', 3: 'Head 701', 4: 'KGBV', 6: 'Tissa', 7: 'Warden', 8: '9833310701', 9: 'KGBV Place 401', 10: '92010200401', [c]: code(401) })]);
+  put(code(401), 'KGBV');
+  sh.getRange(rows.findIndex(r => r[0] === 's401@example.com') + 1, rows[0].indexOf('KGBV Name') + 1).setValue('Mehla');
+  W.run('appendTextRow_', [sh, Object.assign(Array(rows[0].length).fill(''), { 0: 's701@example.com', 3: 'Head 701', 4: 'KGBV Wardens', 6: 'Tissa', 7: 'Warden', 8: '9833310701', 9: 'GMS Place 401', 10: code(401) })]);
   W.run('refreshAccessListNow');
 };
 job('PM SHRI, CBSE and KGBV schools: who gets a letter, and once only', 'owner', [], async () => {
@@ -2907,15 +2908,20 @@ job('PM SHRI, CBSE and KGBV schools: who gets a letter, and once only', 'owner',
   signs(id, '8181');
   ['head', 's310', 's501', 's502'].forEach(w => must(has(w, id), w + ' does not get the letter.'));
   is(W.as('bpo@example.com', 'getSchoolGroups', []).schools.find(s => s.kind === 'KGBV').line, 'SCHOOL:92010200401');
-  must(read('All Heads of Schools, District Chamba') === 'GSSS:* GHS:* GMS:* CGPS:* GPS:*' && read('The Wardens of all KGBV') === 'KGBV:*', 'KGBV and all schools are mixed.');
+  const hostel = W.as('bpo@example.com', 'getSchoolGroups', []).schools.find(s => s.kind === 'KGBV');
+  must(hostel.line === 'The Warden, KGBV Mehla, Education Block Tissa', 'The Warden is written: ' + hostel.line);
+  must(!W.run('peopleWithHeads_').find(p => p.email === 's701@example.com').canHead && !W.run('staffHead_', ['s701@example.com']), 'The Warden counts as the head of a school.');
+  must(!W.run('assigneesFor_', [W.run('assignerFor_', ['s401@example.com']), { email: 's401@example.com' }]).some(x => x.email === 's701@example.com'), 'The Warden is in the staff of the school.');
+  must(W.run('signedInDetails_', ['s701@example.com']).office === 'KGBV Mehla', 'The office of the Warden: ' + W.run('signedInDetails_', ['s701@example.com']).office);
+  must(read('All Heads of Schools, District Chamba') === 'GSSS:* GHS:* GMS:* CGPS:* GPS:*' && read('The Wardens of all KGBV') === 'KGBV:*' && read('The Heads of all schools with KGBV') === 'KGBVSCHOOL:*', 'KGBV and all schools are mixed.');
   ['s311', 's401', 's701', 'bpo'].forEach(w => must(!has(w, id), w + ' gets the letter.'));
   must(W.as('head@example.com', 'getMembersPageData', []).documents.filter(d => String(d.id).split('@')[0] === id).length === 1 &&
     books('head', 'SCHOOL:02010100101').diary.filter(x => x.docId === id).length === 1, 'The Principal has the letter twice.');
   const two = letterFor('Letter for the block 82', { to: 'The Block Project Officer, Samagra Shiksha, Tissa, District Chamba', copyTo: '' });
   signs(two, '8282');
   const go = t => W.as('bpo@example.com', 'forwardLetter', [{ documentId: two, to: [t] }]).message;
-  must(/all KGBV of Tissa block/.test(go('All Wardens of KGBV, Education Block Tissa')) && has('s701', two) && !has('s401', two), 'The Warden does not get it, or the school does.');
-  must(/all schools with a KGBV of Tissa block/.test(go('All Heads of Schools with KGBV, Education Block Tissa')) && has('s401', two) && !has('s402', two), 'The head of the school with the KGBV does not get it.');
+  must(/all KGBV Wardens of Tissa block/.test(go('All Wardens of KGBV, Education Block Tissa')) && has('s701', two) && !has('s401', two), 'The Warden does not get it, or the school does.');
+  must(/all schools with a KGBV hostel of Tissa block/.test(go('All Heads of Schools with KGBV, Education Block Tissa')) && has('s401', two) && !has('s402', two), 'The head of the school with the KGBV does not get it.');
   must(no('bpo', 'forwardLetter', { documentId: two, to: ['All Heads of PM SHRI Schools, District Chamba'] }), 'A BPO writes to the whole district.');
 });
 job('The DPO writes to the schools of the district', 'dpo', ['getSchoolGroups'], async p => {
@@ -2948,9 +2954,9 @@ job('A letter for the KGBV: to the heads of their schools, copy to the Wardens',
   await row('Schools with a KGBV').getByText('1 school').waitFor();
   await row('Schools with a KGBV').locator('.lt-tick').check();
   await press(p, 'Add selected recipients', PICK);
-  await row('Wardens of KGBV').waitFor();   // “Copy to” comes next
-  must(await row('Wardens of KGBV').locator('.lt-tick').isChecked() && await row('Wardens of KGBV').locator('.lt-na').isChecked(), 'The Wardens are not offered for a copy.');
-  await row('Wardens of KGBV').scrollIntoViewIfNeeded();
+  await row('KGBV Wardens').waitFor();   // “Copy to” comes next
+  must(await row('KGBV Wardens').locator('.lt-tick').isChecked() && await row('KGBV Wardens').locator('.lt-na').isChecked(), 'The Wardens are not offered for a copy.');
+  await row('KGBV Wardens').scrollIntoViewIfNeeded();
   await shot(p, null, 'kgbv-copy-phone');
   await press(p, 'Add selected recipients', PICK);
   await press(p, 'None', WIN);
@@ -3076,14 +3082,13 @@ const person = email => W.run('getPeople_').find(x => x.email === email);
 job('Upload from Excel: a template downloaded, filled in and uploaded', 'owner', ['uploadPeopleSheet'], async p => {
   await menu(p, 'Upload from Excel');
   const t = await filledTemplate(p, 'schools', [
-    ['GPS', 'GPS One', 'Tissa', '02010100201', '02010100204', 'First Head', 'Head Teacher', '9876500001', 'one@example.com', '', '', ''],
-    ['GSSS', 'GSSS Two', 'Chamba', '02010100202', '', 'Second Head', '', '9876500002', 'two@example.com', 'Yes', 'No', 'Yes'],
-    ['GMS', 'GMS Three', 'Tissa', '0201', '', 'Third Head', '', '9876500003', 'three@example.com', '', '', ''],
-    ['CGPS', 'CGPS Four', 'Tissa', '02010100204', '02010100101', 'Fourth Head', '', '9876500008', 'four@example.com', '', 'Yes', ''],
-    ['KGBV', 'KGBV Two', 'Chamba', '', '02010100202', 'A Warden', '', '9876500009', 'warden@example.com', '', '', '']
+    ['GPS', 'GPS One', 'Tissa', '02010100201', '02010100204', 'First Head', 'Head Teacher', '9876500001', 'one@example.com', '', '', 'Yes', '', '', '', '', ''],
+    ['GSSS', 'GSSS Two', 'Chamba', '02010100202', '', 'Second Head', '', '9876500002', 'two@example.com', 'Yes', 'No', 'Yes', 'KGBV Two', 'A Warden', '9876500009', 'warden@example.com', 'Yes'],
+    ['GMS', 'GMS Three', 'Tissa', '0201', '', 'Third Head', '', '9876500003', 'three@example.com', '', '', '', '', '', '', '', ''],
+    ['CGPS', 'CGPS Four', 'Tissa', '02010100204', '02010100101', 'Fourth Head', '', '9876500008', 'four@example.com', '', 'Yes', 'No', '', '', '', '', '']
   ]);
   must(t.sheets.join() === 'Schools,How to fill,Lists', 'Sheets of the template: ' + t.sheets);
-  must(t.headings.join() === 'School Type,School Name,Block,UDISE Code,Reports To (UDISE),Name of Head,Designation,WhatsApp Number,Email,PM SHRI,CBSE,Also BPO of the Block', 'Headings: ' + t.headings);
+  must(t.headings.join() === 'School Type,School Name,Block,UDISE Code,Reports To (UDISE),Name of Head,Designation,WhatsApp Number,Email,PM SHRI,CBSE,KGBV Hostel Attached,KGBV Name,Name of Warden,Warden WhatsApp Number,Warden Email,Also BPO of the Block', 'Headings: ' + t.headings);
   const before = W.rows('Staff').length;
   await p.setInputFiles('#xlFile-schools', t.file);
   await xlSays(p, 'schools', '4 new, 1 with a mistake');
@@ -3097,10 +3102,10 @@ job('Upload from Excel: a template downloaded, filled in and uploaded', 'owner',
   must(W.run('getAccess_', ['one@example.com']).groups.join() === 'GPS', 'The head cannot sign in.');
   must(one.parent === '02010100204' && person('four@example.com').parent === '02010100101' && person('four@example.com').designation === 'Centre Head Teacher' && person('four@example.com').group === 'CGPS',
     'The cluster: ' + JSON.stringify([one, person('four@example.com')]));
-  must(person('two@example.com').marks.join() === 'PM SHRI' && person('four@example.com').marks.join() === 'CBSE' && !one.marks.length && person('two@example.com').group === 'GSSS', 'The marks are wrong.');
-  must(/1 PM SHRI, 1 CBSE, 1 KGBV/.test(await p.textContent('#xlNotes-schools')), 'The marks are not counted: ' + (await p.textContent('#xlNotes-schools')));
+  must(person('two@example.com').marks.join() === 'PM SHRI,KGBV' && person('two@example.com').hostel === 'KGBV Two' && one.marks.join() === 'KGBV' && person('four@example.com').marks.join() === 'CBSE' && person('two@example.com').group === 'GSSS', 'The marks are wrong.');
+  must(/1 PM SHRI, 1 CBSE, 2 with a KGBV hostel.*KGBV of GPS One has no Warden/.test(await p.textContent('#xlNotes-schools')), 'The marks are not counted: ' + (await p.textContent('#xlNotes-schools')));
   const w = person('warden@example.com');
-  must(w.group === 'KGBV' && w.udise === '92010100202' && w.parent === '02010100202' && w.designation === 'Warden', 'The Warden: ' + JSON.stringify(w));
+  must(w.group === 'KGBV Wardens' && w.udise === '02010100202' && w.school === 'GSSS Two' && !w.parent && w.designation === 'Warden', 'The Warden: ' + JSON.stringify(w));
   must(W.run('assignerFor_', ['warden@example.com']).office === 'SCHOOL:92010100202' && W.run('officeStaff_', ['SCHOOL:02010100202']).every(x => x.email !== w.email), 'The Warden and the school are not apart.');
   const heading = W.run('officeSender_', ['SCHOOL:92010100202']);
   must(/Warden/.test(JSON.stringify(heading)) && /Kasturba Gandhi Balika Vidyalaya Two/.test(JSON.stringify(heading)), 'The heading of a KGBV: ' + JSON.stringify(heading));
@@ -3112,7 +3117,7 @@ job('Upload from Excel: a template downloaded, filled in and uploaded', 'owner',
   await xlSays(p, 'schools', '1 to change');
   await press(p, 'Save 1 person');
   await xlSays(p, 'schools', '1 changed');
-  must(person('two@example.com').mobile === '9876500012' && person('two@example.com').marks.join() === 'PM SHRI', 'The earlier template took the marks away.');
+  must(person('two@example.com').mobile === '9876500012' && person('two@example.com').marks.join() === 'PM SHRI,KGBV' && person('two@example.com').hostel === 'KGBV Two', 'The earlier template took the marks away.');
   must(W.run('chargeHolder_', ['BPO:Chamba']).email === 'two@example.com', 'The Principal is not the BPO.');
   must(W.run('officeKeyOf_', [one]) === 'SCHOOL:02010100201', 'The head has no school.');
   // The other two templates, uploaded in the same way.
@@ -3159,9 +3164,8 @@ job('Upload from Excel: mistakes are found, nothing is overwritten by surprise',
   wrong('schools', school({ parent: '02010100102' }), /reports to a CGPS or GSSS, but .* is a GPS/);
   wrong('schools', school({ block: 'Salooni', parent: '02010100101' }), /is in Tissa block/);
   wrong('schools', school({ type: 'GSSS', designation: '', parent: '02010100101' }), /cluster school itself/);
-  wrong('schools', school({ type: 'KGBV', designation: '', udise: '' }), /school that the KGBV is attached to/);
-  wrong('schools', school({ type: 'KGBV', designation: '', udise: '02010100101', parent: '02010100101' }), /Leave "UDISE Code" empty/);
-  wrong('schools', school({ type: 'KGBV', designation: 'Principal', udise: '', parent: '02010100101' }), /not the designation/);
+  wrong('schools', school({ type: 'KGBV' }), /is a hostel, not a school type/);
+  wrong('schools', school({ kgbv: 'No', kgbvName: 'KGBV X' }), /"KGBV Hostel Attached" is No, but/);
   wrong('offices', { office: 'BEEO', block: 'Tissa', name: 'N', designation: 'BEEO', mobile: '9876511113', email: 'n@example.com' }, /already has Block Elementary/);
   wrong('staff', staff({ office: 'School', udise: '02019999999' }), /Upload the schools first/);
   wrong('staff', staff({ office: 'School', udise: '02010100101', designation: 'Principal' }), /template for schools/);
@@ -3192,6 +3196,14 @@ job('Upload from Excel: mistakes are found, nothing is overwritten by surprise',
   up('schools', [school({ cbse: 'Yes', pmshri: 'Yes' })], true);
   up('schools', [school({ cbse: 'No' })], true);
   must(person('x@example.com').marks.join() === 'PM SHRI', 'The marks after No: ' + person('x@example.com').marks);
+  // The Warden: a mistake there does not stop the school; not two of them; not the head again.
+  const w1 = { warden: 'W One', wardenMobile: '9876511120', wardenEmail: 'w1@example.com' };
+  const half = up('schools', [school({ kgbv: 'Yes', warden: 'W One' })], true);
+  must(half.changed === 1 && /school is kept, but not the Warden.*email is missing/.test(half.errors[0].message) && person('x@example.com').marks.includes('KGBV'), 'Half a Warden: ' + JSON.stringify(half));
+  must(/needs an email of their own/.test(up('schools', [school(Object.assign({}, w1, { wardenEmail: 'x@example.com' }))], false).errors[0].message), 'The head is the Warden with the same email.');
+  must(up('schools', [school(w1)], true).added === 1 && W.run('officeName_', ['SCHOOL:92010100301']) === 'KGBV Hostel, GPS X', 'The hostel is called ' + W.run('officeName_', ['SCHOOL:92010100301']));
+  must(/already has W One .* as the Warden of KGBV Hostel, GPS X/.test(up('schools', [school(Object.assign({}, w1, { wardenEmail: 'w2@example.com' }))], false).errors[0].message), 'A second Warden is taken.');
+  must(/its Warden is still in Staff/.test(up('schools', [school({ kgbv: 'No' })], true).notes.join()), 'It is not said that the Warden stays.');
   // A teacher keeps interventions, a DIET lecturer keeps role and details that the sheet does not ask for.
   up('staff', [staff({ office: 'School', udise: '02010100301', interventions: 'FLN' })], true);
   up('staff', [staff({ office: 'School', udise: '02010100301', designation: 'JBT' })], true);
@@ -3207,6 +3219,61 @@ job('A new group of users gets its list by itself', 'owner', [], async () => {
   delete W.props.GROUP_INDEX_CGPS;
   W.run('visibilityTick_');
   must(W.props.GROUP_INDEX_CGPS && W.run('groupIndexFile_', ['CGPS']), 'CGPS has no list.');
+});
+job('Schools filled in and shown in the database spreadsheet', 'owner', ['uploadSchoolsTab'], async (p, c) => {
+  W.run('visibilityTick_');
+  const tab = n => W.run('db_').getSheetByName(n), all = () => W.rows('All schools');
+  const add = tab('Schools to add');
+  must(add && all().some(r => r['UDISE Code'] === '02010100101' && r['Head'] === 'School Head'), 'The tabs are not made by the timer: ' + JSON.stringify(all()));
+  // Its headings are those of the template.
+  await menu(p, 'Upload from Excel');
+  const t = await filledTemplate(p, 'schools', []);
+  const titles = add.getRange(1, 1, 1, add.getLastColumn()).getValues()[0];
+  must(titles.join() === t.headings.join(), 'The tab has other headings than the template: ' + titles);
+  const type = (row, o) => titles.forEach((h, i) => { if (o[h] !== undefined) add.getRange(row, i + 1).setValue(o[h]); });
+  const says = async what => { await xlSays(p, 'schools', what); };
+  await press(p, 'Read from the Google Sheet');
+  await says('tab is empty');
+  const expected = () => c.S.calls.splice(0, c.S.calls.length, ...c.S.calls.filter(x => x.ok !== false));   // refused, as it should be
+  type(2, { 'School Type': 'CGPS', 'School Name': 'CGPS One', 'Block': 'Tissa', 'UDISE Code': '02010100701', 'Reports To (UDISE)': '02010100101', 'Name of Head': 'Head One', 'WhatsApp Number': '9876507001', 'Email': 'h1@example.com',
+    'KGBV Hostel Attached': 'Yes', 'KGBV Name': 'Tissa', 'Name of Warden': 'W One', 'Warden WhatsApp Number': '9876507002', 'Warden Email': 'wd1@example.com' });
+  type(3, { 'School Type': 'GPS', 'School Name': 'GPS Two', 'Block': 'Tissa', 'UDISE Code': '0201', 'Name of Head': 'Head Two', 'WhatsApp Number': '9876507003', 'Email': 'h2@example.com' });
+  type(5, { 'School Type': 'GPS', 'School Name': 'GPS Three', 'Block': 'Tissa', 'UDISE Code': '02010100703', 'Reports To (UDISE)': '02010100701', 'Name of Head': 'Head Three', 'WhatsApp Number': '9876507004', 'Email': 'h3@example.com' });
+  await press(p, 'Read from the Google Sheet');
+  await says('3 new, 1 with a mistake');
+  must(/Row 3: .*UDISE/.test(await p.textContent('#xlErrors-schools')) && !person('h1@example.com'), 'The mistake is not shown, or it is saved already.');
+  // Changed after the check: not saved unseen.
+  type(5, { 'Name of Head': 'Head Three B' });
+  await press(p, 'Save 3 people');
+  await says('was changed after it was read');
+  expected();
+  must(!person('h1@example.com'), 'It is saved all the same.');
+  await press(p, 'Read from the Google Sheet');
+  await says('3 new, 1 with a mistake');
+  await press(p, 'Save 3 people');
+  await says('3 added, 1 left out');
+  const left = add.getRange(2, 1, 4, titles.length).getValues().map(r => r.join(''));
+  must(!left[0] && /GPS Two/.test(left[1]) && !left[3], 'What is left in the tab: ' + JSON.stringify(left));
+  must(person('h3@example.com').name === 'Head Three B' && person('wd1@example.com').group === 'KGBV Wardens', 'They are not in Staff.');
+  const row = u => all().find(r => r['UDISE Code'] === u);
+  must(row('02010100701')['KGBV Hostel'] === 'KGBV Tissa' && row('02010100701').Warden === 'W One' && !all().some(r => /^9/.test(r['UDISE Code'])), 'The school with the hostel: ' + JSON.stringify(row('02010100701')));
+  must(row('02010100703')['Reports To'] === 'CGPS One' && row('02010100703').Cluster === row('02010100101')['School Name'] && row('02010100703')['Name of Head'] === undefined, 'The cluster: ' + JSON.stringify(row('02010100703')));
+  // The list is written again when somebody typed in it or Staff changed.
+  tab('All schools').getRange(2, 4).setValue('Typed here');
+  const sh = tab('Staff'), at = sh.getDataRange().getValues().findIndex(r => r[0] === 'h3@example.com');
+  sh.deleteRow(at + 1);
+  W.run('sheetOpened_');
+  must(!all().some(r => r['School Name'] === 'Typed here') && !row('02010100703'), 'The list is not what Staff says.');
+  // Only an Administrator; and what is in the list already can be cleared from the tab.
+  must(no('publisher', 'uploadSchoolsTab', false, ''), 'A Publisher reads the tab.');
+  add.getRange(3, 1, 1, titles.length).clearContent();
+  type(2, { 'School Type': 'CGPS', 'School Name': 'CGPS One', 'Block': 'Tissa', 'UDISE Code': '02010100701', 'Name of Head': 'Head One', 'WhatsApp Number': '9876507001', 'Email': 'h1@example.com' });
+  await press(p, 'Read from the Google Sheet');
+  await says('1 already the same');
+  await press(p, 'Clear');
+  await xlSays(p, 'schools', '1 already the same');
+  await p.waitForFunction(() => document.querySelector('[data-xl-save="schools"]').hidden);
+  must(add.getLastRow() === 1, 'The row is still in the tab.');
 });
 job('Upload from Excel: 1,700 schools at once, then Google Drive in the background', 'owner', [], async () => {
   const blocks = W.run('getBlocks_');

@@ -10,28 +10,31 @@
  *   O Drive Access   ("Waiting" until Google Drive's sharing is done for someone from an Excel sheet, ExcelUpload.gs)
  *   P Reports To (UDISE)   (a school's head: the school directly above, see below)
  *   Q School Marks   (a school's head: which of SCHOOL_MARKS the school has, user 29 Dec 2026)
+ *   R KGBV Name   (a school's head: the name of the KGBV hostel attached to the school)
  *  - Role: Uploader, Publisher or Administrator (a "manager"), or blank.
- *  - Group: DIET (called Staff before), DEOs, BPOs, BEEOs, GSSS, GHS, GMS, CGPS, GPS or KGBV, or blank.
+ *  - Group: DIET (called Staff before), DEOs, BPOs, BEEOs, GSSS, GHS, GMS, CGPS, GPS or KGBV Wardens, or blank.
  *  - Source: "Interventions" (a coordinator, kept in step with the Interventions sheet),
  *    "Directory" (entered by a DEO in the DEO directory), "School head" (added by the head of
  *    their school, SchoolStaff.gs), "Office head" (the same in a BPO or BEEO office) or blank (added by an administrator).
  *  - Reports To: the schools of a block are in clusters (user, 29 Dec 2026). GHS, GMS and CGPS come under
  *    their cluster school, a GSSS; a GPS under its CGPS (or straight under the GSSS). Only the school directly
  *    above is kept, by its UDISE code, so the cluster of a GPS is found through its CGPS.
- *    A KGBV (Kasturba Gandhi Balika Vidyalaya) is attached to a school, but its Warden gets letters separately
- *    (user, 29 Dec 2026): a group of its own, with that school in Reports To. Without a UDISE code of its own
- *    it has one made by the website, 9 and the last 10 digits of the school's (kgbvCode_, ExcelUpload.gs).
+ *  - A KGBV (Kasturba Gandhi Balika Vidyalaya) is a hostel, not a school: its girls go to the school it is attached
+ *    to (user, 29 Dec 2026). The school has the mark KGBV and the hostel's name. Its Warden is in the group
+ *    KGBV Wardens with that school's name and UDISE code, but gets letters separately, so the hostel has an
+ *    office key of its own (hostelKey_).
  * A person has a role, a group, both, or neither: a row with neither is a contact only (for
  * example a coordinator) and cannot sign in. The old Members sheet is merged into this sheet once,
  * the first time the website changes a person (or within 15 minutes), and is then renamed
  * "Members (old)". Until then everything reads the Members sheet as before.
  */
 
-const PEOPLE_HEADERS = ['Email', 'Role', 'Added At', 'Name', 'Group', 'Source', 'Block', 'Designation', 'Mobile', 'School', 'UDISE', 'Office Head Of', 'School Interventions', 'Second Charge', 'Drive Access', 'Reports To (UDISE)', 'School Marks'];
+const PEOPLE_HEADERS = ['Email', 'Role', 'Added At', 'Name', 'Group', 'Source', 'Block', 'Designation', 'Mobile', 'School', 'UDISE', 'Office Head Of', 'School Interventions', 'Second Charge', 'Drive Access', 'Reports To (UDISE)', 'School Marks', 'KGBV Name'];
 const PC = { email: 1, role: 2, added: 3, name: 4, group: 5, source: 6, block: 7,
-  designation: 8, mobile: 9, school: 10, udise: 11, head: 12, interventions: 13, charge: 14, drive: 15, parent: 16, marks: 17 };   // Staff sheet columns
-// A PM SHRI or CBSE school is also a GSSS, GHS, GMS, CGPS or GPS, and keeps that group.
-const SCHOOL_MARKS = ['PM SHRI', 'CBSE'];
+  designation: 8, mobile: 9, school: 10, udise: 11, head: 12, interventions: 13, charge: 14, drive: 15, parent: 16, marks: 17, hostel: 18 };   // Staff sheet columns
+// A PM SHRI or CBSE school is also a GSSS, GHS, GMS, CGPS or GPS, and keeps that group. KGBV: the hostel is attached to it.
+const SCHOOL_MARKS = ['PM SHRI', 'CBSE', 'KGBV'];
+const WARDENS = 'KGBV Wardens';
 const STAFF_MERGED_PROP = 'STAFF_MERGED';
 const OLD_MEMBERS_NAME = 'Members (old)';
 
@@ -143,7 +146,8 @@ function memberMap_() {
         charge: String(r[13] == null ? '' : r[13]).trim(),
         drive: String(r[14] == null ? '' : r[14]).trim(),
         parent: udiseKey_(r[15]),
-        marks: SCHOOL_MARKS.filter(function(k) { return splitInterventions_(r[16]).indexOf(k) !== -1; })
+        marks: SCHOOL_MARKS.filter(function(k) { return splitInterventions_(r[16]).indexOf(k) !== -1; }),
+        hostel: String(r[17] == null ? '' : r[17]).trim()
       };
     });
     if (SNAP_) SNAP_[' members'] = out;
@@ -166,7 +170,7 @@ function setMemberCells_(sh, row, group, source, block) {
   const range = sh.getRange(row, PC.group, 1, 3);
   // Moved to another group by an administrator, or out of it: no longer an Office Head, no school's interventions, no second charge, nothing of a school.
   if (groupName_(range.getValues()[0][0]) !== String(group || '')) {
-    [PC.head, PC.interventions, PC.charge, PC.parent, PC.marks].forEach(function(col) { if (sh.getMaxColumns() >= col) sh.getRange(row, col).setValue(''); });
+    [PC.head, PC.interventions, PC.charge, PC.parent, PC.marks, PC.hostel].forEach(function(col) { if (sh.getMaxColumns() >= col) sh.getRange(row, col).setValue(''); });
   }
   range.setNumberFormat('@');
   range.setValues([[group || '', source || '', block || '']]);
@@ -226,7 +230,7 @@ function getPeople_() {
       return { email: e, name: name, role: m.role, group: m.group,
         block: m.block || k.block || '', source: m.source,
         designation: m.designation || k.designation || '', mobile: m.mobile || k.mobile || '',
-        school: m.school || k.school || '', udise: m.udise || k.udise || '', interventions: m.interventions || [], charge: m.charge || '', parent: m.parent || '', marks: m.marks || [] };
+        school: m.school || k.school || '', udise: m.udise || k.udise || '', interventions: m.interventions || [], charge: m.charge || '', parent: m.parent || '', marks: m.marks || [], hostel: m.hostel || '' };
     })
     .sort(function(a, b) {
       const rank = function(p) { return p.role ? APP.ROLES.length - APP.ROLES.indexOf(p.role) : p.group ? 10 : 20; };
@@ -249,7 +253,7 @@ function signedInDetails_(email) {
   return {
     name: p.name,
     designation: p.designation,
-    office: key.indexOf('SCHOOL:') === 0 && p.school ? p.school + (second ? ' and ' + officeName_(second) : '')
+    office: key.indexOf('SCHOOL:') === 0 && p.school && p.group !== WARDENS ? p.school + (second ? ' and ' + officeName_(second) : '')
       : key ? officeName_(key)
       : p.school || (p.block ? 'Block ' + p.block : ''),
     role: p.role,
@@ -292,7 +296,7 @@ function writePersonDetails_(sh, row, d, block) {
   const range = sh.getRange(row, PC.designation, 1, 4);
   // Another school: what they looked after, the school above and the marks were for the old one.
   const oldUdise = udiseKey_(range.getValues()[0][3]);
-  if (oldUdise && oldUdise !== udiseKey_(d.udise)) [PC.interventions, PC.parent, PC.marks].forEach(function(col) { sh.getRange(row, col).setValue(''); });
+  if (oldUdise && oldUdise !== udiseKey_(d.udise)) [PC.interventions, PC.parent, PC.marks, PC.hostel].forEach(function(col) { sh.getRange(row, col).setValue(''); });
   range.setNumberFormat('@');
   range.setValues([[d.designation, d.mobile, d.school, d.udise]]);
   PEOPLE_CONTACTS_MEMO_ = null;

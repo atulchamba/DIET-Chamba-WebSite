@@ -166,7 +166,7 @@
           <tbody id="memberRows"></tbody>
         </table>
       </div>
-      <p class="note"><strong>DIET</strong> group (called Staff before): all DIET employees. They open the Private documents ticked for DIET, and their letters; they cannot upload. People of other offices belong in the group of their own office, with its block or UDISE code. <strong>DEOs, BPOs, BEEOs, GSSS, GHS, GMS, CGPS, GPS, KGBV</strong>: open the Private documents ticked for their group. <strong>Uploader</strong>: also uploads (saved as Private Drafts). <strong>Publisher</strong>: also publishes and edits documents. <strong>Administrator</strong>: everything, including this page. Anyone with a role (Uploader, Publisher, Administrator) gets editor access to the website's Drive folder and database.</p>
+      <p class="note"><strong>DIET</strong> group (called Staff before): all DIET employees. They open the Private documents ticked for DIET, and their letters; they cannot upload. People of other offices belong in the group of their own office, with its block or UDISE code. <strong>DEOs, BPOs, BEEOs, GSSS, GHS, GMS, CGPS, GPS, KGBV Wardens</strong>: open the Private documents ticked for their group. <strong>Uploader</strong>: also uploads (saved as Private Drafts). <strong>Publisher</strong>: also publishes and edits documents. <strong>Administrator</strong>: everything, including this page. Anyone with a role (Uploader, Publisher, Administrator) gets editor access to the website's Drive folder and database.</p>
       <p class="note">DEOs can enter BEEOs, BPOs and schools in the <strong>DEO directory</strong> on their Users’ area page. They are added here automatically within 15 minutes and are marked "DEO directory". To change or remove them, ask a DEO to edit the directory: changes made here are put back on the next run.</p>
     </section>
 
@@ -775,13 +775,14 @@ var ListTools = (function() {
       '': 'Kept in the list (for example as a coordinator) but cannot sign in. You can give access later by adding them again with a group.',
       DIET: 'All DIET employees: opens the Private documents ticked for DIET, and their letters. Cannot upload.',
       DEOs: 'Block-level: opens the Private documents ticked for DEOs and enters BEEOs, BPOs and schools of their block in the DEO directory.',
+      'KGBV Wardens': 'The Warden of a KGBV hostel: opens the Private documents ticked for KGBV Wardens, and the letters to the Wardens. Enter the name and UDISE code of the school that the hostel is attached to.',
       Uploader: 'Uploads documents (saved as Private Drafts) and sees every document.',
       Publisher: 'Uploads, publishes and edits documents.',
       Administrator: 'Everything, including this page.'
     };
     // How the website knows which office a person belongs to: block offices by block, schools by UDISE code.
     function officeNeeds(group) {
-      return ['DEOs', 'BPOs', 'BEEOs'].includes(group) ? 'block' : ['GSSS', 'GHS', 'GMS', 'CGPS', 'GPS', 'KGBV'].includes(group) ? 'udise' : '';
+      return ['DEOs', 'BPOs', 'BEEOs'].includes(group) ? 'block' : ['GSSS', 'GHS', 'GMS', 'CGPS', 'GPS', 'KGBV Wardens'].includes(group) ? 'udise' : '';
     }
     function updateAccessHelp() {
       const v = val('memberGroup');

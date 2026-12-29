@@ -2108,7 +2108,7 @@ function ownSender_(email) {
   const office = officeKeyOf_(p);
   if (!name || !office) return null;
   const place = office === OFFICE.DIET ? 'District Institute of Education and Training,\nChamba at Saru, District Chamba,\nHimachal Pradesh.'
-    : (/^SCHOOL:/.test(office) && clean(p.school)) || officeName_(office);   // a BPO may be posted in a school: the letter is the block office's
+    : (/^SCHOOL:/.test(office) && !isHostel_(office) && clean(p.school)) || officeName_(office);   // a BPO may be posted in a school: the letter is the block office's
   return { name: 'From me (' + name + (designation ? ', ' + designation : '') + ')', officer: name, designation: designation, plain: true, prefix: '', place: office === OFFICE.DIET ? '' : place,
     signature: ['Yours faithfully,\n\n\n', designation, place].filter(function(x, n) { return !n || x; }).join('\n') };
 }

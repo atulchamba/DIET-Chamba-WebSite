@@ -68,6 +68,7 @@ function sheetLinkRules_() {
 
 /** Runs when somebody opens the database spreadsheet on a computer. */
 function sheetOpened_() {
+  try { schoolTabsTick_(); } catch (e) { console.warn('Tabs of schools: ' + e.message); }   // SchoolTabs.gs
   linkSheets_();
 }
 

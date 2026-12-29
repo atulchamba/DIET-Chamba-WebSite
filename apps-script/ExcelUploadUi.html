@@ -8,28 +8,33 @@
 <script>
   (function() {
     const $ = id => document.getElementById(id);
-    const SCHOOLS = ['GSSS', 'GHS', 'GMS', 'CGPS', 'GPS', 'KGBV'];
+    const SCHOOLS = ['GSSS', 'GHS', 'GMS', 'CGPS', 'GPS'];
     const blocks = () => state.blocks || [];
     const NAME = 'Sh. Ramesh Kumar', MAIL = 'The person’s own Google account, for example a Gmail address. They sign in with it. Each person needs a different email.';
-    const PHONE = { key: 'mobile', find: /whatsapp|mobile|phone/, title: 'WhatsApp Number', width: 18, help: '10 digits.', example: '9876543210' };
-    const EMAIL = { key: 'email', find: /mail/, title: 'Email', width: 32, help: MAIL, example: 'name@gmail.com' };
+    const PHONE = { key: 'mobile', find: /^(?!.*warden).*(whatsapp|mobile|phone)/, title: 'WhatsApp Number', width: 18, help: '10 digits.', example: '9876543210' };
+    const EMAIL = { key: 'email', find: /^(?!.*warden).*mail/, title: 'Email', width: 32, help: MAIL, example: 'name@gmail.com' };
     const RULES = ['Fill in the first sheet, one row for each person, from row 2. Do not change the headings.',
       'Grey headings may stay empty. When a person is already in the website’s Staff list (same email), their details are changed and nobody is added twice.'];
     const KINDS = [
-      { id: 'schools', title: '1. Schools and their heads', file: 'Schools and heads.xlsx', tab: 'Schools', note: 'One row for each school: type, name, block, UDISE code, the school it reports to, the head’s details, and whether it is a PM SHRI or CBSE school. Each KGBV has a row of its own, with its Warden and the school it is attached to.',
+      { id: 'schools', title: '1. Schools and their heads', file: 'Schools and heads.xlsx', tab: 'Schools', note: 'One row for each school: type, name, block, UDISE code, the school it reports to, the head’s details, and whether it is a PM SHRI or CBSE school. When a KGBV hostel is attached to the school, its name and Warden go in the same row. You can also fill in the tab “Schools to add” in the website’s Google Sheet and press Read from the Google Sheet; saved rows then leave that tab. The tab “All schools” there shows every school in the list.',
         columns: () => [
-          { key: 'type', find: /type/, title: 'School Type', width: 13, list: SCHOOLS, help: 'Choose GSSS (the cluster school), GHS, GMS, CGPS or GPS. A KGBV has a row of its own, with its Warden: choose KGBV.', example: 'GSSS' },
+          { key: 'type', find: /type/, title: 'School Type', width: 13, list: SCHOOLS, help: 'Choose GSSS (the cluster school), GHS, GMS, CGPS or GPS.', example: 'GSSS' },
           { key: 'school', find: /school name/, title: 'School Name', width: 34, help: 'The name as it should appear on the website and in letters.', example: 'GSSS Example' },
           { key: 'block', find: /^block/, title: 'Block', width: 15, list: blocks(), help: 'Choose the education block.', example: blocks()[0] },
-          { key: 'udise', find: /^udise/, title: 'UDISE Code', width: 17, help: 'All 11 digits, with the 0 in front. A KGBV without a UDISE code of its own: leave it empty, and the website gives it a number beginning with 9.', example: '02010100101' },
+          { key: 'udise', find: /^udise/, title: 'UDISE Code', width: 17, help: 'All 11 digits, with the 0 in front.', example: '02010100101' },
           { key: 'parent', find: /reports to/, title: 'Reports To (UDISE)', width: 19, optional: true, example: '02010100105',
-            help: 'The UDISE code of the school directly above. For a GHS, GMS or CGPS: its cluster GSSS. For a GPS: its CGPS. The website finds the cluster of a GPS through its CGPS. For a KGBV: the school it is attached to, always needed. Empty for a GSSS. It must be a school of the same block, in this sheet or already on the website.' },
-          { key: 'name', find: /name of head/, title: 'Name of Head', width: 28, help: 'The person who heads the school now, also when officiating. For a KGBV: its Warden.', example: NAME },
-          { key: 'designation', find: /designation/, title: 'Designation', width: 28, free: true, optional: true, help: 'When empty: Principal for a GSSS, Headmaster for a GHS, Incharge for a GMS, Centre Head Teacher for a CGPS, Head Teacher for a GPS, Warden for a KGBV. Write it only when it is different, such as Officiating Principal.', example: 'Principal',
-            list: ['Principal', 'Officiating Principal', 'Headmaster', 'Headmistress', 'Officiating Headmaster', 'Incharge', 'Centre Head Teacher', 'Head Teacher', 'Warden'] },
+            help: 'The UDISE code of the school directly above. For a GHS, GMS or CGPS: its cluster GSSS. For a GPS: its CGPS. The website finds the cluster of a GPS through its CGPS. Empty for a GSSS. It must be a school of the same block, in this sheet or already on the website.' },
+          { key: 'name', find: /name of head/, title: 'Name of Head', width: 28, help: 'The person who heads the school now, also when officiating.', example: NAME },
+          { key: 'designation', find: /designation/, title: 'Designation', width: 28, free: true, optional: true, help: 'When empty: Principal for a GSSS, Headmaster for a GHS, Incharge for a GMS, Centre Head Teacher for a CGPS, Head Teacher for a GPS. Write it only when it is different, such as Officiating Principal.', example: 'Principal',
+            list: ['Principal', 'Officiating Principal', 'Headmaster', 'Headmistress', 'Officiating Headmaster', 'Incharge', 'Centre Head Teacher', 'Head Teacher'] },
           PHONE, EMAIL,
           { key: 'pmshri', find: /pm\s*shri/, title: 'PM SHRI', width: 10, optional: true, list: ['Yes', 'No'], help: 'Yes for a PM SHRI school. Its School Type stays GSSS, GHS, GMS, CGPS or GPS.', example: 'Yes' },
           { key: 'cbse', find: /cbse/, title: 'CBSE', width: 10, optional: true, list: ['Yes', 'No'], help: 'Yes for a CBSE school. Its School Type stays as it is.', example: 'No' },
+          { key: 'kgbv', find: /kgbv.*attached/, title: 'KGBV Hostel Attached', width: 13, optional: true, list: ['Yes', 'No'], help: 'Yes when a KGBV hostel (Kasturba Gandhi Balika Vidyalaya) is attached to this school.', example: 'Yes' },
+          { key: 'kgbvName', find: /kgbv.*name/, title: 'KGBV Name', width: 22, optional: true, help: 'The name of the hostel, as it should appear in letters.', example: 'KGBV Example' },
+          { key: 'warden', find: /name.*warden/, title: 'Name of Warden', width: 24, optional: true, help: 'The Warden of the KGBV hostel. The three columns of the Warden can also be filled in later.', example: 'Smt. Sunita Devi' },
+          { key: 'wardenMobile', find: /warden.*(whatsapp|mobile|phone)/, title: 'Warden WhatsApp Number', width: 18, optional: true, help: '10 digits.', example: '9876543211' },
+          { key: 'wardenEmail', find: /warden.*mail/, title: 'Warden Email', width: 30, optional: true, help: 'The Warden’s own Google account, different from that of the head and of everybody else.', example: 'warden@gmail.com' },
           { key: 'bpo', find: /bpo/, title: 'Also BPO of the Block', width: 14, optional: true, list: ['Yes', 'No'], help: 'Yes only for the Principal who is also the Block Project Officer.', example: 'Yes' }] },
       { id: 'offices', title: '2. BPOs and BEEOs', file: 'BPOs and BEEOs.xlsx', tab: 'BPOs and BEEOs', note: 'One row for each officer. A BPO who is also a Principal can be marked in the schools template instead.',
         columns: () => [
@@ -56,6 +61,7 @@
         <button type="button" class="btn secondary" data-xl-get="${k.id}" aria-label="Download template: ${k.title.slice(3)}">Download template</button>
         <label class="btn secondary" for="xlFile-${k.id}" style="cursor:pointer">Upload filled sheet…</label>
         <input id="xlFile-${k.id}" data-xl-file="${k.id}" type="file" accept=".xlsx,.xls,.csv" hidden>
+        ${k.id === 'schools' ? '<button type="button" class="btn secondary" data-xl-tab="schools">Read from the Google Sheet</button>' : ''}
         <button type="button" class="btn" data-xl-save="${k.id}" hidden>Save</button>
         <button type="button" class="btn gray" data-xl-cancel="${k.id}" hidden>Cancel</button>
       </div>
@@ -80,7 +86,29 @@
       part('file', id).value = '';
       part('save', id).hidden = part('cancel', id).hidden = true;
     }
-    function busy(id, on) { ['save', 'cancel', 'file'].forEach(x => { part(x, id).disabled = on; }); }
+    function busy(id, on) { ['save', 'cancel', 'file', 'tab'].forEach(x => { if (part(x, id)) part(x, id).disabled = on; }); }
+
+    // The answer to a check. what: the rows, or { stamp } of the tab, kept for Save.
+    function checked(id, from, r, what) {
+      busy(id, false);
+      clear(id);
+      details(id, r);
+      const good = r.added + r.changed;
+      say(id, from + ': ' + r.message + (good ? ' Nothing is saved yet.' + (r.wrong ? ' The rows with a mistake will be left out; you can correct them and ' + (what.stamp ? 'read the tab' : 'upload the sheet') + ' again later.' : '') : what.stamp && r.same ? ' Press Clear to empty those rows of the tab.' : ' There is nothing to save.'), good > 0);
+      if (!good && !(what.stamp && r.same)) return;
+      rows[id] = what;
+      part('save', id).textContent = !good ? 'Clear' : 'Save ' + good + (good === 1 ? ' person' : ' people');
+      part('save', id).hidden = part('cancel', id).hidden = false;
+    }
+
+    function readTab(id) {
+      clear(id);
+      details(id, null);
+      say(id, 'Reading the tab “Schools to add”…', true);
+      busy(id, true);
+      staffRun().withSuccessHandler(r => checked(id, 'Schools to add', r, { stamp: r.stamp }))
+        .withFailureHandler(error => { busy(id, false); say(id, errText(error), false); }).uploadSchoolsTab(false, '');
+    }
 
     function choose(kind, file) {
       const id = kind.id, columns = kind.columns();
@@ -96,15 +124,7 @@
         if (!filled.length) throw new Error('No rows found under the headings. Fill in the first sheet, from row 2.');
         say(id, 'Checking ' + filled.length + (filled.length === 1 ? ' row…' : ' rows…'), true);
         staffRun().withSuccessHandler(r => {
-          busy(id, false);
-          clear(id);
-          details(id, r);
-          const good = r.added + r.changed;
-          say(id, file.name + ': ' + r.message + (good ? ' Nothing is saved yet.' + (r.wrong ? ' The rows with a mistake will be left out; you can correct them and upload the sheet again later.' : '') : ' There is nothing to save.'), good > 0);
-          if (!good) return;
-          rows[id] = filled;
-          part('save', id).textContent = 'Save ' + good + (good === 1 ? ' person' : ' people');
-          part('save', id).hidden = part('cancel', id).hidden = false;
+          checked(id, file.name, r, filled);
         }).withFailureHandler(failed).uploadPeopleSheet(id, filled, false);
       }).catch(failed);
     }
@@ -113,7 +133,7 @@
       if (!rows[id]) return;
       busy(id, true);
       say(id, 'Saving… This can take a minute or two for a long sheet. Please keep this page open.', true);
-      staffRun().withSuccessHandler(r => {
+      const run = staffRun().withSuccessHandler(r => {
         busy(id, false);
         clear(id);
         details(id, r);
@@ -122,7 +142,9 @@
       }).withFailureHandler(error => {   // the rows stay, so Save can be pressed again
         busy(id, false);
         say(id, errText(error), false);
-      }).uploadPeopleSheet(id, rows[id], true);
+      });
+      if (rows[id].stamp) run.uploadSchoolsTab(true, rows[id].stamp);
+      else run.uploadPeopleSheet(id, rows[id], true);
     }
 
     $('xlKinds').addEventListener('click', event => {
@@ -133,7 +155,8 @@
         const kind = KINDS.find(k => k.id === d.xlGet);
         SheetFile.template(kind.file, kind.tab, RULES, kind.columns());
         say(kind.id, kind.file + ' was downloaded. Look in your Downloads.', true);
-      } else if (d.xlSave) save(d.xlSave);
+      } else if (d.xlTab) readTab(d.xlTab);
+      else if (d.xlSave) save(d.xlSave);
       else if (d.xlCancel) { clear(d.xlCancel); details(d.xlCancel, null); say(d.xlCancel, '', true); }
     });
     $('xlKinds').addEventListener('change', event => {
