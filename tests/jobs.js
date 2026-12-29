@@ -3200,9 +3200,8 @@ job('Schools filled in and shown in the database spreadsheet', 'owner', ['upload
   const type = (row, o) => titles.forEach((h, i) => { if (o[h] !== undefined) add.getRange(row, i + 1).setValue(o[h]); });
   const says = async what => { await xlSays(p, 'schools', what); };
   await press(p, 'Read from the Google Sheet');
-  await says('is empty');
+  await says('tab is empty');
   const expected = () => c.S.calls.splice(0, c.S.calls.length, ...c.S.calls.filter(x => x.ok !== false));   // refused, as it should be
-  expected();
   type(2, { 'School Type': 'CGPS', 'School Name': 'CGPS One', 'Block': 'Tissa', 'UDISE Code': '02010100701', 'Reports To (UDISE)': '02010100101', 'Name of Head': 'Head One', 'WhatsApp Number': '9876507001', 'Email': 'h1@example.com',
     'KGBV Hostel Attached': 'Yes', 'KGBV Name': 'Tissa', 'Name of Warden': 'W One', 'Warden WhatsApp Number': '9876507002', 'Warden Email': 'wd1@example.com' });
   type(3, { 'School Type': 'GPS', 'School Name': 'GPS Two', 'Block': 'Tissa', 'UDISE Code': '0201', 'Name of Head': 'Head Two', 'WhatsApp Number': '9876507003', 'Email': 'h2@example.com' });

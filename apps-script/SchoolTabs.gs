@@ -86,7 +86,9 @@ function textHash_(text) {
 function uploadSchoolsTab(save, stamp) {
   requireRole_(['Administrator']);
   const tab = readSchoolsToAdd_();
-  if (!tab.rows.length) throw new Error('The tab "' + SCHOOL_TABS.ADD + '" in the website\'s Google Sheet is empty. Fill in one row for each school there, from row 2.');
+  if (!tab.rows.length) {
+    return { added: 0, changed: 0, same: 0, wrong: 0, errors: [], notes: [], message: 'the tab is empty. In the website\'s Google Sheet, fill in one row for each school there, from row 2.' };
+  }
   if (save && tab.stamp !== stamp) throw new Error('The tab was changed after it was read. Press "Read from the Google Sheet" again.');
   const answer = uploadPeopleSheet('schools', tab.rows, !!save);
   if (save) {
