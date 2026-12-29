@@ -140,7 +140,7 @@ function putUnsigned_(me, payload, itemId, x) {
     (Array.isArray(payload.enclosures) ? payload.enclosures : []).forEach(function(x) { keep[String(x.id)] = clean_(x.title, 300); });
     const docs = documentsById_();
     Object.keys(docs).filter(function(k) { return docs[k].enclosureOf === id && normaliseEmail_(docs[k].uploadedBy) === me.email; }).forEach(function(k) {
-      if (!Object.prototype.hasOwnProperty.call(keep, k)) deleteDocument(k);   // taken away since
+      if (!Object.prototype.hasOwnProperty.call(keep, k)) deleteDocument_(k, false);   // taken away since
       else if (keep[k] && keep[k] !== docs[k].title) withScriptLock_(function() { const f = documentRow_(k); if (f) documentCellSetter_(f)(2, keep[k]); });
     });
   }

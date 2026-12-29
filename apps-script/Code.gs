@@ -893,16 +893,33 @@ function updateDocumentMetadata(id, fields) {
   return { message: done.message };
 }
 
-/** Administrators remove any document; others only their own upload, before any action (checkDelete_, Manage.gs). */
+/**
+ * Administrators remove any document; others only their own upload, before any action (checkDelete_, Manage.gs).
+ * Its files are kept first, in "Deleted documents" in Google Drive (Deleted.gs); if that fails nothing is deleted.
+ */
 function deleteDocument(id) {
+  return deleteDocument_(id, true);
+}
+
+/** keep: false only where a document is taken out of a letter that is still being written (ToSign.gs). */
+function deleteDocument_(id, keep) {
   const me = requireDocumentUser_();
   const actor = me.email;
   id = String(id || '').trim();
   if (!id) throw new Error('Document ID is required.');
 
+  const kept = keep ? keepDeleted_(me, id) : null;   // without the lock: copying takes a while
+  let begun = false;
   const lock = LockService.getScriptLock();
-  lock.waitLock(30000);
   try {
+    lock.waitLock(30000);
+  } catch (e) {
+    if (kept) dropKept_(kept.folder);
+    throw new Error(BUSY_MESSAGE);
+  }
+  try {
+    SpreadsheetApp.flush();   // read again what others saved while the files were copied
+    DESPATCH_BY_DOC_ = null;
     const sh = db_().getSheetByName(APP.SHEET);
     const data = sh.getDataRange().getValues();
     const target = data.find((r, i) => i > 0 && String(r[0]) === id);
@@ -912,18 +929,13 @@ function deleteDocument(id) {
     // A letter takes with it the letters written in action on it (replies), its enclosures and
     // theirs, and its rows in "Letter Actions" (user, 19 Dec 2026: deleted letters left their
     // replies behind, out of sight in Manage documents but still on the public site).
-    const gone = {};
-    gone[id] = true;
+    const gone = deletedWith_(id, data);
+    if (kept && deletedPlanKey_(deletedPlan_(id, data, gone)) !== kept.key) {
+      throw new Error('Nothing is deleted: this letter has just changed. Reload the page and try again.');
+    }
+    begun = true;
     let removedItems = 0;
     try { removedItems = deleteLetterItemsFor_(id, gone); } catch (e) { console.warn('Letter actions not removed: ' + e.message); }
-    let grew = true;
-    while (grew) {
-      grew = false;
-      for (let i = 1; i < data.length; i++) {
-        const did = String(data[i][0]);
-        if (did && !gone[did] && gone[String(data[i][ENCLOSURE_COL - 1] || '')]) { gone[did] = true; grew = true; }
-      }
-    }
 
     try { forgetReceived_(gone); } catch (e) { console.warn('Letters received not changed: ' + e.message); }
     try { forgetUnsigned_(gone); } catch (e) { console.warn('Letters to sign not changed: ' + e.message); }
@@ -944,13 +956,18 @@ function deleteDocument(id) {
       sh.deleteRow(i + 1);
       audit_(actor, 'DELETE_DOCUMENT', did, String(data[i][1]).slice(0, 120) + (did === id ? '' : ' | with ' + id));
     }
+    if (kept) kept.drafts.forEach(function(fid) { trashDriveFile_(fid); });
     try { deleteItemsWithoutLetter_(data, gone); } catch (e) { console.warn('Records without a letter not removed: ' + e.message); }
     const others = Object.keys(gone).length - 1;
     const warning = restricted ? trySyncMembersIndex_() : '';
     const what = ['The document'].concat(others ? others + (others === 1 ? ' reply or enclosure' : ' replies and enclosures') : [],
       removedItems ? 'its action record' + (removedItems === 1 ? '' : 's') : []);
     const last = what.pop();
-    return { message: (what.length ? what.join(', ') + ' and ' + last + ' were' : last + ' was') + ' deleted.' + warning, title: titles, files: files };
+    return { message: (what.length ? what.join(', ') + ' and ' + last + ' were' : last + ' was') + ' deleted.' +
+      (kept ? ' The files are kept in “Deleted documents” in Google Drive.' : '') + warning, title: titles, files: files };
+  } catch (e) {
+    if (kept && !begun) dropKept_(kept.folder);
+    throw e;
   } finally {
     releaseLock_(lock);
   }
@@ -3910,6 +3927,7 @@ function trashDriveFile_(fileId) {
  * by editing the sheet directly. Returns '' on success or a warning message.
  */
 function applySheetLocks_() {
+  shareDeletedFolder_();   // the same people may look into "Deleted documents" (Deleted.gs)
   const problems = [];
   try {
     const ss = db_();
