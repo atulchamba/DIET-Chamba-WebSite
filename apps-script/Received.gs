@@ -43,13 +43,19 @@ const RECEIVED = {
 
 /* ---------------- whom a letter is for ---------------- */
 
-/** One recipient on each line of "To" and "Copy to"; an address that goes over several lines (they end with a comma) is one. */
+/**
+ * One recipient on each line of "To" and "Copy to"; an address that goes over several lines (they end with a comma) is one.
+ * The AI ends every line with a comma, also between two recipients: a number, "The ..." or "All ..." begins the next one.
+ */
 function recipientLines_(text) {
-  const out = [];
+  const out = [], post = /^(?:the |all )*(?:principals?|heads?|head\s?(?:masters?|mistress(?:es)?|teachers?)|centre head teachers?|incharges?|wardens?),$/i;
   let open = false;
   String(text || '').split(/[\n;]/).forEach(function(line) {
+    const next = /^\d+\.\s/.test(line.trim());
     line = line.trim().replace(/^\d+\.\s+/, '');
     if (!line) return;
+    const was = out[out.length - 1] || '';
+    if (next || (/^(?:the|all|heads of)\s/i.test(line) && !post.test(was) && !/\([^)]*$/.test(was))) open = false;
     if (open) out[out.length - 1] += ' ' + line; else out.push(line);
     open = /,$/.test(line);
   });
