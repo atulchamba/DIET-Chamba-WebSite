@@ -154,8 +154,16 @@ const SIGNIN = {
     return token;
   }
 
-  /** One request to the server, given up after WAIT_MS. */
+  /** Asks the server; when Google is too busy to answer, once more after a few seconds. */
   function ask(idToken) {
+    return askOnce(idToken).catch(function(err) {
+      if (!(err instanceof SyntaxError)) throw err;   // SyntaxError: Google's own page came instead of an answer
+      return new Promise(function(done) { setTimeout(done, 2000 + Math.random() * 3000); }).then(function() { return askOnce(idToken); });
+    });
+  }
+
+  /** One request to the server, given up after WAIT_MS. */
+  function askOnce(idToken) {
     const stop = new AbortController();
     const timer = setTimeout(function() { stop.abort(); }, SIGNIN.WAIT_MS);
     return fetch(SIGNIN.APP_URL, {

@@ -41,7 +41,25 @@
     answer.then(done, done);
     return answer;
   }
-  function ask(request) {
+  // Google runs only 30 requests of the website at the same moment and refuses the rest. What only
+  // reads is asked again, twice, after a wait that differs from phone to phone. A save never is: it
+  // may have been done although its answer was lost.
+  const READS = ['readLists', 'getAdminData', 'getMembersPageData', 'getMyLetters', 'getDirectoryData', 'getSchoolGroups', 'openDocument'];
+  function ask(request, tries) {
+    tries = tries || 0;
+    return send(request).catch(function(err) {
+      const again = err.noAnswer && tries < (err.noAnswer === 'busy' ? 2 : 1) && READS.indexOf(request.fn) !== -1 && navigator.onLine !== false;
+      if (!again) throw err;
+      return new Promise(function(done) { setTimeout(done, (tries ? 5000 : 1500) * (1 + Math.random())); })
+        .then(function() { return ask(request, tries + 1); });
+    });
+  }
+  function noAnswer(kind, text) {
+    const err = new Error(text);
+    err.noAnswer = kind;
+    return err;
+  }
+  function send(request) {
     return fetch(API_URL, {
       method: 'POST',
       // text/plain keeps this a "simple" request: no CORS preflight, which Apps Script can't answer.
@@ -52,11 +70,11 @@
     }).then(function(res) {
       return res.text();
     }, function() {
-      throw new Error('Could not reach the server. Check the internet connection and try again.');
+      throw noAnswer('lost', 'Could not reach the server. Check the internet connection and try again.');
     }).then(function(text) {
       let answer;
       try { answer = JSON.parse(text); } catch (e) {
-        throw new Error('The server is being updated. Please try again in a few minutes.');
+        throw noAnswer('busy', 'The server is being updated. Please try again in a few minutes.');
       }
       if (!answer || answer.ok !== true) throw new Error((answer && answer.error) || 'Something went wrong.');
       return answer;

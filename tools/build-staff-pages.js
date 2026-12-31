@@ -16,7 +16,7 @@ const crypto = require('crypto');
 
 const ROOT = path.join(__dirname, '..');
 const SRC = path.join(ROOT, 'apps-script');
-const VERSION = '4';   // change with ?v= in sw.js when staff-api.js changes
+const VERSION = '5';   // change with ?v= in sw.js when staff-api.js changes
 const PAGES = [
   { from: 'Admin.html', to: 'admin.html', page: 'admin' },
   { from: 'Members.html', to: 'staff-area.html', page: 'members' }
