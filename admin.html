@@ -5,13 +5,13 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; frame-src 'self' https://drive.google.com https://docs.google.com blob:; form-action 'self' https://script.google.com; base-uri 'none'; object-src 'none'">
   <meta name="robots" content="noindex">
-  <meta name="page-version" content="d564f7d9cc4e">
+  <meta name="page-version" content="881fac7c6593">
   <meta name="theme-color" content="#173b5f">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
   <title>DIET Chamba | Administration</title>
   <script>window.STAFF_PAGE = "admin";</script>
-  <script src="staff-api.js?v=4"></script>
+  <script src="staff-api.js?v=5"></script>
   <base target="_top">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
@@ -2788,30 +2788,76 @@ const UploadForm = (function() {
 
 <script>
 // Keeps the staff pages up to date without Reload (user, 21 Dec 2026: a letter sent for action did
-// not show in the coordinator's list until they refreshed). Every 30 seconds while the page
-// is in view it asks the server one quick question, "when was anything last saved?" (changeStamp,
-// Fresh.gs), and each list that is older than that reads itself again. Shared by Admin and Members.
+// not show in the coordinator's list until they refreshed). While the page is in view it asks the
+// server one quick question, "when was anything last saved?" (changeStamp, Fresh.gs), and each list
+// that is older than that reads itself again. Shared by Admin and Members.
+// Google runs only 30 requests of the whole website at the same moment, so (user, 31 Dec 2026):
+// - it asks every 30 seconds while the person uses the page, every 2 minutes when nothing was touched
+//   for 2 minutes, and every 5 minutes after 15; a touch then asks at once;
+// - lists that are read at the same moment go in one request (read, below).
 window.StaffFresh = window.StaffFresh || (function() {
+  const STEP = 30000;
   const watchers = [];
   let asking = false;
-  let last = 0;
+  let last = 0;       // when it last asked
+  let used = Date.now();   // when the person last touched the page
+  let steps = 0;      // steps since it last asked
+  let failed = 0;     // questions without an answer, one after the other
+  function every() {   // how many steps between two questions
+    const idle = Date.now() - used;
+    return Math.min(10, (idle < 2 * 60000 ? 1 : idle < 15 * 60000 ? 4 : 10) + failed * 2);
+  }
   function check() {
     if (asking || document.hidden || !watchers.length || typeof staffRun !== 'function') return;
     asking = true;
     last = Date.now();
+    steps = 0;
     staffRun()
       .withSuccessHandler(stamp => {
         asking = false;
+        failed = 0;
         watchers.forEach(w => { try { w(String(stamp || '')); } catch (e) { console.error(e); } });
       })
-      .withFailureHandler(() => { asking = false; })   // quiet: the next check comes soon
+      .withFailureHandler(() => { asking = false; failed++; })   // quiet: asked again later
       .changeStamp();
   }
-  setInterval(check, 30000);
+  setInterval(() => { if (!document.hidden && ++steps >= every()) check(); }, STEP);
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && Date.now() - last > 10000) check();
+    if (document.hidden) return;
+    used = Date.now();
+    if (Date.now() - last > 10000) check();
   });
-  return { watch: fn => { watchers.push(fn); }, check: check };
+  function touched() {
+    const slow = Date.now() - used >= 2 * 60000;
+    used = Date.now();
+    if (slow && Date.now() - last > STEP) check();
+  }
+  ['pointerdown', 'keydown', 'wheel', 'touchmove'].forEach(t => document.addEventListener(t, touched, { capture: true, passive: true }));
+
+  // Reads a list again. Lists asked for in the same moment go as one request (readLists, Fresh.gs).
+  let queue = [];
+  let together = true;
+  const one = x => staffRun().withSuccessHandler(x.ok).withFailureHandler(x.fail)[x.fn]();
+  function send() {
+    const list = queue;
+    queue = [];
+    if (list.length < 2 || !together) { list.forEach(one); return; }
+    staffRun()
+      .withSuccessHandler(res => list.forEach((x, n) => {
+        const a = res.answers[n];
+        try { if (a.error) x.fail(new Error(a.error)); else x.ok(a.result); } catch (e) { console.error(e); }
+      }))
+      .withFailureHandler(err => {
+        // A server that does not know readLists yet (the pages go live before it): one by one.
+        if (/^Unknown action/.test(String((err && err.message) || err))) { together = false; list.forEach(one); } else list.forEach(x => x.fail(err));
+      })
+      .readLists(list.map(x => x.fn));
+  }
+  function read(fn, ok, fail) {
+    queue.push({ fn: fn, ok: ok, fail: fail });
+    if (queue.length === 1) setTimeout(send, 0);
+  }
+  return { watch: fn => { watchers.push(fn); }, check: check, read: read };
 })();
 
 // The history of one assigned letter, step by step. Also used by both pages' document lists, which
@@ -2947,7 +2993,7 @@ document.addEventListener('DOMContentLoaded', function() {
   // failed: told what went wrong, by a button that is waiting for the letters (whenLoaded).
   function load(after, quiet, failed) {
     loading = true;
-    staffRun().withSuccessHandler(d => {
+    const got = d => {
       loading = false;
       if (quiet && busy()) return;   // the person started something meanwhile: the next check reads again
       if (!data) msg('');   // an earlier try may have failed
@@ -2957,19 +3003,20 @@ document.addEventListener('DOMContentLoaded', function() {
       if (quiet) { LetterActions.keepOpen($('ltList'), () => LetterActions.keepOpen($('ltRegList'), render)); } else render();
       showOnDocuments();
       if (after) after();
-    })
-      .withFailureHandler(err => {
-        loading = false;
-        if (quiet) return;
-        if (failed) failed(errText(err));
-        if (data) return;   // the letters read before stay
-        const text = 'Your letters could not be read: ' + errText(err);
-        FirstScreen.failed();
-        $('ltMsg').textContent = text;   // on the first page, whichever button is pressed
-        $('ltMsg').className = 'lt-msg bad';
-        $('ltList').innerHTML = $('ltRegList').innerHTML = '<div class="lt-empty">' + e(text) + '</div>';
-      })
-      .getMyLetters();
+    };
+    const not = err => {
+      loading = false;
+      if (quiet) return;
+      if (failed) failed(errText(err));
+      if (data) return;   // the letters read before stay
+      const text = 'Your letters could not be read: ' + errText(err);
+      FirstScreen.failed();
+      $('ltMsg').textContent = text;   // on the first page, whichever button is pressed
+      $('ltMsg').className = 'lt-msg bad';
+      $('ltList').innerHTML = $('ltRegList').innerHTML = '<div class="lt-empty">' + e(text) + '</div>';
+    };
+    if (quiet) StaffFresh.read('getMyLetters', got, not);
+    else staffRun().withSuccessHandler(got).withFailureHandler(not).getMyLetters();
   }
 
   LetterActions.retry = () => { if (!data && !loading) load(); };   // after "No internet"
@@ -9962,9 +10009,9 @@ var ListTools = (function() {
 
     /**
      * Changes made by other staff (sharing, publishing, new uploads) show up without Reload:
-     * the lists are read again when the server says something was saved (StaffFresh, asked
-     * every 30 seconds, LettersUi.html), at least every 10 minutes while the page is in view,
-     * when the person comes back to the page, and when they open a tab other than Upload.
+     * the lists are read again when the server says something was saved (StaffFresh, LettersUi.html,
+     * which also asks when the person comes back to the page), and at least every 30 minutes while
+     * the page is in view. Opening another tab asks too.
      * Never while they are typing, editing or uploading, so nothing they are doing is lost.
      * (Before 21 Dec 2026 every open page read every list every minute, which slowed the server.)
      */
@@ -9979,31 +10026,23 @@ var ListTools = (function() {
       const reload = () => {
         if (busy()) return;
         loading = true;
-        staffRun()
-          .withSuccessHandler(data => {
-            loading = false;
-            lastLoad = Date.now();
-            if (busy()) return;   // the person started something while the list was loading
-            state = data;
-            configureInterface();
-            refresh();
-          })
-          .withFailureHandler(() => { loading = false; })   // quiet: the next try comes soon
-          .getAdminData();
+        StaffFresh.read('getAdminData', data => {   // with the letters, in one request
+          loading = false;
+          lastLoad = Date.now();
+          if (busy()) return;   // the person started something while the list was loading
+          state = data;
+          configureInterface();
+          refresh();
+        }, () => { loading = false; });   // quiet: the next try comes later
       };
-      if (window.StaffFresh) {
-        StaffFresh.watch(stamp => {
-          if (stamp !== String((state && state.stamp) || '') || Date.now() - lastLoad > 10 * 60000) reload();
-        });
-      } else {
-        setInterval(reload, 60000);
-      }
-      document.addEventListener('visibilitychange', () => {
-        if (!document.hidden && Date.now() - lastLoad > 15000) reload();
+      let asked = Date.now();
+      StaffFresh.watch(stamp => {
+        asked = Date.now();
+        if (stamp !== String((state && state.stamp) || '') || Date.now() - lastLoad > 30 * 60000) reload();
       });
       document.querySelectorAll('#tabs button').forEach(button =>
         button.addEventListener('click', () => setTimeout(() => {
-          if (Date.now() - lastLoad > 15000) reload();
+          if (Date.now() - asked > 15000) StaffFresh.check();
         }, 0)));
     }
   

@@ -66,6 +66,12 @@ exports.context = async (b, W, o = {}) => {
     }
     if (u.host === 'script.google.com') {
       if (S.offline) return r.abort();
+      // Google has too many requests: its own page instead of an answer (busy: how many times, and for what).
+      if (S.busy && S.busy.times > 0 && S.busy.fn.test(q.postData() || '')) {
+        S.busy.times--;
+        S.busy.seen = (S.busy.seen || 0) + 1;
+        return r.fulfill({ body: '<!DOCTYPE html><title>Error</title>', contentType: 'text/html', headers: { 'access-control-allow-origin': '*' } });
+      }
       if (S.slow) await new Promise(k => setTimeout(k, S.slow));
       const H = { 'access-control-allow-origin': '*' };
       let t;

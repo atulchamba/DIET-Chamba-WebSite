@@ -3,7 +3,8 @@
  * has become very slow ... coordinators have to refresh the page; then it appears in My Letters").
  *
  * 1. A change stamp. Every saved change (each one writes the Audit Log) notes the time in the
- *    script cache. The staff pages ask for it every 30 seconds, which is quick, and read their
+ *    script cache. The staff pages ask for it every 30 seconds (less often when nobody touches
+ *    them, StaffFresh in LettersUi.html), which is quick, and read their
  *    lists again only when it has changed. So a letter sent for action appears in the
  *    coordinator's To do by itself, without pressing Reload, and the pages no longer
  *    re-read every list every minute when nothing has changed.
@@ -22,6 +23,26 @@ let CHANGED_IN_CALL_ = false;
 /** The time of the last saved change, as text ('' when none is known). For the staff pages. */
 function changeStamp() {
   return changeStamp_();
+}
+
+/**
+ * Several lists of a staff page in one request, reading each sheet once for all of them (Snapshot.gs):
+ * Google runs only 30 requests at the same moment. Returns { answers: [{ result } or { error }] } in the order asked.
+ */
+function readLists(names) {
+  const lists = { getAdminData: getAdminData, getMembersPageData: getMembersPageData, getMyLetters: getMyLetters };
+  const wanted = (Array.isArray(names) ? names : []).map(String);
+  if (!wanted.length || wanted.length > 3 || wanted.some(function(n) { return !Object.prototype.hasOwnProperty.call(lists, n); })) throw new Error('Unknown list.');
+  return withSnapshot_(function() {
+    return { answers: wanted.map(function(n) {
+      try { return { result: lists[n]() }; } catch (e) { return { error: friendlyError_(String(e && e.message ? e.message : e)) }; }
+    }) };
+  });
+}
+
+/** Runs when somebody changes the database spreadsheet by hand (sheetLinksTick_ installs it): the staff pages read again. */
+function sheetChanged_() {
+  putChangeStamp_();
 }
 
 function changeStamp_() {

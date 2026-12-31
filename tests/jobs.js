@@ -730,7 +730,7 @@ job('New letter, question by question, from a signed file', 'coord owner', ['rec
   await shut(p);
   const line = W.run('despatchByDoc_')[titled('Numbered letter')[0].id];
   must(line && line.r.includes('7001') && line.r.includes('EDN-CHM-DIET-7001') && line.r.includes('EDN-CHM-DIET'), 'It is not in the despatch register.');
-  const put = no => W.as(who + '@example.com', 'recordOwnLetter', [{ key: 'same', kind: 'Other', subject: 'Same number', addressedTo: 'The Director, Shimla', answers: '{}', signed: true, despatchNo: no, issuedOn: '2026-12-01',
+  const put = no => W.as(who + '@example.com', 'recordOwnLetter', [{ key: 'same', kind: 'Other', subject: 'Same number', addressedTo: 'The Director, Shimla', answers: '{}', signed: true, despatchNo: no, issuedOn: W.d(0),
     file: { data: fs.readFileSync(LETTER).toString('base64'), fileName: 'signed.pdf', mimeType: 'application/pdf' } }]);
   let said = '';
   try { put('EDN-CHM-DIET-7001'); } catch (err) { said = err.message; }
@@ -1875,7 +1875,7 @@ job('Open boxes stay open when the list refreshes', 'owner dpo', [], async p => 
 });
 job('Assign at 1:15 at night', 'owner', ['assignLetter'], async p => {
   await press(p, /^\W*Assign$/);
-  must((await p.getAttribute('#ltAsgOn', 'max')) === '2027-01-01', 'The form has the date of world time.');
+  must((await p.getAttribute('#ltAsgOn', 'max')) === new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 10), 'The form has the date of world time.');
   await p.locator('#ltAsgWho').evaluate(s => (s.selectedIndex = s.options.length - 1));
   await press(p, /^Assign$/, WIN);
 });
@@ -2080,6 +2080,7 @@ job('Documents open when clicked in the database spreadsheet', 'owner', [], asyn
   W.run('sheetLinksTick_');
   W.run('sheetLinksTick_');
   must(W.triggers.filter(t => t.fn === 'sheetOpened_').length === 1, 'The opening of the spreadsheet is not watched once.');
+  must(W.triggers.filter(t => t.fn === 'sheetChanged_').length === 1, 'Changes by hand in the spreadsheet are not watched once.');
   check('Documents', 'Title', own);
   must(linksIn('Documents', 'Title').some(x => x.text === 'Another title'), 'The new title is missing.');
   check('Audit Log', 'Target ID', x => (files[x.text] && x.text !== W.ids.exp ? [[x.text, drive(files[x.text])]] : []));
@@ -2505,7 +2506,7 @@ job('Each office has its own diary: numbers, letters and people', 'owner', [], a
 
   // A new year starts again from 1.
   const third = officeDoc('head', 'Letter of last year 63');
-  W.as('head@example.com', 'enterInOfficeDiary', [{ office: SCHOOL, documentId: third, diaryNo: '15', receivedOn: String(new Date().getFullYear() - 1) + '-03-01', mode: 'Post' }]);
+  W.as('head@example.com', 'enterInOfficeDiary', [{ office: SCHOOL, documentId: third, diaryNo: '15', receivedOn: String(new Date().getFullYear() - 2) + '-03-01', mode: 'Post' }]);
 });
 job('Each office has its own despatch register', 'owner', [], async () => {
   const O = 'owner@example.com', line = id => W.rows('Despatch Register').find(r => r['Document ID'] === id);
@@ -2959,6 +2960,53 @@ job('Clusters: whom the groups stand for, and who may use them', 'owner', [], as
   const g = as('head', 'saveSchoolGroup', { name: 'Near', schools: [code(310), code(311), code(330)] }).own[0];
   must(g.schools.length === 2, 'A GSSS puts other schools in its group.');
   is(g.line, 'SCHOOL:' + code(310) + ' SCHOOL:' + code(311));
+});
+job('A new email keeps the letters, drafts and documents that the person has made', 'owner', [], async () => {
+  const old = 'coord@example.com', now = 'coord.new@example.com', as = (e, fn, ...a) => W.as(e, fn, a);
+  const draft = letterFor('Letter before the new email 95', { to: 'The Director, Shimla', copyTo: '' });
+  as(old, 'saveLetterForLater', { key: 'later95', title: 'Saved for later 95', to: 'The Director', answers: '{"a":1}' });
+  const item = as(old, 'getMyLetters').items.find(x => x.canAct && !x.isNew);
+  const made = as(old, 'makeLetterPdf', { itemId: item.id, kind: W.run('getMyLetters').kinds[0], to: 'The Director, Shimla', subject: 'Reply 95', body: 'Sir,\n\nAs asked.', signature: 'Principal', sender: 'Principal, DIET Chamba', language: 'English', dated: W.d(0) });
+  const reply = as(old, 'recordReply', { itemId: item.id, note: 'Replied 95', source: made.source, sourceSig: made.sourceSig, addressedTo: 'The Director', key: 'r95', answers: '{}' }).docId;
+  // A private document only for its coordinator.
+  const sh = W.sheets.get(W.props.DATABASE_ID).sheets.find(s => s.name === 'Documents'), col = h => sh.rows[0].indexOf(h);
+  const row = sh.rows.find((r, i) => i && r[col('Coordinator Email')] === old && r[col('Status')] === 'Published');
+  must(row, 'The check itself is wrong: no document of this coordinator.');
+  row[col('Visibility')] = 'Private'; row[col('Audience')] = 'Concerned Coordinator'; row[col('Uploaded By')] = 'owner@example.com';
+  W.run('refreshAccessListNow');
+  const docs = as(old, 'getMembersPageData').documents.map(d => d.id);
+  must(docs.includes(row[0]), 'The check itself is wrong: the coordinator does not have it.');
+  const said = as('owner@example.com', 'changePersonEmail', old, now).message;
+  must(!/WARNING/.test(said), said);
+  must(as(now, 'getUnsignedLetter', draft).answers === '{}' && as(now, 'getSavedLetter', 'later95').answers === '{"a":1}', 'The unfinished letters are lost.');
+  const have = as(now, 'getMembersPageData').documents.map(d => d.id);
+  must(docs.every(id => have.includes(id)), 'Documents are lost.');
+  as(now, 'uploadSignedLetter', { documentId: reply, file: file(), despatchNo: '9595', issuedOn: W.d(0) });
+  must(as(now, 'getMyLetters').items.find(x => x.id === item.id).status === 'Action taken', 'The reply is not reported: ' + as(now, 'getMyLetters').items.find(x => x.id === item.id).status);
+  const left = W.sheets.get(W.props.DATABASE_ID).sheets.filter(s => s.name !== 'Audit Log' && JSON.stringify(s.rows).includes(old)).map(s => s.name + ': ' + s.rows.filter(r => JSON.stringify(r).includes(old)).length);
+  must(!left.length, 'The old email is still in: ' + left);
+});
+job('Clusters: several groups in one letter, as the AI writes them (a comma after every line)', 'owner', [], async () => {
+  clusters();
+  const top = W.as('head@example.com', 'getMyLetters', []).schoolGroups.top, end = ', Education Block Tissa';
+  const of = (...t) => W.run('officesIn_', [t]).keys.join(' ');
+  const is = (t, want) => must(of(t) === want, '“' + t + '” goes to: ' + (of(t) || 'nobody'));
+  const lines = ['GPS', 'CGPS'].map(k => 'All Heads of ' + k + ' under ' + top.ref + end), both = 'GPS:' + top.udise + ' CGPS:' + top.udise;
+  is(lines.join('\n'), both);
+  is(lines.join(',\n') + '.', both);
+  is(lines.join(',\n') + ',', both);
+  is(lines.map((x, n) => (n + 1) + '. ' + x).join(',\n'), both);
+  is(lines.join(',\n').replace(/, Edu/g, ',\nEdu'), both);   // each over two lines
+  const ones = W.as('bpo@example.com', 'getSchoolGroups', []).schools.slice(0, 3);
+  is(ones.map(s => s.line).join(',\n'), ones.map(s => 'SCHOOL:' + s.udise).join(' '));
+  is(ones.map(s => s.line.replace(/, /g, ',\n')).join(',\n'), ones.map(s => 'SCHOOL:' + s.udise).join(' '));
+  is('The Block Project Officer, Samagra Shiksha, Tissa, District Chamba,\nAll Heads of GMS' + end, 'BPO:Tissa GMS:Tissa');
+  is('The Principals,\nAll GSSS of Tissa block', 'GSSS:Tissa');
+  // The whole way, with a copy to the BEEO.
+  const id = letterFor('Letter to two groups 73', { to: lines.join(',\n') + ',', copyTo: 'The Block Elementary Education Officer, Tissa, District Chamba for n/a please' });
+  signs(id, '7373');
+  ['s601', 's310', 'beeo'].forEach(w => must(has(w, id), w + ' does not get the letter.'));
+  must(!has('s401', id) && !has('s320', id), 'A school that is not written to gets it.');
 });
 /** PM SHRI: GSSS Tissa, GPS 310, GPS 501 of Salooni. CBSE: GSSS Tissa. The hostel KGBV Mehla is attached to GMS 401. */
 const marked = () => {
@@ -3593,6 +3641,78 @@ job('Upload from Excel: 1,700 schools at once, then Google Drive in the backgrou
 });
 
 
+/* ---------- few requests to Google (31 Dec 2026) ---------- */
+const LISTS = /^(getAdminData|getMembersPageData|getMyLetters|readLists)$/;
+const asked = (c, fn) => c.S.calls.filter(x => (fn.test ? fn.test(x.fn) : x.fn === fn)).length;
+const until = async (p, ok, text) => {
+  for (let n = 0; n < 120 && !ok(); n++) await p.waitForTimeout(50);
+  must(ok(), text);
+};
+const cameBack = p => p.evaluate(() => { window.clockAhead += 60000; document.dispatchEvent(new Event('visibilitychange')); });
+job('A change by somebody else is read in one request, and nothing is read when nothing changed', 'owner coord', [], async (p, c) => {
+  await cameBack(p);
+  await until(p, () => asked(c, 'changeStamp') > 0, 'It does not ask when the person comes back.');
+  await p.waitForTimeout(1500);
+  must(!asked(c, LISTS), 'The lists are read although nothing changed.');
+  W.as('publisher@example.com', 'updateDocumentMetadata', [W.ids.all, { title: 'Changed by somebody else', category: W.run('getCategories_')[0] }]);
+  await p.evaluate(() => { window.clockAhead += 60000; });
+  await until(p, () => asked(c, LISTS) > 0, 'The change is not read.');
+  await until(p, () => c.S.calls.some(x => x.fn === 'readLists' && x.ok), 'The lists are not read together.');
+  await p.waitForTimeout(2500);
+  must(asked(c, LISTS) === 1, 'The lists are read ' + asked(c, LISTS) + ' times for one change.');
+  must((await p.evaluate(() => (typeof allDocs === 'undefined' ? state.documents : allDocs).map(d => d.title))).includes('Changed by somebody else'), 'The change does not show.');
+});
+job('A change by hand in the spreadsheet reaches an open page', 'coord', [], async (p, c) => {
+  await p.waitForTimeout(1200);
+  const at = asked(c, LISTS);
+  const rows = W.rows('Documents');
+  must(rows.length, 'The check itself is wrong.');
+  W.run('sheetChanged_');
+  await p.evaluate(() => { window.clockAhead += 60000; });
+  await until(p, () => asked(c, LISTS) > at, 'The page does not read again.');
+});
+job('A page that nobody touches asks less often, and at once when it is touched', 'coord', [], async (p, c) => {
+  // One second here is 30 seconds (see run).
+  const count = async ms => { const n = asked(c, 'changeStamp'); await p.waitForTimeout(ms); return asked(c, 'changeStamp') - n; };
+  await p.mouse.move(5, 5);
+  await p.evaluate(() => document.dispatchEvent(new Event('pointerdown')));
+  const used = await count(5000);
+  must(used >= 4, 'In use it asked only ' + used + ' times.');
+  await p.evaluate(() => { window.clockAhead += 5 * 60000; });
+  const left = await count(8300);
+  must(left >= 1 && left <= 3, 'Untouched for 5 minutes it asked ' + left + ' times.');
+  await p.evaluate(() => { window.clockAhead += 20 * 60000; });
+  const long = await count(8300);
+  must(long <= 1, 'Untouched for 20 minutes it asked ' + long + ' times.');
+  await p.evaluate(() => { window.clockAhead += 60000; });
+  const n = asked(c, 'changeStamp');
+  await p.evaluate(() => document.dispatchEvent(new Event('pointerdown')));
+  await p.waitForTimeout(400);
+  must(asked(c, 'changeStamp') === n + 1, 'It does not ask at once when it is touched.');
+});
+job('When Google is too busy, reading is tried again by itself and saving is not', 'coord', [], async (p, c) => {
+  c.S.busy = { times: 2, fn: /getMembersPageData|getMyLetters/ };
+  await p.reload();
+  await p.waitForSelector('#firstPanel:not([hidden])', { timeout: 20000 });
+  must(c.S.busy.seen === 2, 'The check itself is wrong.');
+  must(!(await p.evaluate(() => document.getElementById('noNet').open)), 'It says that the website is not answering.');
+  c.S.busy = { times: 9, fn: /toggleLike/ };
+  const text = await p.evaluate(id => new Promise(done => staffRun().withSuccessHandler(() => done('')).withFailureHandler(e => done(e.message)).toggleLike(id)), W.ids.all);
+  await p.waitForTimeout(6000);
+  must(c.S.busy.seen === 1 && /try again/i.test(text), 'A save was sent ' + c.S.busy.seen + ' times: ' + text);
+});
+job('A page that is newer than the server reads its lists one by one', 'coord', [], async (p, c) => {
+  await p.evaluate(() => {
+    const real = window.fetch;
+    window.fetch = (u, o) => o && /"fn":"readLists"/.test(o.body || '')
+      ? Promise.resolve(new Response(JSON.stringify({ ok: false, error: 'Unknown action.' }))) : real(u, o);
+  });
+  W.run('noteChange_');
+  await p.evaluate(() => { window.clockAhead += 60000; });
+  await until(p, () => asked(c, 'getMembersPageData') === 1 && asked(c, 'getMyLetters') === 1, 'The lists are not read.');
+});
+
+
 /* ---------- doing them ---------- */
 const RealDate = Date;
 /** The whole test copy, server and browser, at another time of the day. */
@@ -3606,9 +3726,16 @@ function clock(at) {
   return ahead;
 }
 
+/** The next 1:15 at night in India: never a time that has passed, when sign-ins would not be valid. */
+function nextNight() {
+  const at = new RealDate(RealDate.now());
+  at.setUTCHours(19, 45, 0, 0);
+  return at.getTime() <= RealDate.now() ? at.getTime() + 24 * 3600000 : at.getTime();
+}
+
 async function run(browser, j) {
   const before = W.snapshot();
-  const ahead = clock(/at night/.test(j.name) ? '2027-01-01T01:15:00+05:30' : '');
+  const ahead = clock(/at night/.test(j.name) ? nextNight() : '');
   const c = await E.context(browser, W, { email: j.who + '@example.com' });
   c.setDefaultTimeout(6000);
   await c.addInitScript(start => {

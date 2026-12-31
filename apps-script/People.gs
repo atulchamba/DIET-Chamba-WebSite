@@ -720,7 +720,8 @@ function moveInterventionDetailsToPeople_(email) {
  * first (role: documents folder and database; group: Staff folder or the group's list and
  * documents; DEOs: the directory), then the Staff row, the Interventions sheet and the letters
  * assigned to or by them are changed, and only then is the old address's access taken away.
- * Documents they uploaded keep the old email as "Uploaded by" (that is a record).
+ * What they wrote and uploaded, finished or not, goes with them (user, 30 Dec 2026: moveOwnWork_);
+ * the Audit Log keeps the old email.
  */
 function changePersonEmail(oldEmail, newEmail) {
   const actor = requireRole_(['Administrator']).email;
@@ -735,7 +736,7 @@ function changePersonEmail(oldEmail, newEmail) {
   const warnings = [];
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
-  let m;
+  let m, files = [];
   try {
     const sh = peopleSheet_();
     const map = memberMap_();
@@ -766,6 +767,8 @@ function changePersonEmail(oldEmail, newEmail) {
     } catch (e) { warnings.push('letters assigned to them still show the old email'); }
     if (!first) try { replaceOfficeStaffEmail_(oldEmail, newEmail); }   // private documents shown to chosen staff
     catch (e) { warnings.push('documents shown to them still name the old email'); }
+    if (!first) try { files = moveOwnWork_(oldEmail, newEmail); }
+    catch (e) { warnings.push('letters and documents of their own still name the old email'); }
 
     // 4. The old address loses its access.
     if (m.role) {
@@ -783,6 +786,10 @@ function changePersonEmail(oldEmail, newEmail) {
   }
   // Slower Drive work, outside the lock.
   let extra = '';
+  files.forEach(function(id) {
+    try { shareFolderQuietly_(id, newEmail); } catch (e) { console.warn('Not shared with the new email: ' + e.message); }
+    try { DriveApp.getFileById(id).removeViewer(oldEmail); } catch (e) { console.warn('Still shared with the old email: ' + e.message); }
+  });
   if (m.group && m.group !== DIET_GROUP) {
     if (!first) extra += syncMemberDocShares_(oldEmail, m.group, null);
     extra += syncMemberDocShares_(newEmail, null, m.group);
@@ -799,6 +806,35 @@ function changePersonEmail(oldEmail, newEmail) {
     message: first ? (m.name || m.school) + ' can sign in now with ' + newEmail + '.' + extra : (m.name || oldEmail) + ' now uses ' + newEmail + '. ' + oldEmail + ' can no longer sign in.' + extra +
       (warnings.length ? ' WARNING: could not change: ' + warnings.join(', ') + '. Check it in Google Drive.' : '')
   };
+}
+
+/**
+ * A person's own letters and documents under their new email: uploads, letters that wait for the signed
+ * copy, saved letters, replies in the history of a letter, Google Forms. Holding the lock.
+ * Returns the ids of the files that are shared with them by name in Drive: the answers to their forms,
+ * and the documents for the "Concerned Coordinator" when that is them.
+ */
+function moveOwnWork_(oldEmail, newEmail) {
+  const sheet = function(name) { return db_().getSheetByName(name); };
+  const ms = Date.now();
+  const docs = getAllDocuments_().filter(function(d) {
+    return d.fileId && d.status === 'Published' && (!d.fromMs || ms >= d.fromMs) && (!d.untilMs || ms <= d.untilMs) && isConcernedCoordinator_(oldEmail, d);
+  }).map(function(d) { return d.fileId; });
+  replaceEmailInSheet_(sheet(APP.SHEET), ['Uploaded By', 'Coordinator Email'].map(function(h) { return DOC_HEADERS.indexOf(h) + 1; }), oldEmail, newEmail);
+  replaceEmailInSheet_(sheet(TO_SIGN.SHEET), [TS['Writer'] + 1], oldEmail, newEmail);
+  replaceEmailInSheet_(sheet(SAVED_LETTERS.SHEET), [SL['Writer'] + 1], oldEmail, newEmail);
+  const forms = letterFormRows_().filter(function(r) { return r[LF['Answers ID']] && normaliseEmail_(r[LF['Writer']]) === oldEmail; })
+    .map(function(r) { return String(r[LF['Answers ID']]); });
+  replaceEmailInSheet_(sheet(LETTER_FORMS.SHEET), [LF['Writer'] + 1], oldEmail, newEmail);
+  // A reply that waits for its signed copy is found by who made it (awaitedReply_, ToSign.gs).
+  const lsh = sheet(LETTERS.SHEET), was = '"by":' + JSON.stringify(oldEmail), now = '"by":' + JSON.stringify(newEmail);
+  if (lsh && lsh.getLastRow() > 1) {
+    const range = lsh.getRange(2, LC['History'] + 1, lsh.getLastRow() - 1, 1);
+    range.getValues().forEach(function(r, i) {
+      if (String(r[0]).indexOf(was) !== -1) lsh.getRange(i + 2, LC['History'] + 1).setNumberFormat('@').setValue(String(r[0]).split(was).join(now));
+    });
+  }
+  return forms.concat(docs);
 }
 
 /** Replaces an email in the given columns (1 = A) of a sheet, whole cells only. Never throws. */
