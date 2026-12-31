@@ -526,48 +526,48 @@ var ListTools = (function() {
 
     function load(quiet) {
       lastLoad = Date.now();
-      staffRun()
-        .withSuccessHandler(data => {
-          lastStamp = String(data.stamp || '');
-          canAssign = !!data.canAssign;
-          SchoolStaff.set(data.schoolStaff);
-          showSignedIn(data);   // on a quiet re-read too, so a changed name or group shows
-          if (quiet) {
-            // A quiet re-read (see keepFresh): only the list changes, nothing the person is doing.
-            allDocs = data.documents || [];
-            allCats = data.categories || [];
-            setOffice(data);
-            FirstScreen.draw();
-            setScope(scope);
-            return;
-          }
-          firstLoadDone = true;
+      const got = data => {
+        lastStamp = String(data.stamp || '');
+        canAssign = !!data.canAssign;
+        SchoolStaff.set(data.schoolStaff);
+        showSignedIn(data);   // on a quiet re-read too, so a changed name or group shows
+        if (quiet) {
+          // A quiet re-read (see keepFresh): only the list changes, nothing the person is doing.
           allDocs = data.documents || [];
-          setOffice(data);
           allCats = data.categories || [];
-          // Start on every document this person may open, newest first (user, 25 Dec 2026).
-          setScope('all');
-          if (data.canEditDirectory) {
-            document.getElementById('dirTab').hidden = false;
-            loadDirectory();
-          }
-          // Signing in opens the first screen, with a few large buttons (user, 27 Dec 2026).
+          setOffice(data);
           FirstScreen.draw();
-          document.getElementById('docsPanel').classList.remove('starting');
-          if (!tabShown) showTab('firstPanel');
-        })
-        .withFailureHandler(error => {
-          if (quiet) return;   // the next try comes soon
-          document.getElementById('count').textContent = '';
-          const list = document.getElementById('docs');
-          list.innerHTML = '<div class="empty"></div>';
-          if (NoInternet.show(String((error && error.message) || error), list.firstChild, load)) return;
-          document.getElementById('who').textContent = 'Access not available';
-          document.getElementById('menu').hidden = true;   // only the account buttons, in the header
-          list.firstChild.textContent = 'No documents to show.';
-          showProblem(error && error.message ? error.message : String(error));
-        })
-        .getMembersPageData();
+          setScope(scope);
+          return;
+        }
+        firstLoadDone = true;
+        allDocs = data.documents || [];
+        setOffice(data);
+        allCats = data.categories || [];
+        // Start on every document this person may open, newest first (user, 25 Dec 2026).
+        setScope('all');
+        if (data.canEditDirectory) {
+          document.getElementById('dirTab').hidden = false;
+          loadDirectory();
+        }
+        // Signing in opens the first screen, with a few large buttons (user, 27 Dec 2026).
+        FirstScreen.draw();
+        document.getElementById('docsPanel').classList.remove('starting');
+        if (!tabShown) showTab('firstPanel');
+      };
+      const not = error => {
+        if (quiet) return;   // the next try comes soon
+        document.getElementById('count').textContent = '';
+        const list = document.getElementById('docs');
+        list.innerHTML = '<div class="empty"></div>';
+        if (NoInternet.show(String((error && error.message) || error), list.firstChild, load)) return;
+        document.getElementById('who').textContent = 'Access not available';
+        document.getElementById('menu').hidden = true;   // only the account buttons, in the header
+        list.firstChild.textContent = 'No documents to show.';
+        showProblem(error && error.message ? error.message : String(error));
+      };
+      if (quiet) StaffFresh.read('getMembersPageData', got, not);   // with the letters, in one request
+      else staffRun().withSuccessHandler(got).withFailureHandler(not).getMembersPageData();
     }
 
     // Where the OK button goes (your public website).
@@ -1035,18 +1035,10 @@ var ListTools = (function() {
     } catch (e) { /* the page still works; Reload just asks to resubmit */ }
 
     // Documents shared, published or opened to all users by staff show up without Reload: the list is
-    // read again when the server says something was saved (StaffFresh, asked every 30 seconds,
-    // LettersUi.html), at least every 10 minutes while the page is in view, and when the person
-    // comes back to it.
-    if (window.StaffFresh) {
-      StaffFresh.watch(stamp => {
-        if (firstLoadDone && Date.now() - lastLoad > 25000 && (stamp !== lastStamp || Date.now() - lastLoad > 10 * 60000)) load(true);
-      });
-    } else {
-      setInterval(() => { if (firstLoadDone && !document.hidden) load(true); }, 60000);
-    }
-    document.addEventListener('visibilitychange', () => {
-      if (firstLoadDone && !document.hidden && Date.now() - lastLoad > 15000) load(true);
+    // read again when the server says something was saved (StaffFresh, LettersUi.html, which also asks
+    // when the person comes back to the page), and at least every 30 minutes while the page is in view.
+    StaffFresh.watch(stamp => {
+      if (firstLoadDone && Date.now() - lastLoad > 10000 && (stamp !== lastStamp || Date.now() - lastLoad > 30 * 60000)) load(true);
     });
   
 // Long subject, From/To and description are cut with "…"; a tap shows all of it.

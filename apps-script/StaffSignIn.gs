@@ -82,7 +82,8 @@ function staffApi_() {
     setOfficeHead: setOfficeHead, setBlockCharge: setBlockCharge, getSchoolGroups: getSchoolGroups, saveSchoolGroup: saveSchoolGroup, deleteSchoolGroup: deleteSchoolGroup, forwardLetter: forwardLetter, saveOfficeDocument: saveOfficeDocument, setOfficeDocument: setOfficeDocument,
     getSiteForEdit: getSiteForEdit, getSiteVersion: getSiteVersion, saveSite: saveSite, saveSitePhoto: saveSitePhoto, getSitePhoto: getSitePhoto,
     openDocument: openDocument,   // View: the file itself, for those who may open it (Viewer.gs)
-    changeStamp: changeStamp   // asked every 30 seconds by the staff pages (Fresh.gs)
+    changeStamp: changeStamp,   // asked again and again by the staff pages (Fresh.gs)
+    readLists: readLists   // several lists in one request (Fresh.gs)
   };
 }
 

@@ -10,6 +10,7 @@
 
 const SHEET_LINKS = {
   TRIGGER_PROP: 'SHEET_LINKS_TRIGGER',   // the spreadsheet whose opening is watched
+  CHANGE_PROP: 'SHEET_CHANGE_TRIGGER',   // the spreadsheet whose changes by hand are watched
   STAMP_PROP: 'SHEET_LINKS_STAMP',       // the last saved change (Fresh.gs) that the timer has linked
   LAST_ROWS: 1000                        // only the newest rows of a long sheet are looked at; older ones keep their links
 };
@@ -80,6 +81,12 @@ function sheetLinksTick_() {
     ScriptApp.getProjectTriggers().forEach(function(t) { if (t.getHandlerFunction() === 'sheetOpened_') ScriptApp.deleteTrigger(t); });
     ScriptApp.newTrigger('sheetOpened_').forSpreadsheet(book).onOpen().create();
     props.setProperty(SHEET_LINKS.TRIGGER_PROP, book);
+  }
+  // A change made by hand in the spreadsheet reaches the open staff pages too (Fresh.gs).
+  if (props.getProperty(SHEET_LINKS.CHANGE_PROP) !== book) {
+    ScriptApp.getProjectTriggers().forEach(function(t) { if (t.getHandlerFunction() === 'sheetChanged_') ScriptApp.deleteTrigger(t); });
+    ScriptApp.newTrigger('sheetChanged_').forSpreadsheet(book).onChange().create();
+    props.setProperty(SHEET_LINKS.CHANGE_PROP, book);
   }
   const stamp = 'at ' + changeStamp_();
   if (props.getProperty(SHEET_LINKS.STAMP_PROP) === stamp) return;

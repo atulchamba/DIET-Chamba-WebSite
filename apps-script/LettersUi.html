@@ -25,30 +25,76 @@
 
 <script>
 // Keeps the staff pages up to date without Reload (user, 21 Dec 2026: a letter sent for action did
-// not show in the coordinator's list until they refreshed). Every 30 seconds while the page
-// is in view it asks the server one quick question, "when was anything last saved?" (changeStamp,
-// Fresh.gs), and each list that is older than that reads itself again. Shared by Admin and Members.
+// not show in the coordinator's list until they refreshed). While the page is in view it asks the
+// server one quick question, "when was anything last saved?" (changeStamp, Fresh.gs), and each list
+// that is older than that reads itself again. Shared by Admin and Members.
+// Google runs only 30 requests of the whole website at the same moment, so (user, 31 Dec 2026):
+// - it asks every 30 seconds while the person uses the page, every 2 minutes when nothing was touched
+//   for 2 minutes, and every 5 minutes after 15; a touch then asks at once;
+// - lists that are read at the same moment go in one request (read, below).
 window.StaffFresh = window.StaffFresh || (function() {
+  const STEP = 30000;
   const watchers = [];
   let asking = false;
-  let last = 0;
+  let last = 0;       // when it last asked
+  let used = Date.now();   // when the person last touched the page
+  let steps = 0;      // steps since it last asked
+  let failed = 0;     // questions without an answer, one after the other
+  function every() {   // how many steps between two questions
+    const idle = Date.now() - used;
+    return Math.min(10, (idle < 2 * 60000 ? 1 : idle < 15 * 60000 ? 4 : 10) + failed * 2);
+  }
   function check() {
     if (asking || document.hidden || !watchers.length || typeof staffRun !== 'function') return;
     asking = true;
     last = Date.now();
+    steps = 0;
     staffRun()
       .withSuccessHandler(stamp => {
         asking = false;
+        failed = 0;
         watchers.forEach(w => { try { w(String(stamp || '')); } catch (e) { console.error(e); } });
       })
-      .withFailureHandler(() => { asking = false; })   // quiet: the next check comes soon
+      .withFailureHandler(() => { asking = false; failed++; })   // quiet: asked again later
       .changeStamp();
   }
-  setInterval(check, 30000);
+  setInterval(() => { if (!document.hidden && ++steps >= every()) check(); }, STEP);
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && Date.now() - last > 10000) check();
+    if (document.hidden) return;
+    used = Date.now();
+    if (Date.now() - last > 10000) check();
   });
-  return { watch: fn => { watchers.push(fn); }, check: check };
+  function touched() {
+    const slow = Date.now() - used >= 2 * 60000;
+    used = Date.now();
+    if (slow && Date.now() - last > STEP) check();
+  }
+  ['pointerdown', 'keydown', 'wheel', 'touchmove'].forEach(t => document.addEventListener(t, touched, { capture: true, passive: true }));
+
+  // Reads a list again. Lists asked for in the same moment go as one request (readLists, Fresh.gs).
+  let queue = [];
+  let together = true;
+  const one = x => staffRun().withSuccessHandler(x.ok).withFailureHandler(x.fail)[x.fn]();
+  function send() {
+    const list = queue;
+    queue = [];
+    if (list.length < 2 || !together) { list.forEach(one); return; }
+    staffRun()
+      .withSuccessHandler(res => list.forEach((x, n) => {
+        const a = res.answers[n];
+        try { if (a.error) x.fail(new Error(a.error)); else x.ok(a.result); } catch (e) { console.error(e); }
+      }))
+      .withFailureHandler(err => {
+        // A server that does not know readLists yet (the pages go live before it): one by one.
+        if (/^Unknown action/.test(String((err && err.message) || err))) { together = false; list.forEach(one); } else list.forEach(x => x.fail(err));
+      })
+      .readLists(list.map(x => x.fn));
+  }
+  function read(fn, ok, fail) {
+    queue.push({ fn: fn, ok: ok, fail: fail });
+    if (queue.length === 1) setTimeout(send, 0);
+  }
+  return { watch: fn => { watchers.push(fn); }, check: check, read: read };
 })();
 
 // The history of one assigned letter, step by step. Also used by both pages' document lists, which
@@ -184,7 +230,7 @@ document.addEventListener('DOMContentLoaded', function() {
   // failed: told what went wrong, by a button that is waiting for the letters (whenLoaded).
   function load(after, quiet, failed) {
     loading = true;
-    staffRun().withSuccessHandler(d => {
+    const got = d => {
       loading = false;
       if (quiet && busy()) return;   // the person started something meanwhile: the next check reads again
       if (!data) msg('');   // an earlier try may have failed
@@ -194,19 +240,20 @@ document.addEventListener('DOMContentLoaded', function() {
       if (quiet) { LetterActions.keepOpen($('ltList'), () => LetterActions.keepOpen($('ltRegList'), render)); } else render();
       showOnDocuments();
       if (after) after();
-    })
-      .withFailureHandler(err => {
-        loading = false;
-        if (quiet) return;
-        if (failed) failed(errText(err));
-        if (data) return;   // the letters read before stay
-        const text = 'Your letters could not be read: ' + errText(err);
-        FirstScreen.failed();
-        $('ltMsg').textContent = text;   // on the first page, whichever button is pressed
-        $('ltMsg').className = 'lt-msg bad';
-        $('ltList').innerHTML = $('ltRegList').innerHTML = '<div class="lt-empty">' + e(text) + '</div>';
-      })
-      .getMyLetters();
+    };
+    const not = err => {
+      loading = false;
+      if (quiet) return;
+      if (failed) failed(errText(err));
+      if (data) return;   // the letters read before stay
+      const text = 'Your letters could not be read: ' + errText(err);
+      FirstScreen.failed();
+      $('ltMsg').textContent = text;   // on the first page, whichever button is pressed
+      $('ltMsg').className = 'lt-msg bad';
+      $('ltList').innerHTML = $('ltRegList').innerHTML = '<div class="lt-empty">' + e(text) + '</div>';
+    };
+    if (quiet) StaffFresh.read('getMyLetters', got, not);
+    else staffRun().withSuccessHandler(got).withFailureHandler(not).getMyLetters();
   }
 
   LetterActions.retry = () => { if (!data && !loading) load(); };   // after "No internet"
