@@ -1642,7 +1642,7 @@ function renameStaffGroup_() {
     });
     return n;
   };
-  const people = change(db_().getSheetByName(APP.STAFF), PC.group, function(v) { return v.trim() === OLD_DIET_GROUP ? DIET_GROUP : v; });
+  const people = change(tab_(APP.STAFF), PC.group, function(v) { return v.trim() === OLD_DIET_GROUP ? DIET_GROUP : v; });
   const docs = change(db_().getSheetByName(APP.SHEET), AUDIENCE_COL, function(v) {
     return v.split(',').map(function(g) { return g.trim() === OLD_DIET_GROUP ? DIET_GROUP : g.trim(); }).join(', ');
   });
@@ -2214,7 +2214,7 @@ function setMemberBlockImpl_(email, block) {
 /** Shares (or unshares) the directory with a DEO as editor. Returns '' or a warning. */
 function setDirectoryEditor_(email, add) {
   const id = PropertiesService.getScriptProperties().getProperty('DIRECTORY_ID');
-  if (!id) return '';   // set up later by setupGroups()
+  if (!id || newSheets_()) return '';   // set up later by setupGroups()
   try {
     const file = DriveApp.getFileById(id);
     if (add) file.addEditor(email); else file.removeEditor(email);
@@ -2520,6 +2520,7 @@ function syncDirectoryNowImpl_() {
  * (the caller holds the script lock). At most 25 people change per run; the rest follow.
  */
 function syncDirectory_() {
+  if (newSheets_()) return;   // DEOs use the pages Schools and Staff (SetupPages.gs)
   const props = PropertiesService.getScriptProperties();
   if (!props.getProperty('DIRECTORY_ID')) return;
   const dsh = directorySheet_();
@@ -3977,7 +3978,7 @@ function applySheetLocks_() {
     const allowedSet = {};
     allowedList.forEach(e => { allowedSet[e] = true; });
 
-    [APP.STAFF, APP.MEMBERS, APP.CATEGORIES, APP.INTERVENTIONS].forEach(function(name) {
+    [APP.STAFF, APP.MEMBERS, APP.CATEGORIES, APP.INTERVENTIONS, TABLES.schools.sheet, TABLES.postings.sheet, TABLES.coordinators.sheet].forEach(function(name) {
       try {
         const sh = ss.getSheetByName(name);
         if (!sh) return;
@@ -4050,6 +4051,14 @@ const INTERVENTIONS_PHONE_COLUMN = 0;         // heading contains "Phone" or "Mo
 const INTERVENTIONS_EMAIL_COLUMN = 0;         // heading contains "Mail"
 
 const INTERVENTION_HEADERS = ['Intervention', 'Coordinator', 'Designation', 'Phone', 'Email'];
+
+/** The Interventions sheet to change, made when it is missing. */
+function interventionSheet_(ss) {
+  if (newSheets_()) return tab_(APP.INTERVENTIONS);   // Tables.gs
+  const sh = ensureSheet_(ss, APP.INTERVENTIONS, INTERVENTION_HEADERS);
+  ensureInterventionColumns_(sh);
+  return sh;
+}
 
 /** Makes sure the Interventions sheet has all five columns and headings (older copies had two). */
 function ensureInterventionColumns_(sh) {
@@ -4129,8 +4138,7 @@ function saveIntervention(name, coordinator, designation, phone, email, mode) {
   try {
     const ss = db_();
     const existed = !!ss.getSheetByName(APP.INTERVENTIONS);
-    const sh = ensureSheet_(ss, APP.INTERVENTIONS, INTERVENTION_HEADERS);
-    ensureInterventionColumns_(sh);
+    const sh = interventionSheet_(ss);
     const last = sh.getLastRow();
     const rows = last > 1 ? sh.getRange(2, 1, last - 1, 2).getValues() : [];
     const index = rows.findIndex(r => String(r[0] || '').trim().toLowerCase() === name.toLowerCase());
@@ -4183,7 +4191,7 @@ function renameIntervention(oldName, newName) {
   let linked = [];
   let folderWarning = '';
   try {
-    const sh = db_().getSheetByName(APP.INTERVENTIONS);
+    const sh = tab_(APP.INTERVENTIONS);
     const last = sh ? sh.getLastRow() : 0;
     const names = last > 1 ? sh.getRange(2, 1, last - 1, 1).getValues().map(r => String(r[0] || '').trim()) : [];
     const index = names.findIndex(n => n.toLowerCase() === oldName.toLowerCase());
@@ -4264,7 +4272,7 @@ function removeIntervention(name) {
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
-    const sh = db_().getSheetByName(APP.INTERVENTIONS);
+    const sh = tab_(APP.INTERVENTIONS);
     if (!sh || sh.getLastRow() < 2) throw new Error('Intervention not found.');
     const rows = sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues();
     const index = rows.findIndex(r => String(r[0] || '').trim().toLowerCase() === name.toLowerCase());
@@ -4375,8 +4383,7 @@ function importInterventions() {
   try {
     const ss = db_();
     const existed = !!ss.getSheetByName(APP.INTERVENTIONS);
-    const out = ensureSheet_(ss, APP.INTERVENTIONS, INTERVENTION_HEADERS);
-    ensureInterventionColumns_(out);
+    const out = interventionSheet_(ss);
     const old = out.getLastRow();
 
     // Keep contact details already entered on the website for any column the source sheet does not have.
@@ -4463,9 +4470,9 @@ function refreshAccessList_() {
     if (!e) return null;
     return map[e] = map[e] || { r: '', g: [] };
   };
-  const staff = db_().getSheetByName(APP.STAFF);
-  if (staff && staff.getLastRow() >= 2) {
-    staff.getRange(2, 1, staff.getLastRow() - 1, 2).getValues().forEach(function(r) {
+  const staff = newSheets_() ? null : db_().getSheetByName(APP.STAFF);
+  if (newSheets_() || (staff && staff.getLastRow() >= 2)) {
+    (newSheets_() ? oldRows_(APP.STAFF, 2) : staff.getRange(2, 1, staff.getLastRow() - 1, 2).getValues()).forEach(function(r) {
       const role = String(r[1] || '').trim();
       const entry = APP.ROLES.indexOf(role) !== -1 ? add(r[0]) : null;
       if (entry) entry.r = role;

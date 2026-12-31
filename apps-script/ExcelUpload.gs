@@ -403,6 +403,7 @@ function excelKeeps_(p, key) {
 /** Writes the people into the Staff sheet, all in one go. The caller holds the lock. */
 function writeExcelPeople_(sh, people) {
   const n = PEOPLE_HEADERS.length;
+  schoolTypesFrom_(people.filter(function(p) { return /^SCHOOL:/.test(p.headOf || '') && p.group !== WARDENS; }).map(function(p) { return p.udise; }));   // Tables.gs
   const cells = function(row, p) {   // row: the person's present cells, or an empty row
     const put = function(key, value) { row[PC[key] - 1] = value; };
     const other = p.old && ((p.udise && udiseKey_(p.old.udise) !== p.udise) || (!p.udise && p.block && blockName_(p.old.block) !== p.block));

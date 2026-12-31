@@ -54,6 +54,7 @@ function staffMerged_() {
 
 /** The Staff sheet, with its people columns, merged with Members. The caller holds the script lock. */
 function peopleSheet_() {
+  if (newSheets_()) return tab_(APP.STAFF);   // Tables.gs
   const ss = db_();
   const sh = ensureSheet_(ss, APP.STAFF, PEOPLE_HEADERS);
   ensurePeopleHeaders_(sh);
@@ -62,6 +63,7 @@ function peopleSheet_() {
 }
 
 function ensurePeopleHeaders_(sh) {
+  if (newSheets_()) return;
   const n = PEOPLE_HEADERS.length;
   if (sh.getMaxColumns() < n) sh.insertColumnsAfter(sh.getMaxColumns(), n - sh.getMaxColumns());
   const head = sh.getRange(1, 1, 1, n);
@@ -182,6 +184,7 @@ function setMemberCells_(sh, row, group, source, block) {
   const range = sh.getRange(row, PC.group, 1, 3);
   // Moved to another group by an administrator, or out of it: no longer an Office Head, no school's interventions, no second charge, nothing of a school.
   if (groupName_(range.getValues()[0][0]) !== String(group || '')) {
+    schoolStays_(row);   // Tables.gs
     [PC.head, PC.interventions, PC.charge, PC.parent, PC.marks, PC.hostel, PC.contact].forEach(function(col) { if (sh.getMaxColumns() >= col) sh.getRange(row, col).setValue(''); });
   }
   range.setNumberFormat('@');
@@ -515,7 +518,7 @@ function personDetailSources_() {
     }
   } catch (e) { /* only a help */ }
   try {
-    if (PropertiesService.getScriptProperties().getProperty('DIRECTORY_ID')) {
+    if (!newSheets_() && PropertiesService.getScriptProperties().getProperty('DIRECTORY_ID')) {
       readDirectory_(directorySheet_()).forEach(function(d) {
         put(d.email, 'name', d.name);
         put(d.email, 'mobile', d.mobile);
@@ -632,7 +635,7 @@ function interventionPerson_(r) {
  */
 function linkInterventionsByMobile_() {
   const result = { linked: 0, unmatched: [] };
-  const sh = db_().getSheetByName(APP.INTERVENTIONS);
+  const sh = tab_(APP.INTERVENTIONS);
   if (!sh || sh.getLastRow() < 2) return result;
   PEOPLE_INDEX_MEMO_ = null;
   const cols = Math.min(6, sh.getMaxColumns());
@@ -662,7 +665,7 @@ function linkInterventionsByMobile_() {
  */
 function followMobileChange_(oldMobile, newMobile, email) {
   try {
-    const sh = db_().getSheetByName(APP.INTERVENTIONS);
+    const sh = tab_(APP.INTERVENTIONS);
     if (!sh || sh.getLastRow() < 2) return;
     const oldKey = mobileKey_(oldMobile);
     const phones = sh.getRange(2, 4, sh.getLastRow() - 1, 2).getValues();
@@ -760,7 +763,7 @@ function changePersonEmail(oldEmail, newEmail) {
     PEOPLE_INDEX_MEMO_ = null;
 
     // 3. Where the old email is written elsewhere.
-    if (!first) replaceEmailInSheet_(db_().getSheetByName(APP.INTERVENTIONS), [5, 6], oldEmail, newEmail);
+    if (!first) replaceEmailInSheet_(tab_(APP.INTERVENTIONS), [5, 6], oldEmail, newEmail);
     if (!first) try {
       const lsh = db_().getSheetByName(LETTERS.SHEET);
       replaceEmailInSheet_(lsh, [LC['Assignee Email'] + 1, LC['Assigned By'] + 1], oldEmail, newEmail);

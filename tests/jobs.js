@@ -14,6 +14,7 @@ global.W = W; // the "server" of browser.js
 
 const LETTER = path.join(__dirname, 'files/letter.pdf');
 const WIN = 'dialog[open]';
+const NEW = !!process.env.NEW_SHEETS;   // the staff and schools are in the new sheets (Tables.gs)
 const jobs = [];
 /** who: the people who do it. calls: what the server must have done, in any order. work(p, c, who) does it; throws when something is wrong. */
 const job = (name, who, calls, work) => who.split(' ').forEach(w => jobs.push({ name: name, who: w, calls: calls, work: work }));
@@ -1465,6 +1466,7 @@ job('Staff of a BPO or BEEO office: what is refused', 'owner', [], async () => {
   must(now().interventions.length === 1, 'Saving the details takes the interventions away.');
   W.as('owner@example.com', 'setStaffName', [p.email, p.name, { designation: p.designation, mobile: p.mobile, school: '', udise: '' }, 'Pangi']);
   must(now().block === 'Pangi' && !now().interventions.length && no('bpo', 'removeSchoolStaff', 'ab@example.com'), 'After a move to another block they are still the old office’s.');
+  if (NEW) return;   // no directory any more: DEOs use the page Staff
   // An entry of the DEO directory has no designation; its owner stays the head after adding the first person.
   W.as('deo@example.com', 'saveDirectoryEntry', [{ group: 'BEEOs', name: 'Dir Beeo', office: 'BEEO Tissa', block: 'Tissa', email: 'dirbeeo@example.com', mobile: '9822222233' }]);
   W.as('owner@example.com', 'setOfficeHead', ['beeo@example.com', false]);
@@ -2719,12 +2721,13 @@ job('Start afresh leaves no record of a letter', 'owner', [], async () => {
 /* ---------- groups of schools, and Forward (SchoolGroups.gs) ---------- */
 /** Made-up schools: 56 GPS and 3 GMS of Tissa, one GPS of Salooni. One GPS has only a teacher, the first two no WhatsApp number. */
 const manySchools = () => {
-  const sh = W.run('db_').getSheetByName('Staff');
+  W.staffSheet(sh => {
   const add = (n, kind, block, name, x) => W.run('appendTextRow_', [sh, ['s' + n + '@example.com', '', '', x && x.teacher ? 'Teacher ' + n : 'Head ' + n, kind, '', block, x && x.teacher ? 'JBT' : 'Head Teacher',
     n < 303 ? '' : '98333' + String(10000 + n), kind + ' ' + name, '02010200' + n]]);
   for (let n = 301; n < 357; n++) add(n, 'GPS', 'Tissa', 'Village ' + n, { teacher: n === 356 });
   for (let n = 401; n < 404; n++) add(n, 'GMS', 'Tissa', 'Place ' + n);
   add(501, 'GPS', 'Salooni', 'Village 301');
+  });
   W.run('refreshAccessListNow');
 };
 const code = n => '02010200' + n;
@@ -2877,7 +2880,7 @@ job('Upload my own letter to a group of schools', 'bpo', ['recordOwnLetter'], as
 /** manySchools with clusters: GSSS Tissa (head) > CGPS Centre 601, GPS 310 to 319, GMS 401; GSSS Far 502 > GMS 402, GPS 320. */
 const clusters = () => {
   manySchools();
-  const sh = W.run('db_').getSheetByName('Staff');
+  W.staffSheet(sh => {
   const add = (n, kind, name, post) => W.run('appendTextRow_', [sh, ['s' + n + '@example.com', '', '', 'Head ' + n, kind, '', 'Tissa', post, '98333' + (10000 + n), kind + ' ' + name, code(n)]]);
   add(601, 'CGPS', 'Centre 601', 'CHT'); add(502, 'GSSS', 'Far 502', 'Principal');
   const rows = sh.getDataRange().getValues(), at = rows[0].indexOf('Reports To (UDISE)') + 1;
@@ -2885,6 +2888,7 @@ const clusters = () => {
   const up = (u, parent) => sh.getDataRange().getValues().forEach((r, i) => { if (i && String(r[10]) === u) sh.getRange(i + 1, at).setNumberFormat('@').setValue(parent); });
   for (let n = 310; n < 320; n++) up(code(n), '02010100101');
   up(code(601), '02010100101'); up(code(401), '02010100101'); up(code(402), code(502)); up(code(320), code(502));
+  });
   W.run('refreshAccessListNow');
 };
 job('Clusters: whom the groups stand for, and who may use them', 'owner', [], async () => {
@@ -2950,7 +2954,7 @@ job('A new email keeps the letters, drafts and documents that the person has mad
   must(docs.every(id => have.includes(id)), 'Documents are lost.');
   as(now, 'uploadSignedLetter', { documentId: reply, file: file(), despatchNo: '9595', issuedOn: W.d(0) });
   must(as(now, 'getMyLetters').items.find(x => x.id === item.id).status === 'Action taken', 'The reply is not reported: ' + as(now, 'getMyLetters').items.find(x => x.id === item.id).status);
-  const left = W.sheets.get(W.props.DATABASE_ID).sheets.filter(s => s.name !== 'Audit Log' && JSON.stringify(s.rows).includes(old)).map(s => s.name + ': ' + s.rows.filter(r => JSON.stringify(r).includes(old)).length);
+  const left = W.sheets.get(W.props.DATABASE_ID).sheets.filter(s => s.name !== 'Audit Log' && !/ \(old\)$/.test(s.name) && JSON.stringify(s.rows).includes(old)).map(s => s.name + ': ' + s.rows.filter(r => JSON.stringify(r).includes(old)).length);
   must(!left.length, 'The old email is still in: ' + left);
 });
 job('Clusters: several groups in one letter, as the AI writes them (a comma after every line)', 'owner', [], async () => {
@@ -2978,13 +2982,15 @@ job('Clusters: several groups in one letter, as the AI writes them (a comma afte
 /** PM SHRI: GSSS Tissa, GPS 310, GPS 501 of Salooni. CBSE: GSSS Tissa. The hostel KGBV Mehla is attached to GMS 401. */
 const marked = () => {
   clusters();
-  const sh = W.run('db_').getSheetByName('Staff'), rows = sh.getDataRange().getValues(), at = rows[0].indexOf('School Marks') + 1;
+  W.staffSheet(sh => {
+  const rows = sh.getDataRange().getValues(), at = rows[0].indexOf('School Marks') + 1;
   must(at, 'Staff has no column for the marks of a school.');
   const put = (u, text) => { const n = rows.findIndex(r => String(r[10]) === u && !/^(JBT|TGT|PGT|Lecturer)/i.test(r[7])); sh.getRange(n + 1, at).setValue(text); };
   put('02010100101', 'PM SHRI | CBSE'); put(code(310), 'PM SHRI'); put(code(501), 'PM SHRI');
   put(code(401), 'KGBV');
   sh.getRange(rows.findIndex(r => r[0] === 's401@example.com') + 1, rows[0].indexOf('KGBV Name') + 1).setValue('Mehla');
   W.run('appendTextRow_', [sh, Object.assign(Array(rows[0].length).fill(''), { 0: 's701@example.com', 3: 'Head 701', 4: 'KGBV Wardens', 6: 'Tissa', 7: 'Warden', 8: '9833310701', 9: 'GMS Place 401', 10: code(401) })]);
+  });
   W.run('refreshAccessListNow');
 };
 job('PM SHRI, CBSE and KGBV schools: who gets a letter, and once only', 'owner', [], async () => {
@@ -3076,7 +3082,8 @@ job('Clusters in the lists of recipients', 'bpo beeo', ['getSchoolGroups'], asyn
   await shot(p, null, 'clusters-' + who + '-phone');
   if (who === 'beeo') {
     must(await row('All GSSS').count() === 0 && await row('All schools').count() === 0 && await p.locator(PICK + ' .sg-more', { hasText: 'One cluster' }).count() === 0, 'A BEEO has the groups of the GSSS.');
-    must(/61 schools/.test(await row('All GMS, CGPS and GPS').innerText()), 'It counts: ' + await row('All GMS, CGPS and GPS').innerText());
+    // The new sheets also count the school that has only a teacher.
+    must((NEW ? /62 schools/ : /61 schools/).test(await row('All GMS, CGPS and GPS').innerText()), 'It counts: ' + await row('All GMS, CGPS and GPS').innerText());
   } else {
     await open('One cluster');
     must(/3 schools/.test(await row('Cluster GSSS Far 502').innerText()), 'It counts: ' + await row('Cluster GSSS Far 502').innerText());
@@ -3574,10 +3581,9 @@ job('Schools filled in and shown in the database spreadsheet', 'owner', ['upload
   must(row('02010100703')['Reports To'] === row('02010100101')['School Name'] && row('02010100703').Cluster === row('02010100101')['School Name'] && row('02010100703')['Name of Head'] === undefined, 'The cluster: ' + JSON.stringify(row('02010100703')));
   // The list is written again when somebody typed in it or Staff changed.
   tab('All schools').getRange(2, 4).setValue('Typed here');
-  const sh = tab('Staff'), at = sh.getDataRange().getValues().findIndex(r => r[0] === 'h3@example.com');
-  sh.deleteRow(at + 1);
+  W.staffSheet(sh => sh.deleteRow(sh.getDataRange().getValues().findIndex(r => r[0] === 'h3@example.com') + 1));
   W.run('sheetOpened_');
-  must(!all().some(r => r['School Name'] === 'Typed here') && !row('02010100703'), 'The list is not what Staff says.');
+  must(!all().some(r => r['School Name'] === 'Typed here') && (NEW ? row('02010100703')['Name of Head'] === undefined && !row('02010100703').Email : !row('02010100703')), 'The list is not what Staff says.');
   // Only an Administrator; and what is in the list already can be cleared from the tab.
   must(no('publisher', 'uploadSchoolsTab', false, ''), 'A Publisher reads the tab.');
   add.getRange(3, 1, 1, titles.length).clearContent();
