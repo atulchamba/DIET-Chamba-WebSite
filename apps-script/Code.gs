@@ -277,6 +277,7 @@ function getAdminData_() {
     headGroups: headCounts_(),   // groups that can be shared with their heads only (Offices.gs)
     audienceOptions: audienceOptions_(),   // "Who may open it": the groups and Concerned Coordinator
     blocks: getBlocks_(),
+    newSheets: newSheets_(),   // Schools, Staff, Blocks and Interventions have their own pages (SetupPages.gs)
     likes: getLikesSummary_(ctx.email),
     interventions: getInterventions_(),
     coordinators: getCoordinators_(),
@@ -2880,12 +2881,12 @@ function getMembersPageData_() {
   const canAssign = attachAssignments_(documents);
 
   const categories = Array.from(new Set(documents.map(d => d.category).filter(Boolean))).sort();
-  const canEditDirectory = !!PropertiesService.getScriptProperties().getProperty('DIRECTORY_ID') &&
+  const canEditDirectory = !newSheets_() && !!PropertiesService.getScriptProperties().getProperty('DIRECTORY_ID') &&
     (access.groups.indexOf('DEOs') !== -1 || !!access.role);
   return { stamp: stamp, email: email, me: signedInDetails_(email), groups: myGroups, categories: categories, documents: documents,
            office: officeForClient_(email), officeDocs: officeControls_(email, allDocuments),
            manage: manageForMembers_(email, allDocuments, visibleIds_(documents)),
-           canEditDirectory: canEditDirectory, canAssign: canAssign,
+           canEditDirectory: canEditDirectory, setup: !!setupPerson_(email), canAssign: canAssign,   // setup: the DEO's pages (SetupPages.gs)
            schoolStaff: schoolStaffForClient_(email) };   // the own staff of the head of a school, BPO or BEEO office (SchoolStaff.gs)
 }
 

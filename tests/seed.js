@@ -160,11 +160,14 @@ module.exports = function (log) {
   W.ids = ids;
   if (fails.length) throw new Error('The sample office could not be made: ' + fails.join(' | '));
   W.d = d;
-  // NEW_SHEETS=1: the same office after its data was moved into the new sheets (MoveSheets.gs).
-  if (process.env.NEW_SHEETS) {
+  // The same office after its data was moved into the new sheets (MoveSheets.gs): for all jobs with NEW_SHEETS=1.
+  W.moveSheets = () => {
     W.run('(() => withScriptLock_(syncDirectory_))');
     const moved = as(O, 'runOwnerTask', 'moveToNewSheets', 'MOVE');
     if (!moved || !moved.ok) throw new Error('The data could not be moved: ' + (moved && moved.message + moved.log) + fails.join(' | '));
+  };
+  if (process.env.NEW_SHEETS) {
+    W.moveSheets();
     process.on('exit', code => {
       const faults = [...new Set(W.unsaved)];
       if (!faults.length) return;

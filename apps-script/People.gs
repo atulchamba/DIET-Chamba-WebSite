@@ -726,8 +726,10 @@ function moveInterventionDetailsToPeople_(email) {
  * What they wrote and uploaded, finished or not, goes with them (user, 30 Dec 2026: moveOwnWork_);
  * the Audit Log keeps the old email.
  */
-function changePersonEmail(oldEmail, newEmail) {
-  const actor = requireRole_(['Administrator']).email;
+function changePersonEmail(oldEmail, newEmail) { return changePersonEmailAs_(requireRole_(['Administrator']).email, oldEmail, newEmail); }
+
+/** The same for actor, whose right to change this person the caller has checked (SetupPages.gs). */
+function changePersonEmailAs_(actor, oldEmail, newEmail) {
   oldEmail = normaliseEmail_(oldEmail);
   newEmail = normaliseEmail_(newEmail);
   if (!isValidEmail_(newEmail)) throw new Error('Enter a valid email address.');

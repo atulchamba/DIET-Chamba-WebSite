@@ -41,6 +41,8 @@ tablesSave_ = function () {
       if (h === 'Added At') return;
       if (h === 'UDISE') { x = udiseKey_(x); }
       if (h === 'Office Head Of' && x && x !== officeOfPlace_(r[4], r[6], r[10])) x = '';
+      // A transfer in two steps: with the new sheets the group is that of the school, which changes in the second step.
+      if (h === 'Group' && DIRECTORY_SCHOOL_GROUPS.includes(x) && DIRECTORY_SCHOOL_GROUPS.includes(y)) return;
       // A contact works in no office; and the school's own cells stand once, with its head.
       if ((!r[4] || r[4] === 'DIET') && ['Block', 'School', 'UDISE'].includes(h)) return;
       if (x !== y && !waiting[i]) UNSAVED__.push(r[0] + ': ' + h + ' "' + x + '" came back as "' + y + '"');

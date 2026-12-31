@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; frame-src 'self' https://drive.google.com https://docs.google.com blob:; form-action 'self' https://script.google.com; base-uri 'none'; object-src 'none'">
   <meta name="robots" content="noindex">
-  <meta name="page-version" content="12f6fb6f412e">
+  <meta name="page-version" content="2872ddb499bf">
   <meta name="theme-color" content="#173b5f">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
@@ -973,6 +973,10 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
             <button type="button" class="menuitem" data-tab="registers" data-registers hidden data-icon="registers" data-hint="Diary, Despatch, Overdue, By coordinator">Registers and reports</button>
           </div>
           <div class="menugroup" aria-label="Set up">
+            <button type="button" class="menuitem" data-setup="schools" data-tab="setupSchools" hidden data-icon="school" data-hint="Each school, its cluster and its head">Schools</button>
+            <button type="button" class="menuitem" data-setup="staff" data-tab="setupStaff" hidden data-icon="staff" data-hint="Who works where, transfers and roles">Staff</button>
+            <button type="button" class="menuitem" data-setup="blocks" data-tab="setupBlocks" hidden data-icon="block" data-hint="BPO, BEEO and headquarters school">Blocks and offices</button>
+            <button type="button" class="menuitem" data-setup="interventions" data-tab="setupInterventions" hidden data-icon="list" data-hint="Programmes and their coordinators">Interventions</button>
             <button type="button" class="menuitem" data-tab="members" data-admin-only data-icon="staff" data-hint="Names, groups and roles">Staff</button>
             <button type="button" class="menuitem" data-tab="excelup" hidden data-icon="sheet" data-hint="Many schools, officers or staff at once">Upload from Excel</button>
             <button type="button" class="menuitem" data-tab="interventions" data-admin-only data-icon="list" data-hint="Programmes and their coordinators">Interventions</button>
@@ -1006,6 +1010,8 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
       sheet: '<path d="M4 4h16v16H4zM4 9.5h16M4 15h16M10 4v16"/>',
       folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
       staff: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/>',
+      school: '<path d="M3 10 12 5l9 5-9 5z"/><path d="M7 12.5V17c3 2 7 2 10 0v-4.5"/>',
+      block: '<path d="M4 20V9l8-5 8 5v11M9 20v-6h6v6"/>',
       list: '<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>',
       tools: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
       account: '<path d="M7 7h13l-4-4M17 17H4l4 4"/>',
@@ -6157,32 +6163,15 @@ The Principal, GSSS Tissa"></textarea></label>
   })();
 </script>
 
-      <!-- "Upload from Excel" (Administrators): a blank template for each kind of data, and the place to upload it when
-     filled in (ExcelUpload.gs). Included by Admin.html after SheetFileUi.html
-     and above the page's own script; state, staffRun, esc and
-     init are the page's own, there before anything here is pressed. -->
-<h2>Upload from Excel</h2>
-<style>
-  .xl-list{margin:var(--s-2) 0 var(--s-4)}
-  .xl-list>summary{padding:10px 0;font-weight:600;cursor:pointer}
-  .xl-list input{width:100%;max-width:420px}
-  .xl-list li{padding:6px 0;border-bottom:1px solid var(--n-200);overflow-wrap:anywhere}
-  .xl-list ul{list-style:none;margin:var(--s-2) 0;padding:0;max-height:60vh;overflow-y:auto}
-  .xl-list small{display:block;color:var(--n-600);font-size:var(--fs-sm)}
-</style>
-<p class="note">Download a template, fill it in on a computer or phone, and upload it here. Nothing is saved until you have seen the result and pressed Save. For the schools you can use the UDISE sheet as it is. Upload the schools before the teachers and staff, because the staff of a school need their school in the list.</p>
-<div id="xlKinds"></div>
+      <!-- The Excel sheets that can be uploaded: what each is for, its columns and what is read from it (ExcelUpload.gs).
+     Shared by ExcelUploadUi.html and SetupUi.html. blocks and interventions: functions that give the names now. -->
 <script>
-  (function() {
-    const $ = id => document.getElementById(id);
+  window.excelKinds = function(blocks, interventions) {
     const SCHOOLS = ['GSSS', 'GHS', 'GMS', 'CGPS', 'GPS'];
-    const blocks = () => state.blocks || [];
     const NAME = 'Sh. Ramesh Kumar', MAIL = 'The person’s own Google account, for example a Gmail address. They sign in with it. Each person needs a different email.';
     const PHONE = { key: 'mobile', find: /^(?!.*warden).*(whatsapp|mobile|phone)/, title: 'WhatsApp Number', width: 18, help: '10 digits.', example: '9876543210' };
     const EMAIL = { key: 'email', find: /^(?!.*warden).*mail/, title: 'Email', width: 32, help: MAIL, example: 'name@gmail.com' };
-    const RULES = ['Fill in the first sheet, one row for each person, from row 2. Do not change the headings.',
-      'Grey headings may stay empty. When a person is already in the website’s Staff list (same email), their details are changed and nobody is added twice.'];
-    const KINDS = [
+    return [
       { id: 'udise', upload: 'Upload UDISE sheet…', title: '1. Schools from the UDISE sheet', every: ['board'], note: 'Upload the school report of UDISE+ as an Excel file. Extra columns do no harm. These are used: ' +
           'UDISE_Code, School_Name, Block_Name_&amp;_Code, CRC_Name_&amp;_Code, Hos/In-Charge_Type, Hos/In-Charge_Name, Mobile_(HOS), HOS_Email, School_Email, School_Managment_Code, Pm_Shri_School and both columns Aff_Board_Name_Sec. ' +
           'The emails there are kept only to write to the school. A head signs in after you add their own Google email in Staff or in the next template. You see the list of schools before you save.',
@@ -6237,9 +6226,34 @@ The Principal, GSSS Tissa"></textarea></label>
           { key: 'office', find: /^office/, title: 'Office', width: 15, list: ['DIET', 'School', 'BPO office', 'BEEO office'], help: 'Where the person works.', example: 'School' },
           { key: 'block', find: /^block/, title: 'Block', width: 15, optional: true, list: blocks(), help: 'Needed for a BPO or BEEO office only.', example: '' },
           { key: 'udise', find: /^udise/, title: 'UDISE Code', width: 17, optional: true, help: 'Needed for a school only. Upload the schools first.', example: '02010100101' },
-          { key: 'interventions', find: /intervention/, title: 'Interventions', width: 50, optional: true, free: true, list: (state.interventions || []).map(x => x.name),
+          { key: 'interventions', find: /intervention/, title: 'Interventions', width: 50, optional: true, free: true, list: interventions(),
             help: 'What the person looks after, as written on the Lists sheet. Put ; between two. For DIET staff: they become the coordinator, unless the intervention already has another one.', example: 'First intervention; Second intervention' }] }
     ];
+  };
+  window.excelKinds.RULES = ['Fill in the first sheet, one row for each person, from row 2. Do not change the headings.',
+    'Grey headings may stay empty. When a person is already in the website’s Staff list (same email), their details are changed and nobody is added twice.'];
+</script>
+
+      <!-- "Upload from Excel" (Administrators): a blank template for each kind of data, and the place to upload it when
+     filled in (ExcelUpload.gs). Included by Admin.html after SheetFileUi.html
+     and above the page's own script; state, staffRun, esc and
+     init are the page's own, there before anything here is pressed. -->
+<h2>Upload from Excel</h2>
+<style>
+  .xl-list{margin:var(--s-2) 0 var(--s-4)}
+  .xl-list>summary{padding:10px 0;font-weight:600;cursor:pointer}
+  .xl-list input{width:100%;max-width:420px}
+  .xl-list li{padding:6px 0;border-bottom:1px solid var(--n-200);overflow-wrap:anywhere}
+  .xl-list ul{list-style:none;margin:var(--s-2) 0;padding:0;max-height:60vh;overflow-y:auto}
+  .xl-list small{display:block;color:var(--n-600);font-size:var(--fs-sm)}
+</style>
+<p class="note">Download a template, fill it in on a computer or phone, and upload it here. Nothing is saved until you have seen the result and pressed Save. For the schools you can use the UDISE sheet as it is. Upload the schools before the teachers and staff, because the staff of a school need their school in the list.</p>
+<div id="xlKinds"></div>
+<script>
+  (function() {
+    const $ = id => document.getElementById(id);
+    const SCHOOLS = ['GSSS', 'GHS', 'GMS', 'CGPS', 'GPS'];
+    const KINDS = excelKinds(() => state.blocks || [], () => (state.interventions || []).map(x => x.name));   // ExcelKindsUi.html
     const rows = {};   // of the chosen file: { schools: [...] }
 
     $('xlKinds').innerHTML = KINDS.map(k => `<h3>${k.title}</h3><p class="note">${k.note}</p>
@@ -6364,7 +6378,7 @@ The Principal, GSSS Tissa"></textarea></label>
       const d = b.dataset;
       if (d.xlGet) {
         const kind = KINDS.find(k => k.id === d.xlGet);
-        SheetFile.template(kind.file, kind.tab, RULES, kind.columns());
+        SheetFile.template(kind.file, kind.tab, excelKinds.RULES, kind.columns());
         say(kind.id, kind.file + ' was downloaded. Look in your Downloads.', true);
       } else if (d.xlTab) readTab(d.xlTab);
       else if (d.xlSave) save(d.xlSave);
@@ -6378,6 +6392,730 @@ The Principal, GSSS Tissa"></textarea></label>
 </script>
 
     </section>
+
+    <!-- The pages Schools, Staff, Blocks and offices, and Interventions (user, 31 Dec 2026), on the new sheets (SetupPages.gs).
+     Shared by Admin.html (Administrators: every block) and Members.html (the DEO of a block: that block only).
+     Included after SheetFileUi and ExcelKindsUi, above the page's own script; staffRun, esc and DocWindows are the page's
+     own, there before anything here is pressed. The page calls Setup.show({ admin, message, error, changed }) when the
+     signed-in person may use them; until then the menu items stay hidden. -->
+<style>
+  .panel.setup{padding:0;border:0;background:none;box-shadow:none}
+  .setup .ic{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+  .su-head{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--s-4);margin-bottom:var(--s-4)}
+  .su-head h2{margin:0;overflow-wrap:anywhere}
+  .su-head p{margin:4px 0 0;color:var(--n-600)}
+  .su-head>div:first-child{min-width:0}
+  .su-acts{display:flex;flex-wrap:wrap;gap:var(--s-2);flex:none}
+  .su-back{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0;border:0;background:none;color:var(--primary-600);font:inherit;font-size:var(--fs-base);font-weight:600;cursor:pointer}
+  .su-msg{margin:0 0 var(--s-4)}
+  .su-chips{display:flex;flex-wrap:wrap;gap:var(--s-2);margin-bottom:var(--s-4)}
+  .su-chip{display:inline-flex;gap:7px;align-items:center;min-height:36px;padding:0 13px;border:1px solid var(--n-300);border-radius:var(--r-full);background:var(--n-0);color:var(--n-700);font:inherit;font-size:var(--fs-sm);font-weight:600;cursor:pointer}
+  .su-chip b{color:var(--n-900)}
+  .su-chip.warn b{color:var(--warning-700)}
+  .su-chip[aria-pressed="true"]{background:var(--fill);border-color:var(--fill);color:#fff}
+  .su-chip[aria-pressed="true"] b{color:#fff}
+  .su-box{margin-bottom:var(--s-5);overflow:hidden;border:1px solid var(--n-200);border-radius:14px;background:var(--n-0);box-shadow:var(--sh-xs)}
+  .su-bar{display:grid;grid-template-columns:minmax(0,1fr) repeat(var(--n,3),minmax(0,160px));gap:10px;padding:14px;border-bottom:1px solid var(--n-200)}
+  .su-bar.two{grid-template-columns:minmax(0,1fr) minmax(0,240px)}
+  .su-bar>*{width:100%;min-width:0}
+  .su-find{position:relative}
+  .su-find input{width:100%;padding-left:38px}
+  .su-find .ic{position:absolute;left:12px;top:calc(50% - 9px);color:var(--n-500)}
+  .su-box table{table-layout:fixed}
+  .su-box th{position:static}
+  .su-box td{padding-top:11px;padding-bottom:11px;white-space:normal;overflow-wrap:anywhere;vertical-align:top}
+  .su-box tr:last-child td{border-bottom:0}
+  .su-box .do{width:120px;text-align:right}
+  .su-nm{color:var(--n-900);font-size:var(--fs-base);font-weight:650}
+  .su-sub{margin-top:2px;color:var(--n-600);font-size:var(--fs-sm);overflow-wrap:anywhere}
+  .su-miss{color:var(--warning-700);font-weight:600}
+  .su-tg{display:inline-flex;align-items:center;min-height:21px;margin:0 4px 3px 0;padding:0 8px;border-radius:6px;background:var(--primary-50);color:var(--primary-700);font-size:var(--fs-xs);font-weight:650}
+  .su-tg.g{background:var(--accent-50);color:var(--accent-700)}
+  .su-tg.n{background:var(--n-100);color:var(--n-700)}
+  .su-tg.y{background:var(--warning-50);color:var(--warning-700)}
+  .su-tg.ok{background:var(--success-50);color:var(--success-700)}
+  .su-none{padding:var(--s-6) var(--s-4);color:var(--n-600);text-align:center}
+  .su-foot{display:flex;align-items:center;justify-content:space-between;gap:var(--s-2);padding:12px 16px;border-top:1px solid var(--n-200);color:var(--n-600);font-size:var(--fs-sm)}
+  .su-foot span:last-child{display:flex;gap:var(--s-2)}
+  .su-sec{padding:20px 22px;border-top:1px solid var(--n-200)}
+  .su-sec:first-child{border-top:0}
+  .setup .su-sec h3,#suDialog h3{margin:0 0 3px;padding:0;border:0;font-size:var(--fs-md)}
+  .su-sec>p:not(.su-err){margin:0 0 14px;color:var(--n-600);font-size:var(--fs-sm)}
+  .su-sec .grid{margin:0}
+  .su-sec .grid+.grid,.su-toggles+.grid{margin-top:var(--s-4)}
+  .setup .three{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .su-hint{color:var(--n-600);font-size:var(--fs-xs)}
+  .su-post{display:flex;align-items:center;gap:14px;margin-bottom:10px;padding:13px 15px;border:1px solid var(--n-200);border-radius:12px;background:var(--n-25)}
+  .su-post>i{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:10px;background:var(--primary-50);color:var(--primary-700)}
+  .su-post>div{flex:1;min-width:0}
+  .su-post>.su-acts{flex:none}
+  .su-toggles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+  .su-toggles.one{grid-template-columns:minmax(0,1fr)}
+  .setup label.su-tog,#suDialog label.su-tog{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:48px;padding:10px 14px;border:1px solid var(--n-200);border-radius:10px;color:var(--n-900);font-size:var(--fs-base);font-weight:600;cursor:pointer}
+  .su-tog input{appearance:none;-webkit-appearance:none;position:relative;flex:none;width:42px;height:24px;margin:0;border:0;border-radius:99px;background:var(--n-400);cursor:pointer}
+  .su-tog input::after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:left .15s}
+  .su-tog input:checked{background:var(--fill)}
+  .su-tog input:checked::after{left:21px}
+  .su-tog:has(input:checked){border-color:var(--primary-200);background:var(--primary-50)}
+  .su-checks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 16px;max-height:300px;overflow-y:auto;padding:10px 14px;border:1px solid var(--n-200);border-radius:10px}
+  .setup .su-checks label{display:flex;gap:10px;align-items:flex-start;padding:7px 0;font-weight:500;overflow-wrap:anywhere}
+  .su-checks input{margin-top:3px}
+  .su-save{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:10px;padding:14px 22px;border-top:1px solid var(--n-200);background:var(--n-25)}
+  .su-save .red{margin-right:auto}
+  .su-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+  .su-card{padding:16px;border:1px solid var(--n-200);border-radius:14px;background:var(--n-0);box-shadow:var(--sh-xs)}
+  .setup .su-card h3{display:flex;align-items:center;justify-content:space-between;margin:0;padding:0;border:0;font-size:var(--fs-lg)}
+  .su-card dl{display:grid;grid-template-columns:70px minmax(0,1fr);gap:8px;margin:12px 0 14px;font-size:var(--fs-sm)}
+  .su-card dt{color:var(--n-600)}
+  .su-card dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+  .su-card dd small{display:block;color:var(--n-600);font-size:var(--fs-xs);font-weight:400}
+  .su-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s-2);margin-bottom:var(--s-5)}
+  .su-steps>div{display:flex;align-items:center;gap:10px;padding:12px 14px;border:1px solid var(--n-200);border-radius:12px;background:var(--n-0);color:var(--n-600);font-weight:600}
+  .su-steps b{display:grid;place-items:center;flex:none;width:26px;height:26px;border-radius:50%;background:var(--n-100);color:var(--n-700);font-size:var(--fs-sm)}
+  .su-steps .done b{background:var(--success-700);color:var(--n-0)}
+  .su-steps .now{border-color:var(--primary-500);color:var(--n-900)}
+  .su-steps .now b{background:var(--fill);color:#fff}
+  .su-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:var(--s-5)}
+  .su-tile{padding:13px 16px;border:1px solid var(--n-200);border-radius:12px;background:var(--n-0)}
+  .su-tile b{display:block;font-size:25px;line-height:1.2}
+  .su-tile span{color:var(--n-600);font-size:var(--fs-sm);font-weight:550}
+  .su-tile.bad{border-color:var(--danger-200);background:var(--danger-50)}
+  .su-tile.bad :is(b,span),.su-err{color:var(--danger-700)}
+  .su-err{margin:2px 0 10px;font-size:var(--fs-sm);font-weight:600;overflow-wrap:anywhere}
+  .su-old{color:var(--n-600);text-decoration:line-through}
+  .su-kind{display:flex;align-items:center;justify-content:space-between;gap:var(--s-4)}
+  .su-kind>div:first-child{min-width:0}
+  .su-kind p{margin:4px 0 0;color:var(--n-600);font-size:var(--fs-sm);overflow-wrap:anywhere}
+  .su-fact{display:flex;gap:9px;margin:10px 0 0;color:var(--n-700);font-size:var(--fs-sm)}
+  .su-fact .ic{color:var(--success-700)}
+  #suDialog .ic{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+  @media(max-width:900px){.su-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.su-bar{grid-template-columns:repeat(3,minmax(0,1fr))}.su-bar .su-find{grid-column:1/-1}}
+  @media(max-width:700px){
+    .su-head{display:block}
+    .su-head .su-acts{margin-top:12px}
+    .su-head .su-acts .btn{flex:1;padding:0 8px}
+    .su-chips{gap:6px}
+    .su-chip{padding:0 11px}
+    .su-bar,.su-bar.two{grid-template-columns:repeat(2,minmax(0,1fr));padding:12px}
+    .su-bar .su-find,.su-bar .last{grid-column:1/-1}
+    .su-box table:not(.keep),.su-box table:not(.keep) :is(tbody,tr,td){display:block;min-width:0}
+    .su-box table:not(.keep) thead{display:none}
+    .su-box table:not(.keep) tr{position:relative;padding:13px 14px;border-bottom:1px solid var(--n-200)}
+    .su-box table:not(.keep) tr:last-child{border-bottom:0}
+    .su-box table:not(.keep) td{height:auto;padding:0 0 5px;border:0}
+    .su-box table:not(.keep) td:first-child{padding-right:96px}
+    .su-box table:not(.keep) td.do{position:absolute;right:14px;top:13px;width:auto;padding:0}
+    .su-box td[data-l]::before{content:attr(data-l) ": ";color:var(--n-600);font-size:var(--fs-sm)}
+    .setup .three,.su-toggles,.su-cards,.su-checks{grid-template-columns:minmax(0,1fr)}
+    .su-sec{padding:16px 14px}
+    .su-steps>div{flex-direction:column;gap:5px;padding:9px 4px;font-size:var(--fs-xs);text-align:center}
+    .su-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .su-post{flex-wrap:wrap;align-items:flex-start}
+    .su-post>div{flex:1 1 calc(100% - 60px)}
+    .su-post .su-acts{flex:1 0 100%}
+    .su-post .su-acts .btn{flex:1}
+    .su-save{padding:12px 14px}
+    .su-save .btn{flex:1}
+    .su-save .red{flex:1 0 100%;order:3;margin:0}
+    .su-kind{display:block}
+    .su-kind .su-acts{margin-top:12px}
+    .su-kind .su-acts .btn{flex:1}
+  }
+</style>
+<section id="setupSchools" class="panel setup" data-page="schools" aria-label="Schools" hidden></section>
+<section id="setupStaff" class="panel setup" data-page="staff" aria-label="Staff" hidden></section>
+<section id="setupBlocks" class="panel setup" data-page="blocks" aria-label="Blocks and offices" hidden></section>
+<section id="setupInterventions" class="panel setup" data-page="interventions" aria-label="Interventions" hidden></section>
+<dialog id="suDialog" aria-labelledby="suDialogTitle"></dialog>
+<script>
+window.Setup = (function() {
+  const PAGES = ['schools', 'staff', 'blocks', 'interventions'], TYPES = ['GSSS', 'GHS', 'GMS', 'CGPS', 'GPS'], SIZE = 25;
+  const DRAW = {
+    plus: '<path d="M12 5v14M5 12h14"/>', upload: '<path d="M12 16V4M7 9l5-5 5 5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>', search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
+    swap: '<path d="M4 8h15l-4-4M20 16H5l4 4"/>', check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>', down: '<path d="M12 4v12M7 11l5 5 5-5M4 20h16"/>', back: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
+    person: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/>', school: '<path d="M3 10 12 5l9 5-9 5z"/><path d="M7 12.5V17c3 2 7 2 10 0v-4.5"/>', block: '<path d="M4 20V9l8-5 8 5v11M9 20v-6h6v6"/>'
+  };
+  let page = null, going = false, data = null, loading = false, dirty = false, dom = {}, by = null;
+  const view = {};   // what each page shows: { mode: 'list' | 'form' | 'upload', ... }
+  const filters = {};
+
+  const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${DRAW[n]}</svg>`;
+  const btn = (text, act, c, i, more) => `<button type="button" class="btn ${c || ''}" data-su="${act}" ${more || ''}>${i ? ic(i) : ''}${text}</button>`;
+  const tag = (text, c) => `<span class="su-tg ${c || ''}">${esc(text)}</span>`;
+  const root = p => document.getElementById('setup' + p.charAt(0).toUpperCase() + p.slice(1));
+  const num = n => Number(n).toLocaleString('en-IN');
+  const many = (n, one, more) => num(n) + ' ' + (n === 1 ? one : more);
+  const phone = m => m ? String(m).replace(/^(\d{5})(\d{5})$/, '$1 $2') : '';
+  const NOMAIL = '<span class="su-miss">No email yet</span>';
+  const errText = e => e && e.message ? e.message : String(e);
+  const opt = (value, text, now) => `<option value="${esc(value)}"${String(value) === String(now == null ? '' : now) ? ' selected' : ''}>${esc(text)}</option>`;
+  const field = (id, label, html, hint, c) => `<div class="field ${c || ''}"><label for="${id}">${label}</label>${html}${hint ? `<span class="su-hint">${hint}</span>` : ''}</div>`;
+  const input = (id, label, value, hint, more, c) => field(id, label, `<input id="${id}" value="${esc(value || '')}" ${more || 'maxlength="150"'}>`, hint, c);
+  const select = (id, label, options, hint, c) => field(id, label, `<select id="${id}">${options}</select>`, hint, c);
+  const toggle = (id, label, on) => `<label class="su-tog" for="${id}">${label}<input type="checkbox" role="switch" id="${id}"${on ? ' checked' : ''}></label>`;
+  const $ = id => document.getElementById(id);
+  const val = id => $(id) ? $(id).value.trim() : '';
+  const on = id => !!($(id) && $(id).checked);
+
+  /* ---------- what is known ---------- */
+
+  function index() {
+    by = { school: {}, head: {}, warden: {}, officer: {}, under: {}, staffAt: {}, person: {}, coordinator: {}, own: {} };
+    data.schools.sort((a, b) => a.block.localeCompare(b.block) || TYPES.indexOf(a.type) - TYPES.indexOf(b.type) || a.name.localeCompare(b.name));
+    data.staff.sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email));
+    data.schools.forEach(s => { by.school[s.udise] = s; if (s.cluster) by.under[s.cluster] = (by.under[s.cluster] || 0) + 1; });
+    data.staff.forEach(p => {
+      by.person[p.id] = p;
+      p.posts.forEach(o => {
+        by.staffAt[o.office] = (by.staffAt[o.office] || 0) + 1;
+        if (!o.head) return;
+        if (o.office.startsWith('SCHOOL:9')) by.warden['0' + o.office.slice(8)] = p;
+        else if (o.office.startsWith('SCHOOL:')) by.head[o.office.slice(7)] = p;
+        else by.officer[o.office] = by.officer[o.office] || p;
+      });
+      p.interventions.forEach(([name, office]) => {
+        if (office === 'DIET') by.coordinator[name] = by.coordinator[name] || p;
+        else (by.own[name] = by.own[name] || new Set()).add(office);
+      });
+    });
+  }
+  const officeKind = o => !o ? '' : o === 'DIET' ? 'DIET' : o.startsWith('SCHOOL:9') ? 'KGBV' : o.split(':')[0];
+  const schoolOf = o => /^SCHOOL:/.test(o) ? by.school[officeKind(o) === 'KGBV' ? '0' + o.slice(8) : o.slice(7)] : null;
+  const blockOf = o => { const s = schoolOf(o); return s ? s.block : ['', 'DIET', 'SCHOOL', 'KGBV'].includes(officeKind(o)) ? '' : o.slice(o.indexOf(':') + 1); };
+  function officeName(o) {
+    const k = officeKind(o), s = schoolOf(o);
+    if (!k) return 'No office entered';
+    if (k === 'DIET') return 'DIET Chamba';
+    if (k === 'KGBV') return s ? s.kgbvName || 'KGBV of ' + s.name : 'KGBV hostel';
+    if (k === 'SCHOOL') return s ? s.name : 'School ' + o.slice(7);
+    if (TYPES.includes(k)) return k + ', school not known yet';
+    return k + ' office, ' + blockOf(o);
+  }
+  const mainPost = p => p.posts[0] || { office: '', designation: '' };
+  const second = p => p.posts.slice(1).find(x => /^BPO:/.test(x.office));
+  const mayEdit = p => data.admin || (!p.role && officeKind(mainPost(p).office) !== 'DEO' && blockOf(mainPost(p).office) === data.block);
+
+  function load(then) {
+    if (loading) return;
+    loading = true;
+    PAGES.forEach(p => { if (!root(p).hidden) root(p).innerHTML = '<p class="su-none" role="status">Loading…</p>'; });
+    staffRun().withSuccessHandler(r => { loading = false; data = r; index(); (then || draw)(); })
+      .withFailureHandler(e => { loading = false; if (page) root(page).innerHTML = `<p class="msg bad" style="display:block">${esc(errText(e))}</p>${btn('Try again', 'reload', 'secondary')}`; }).getSetupData();
+  }
+
+  /** The rows that a change answered with take the place of the ones here. */
+  function take(r) {
+    dirty = true;
+    if (r.reload) return null;
+    data.staff = data.staff.filter(p => !(r.ids || []).includes(p.id)).concat(r.staff || []);
+    data.schools = data.schools.filter(s => !(r.udises || []).includes(s.udise)).concat(r.schools || []);
+    if (r.block) data.blocks.forEach(b => { if (b.name === r.block.name) b.hq = r.block.hq; });
+    index();
+    return r;
+  }
+
+  /** Sends a change. The button waits; what is typed stays when the server refuses. */
+  function send(button, name, args, done) {
+    const box = button.closest('dialog') || root(page), text = button.innerHTML;
+    const buttons = Array.from(box.querySelectorAll('button')).filter(b => !b.disabled);
+    buttons.forEach(b => { b.disabled = true; });
+    button.textContent = 'Saving…';
+    say('', true, box);
+    staffRun().withSuccessHandler(r => {
+      buttons.forEach(b => { b.disabled = false; });
+      button.innerHTML = text;
+      if (box.open) box.close();
+      const next = () => { done(r); if (r.message) say(r.message, !/WARNING/.test(r.message)); };
+      if (r.ids || r.reload) { if (!take(r)) return load(next); next(); } else { dirty = true; load(next); }
+    }).withFailureHandler(e => {
+      buttons.forEach(b => { b.disabled = false; });
+      button.innerHTML = text;
+      say(errText(e), false, box);
+    })[name](...args);
+  }
+
+  function say(text, ok, box) {
+    box = box || root(page);
+    let m = box.querySelector('.su-msg');
+    if (!m) { if (!text) return; m = document.createElement('p'); m.setAttribute('role', 'status'); box.prepend(m); }
+    m.className = 'su-msg msg ' + (ok ? 'ok' : 'bad');
+    m.textContent = text;
+    m.style.display = text ? 'block' : 'none';
+    if (text) m.scrollIntoView({ block: 'center' });
+  }
+
+  /* ---------- lists ---------- */
+
+  const head = (title, text, acts) => `<div class="su-head"><div><h2>${title}</h2><p>${text}</p></div>${acts ? `<div class="su-acts">${acts}</div>` : ''}</div>`;
+  const back = text => `<button type="button" class="su-back" data-su="list">${ic('back')}${text}</button>`;
+  const where = () => data.admin ? '' : ` Block ${esc(data.block)}.`;
+  const blockNames = () => data.blocks.map(b => b.name);
+
+  const LIST = {
+    schools: {
+      head: () => head('Schools', 'One line for each school, found by its UDISE code.' + where(), btn('Upload Excel', 'upload', 'secondary', 'upload') + btn('Add school', 'new', '', 'plus')),
+      find: 'Search school, UDISE code or head',
+      rows: () => data.schools,
+      text: s => [s.name, s.udise, s.kgbvName, (by.head[s.udise] || {}).name].join(' '),
+      chips: () => [['', 'All', () => true]].concat(TYPES.map(t => [t, t, s => s.type === t]), [['none', 'No head', s => !by.head[s.udise], 1], ['cluster', 'No cluster', s => s.type !== 'GSSS' && !s.cluster, 1],
+        ['pmshri', 'PM SHRI', s => s.pmshri], ['cbse', 'CBSE', s => s.cbse], ['kgbv', 'KGBV', s => s.kgbv]]),
+      picks: f => (data.admin ? [['block', 'All blocks', blockNames(), (s, v) => s.block === v]] : []).concat([
+        ['cluster', 'All clusters', data.schools.filter(s => s.type === 'GSSS' && (!f.block || s.block === f.block)).map(s => [s.udise, s.name]), (s, v) => s.cluster === v || s.udise === v]]),
+      heads: ['School', 'Type', 'Block and cluster', 'Head'],
+      row(s) {
+        const h = by.head[s.udise], under = by.under[s.udise] || 0;
+        return `<td><div class="su-nm">${esc(s.name)}</div><div class="su-sub">UDISE ${s.udise}</div></td>
+          <td>${tag(s.type)}${s.pmshri ? tag('PM SHRI', 'g') : ''}${s.cbse ? tag('CBSE', 'g') : ''}${s.kgbv ? tag('KGBV', 'g') : ''}</td>
+          <td data-l="Block"><span>${esc(s.block)}</span><div class="su-sub">${s.type === 'GSSS' ? 'Cluster school' + (under ? ', ' + many(under, 'school', 'schools') + ' under it' : '') : s.cluster ? esc((by.school[s.cluster] || {}).name || s.cluster) : '<span class="su-miss">No cluster school</span>'}</div></td>
+          <td data-l="Head">${h ? `<span class="su-nm">${esc(h.name)}</span><div class="su-sub">${esc(mainPost(h).designation)}${second(h) ? ', also BPO' : ''}${h.email ? '' : ' · ' + NOMAIL}</div>` : '<span class="su-miss">No head entered</span>'}</td>
+          <td class="do">${h ? btn('Open', 'open', 'secondary small', '', `data-id="${s.udise}" aria-label="Open ${esc(s.name)}"`) : btn('Add head', 'addAt', 'small', '', `data-office="SCHOOL:${s.udise}" data-head="1" aria-label="Add head of ${esc(s.name)}"`)
+            + `<div style="margin-top:6px">${btn('Open', 'open', 'secondary small', '', `data-id="${s.udise}" aria-label="Open ${esc(s.name)}"`)}</div>`}</td>`;
+      }
+    },
+    staff: {
+      head: () => head('Staff', data.admin ? 'Everyone who works at DIET, in a block office or in a school.' : 'Everyone who works in a school or office of ' + esc(data.block) + ' block.', btn('Upload Excel', 'upload', 'secondary', 'upload') + btn('Add staff', 'new', '', 'plus')),
+      find: 'Search name, number, email or school',
+      rows: () => data.staff,
+      text: p => [p.name, p.mobile, p.email, p.role].concat(p.posts.map(o => o.designation + ' ' + officeName(o.office))).join(' '),
+      chips: () => [['', 'All', () => true]].concat(data.admin ? [['diet', 'DIET', p => officeKind(mainPost(p).office) === 'DIET']] : [], [
+        ['blocks', 'Block offices', p => /^(BPO|BEEO|DEO)$/.test(officeKind(mainPost(p).office))], ['schools', 'Schools', p => /^(SCHOOL|KGBV|GSSS|GHS|GMS|CGPS|GPS)$/.test(officeKind(mainPost(p).office))],
+        ['heads', 'Heads', p => p.posts.some(o => o.head)], ['nomail', 'No email yet', p => !p.email, 1], ['two', 'Two charges', p => p.posts.length > 1], ['role', 'With a role', p => p.role]]),
+      picks: f => (data.admin ? [['block', 'All blocks', blockNames(), (p, v) => p.posts.some(o => blockOf(o.office) === v)]] : []).concat([
+        ['office', 'All offices', (f.block || !data.admin ? data.schools.filter(s => !f.block || s.block === f.block).map(s => ['SCHOOL:' + s.udise, s.name]) : [])
+          .concat(blockNames().filter(b => !f.block || b === f.block).flatMap(b => [['BPO:' + b, 'BPO office, ' + b], ['BEEO:' + b, 'BEEO office, ' + b]])), (p, v) => p.posts.some(o => o.office === v)],
+        ['designation', 'All designations', Array.from(new Set(data.staff.flatMap(p => p.posts.map(o => o.designation)).filter(Boolean))).sort(), (p, v) => p.posts.some(o => o.designation === v)]]),
+      heads: ['Name', 'Works at', 'Contact', 'Website'],
+      row(p) {
+        const m = mainPost(p), s = second(p);
+        return `<td><div class="su-nm">${esc(p.name || p.email)}</div><div class="su-sub">${esc(m.designation || 'No designation')}</div></td>
+          <td data-l="Works at"><span>${esc(officeName(m.office))}</span>${blockOf(m.office) && schoolOf(m.office) ? `<div class="su-sub">Block ${esc(blockOf(m.office))}</div>` : ''}${s ? `<div class="su-sub">${tag('Second charge', 'y')}BPO, Block ${esc(blockOf(s.office))}</div>` : ''}</td>
+          <td data-l="WhatsApp"><span>${phone(p.mobile) || 'Not entered'}</span><div class="su-sub">${esc(p.email) || NOMAIL}</div></td>
+          <td>${p.email && (p.role || m.office) ? tag('Can sign in', 'ok') : tag('Cannot sign in', 'n')}${p.role ? tag(p.role) : ''}${p.drive ? tag('Drive: not shared', 'y') : ''}</td>
+          <td class="do">${btn('Open', 'open', 'secondary small', '', `data-id="${p.id}" aria-label="Open ${esc(p.name || p.email)}"`)}</td>`;
+      }
+    },
+    interventions: {
+      head: () => head('Interventions', 'Each one with its DIET coordinator, chosen from Staff.', btn('Add intervention', 'new', '', 'plus')),
+      find: 'Search intervention or coordinator',
+      rows: () => data.interventions.map(n => ({ name: n, who: by.coordinator[n], own: (by.own[n] || new Set()).size })),
+      text: x => x.name + ' ' + (x.who ? x.who.name : ''),
+      chips: () => [['', 'All', () => true], ['none', 'No coordinator', x => !x.who, 1]],
+      picks: () => [['who', 'All coordinators', Array.from(new Set(Object.values(by.coordinator))).map(p => [p.id, p.name]).sort((a, b) => a[1].localeCompare(b[1])), (x, v) => !!x.who && x.who.id === v]],
+      heads: ['Intervention', 'DIET coordinator', 'In schools and blocks'],
+      row: x => `<td><div class="su-nm">${esc(x.name)}</div></td>
+          <td data-l="Coordinator">${x.who ? `<span class="su-nm">${esc(x.who.name)}</span><div class="su-sub">${[esc(mainPost(x.who).designation), phone(x.who.mobile)].filter(Boolean).join(' · ')}</div>` : '<span class="su-miss">Not chosen</span>'}</td>
+          <td data-l="Offices with their own"><span>${x.own}</span></td>
+          <td class="do">${btn(x.who ? 'Change' : 'Choose', 'open', (x.who ? 'secondary' : '') + ' small', '', `data-id="${esc(x.name)}" aria-label="${x.who ? 'Change' : 'Choose coordinator of'} ${esc(x.name)}"`)}</td>`
+    }
+  };
+
+  function drawList() {
+    const L = LIST[page], f = filters[page] = filters[page] || { q: '', chip: '', page: 1 };
+    const picks = L.picks(f);
+    root(page).innerHTML = L.head() + `<div class="su-chips" role="group" aria-label="Show"></div><div class="su-box">
+      <div class="su-bar${picks.length < 2 ? ' two' : ''}"${picks.length === 2 ? ' style="--n:2"' : ''}><div class="su-find">${ic('search')}<input type="search" data-find placeholder="${L.find}" aria-label="${L.find}" value="${esc(f.q)}" autocomplete="off" enterkeyhint="search"></div>
+      ${picks.map((p, i) => `<select data-pick="${p[0]}" aria-label="${p[1]}" class="${i === picks.length - 1 && picks.length % 2 ? 'last' : ''}">${opt('', p[1], f[p[0]])}${p[2].map(o => Array.isArray(o) ? opt(o[0], o[1], f[p[0]]) : opt(o, o, f[p[0]])).join('')}</select>`).join('')}</div>
+      <div data-rows></div></div>`;
+    drawRows();
+  }
+
+  function drawRows() {
+    const L = LIST[page], f = filters[page], box = root(page), words = f.q.toLowerCase().split(/\s+/).filter(Boolean);
+    let rows = L.rows();
+    L.picks(f).forEach(p => { if (f[p[0]]) rows = rows.filter(r => p[3](r, f[p[0]])); });
+    rows = rows.filter(r => { const t = words.length ? L.text(r).toLowerCase() : ''; return words.every(w => t.includes(w)); });
+    const chips = L.chips(), chip = chips.find(c => c[0] === f.chip) || chips[0];
+    box.querySelector('.su-chips').innerHTML = chips.map(c => [c, rows.filter(c[2]).length]).filter(([c, n]) => !c[0] || n || c === chip)
+      .map(([c, n]) => `<button type="button" class="su-chip${c[3] ? ' warn' : ''}" data-chip="${c[0]}" aria-pressed="${c === chip}">${c[1]} <b>${num(n)}</b></button>`).join('');
+    rows = rows.filter(chip[2]);
+    const last = Math.max(1, Math.ceil(rows.length / SIZE));
+    f.page = Math.min(Math.max(1, f.page), last);
+    const from = (f.page - 1) * SIZE, some = rows.slice(from, from + SIZE);
+    box.querySelector('[data-rows]').innerHTML = some.length
+      ? `<table><thead><tr>${L.heads.map(h => `<th>${h}</th>`).join('')}<th class="do"></th></tr></thead><tbody>${some.map(r => `<tr>${L.row(r)}</tr>`).join('')}</tbody></table>
+        <div class="su-foot"><span>${num(from + 1)} to ${num(from + some.length)} of ${num(rows.length)}</span><span>${rows.length > SIZE ? btn('Previous', 'prev', 'secondary small', '', f.page === 1 ? 'disabled' : '') + btn('Next', 'next', 'secondary small', '', f.page === last ? 'disabled' : '') : ''}</span></div>`
+      : '<p class="su-none">Nothing matches. Clear the search or choose All.</p>';
+  }
+
+  /* ---------- school ---------- */
+
+  const clusterOptions = (block, now, self) => opt('', 'Not known yet', now) + data.schools.filter(s => s.type === 'GSSS' && s.block === block && s.udise !== self).map(s => opt(s.udise, s.name + ' (' + s.udise + ')', now)).join('');
+
+  function schoolForm(s) {
+    const fresh = !s;
+    s = s || { udise: '', name: '', type: '', block: data.admin ? '' : data.block, cluster: '' };
+    const h = by.head[s.udise], w = by.warden[s.udise], office = 'SCHOOL:' + s.udise, count = by.staffAt[office] || 0;
+    root(page).innerHTML = back('Schools') + head(fresh ? 'Add school' : esc(s.name), fresh ? 'The head and the staff are added afterwards.' : `UDISE ${s.udise} · Block ${esc(s.block)}`) + `<div class="su-box">
+      <div class="su-sec"><h3>School</h3><p>The block and the cluster decide which letters reach it.</p><div class="grid three">
+        ${input('suName', 'School name *', s.name, '', 'maxlength="200"')}${input('suUdise', 'UDISE code *', s.udise, '11 digits', 'inputmode="numeric" maxlength="11" autocomplete="off"')}
+        ${select('suType', 'School type *', opt('', 'Choose', s.type) + TYPES.map(t => opt(t, t, s.type)).join(''))}
+        ${select('suBlock', 'Block *', (data.admin ? opt('', 'Choose', s.block) : '') + blockNames().map(b => opt(b, b, s.block)).join(''))}
+        ${select('suCluster', 'Cluster school', '', 'A GSSS of the same block')}
+        ${input('suMail', 'Email of the school', s.email, 'Only to write to, not to sign in', 'type="email" maxlength="200"')}</div></div>
+      <div class="su-sec"><h3>Special marks</h3><p>A marked school keeps its type.</p><div class="su-toggles">${toggle('suPm', 'PM SHRI school', s.pmshri)}${toggle('suCbse', 'CBSE school', s.cbse)}${toggle('suKgbv', 'KGBV hostel attached', s.kgbv)}</div>
+        <div class="grid" id="suKgbvMore">${input('suKgbvName', 'Name of the KGBV', s.kgbvName, 'As it should appear in letters', 'maxlength="120"')}</div></div>
+      ${fresh ? '' : `<div class="su-sec"><h3>Head and staff</h3><p>Their details are kept in Staff only, and shown here.</p>
+        ${h ? personPost(h, 'Head') : `<div class="su-post"><i>${ic('person')}</i><div><span class="su-miss">No head entered</span></div><div class="su-acts">${btn('Add head', 'addAt', 'small', 'plus', `data-office="${office}" data-head="1"`)}</div></div>`}
+        ${!s.kgbv ? '' : w ? personPost(w, 'Warden of the KGBV') : `<div class="su-post"><i>${ic('person')}</i><div><span class="su-miss">No Warden of the KGBV entered</span></div><div class="su-acts">${btn('Add Warden', 'addAt', 'small', 'plus', `data-office="SCHOOL:9${s.udise.slice(1)}" data-head="1"`)}</div></div>`}
+        <div class="su-acts">${btn(count ? 'Staff of this school (' + num(count) + ')' : 'No staff yet', 'staffOf', 'secondary small', '', `data-office="${office}"${count ? '' : ' disabled'}`)}${btn('Add staff', 'addAt', 'secondary small', 'plus', `data-office="${office}"`)}</div></div>`}
+      <div class="su-save">${fresh ? '' : btn('Remove school', 'removeSchool', 'red')}${btn('Cancel', 'list', 'secondary')}${btn(fresh ? 'Add school' : 'Save school', 'saveSchool', '', 'check')}</div></div>`;
+    schoolParts(s.cluster);
+  }
+  const personPost = (p, what) => `<div class="su-post"><i>${ic('person')}</i><div><div class="su-nm">${esc(p.name)} ${tag(what)}</div><div class="su-sub">${[esc(mainPost(p).designation), phone(p.mobile), esc(p.email) || NOMAIL].filter(Boolean).join(' · ')}</div></div>
+    <div class="su-acts">${btn('Open', 'person', 'secondary small', '', `data-id="${p.id}" aria-label="Open ${esc(p.name)}"`)}${mayEdit(p) ? btn('Transfer', 'transfer', 'secondary small', 'swap', `data-id="${p.id}"`) : ''}</div></div>`;
+
+  function schoolParts(cluster) {
+    const c = $('suCluster'), gsss = val('suType') === 'GSSS';
+    c.innerHTML = gsss ? opt('', 'It is a cluster school itself') : clusterOptions(val('suBlock'), cluster === undefined ? c.value : cluster, view.schools.id);
+    c.disabled = gsss;
+    $('suKgbvMore').hidden = !on('suKgbv');
+  }
+
+  /* ---------- staff ---------- */
+
+  const KINDS_AT = [['DIET', 'DIET Chamba', 1], ['SCHOOL', 'A school'], ['BPO', 'BPO office'], ['BEEO', 'BEEO office'], ['KGBV', 'KGBV hostel'], ['DEO', 'DEO of a block', 1], ['', 'No office (only in the list)', 1]];
+  /** Three boxes that together say an office: where, block, school. */
+  function officeFields(now) {
+    const kind = now === null ? null : officeKind(now), s = now ? schoolOf(now) : null, block = data.admin ? now ? blockOf(now) : '' : data.block;
+    return select('suKind', 'Works at *', (kind === null || TYPES.includes(kind) ? '<option value="?" selected>Choose</option>' : '') + KINDS_AT.filter(k => data.admin || !k[2]).map(k => `<option value="${k[0]}"${k[0] === kind ? ' selected' : ''}>${k[1]}</option>`).join('')) +
+      select('suAtBlock', 'Block *', (data.admin ? opt('', 'Choose', block) : '') + blockNames().map(b => opt(b, b, block)).join('')) +
+      select('suAtSchool', 'School *', s ? opt(s.udise, s.name, s.udise) : '');
+  }
+  function officeParts() {
+    const kind = val('suKind'), block = val('suAtBlock'), school = $('suAtSchool'), was = school.value;
+    $('suAtBlock').closest('.field').hidden = ['', 'DIET', '?'].includes(kind);
+    school.closest('.field').hidden = kind !== 'SCHOOL' && kind !== 'KGBV';
+    school.innerHTML = opt('', block ? 'Choose' : 'Choose the block first', was) + data.schools.filter(s => s.block === block && (kind !== 'KGBV' || s.kgbv)).map(s => opt(s.udise, s.name + ' (' + s.udise + ')', was)).join('');
+    designations();
+  }
+  function officeChosen() {
+    const kind = val('suKind'), block = val('suAtBlock'), udise = val('suAtSchool');
+    if (kind === '?') throw new Error('Choose where the person works.');
+    if (kind === '' || kind === 'DIET') return kind;
+    if (!block) throw new Error('Choose the block.');
+    if (kind !== 'SCHOOL' && kind !== 'KGBV') return kind + ':' + block;
+    if (!udise) throw new Error('Choose the school.');
+    return 'SCHOOL:' + (kind === 'KGBV' ? '9' + udise.slice(1) : udise);
+  }
+  /** The usual designations of the office, to choose from or to type over. */
+  function designations(office) {
+    let kind, s;
+    if (office !== undefined) { kind = officeKind(office); s = schoolOf(office); } else { kind = val('suKind'); s = by.school[val('suAtSchool')]; }
+    const first = kind === 'SCHOOL' && s ? data.heads[s.type] : kind === 'KGBV' ? 'Warden' : ['BPO', 'BEEO', 'DEO'].includes(kind) ? kind : '';
+    const list = (first ? [first, 'Officiating ' + first] : []).concat(kind === 'DIET' ? ['Principal', 'District Project Officer', 'Lecturer', 'Coordinator'] : [], kind === 'SCHOOL' ? ['Lecturer', 'PGT', 'TGT (Arts)', 'TGT (Medical)', 'TGT (Non-Medical)', 'JBT', 'Language Teacher'] : [], ['Clerk', 'Senior Assistant', 'Junior Office Assistant (IT)']);
+    const id = $('suNewPost') ? 'suNewPost' : 'suPost';
+    $(id + 'List').innerHTML = list.map(x => `<option value="${esc(x)}">`).join('');
+    $(id + 'Hint').textContent = first ? 'The head is written as ' + first + ' or Officiating ' + first + '.' : '';
+    const post = $('suPost');
+    if (id === 'suPost' && view.staff && view.staff.asHead && first && !post.value) post.value = first;
+  }
+  /** id: suPost on the page of a person, suNewPost in the window Transfer, which opens over it. */
+  const post = (value, id = 'suPost') => field(id, 'Designation *', `<input id="${id}" list="${id}List" maxlength="150" autocomplete="off" value="${esc(value || '')}"><datalist id="${id}List"></datalist><span class="su-hint" id="${id}Hint"></span>`);
+
+  function day(iso) { const d = new Date(iso + 'T00:00:00'); return isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }); }
+
+  function staffForm(p, office) {
+    const fresh = !p, edit = fresh || mayEdit(p);
+    p = p || { name: '', mobile: '', email: '', role: '', posts: [], interventions: [] };
+    const m = mainPost(p), charge = second(p), at = fresh ? office === undefined ? null : office : m.office, mine = p.interventions.filter(x => x[1] !== 'DIET').map(x => x[0]), diet = p.interventions.filter(x => x[1] === 'DIET').map(x => x[0]);
+    const inSchool = m.head && officeKind(m.office) === 'SCHOOL', charges = inSchool && !charge && p.email && !p.role;
+    const checks = `<div class="su-checks">${data.interventions.concat(mine.filter(n => !data.interventions.includes(n))).map(n => `<label><input type="checkbox" data-iv="${esc(n)}"${mine.includes(n) ? ' checked' : ''}><span>${esc(n)}</span></label>`).join('')}</div>`;
+    root(page).innerHTML = back('Staff') + head(fresh ? 'Add staff' : esc(p.name || p.email), fresh ? 'One person, with the office where they work.' : esc([m.designation, officeName(m.office)].filter(Boolean).join(', ')) + (charge ? ', and BPO, Block ' + esc(blockOf(charge.office)) : '')) + `<div class="su-box">
+      ${edit ? '' : '<div class="su-sec"><p style="margin:0">Only an Administrator can change this person.</p></div>'}
+      <div class="su-sec"><h3>Person</h3><p>Kept here only, and used everywhere on the website.</p><div class="grid three">
+        ${input('suName', 'Name *', p.name, '', 'maxlength="120" autocomplete="off"')}${input('suMobile', 'WhatsApp number', p.mobile, '10 digits', 'type="tel" maxlength="15" autocomplete="off"')}
+        ${input('suMail', 'Email', p.email, 'Their own Google account. Needed only to sign in', 'type="email" maxlength="200" autocomplete="off"')}</div></div>
+      <div class="su-sec"><h3>Where they work</h3>${fresh ? `<p>Letters of this office reach the person.</p><div class="grid three">${officeFields(at)}${post('')}</div>` : `<p>One line for each charge. Letters reach them for every charge.</p>
+        <div class="su-post"><i>${ic(officeKind(m.office) === 'DIET' || /^(BPO|BEEO|DEO)$/.test(officeKind(m.office)) ? 'block' : 'school')}</i><div><div class="su-nm">${esc(officeName(m.office))} ${m.head ? tag('Head') : ''}${charge ? tag('Main post', 'n') : ''}</div>
+          <div class="su-sub">${[blockOf(m.office) && 'Block ' + esc(blockOf(m.office)), m.from && 'since ' + day(m.from)].filter(Boolean).join(' · ')}</div></div>${edit ? `<div class="su-acts">${btn('Transfer', 'transfer', 'secondary small', 'swap', `data-id="${p.id}"`)}</div>` : ''}</div>
+        ${charge ? `<div class="su-post"><i>${ic('block')}</i><div><div class="su-nm">BPO office, ${esc(blockOf(charge.office))} ${tag('Head')}${tag('Second charge', 'y')}</div><div class="su-sub">${charge.from ? 'since ' + day(charge.from) : ''}</div></div>${edit ? `<div class="su-acts">${btn('End charge', 'charge', 'secondary small', '', `data-id="${p.id}" data-on=""`)}</div>` : ''}</div>` : ''}
+        <div class="grid">${post(m.designation)}</div>
+        ${edit && charges ? `<div style="margin-top:12px">${btn('Also BPO of ' + esc(blockOf(m.office)), 'charge', 'secondary small', 'plus', `data-id="${p.id}" data-on="1"`)}</div>` : ''}`}</div>
+      <div class="su-sec" id="suIvs"><h3>Interventions they look after</h3><p id="suIvNote"></p><div id="suIvDiet">${diet.map(n => tag(n)).join('') || ''}</div>${checks}</div>
+      ${data.admin ? `<div class="su-sec"><h3>Website access</h3><p>With an email they can sign in and see the letters of their office.</p><div class="grid">
+        ${select('suRole', 'Role', opt('', 'No extra role', p.role) + data.roles.map(r => opt(r, r, p.role)).join(''), 'For the staff of DIET only')}
+        <div class="field" id="suPublishField"><span class="label">Office Head</span>${toggle('suPublish', 'May publish for the office', m.publish)}</div></div></div>` : ''}
+      <div class="su-save">${fresh || !edit ? '' : btn('Remove from the list', 'removeStaff', 'red')}${btn(edit ? 'Cancel' : 'Back', 'list', 'secondary')}${edit ? btn(fresh ? 'Add staff' : 'Save', 'saveStaff', '', 'check') : ''}</div></div>`;
+    if (!edit) root(page).querySelectorAll('.su-sec :is(input,select)').forEach(x => { x.disabled = true; });
+    if (fresh) { if (at) { $('suAtSchool').innerHTML = schoolOf(at) ? opt(schoolOf(at).udise, schoolOf(at).name) : ''; } officeParts(); } else designations(m.office);
+    staffParts();
+  }
+  function staffParts() {
+    const p = view.staff.id && by.person[view.staff.id], kind = p ? officeKind(mainPost(p).office) : val('suKind'), diet = kind === 'DIET', none = ['', '?', 'DEO'].includes(kind);
+    root('staff').querySelector('.su-checks').hidden = diet;
+    $('suIvs').hidden = none || (!diet && !data.interventions.length);
+    $('suIvNote').textContent = diet ? p && p.interventions.length ? 'Change them in Interventions.' : 'None yet. A DIET coordinator is chosen in Interventions.' : 'For their own school or office. Tick as many as needed.';
+    if ($('suRole')) { $('suRole').disabled = !diet && kind !== ''; if ($('suRole').disabled) $('suRole').value = ''; $('suPublishField').hidden = !!val('suRole') || none; }
+  }
+
+  function transferDialog(p) {
+    const m = mainPost(p), today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10), old = officeName(m.office);
+    const d = $('suDialog');
+    d.innerHTML = `<h2 id="suDialogTitle">Transfer ${esc(p.name)}</h2><p class="note">Now ${esc([m.designation, old].filter(Boolean).join(', '))}</p>
+      <div class="grid" style="margin-top:14px">${officeFields(null)}${post('', 'suNewPost')}${input('suFrom', 'From date *', today, '', `type="date" max="${today}"`)}</div>
+      <p class="su-fact">${ic('check')}<span>Name, number and email stay the same.</span></p>
+      ${m.office ? `<p class="su-fact">${ic('check')}<span>Letters written to ${esc(old)} stay with that office.</span></p>` : ''}
+      ${m.head && officeKind(m.office) !== 'DIET' ? `<p class="su-fact">${ic('check')}<span>${esc(old)} has no head after this, until you add one.</span></p>` : ''}
+      ${second(p) ? `<p class="su-fact">${ic('check')}<span>The second charge, BPO of ${esc(blockOf(second(p).office))}, ends too.</span></p>` : ''}
+      <div class="dialogactions">${btn('Cancel', 'close', 'secondary')}${btn('Transfer', 'doTransfer', '', 'swap', `data-id="${p.id}"`)}</div>`;
+    officeParts();
+    d.showModal();
+    d.onclose = () => { d.innerHTML = ''; };
+  }
+
+  /* ---------- blocks ---------- */
+
+  function blockList() {
+    const f = filters.blocks = filters.blocks || { chip: '' };
+    const all = data.blocks.map(b => ({ name: b.name, hq: by.school[b.hq], bpo: by.officer['BPO:' + b.name], beeo: by.officer['BEEO:' + b.name], n: data.schools.filter(s => s.block === b.name).length }));
+    const chips = [['', 'All blocks', () => true], ['bpo', 'No BPO', b => !b.bpo, 1], ['beeo', 'No BEEO', b => !b.beeo, 1], ['hq', 'No headquarters school', b => !b.hq, 1]], chip = chips.find(c => c[0] === f.chip) || chips[0];
+    const who = p => p ? `${esc(p.name)}<small>${esc(mainPost(p).office.startsWith('SCHOOL') ? mainPost(p).designation + ', ' + officeName(mainPost(p).office) : mainPost(p).designation)}</small>` : '<span class="su-miss">Not entered</span>';
+    root(page).innerHTML = head('Blocks and offices', data.admin ? `The ${all.length} education blocks, with their officers.` : 'Your block, with its officers.', btn('Upload Excel', 'upload', 'secondary', 'upload')) +
+      (all.length < 2 ? '' : `<div class="su-chips" role="group" aria-label="Show">${chips.map(c => [c, all.filter(c[2]).length]).filter(([c, n]) => !c[0] || n || c === chip).map(([c, n]) => `<button type="button" class="su-chip${c[3] ? ' warn' : ''}" data-chip="${c[0]}" aria-pressed="${c === chip}">${c[1]} <b>${n}</b></button>`).join('')}</div>`) +
+      `<div class="su-cards">${all.filter(chip[2]).map(b => `<div class="su-card"><h3>${esc(b.name)}${tag(many(b.n, 'school', 'schools'), 'n')}</h3><dl><dt>BPO</dt><dd>${who(b.bpo)}</dd><dt>BEEO</dt><dd>${who(b.beeo)}</dd>
+        <dt>Office at</dt><dd>${b.hq ? esc(b.hq.name) + '<small>Headquarters school</small>' : '<span class="su-miss">Not chosen</span>'}</dd></dl>${btn('Open', 'open', 'secondary small', '', `data-id="${esc(b.name)}" aria-label="Open ${esc(b.name)}"`)}</div>`).join('')}</div>`;
+  }
+  function blockForm(name) {
+    const b = data.blocks.find(x => x.name === name), bpo = by.officer['BPO:' + name], beeo = by.officer['BEEO:' + name];
+    const officer = (p, k) => p ? personPost(p, k) : `<div class="su-post"><i>${ic('person')}</i><div><span class="su-miss">No ${k} entered</span></div><div class="su-acts">${btn('Add ' + k, 'addAt', 'small', 'plus', `data-office="${k}:${esc(name)}" data-head="1"`)}</div></div>`;
+    root(page).innerHTML = back('Blocks and offices') + head('Block ' + esc(name), many(data.schools.filter(s => s.block === name).length, 'school', 'schools')) + `<div class="su-box">
+      <div class="su-sec"><h3>Headquarters school</h3><p>The Block Project Office is at this school. Its Principal is usually the BPO as well.</p><div class="grid">
+        ${select('suHq', 'School', opt('', 'Not chosen', b.hq) + data.schools.filter(s => s.block === name && (s.type === 'GSSS' || s.udise === b.hq)).map(s => opt(s.udise, s.name + ' (' + s.udise + ')', b.hq)).join(''))}
+        ${bpo ? '' : `<div class="field"><span class="label">Second charge</span>${toggle('suBpo', 'Its head is also the BPO', false)}</div>`}</div></div>
+      <div class="su-sec"><h3>Officers</h3><p>Their details are kept in Staff only, and shown here.</p>${officer(bpo, 'BPO')}${officer(beeo, 'BEEO')}
+        <div class="su-acts">${['BPO', 'BEEO'].map(k => { const n = by.staffAt[k + ':' + name] || 0; return btn(n ? 'Staff of the ' + k + ' office (' + n + ')' : 'Add staff to the ' + k + ' office', n ? 'staffOf' : 'addAt', 'secondary small', '', `data-office="${k}:${esc(name)}"`); }).join('')}</div></div>
+      <div class="su-save">${btn('Cancel', 'list', 'secondary')}${btn('Save block', 'saveBlock', '', 'check')}</div></div>`;
+  }
+
+  /* ---------- interventions ---------- */
+
+  function ivForm(name) {
+    const who = name && by.coordinator[name], own = name ? Array.from(by.own[name] || []) : [];
+    const diet = data.staff.filter(p => ['DIET', ''].includes(officeKind(mainPost(p).office)) || p === who);
+    root(page).innerHTML = back('Interventions') + head(name ? esc(name) : 'Add intervention', name ? 'A new coordinator here is written on every letter filed under it.' : 'The coordinator can be chosen later.') + `<div class="su-box">
+      <div class="su-sec"><div class="grid">${input('suIv', 'Name *', name, name ? 'Letters filed under the old name follow' : '', 'maxlength="150"')}
+        ${select('suCo', 'DIET coordinator', opt('', 'Not chosen', who && who.id) + diet.map(p => opt(p.id, p.name + (mainPost(p).designation ? ', ' + mainPost(p).designation : ''), who && who.id)).join(''), 'Not in the list? Add the person in Staff first.')}</div></div>
+      ${own.length ? `<div class="su-sec"><h3>In schools and blocks</h3><p>These have a coordinator of their own.</p>${own.map(o => tag(officeName(o), 'n')).join('')}</div>` : ''}
+      <div class="su-save">${name ? btn('Remove intervention', 'removeIv', 'red') : ''}${btn('Cancel', 'list', 'secondary')}${btn(name ? 'Save' : 'Add intervention', 'saveIv', '', 'check')}</div></div>`;
+  }
+  function saveIv(button) {
+    const old = view.interventions.id || '', name = val('suIv'), p = by.person[val('suCo')], was = old && by.coordinator[old];
+    if (!name) return say('Enter the name of the intervention.', false);
+    const done = r => { open('interventions', {}); };
+    const coordinator = n => send(button, 'saveIntervention', [n, p ? p.name : '', p ? mainPost(p).designation : '', p ? p.mobile : '', p ? p.email : '', old ? 'edit' : 'add'], done);
+    if (!old) return coordinator(name);
+    if ((p || null) === (was || null)) return old === name ? open('interventions', {}) : send(button, 'renameIntervention', [old, name], done);
+    if (old === name) return coordinator(name);
+    // Both: the coordinator under the old name first, then the name.
+    staffRunQuiet('saveIntervention', [old, p ? p.name : '', p ? mainPost(p).designation : '', p ? p.mobile : '', p ? p.email : '', 'edit'], button, () => send(button, 'renameIntervention', [old, name], done));
+  }
+  function staffRunQuiet(name, args, button, then) {
+    button.disabled = true;
+    staffRun().withSuccessHandler(() => { button.disabled = false; then(); }).withFailureHandler(e => { button.disabled = false; say(errText(e), false); })[name](...args);
+  }
+
+  /* ---------- upload, in three steps ---------- */
+
+  const UPLOADS = { schools: ['schools', 'udise'], staff: ['staff', 'teachers'], blocks: ['offices'] };
+  const UPLOAD_TEXT = {
+    schools: ['Schools and their heads', 'One row for each school, with its head. A school that is in the list already is changed, never added twice.'],
+    udise: ['UDISE+ school report', 'The report as it is, with all its columns. The emails in it are only to write to, not to sign in.'],
+    staff: ['Staff and their interventions', 'Teachers of a school, staff of a BPO or BEEO office, and DIET staff. Upload the schools first.'],
+    teachers: ['UDISE+ teachers’ report', 'The teachers wait in the tab “Teachers to add” of the Google Sheet until they have a number and an email.'],
+    offices: ['BPOs and BEEOs', 'One row for each officer. A Principal who is also the BPO can be marked in the sheet for schools instead.']
+  };
+  const kinds = () => excelKinds(() => blockNames(), () => data.interventions);
+  const kindOf = id => kinds().find(k => k.id === id);
+
+  function uploadPage() {
+    const u = view[page], step = u.saved ? 3 : u.answer ? 2 : 1, title = { schools: 'schools', staff: 'staff', blocks: 'BPOs and BEEOs' }[page];
+    const steps = `<div class="su-steps">${['Choose file', 'Check', 'Save'].map((t, i) => { const c = u.saved || i + 1 < step ? 'done' : i + 1 === step ? 'now' : ''; return `<div class="${c}"${c === 'now' ? ' aria-current="step"' : ''}><b>${c === 'done' ? '✓' : i + 1}</b>${t}</div>`; }).join('')}</div>`;
+    let body = '';
+    if (step === 1) {
+      body = `<div class="su-box">${UPLOADS[page].filter(id => data.admin || !['udise', 'teachers'].includes(id)).map(id => { const k = kindOf(id); return `<div class="su-sec su-kind"><div><h3>${UPLOAD_TEXT[id][0]}</h3><p>${UPLOAD_TEXT[id][1]}</p></div>
+        <div class="su-acts">${k.file ? btn('Blank sheet', 'template', 'secondary', 'down', `data-id="${id}"`) : ''}<label class="btn" for="suFile-${id}">${ic('upload')}Choose file</label><input type="file" id="suFile-${id}" data-file="${id}" accept=".xlsx,.xls,.csv" hidden></div></div>`; }).join('')}</div>
+        <p class="note">Fill in the blank sheet on a computer or phone, then choose it here. Nothing is saved until you have seen what changes.${data.admin ? '' : ' Only rows of ' + esc(data.block) + ' block are taken.'}</p>`;
+    } else if (step === 2) {
+      const r = u.answer, good = goodOf(r), fix = u.kind !== 'teachers' && u.kind !== 'udise', what = page === 'schools' ? ['school', 'schools'] : ['person', 'people'];
+      body = `<div class="su-tiles">${[[r.added, 'New'], [r.changed + (r.moved || 0), 'Will change'], [r.same, 'Already the same'], [r.wrong, 'With a mistake', 1]].map(t => `<div class="su-tile${t[2] && t[0] ? ' bad' : ''}"><b>${num(t[0] || 0)}</b><span>${t[1]}</span></div>`).join('')}</div>
+        ${r.wrong ? `<div class="su-box"><div class="su-sec"><h3>${fix ? 'Correct ' + (r.wrong === 1 ? 'this one' : 'these ' + num(r.wrong)) + ' here' : 'Rows with a mistake'}</h3><p>${fix ? 'Or leave them: they are not saved, and the others are.' : 'They are left out. Correct them in the report and upload it again.'}</p></div>
+          ${r.errors.slice(0, 50).map((e, i) => wrongRow(e, i, fix)).join('')}${r.wrong > 50 ? `<div class="su-sec"><p style="margin:0">and ${num(r.wrong - 50)} more</p></div>` : ''}
+          ${fix ? `<div class="su-save">${btn('Check again', 'again', 'secondary', 'check')}</div>` : ''}</div>` : ''}
+        ${(r.notes || []).length ? `<div class="su-box"><div class="su-sec"><h3>Please note</h3>${r.notes.slice(0, 30).map(n => `<p class="su-sub">${esc(n)}</p>`).join('')}</div></div>` : ''}
+        ${changesHtml(r)}
+        <div class="su-box"><div class="su-save" style="border:0">${btn('Cancel', 'upload', 'secondary')}${btn(good ? 'Save ' + many(good, what[0], what[1]) : 'Nothing to save', 'saveUpload', '', good ? 'check' : '', good ? '' : 'disabled')}</div></div>`;
+    } else body = `<div class="su-box"><div class="su-sec"><h3>Saved</h3><p>${esc(u.saved.message)}</p>${(u.saved.errors || []).slice(0, 50).map(e => `<p class="su-err">Row ${e.row}: ${esc(e.message)}</p>`).join('')}</div><div class="su-save">${btn('Upload another', 'upload', 'secondary')}${btn('See the list', 'list')}</div></div>`;
+    root(page).innerHTML = back({ schools: 'Schools', staff: 'Staff', blocks: 'Blocks and offices' }[page]) + head('Upload ' + title + ' from Excel', step === 1 ? 'Many rows at once, from one sheet.' : esc(u.file) + ', ' + many(u.rows.length, 'row', 'rows') + '.' + (step === 2 ? ' Nothing is saved yet.' : '')) + steps + body;
+  }
+  const goodOf = r => (r.added || 0) + (r.changed || 0) + (r.left || 0) + (r.moved || 0) || r.linked || 0;
+  function changesHtml(r) {
+    const list = r.list || [], changed = list.filter(x => x[2] === 'changed'), fresh = list.filter(x => x[2] === 'new'), show = 100;
+    const more = n => n > show ? `<div class="su-foot"><span>The first ${show} are shown.</span><span></span></div>` : '';
+    return (changed.length ? `<div class="su-box"><div class="su-sec"><h3>What will change</h3></div><table><thead><tr><th>Name</th><th>What</th><th>Now</th><th>New</th></tr></thead><tbody>${changed.slice(0, show).flatMap(x => (x[3].length ? x[3] : [['Drive access', 'Not shared', 'Tried again']]).map(c =>
+        `<tr><td><div class="su-nm">${esc(x[1])}</div></td><td data-l="Changes"><span>${esc(c[0])}</span></td><td data-l="Now"><span class="su-old">${esc(c[1]) || 'Empty'}</span></td><td data-l="New"><strong>${esc(c[2]) || 'Empty'}</strong></td></tr>`)).join('')}</tbody></table>${more(changed.length)}</div>` : '') +
+      (fresh.length ? `<div class="su-box"><div class="su-sec"><h3>New</h3>${fresh.slice(0, show).map(x => tag(x[1], 'n')).join('')}</div>${more(fresh.length)}</div>` : '');
+  }
+  /** A row that the server refused: the boxes that its message speaks about, the others on request. */
+  function wrongRow(e, i, fix) {
+    const u = view[page], row = u.rows.find(r => Number(r.sheetRow) === e.row) || {}, title = row.school && page === 'schools' ? row.school : row.name || row.school || 'Row ' + e.row;
+    if (!fix) return `<div class="su-sec"><div class="su-nm">${esc(title)} <span class="su-sub">Row ${e.row}</span></div><p class="su-err">${esc(e.message)}</p></div>`;
+    const about = { udise: /udise code/i, parent: /reports to/i, type: /school type/i, block: /block/i, name: /name is missing|sheet has/i, school: /school name/i, email: /email/i, mobile: /whatsapp|10-digit/i, designation: /designation/i, office: /office must/i, interventions: /intervention/i, wardenEmail: /warden/i, bpo: /also bpo/i, kgbv: /kgbv hostel/i, pmshri: /"pm shri"/i, cbse: /"cbse"/i };
+    const columns = kindOf(u.kind).columns(), parent = /reports to/i.test(e.message), hit = c => about[c.key] && about[c.key].test(e.message) && !(parent && c.key !== 'parent' && c.key !== 'type');
+    const some = columns.filter(hit), first = some.length ? some : columns, rest = columns.filter(c => !first.includes(c));
+    const box = c => { const id = 'suFix-' + e.row + '-' + c.key; return field(id, esc(c.title), `<input id="${id}" data-fix="${e.row}" data-key="${c.key}" value="${esc(row[c.key] || '')}" maxlength="300"${c.list && c.list.length ? ` list="${id}-l"` : ''}>${c.list && c.list.length ? `<datalist id="${id}-l">${c.list.map(v => `<option value="${esc(v)}">`).join('')}</datalist>` : ''}`); };
+    return `<div class="su-sec"><div class="su-nm">${esc(title)} <span class="su-sub">Row ${e.row}</span></div><p class="su-err">${esc(e.message)}</p><div class="grid three">${first.map(box).join('')}</div>
+      ${rest.length ? `<details><summary class="linkbtn" style="margin-top:10px">Show the whole row</summary><div class="grid three" style="margin-top:10px">${rest.map(box).join('')}</div></details>` : ''}</div>`;
+  }
+
+  function chooseFile(id, file) {
+    const k = kindOf(id), columns = k.columns(), keys = {}, here = page;
+    columns.forEach(c => { keys[c.key] = c.find; });
+    say('Reading ' + file.name + '…', true);
+    const failed = e => { if (page === here) { say(errText(e), false); const f = $('suFile-' + id); if (f) f.value = ''; } };
+    SheetFile.read(file, keys, columns.filter(c => !c.optional).map(c => c.title), columns.filter(c => c.optional).map(c => c.key), k.every).then(all => {
+      const rows = all.filter(r => columns.some(c => r[c.key]));
+      if (!rows.length) throw new Error('No rows found under the headings. Fill in the first sheet, from row 2.');
+      say('Checking ' + many(rows.length, 'row', 'rows') + '…', true);
+      check({ kind: id, file: file.name, rows: rows }, failed);
+    }).catch(failed);
+  }
+  function check(u, failed) {
+    const here = page;
+    staffRun().withSuccessHandler(r => { view[here] = Object.assign({ mode: 'upload' }, u, { answer: r }); if (page === here) draw(); }).withFailureHandler(failed).uploadSetupSheet(u.kind, u.rows, false);
+  }
+
+  /* ---------- pressing ---------- */
+
+  function open(p, v) {
+    view[p] = v;
+    if (page !== p) { going = true; document.querySelector(`#tabs [data-setup="${p}"]`).click(); going = false; return; }
+    draw();
+    window.scrollTo(0, 0);
+  }
+
+  function draw() {
+    if (!page) return;
+    PAGES.forEach(p => { if (p !== page) root(p).innerHTML = ''; });   // the boxes of the forms have the same names
+    if (!data) return load();
+    const v = view[page] = view[page] || {};
+    if (v.mode === 'upload') uploadPage();
+    else if (v.mode === 'form') {
+      if (page === 'schools') schoolForm(by.school[v.id]);
+      else if (page === 'staff') staffForm(by.person[v.id], v.office);
+      else if (page === 'blocks') blockForm(v.id);
+      else ivForm(v.id);
+    } else if (page === 'blocks') blockList();
+    else drawList();
+  }
+
+  const DO = {
+    reload: () => load(),
+    list: () => open(page, {}),
+    'new': () => open(page, { mode: 'form' }),
+    open: b => open(page, { mode: 'form', id: b.dataset.id }),
+    person: b => open('staff', { mode: 'form', id: b.dataset.id }),
+    addAt: b => open('staff', { mode: 'form', office: b.dataset.office, asHead: !!b.dataset.head }),
+    staffOf: b => { const o = b.dataset.office; filters.staff = { q: '', chip: '', page: 1, office: o }; if (data.admin) filters.staff.block = blockOf(o); open('staff', {}); },
+    prev: () => { filters[page].page--; drawRows(); },
+    next: () => { filters[page].page++; drawRows(); root(page).querySelector('.su-box').scrollIntoView({ block: 'start' }); },
+    upload: () => open(page, { mode: 'upload' }),
+    template: b => { const k = kindOf(b.dataset.id); SheetFile.template(k.file, k.tab, excelKinds.RULES, k.columns()); say(k.file + ' was downloaded. Look in your Downloads.', true); },
+    again: b => {
+      const u = view[page];
+      root(page).querySelectorAll('[data-fix]').forEach(x => { const r = u.rows.find(y => Number(y.sheetRow) === Number(x.dataset.fix)); if (r) r[x.dataset.key] = x.value.trim(); });
+      b.disabled = true;
+      b.textContent = 'Checking…';
+      check({ kind: u.kind, file: u.file, rows: u.rows }, e => { b.disabled = false; b.textContent = 'Check again'; say(errText(e), false); });
+    },
+    saveUpload: b => {
+      const u = view[page], here = page;
+      root(page).querySelectorAll('button').forEach(x => { x.disabled = true; });
+      b.textContent = 'Saving…';
+      say('Saving. A long sheet can take a minute or two. Please keep this page open.', true);
+      staffRun().withSuccessHandler(r => { dirty = true; view[here] = Object.assign({}, u, { saved: r }); load(); }).withFailureHandler(e => { if (page === here) { draw(); say(errText(e), false); } }).uploadSetupSheet(u.kind, u.rows, true);
+    },
+    saveSchool: b => {
+      const was = view.schools.id || '';
+      send(b, 'saveSchoolRecord', [{ was: was, name: val('suName'), udise: val('suUdise'), type: val('suType'), block: val('suBlock'), cluster: val('suCluster'), email: val('suMail'), pmshri: on('suPm'), cbse: on('suCbse'), kgbv: on('suKgbv'), kgbvName: val('suKgbvName') }],
+        r => open('schools', { mode: 'form', id: r.udises[0] }));
+    },
+    removeSchool: b => { const s = by.school[view.schools.id]; DocWindows.ask({ title: 'Remove this school?', name: s.name, red: true, yes: 'Remove', text: 'It leaves every list of schools. Its letters stay.' }, () => send(b, 'removeSchoolRecord', [s.udise], () => open('schools', {}))); },
+    saveStaff: b => {
+      const id = view.staff.id || '';
+      let office = '';
+      try { if (!id) office = officeChosen(); } catch (e) { return say(errText(e), false); }
+      send(b, 'saveStaffRecord', [{ id: id, name: val('suName'), mobile: val('suMobile'), email: val('suMail'), office: office, designation: val('suPost'), role: val('suRole'), publish: on('suPublish') && !$('suPublishField').hidden,
+        interventions: Array.from(root('staff').querySelectorAll('[data-iv]:checked')).map(x => x.dataset.iv) }], r => open('staff', { mode: 'form', id: r.ids[0] }));
+    },
+    removeStaff: b => { const p = by.person[view.staff.id]; DocWindows.ask({ title: 'Remove from the list?', name: p.name, red: true, yes: 'Remove', text: (p.email ? 'They can no longer sign in. ' : '') + 'What they wrote and uploaded stays. For a transfer, press Transfer instead.' }, () => send(b, 'removeStaffRecord', [p.id], () => open('staff', {}))); },
+    charge: b => send(b, 'setSecondCharge', [b.dataset.id, !!b.dataset.on], () => draw()),
+    transfer: b => transferDialog(by.person[b.dataset.id]),
+    close: () => $('suDialog').close(),
+    doTransfer: b => {
+      let office;
+      try { office = officeChosen(); } catch (e) { return say(errText(e), false, $('suDialog')); }
+      send(b, 'transferStaff', [{ id: b.dataset.id, office: office, designation: val('suNewPost'), from: val('suFrom') }], r => { if (page === 'staff' && !r.staff.length) open('staff', {}); else draw(); });
+    },
+    saveBlock: b => send(b, 'saveBlockRecord', [view.blocks.id, val('suHq'), on('suBpo')], () => draw()),
+    saveIv: b => saveIv(b),
+    removeIv: b => DocWindows.ask({ title: 'Remove this intervention?', name: view.interventions.id, red: true, yes: 'Remove', text: 'Letters filed under it keep the name.' }, () => send(b, 'removeIntervention', [view.interventions.id], () => open('interventions', {})))
+  };
+
+  document.addEventListener('click', event => {
+    const b = event.target.closest('.setup button, #suDialog button');
+    if (!b) return;
+    if ('chip' in b.dataset) { filters[page].chip = b.dataset.chip; filters[page].page = 1; if (page === 'blocks') blockList(); else drawRows(); return; }
+    if (DO[b.dataset.su]) DO[b.dataset.su](b);
+  });
+  document.addEventListener('input', event => {
+    if (!event.target.matches('.setup [data-find]')) return;
+    filters[page].q = event.target.value;
+    filters[page].page = 1;
+    drawRows();
+  });
+  document.addEventListener('change', event => {
+    const x = event.target;
+    if (!x.closest('.setup, #suDialog')) return;
+    if (x.dataset.pick) {
+      const f = filters[page];
+      f[x.dataset.pick] = x.value;
+      f.page = 1;
+      if (x.dataset.pick === 'block') { delete f.cluster; delete f.office; drawList(); } else drawRows();
+    } else if (x.dataset.file && x.files[0]) chooseFile(x.dataset.file, x.files[0]);
+    else if (['suType', 'suBlock', 'suKgbv'].includes(x.id)) schoolParts();
+    else if (['suKind', 'suAtBlock', 'suAtSchool'].includes(x.id)) { officeParts(); if (x.closest('.setup')) staffParts(); }
+    else if (x.id === 'suRole') staffParts();
+  });
+
+  PAGES.forEach(p => {
+    const b = document.querySelector(`#tabs [data-setup="${p}"]`);
+    if (!b) return;
+    b.dataset.tab = root(p).id;
+  });
+  // After the page's own handler has shown the section.
+  document.addEventListener('click', event => {
+    const b = event.target.closest('#tabs button[data-tab]');
+    if (!b || !dom.shown) return;
+    const next = b.dataset.setup || null;
+    if (!next && page && dirty) { dirty = false; if (dom.changed) dom.changed(); }   // the rest of the page reads the lists again
+    if (next && !going) view[next] = {};   // pressed in the menu: the list
+    page = next;
+    if (page) draw();
+  });
+
+  return {
+    /** The signed-in person may use these pages. how: { admin, changed }. */
+    show(how) {
+      const first = !dom.shown;
+      dom = Object.assign({ shown: true }, how);
+      PAGES.forEach(p => { const b = document.querySelector(`#tabs [data-setup="${p}"]`); if (b) b.hidden = p === 'interventions' && !how.admin; });
+      if (first && page) draw();
+    },
+    forget() { data = null; }
+  };
+})();
+</script>
+
 
     <section id="ownertools" class="panel" hidden>
       <h2>Owner tools</h2>
@@ -8919,9 +9657,11 @@ var ListTools = (function() {
       const p = state.permissions || {};
       document.querySelector('[data-tab="upload"]').hidden = !p.upload;
       document.querySelector('[data-tab="categories"]').hidden = !p.manageCategories;
-      document.querySelector('[data-tab="members"]').hidden = !p.manageMembers;
-      document.querySelector('[data-tab="excelup"]').hidden = !p.manageMembers;
-      document.querySelector('[data-tab="interventions"]').hidden = !p.manageInterventions;
+      // On the new sheets, the pages of SetupUi.html take the place of these three.
+      document.querySelector('[data-tab="members"]').hidden = !p.manageMembers || state.newSheets;
+      document.querySelector('[data-tab="excelup"]').hidden = !p.manageMembers || state.newSheets;
+      document.querySelector('[data-tab="interventions"]').hidden = !p.manageInterventions || state.newSheets;
+      if (state.newSheets && p.manageMembers) Setup.show({ admin: true, changed: init });
       document.querySelector('[data-tab="website"]').hidden = !(p.manageWebsite && window.STAFF_WEB);   // SiteEditorUi.html
       document.querySelector('[data-tab="ownertools"]').hidden = !state.ownerTools;
       renderOwnerTools();

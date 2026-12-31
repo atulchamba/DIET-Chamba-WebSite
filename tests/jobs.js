@@ -15,6 +15,8 @@ global.W = W; // the "server" of browser.js
 const LETTER = path.join(__dirname, 'files/letter.pdf');
 const WIN = 'dialog[open]';
 const NEW = !!process.env.NEW_SHEETS;   // the staff and schools are in the new sheets (Tables.gs)
+// With the new sheets these jobs still open the pages that were there before, to try the server functions under them.
+const OLD_PAGES = /^(Add a person|Rename and remove an intervention|Add an intervention|Upload from Excel|Teachers from the UDISE|Schools from the UDISE|A newer UDISE|Schools filled in|The Administrator gives the head)/;
 const jobs = [];
 /** who: the people who do it. calls: what the server must have done, in any order. work(p, c, who) does it; throws when something is wrong. */
 const job = (name, who, calls, work) => who.split(' ').forEach(w => jobs.push({ name: name, who: w, calls: calls, work: work }));
@@ -1756,7 +1758,7 @@ job('Add an intervention', 'owner', ['saveIntervention'], async p => {
   await p.fill('input[placeholder="Enter intervention"]', 'New one');
   await press(p, 'Add intervention');
 });
-job('Add a DEO directory entry', 'deo', ['saveDirectoryEntry'], async p => {
+if (!NEW) job('Add a DEO directory entry', 'deo', ['saveDirectoryEntry'], async p => {
   await menu(p, 'DEO directory');
   await fill(p, 'form:visible');
   await press(p, 'Add entry');
@@ -1964,7 +1966,7 @@ job('Registers and reports: not for others', 'coord teacher staff', [], async p 
   must(await p.evaluate(() => document.querySelector('#tabs [data-registers]').hidden), 'The menu is shown.');
 });
 job('Lists fit the computer screen', 'deo diary dpo owner', [], async (p, c, who) => {
-  await menu(p, who === 'deo' ? 'DEO directory' : 'Registers');
+  await menu(p, who !== 'deo' ? 'Registers' : NEW ? 'Schools' : 'DEO directory');
   if (who !== 'deo') await press(p, /^Diary/);
   for (const width of [980, 1180, 1280, 1366]) {
     await p.setViewportSize({ width: width, height: 800 });
@@ -3257,7 +3259,7 @@ job('Upload from Excel: mistakes are found, nothing is overwritten by surprise',
   wrong('schools', school({ mobile: '12345' }), /10-digit/);
   wrong('schools', school({ designation: 'Vice Principal' }), /not the designation of a school head/);
   wrong('schools', school({ email: 'publisher@example.com' }), /role Publisher/);
-  wrong('schools', school({ email: 'bpo@example.com' }), /already in the group BPOs/);
+  wrong('schools', school({ email: 'bpo@example.com' }), NEW ? /already works at BPO office, Tissa/ : /already in the group BPOs/);
   wrong('schools', school({ type: 'GSSS', udise: '02010100101' }), /already has School Head/);
   wrong('schools', school({ bpo: 'Yes' }), /already has Block Programme/);
   wrong('schools', school({ parent: '0201' }), /not an 11-digit/);
@@ -3686,6 +3688,195 @@ job('A page that is newer than the server reads its lists one by one', 'coord', 
 });
 
 
+/* ---------- the pages Schools, Staff, Blocks and offices, Interventions (SetupUi.html), on the new sheets ---------- */
+
+const line = (p, text) => p.locator('.setup:visible .su-box tr, .setup:visible .su-card', { hasText: text }).first();
+const openRow = async (p, text) => { await line(p, text).locator('button', { hasText: 'Open' }).click(); };
+const didSave = (p, text) => p.locator('.setup:visible .su-msg.ok', { hasText: text }).waitFor();
+const didRefuse = (p, text) => p.locator(':is(.setup, #suDialog):visible .su-msg.bad', { hasText: text }).waitFor();
+const personNow = (who, name) => W.as(who + '@example.com', 'getSetupData', []).staff.find(s => s.name === name);
+const schoolNow = (who, udise) => W.as(who + '@example.com', 'getSetupData', []).schools.find(s => s.udise === udise);
+const maySignIn = email => !!W.as('owner@example.com', 'checkAccess', [email]).canSignIn;
+const goTo = async (p, name) => { await menu(p, name); await p.locator('.setup:visible h2', { hasText: name }).waitFor(); };
+
+job('New pages: add a school, its head and its cluster', 'owner', ['getSetupData', 'saveSchoolRecord', 'saveStaffRecord'], async (p, c) => {
+  await goTo(p, 'Schools');
+  must((await p.locator('.menuitem:visible, .menuitem', { hasText: 'Upload from Excel' }).first().getAttribute('hidden')) !== null, 'The old page is still in the menu.');
+  await line(p, 'GSSS Tissa').waitFor();
+  await shot(p, null, 'schools');
+  await press(p, 'Add school', '.setup:visible');
+  await p.fill('#suName', 'GMS Nakrod');
+  await p.fill('#suUdise', '0201010');
+  await p.selectOption('#suType', 'GMS');
+  await p.selectOption('#suBlock', 'Tissa');
+  await p.selectOption('#suCluster', '02010100101');
+  await press(p, 'Add school', '.su-save');
+  await didRefuse(p, '11-digit');
+  c.S.calls.splice(c.S.calls.findIndex(x => x.ok === false), 1);
+  await p.fill('#suUdise', '02010100177');
+  await press(p, 'Add school', '.su-save');
+  await didSave(p, 'GMS Nakrod was added');
+  await shot(p, null, 'school-form');
+  await press(p, 'Add head', '.setup:visible');
+  must((await p.inputValue('#suPost')) === 'Incharge', 'The usual designation of the head is not filled in.');
+  await p.fill('#suName', 'Kiran Example');
+  await p.fill('#suMobile', '98000 00003');
+  await press(p, 'Add staff', '.su-save');
+  await didSave(p, 'Without an email they cannot sign in yet');
+  const k = personNow('owner', 'Kiran Example');
+  must(k.posts[0].office === 'SCHOOL:02010100177' && k.posts[0].head && !k.email, 'Not saved as the head: ' + JSON.stringify(k));
+  await p.fill('#suMail', 'kiran@example.com');
+  await press(p, 'Save', '.su-save');
+  await didSave(p, 'saved');
+  must(maySignIn('kiran@example.com'), 'The head cannot sign in after the email was added.');
+  must((W.run('schoolHead_', ['kiran@example.com']) || {}).udise === '02010100177', 'The new head is not the head of the school.');
+});
+
+job('New pages: transfer a teacher', 'owner', ['transferStaff'], async p => {
+  W.as('owner@example.com', 'saveSchoolRecord', [{ udise: '02010100178', name: 'GHS Bairagarh', type: 'GHS', block: 'Tissa', cluster: '02010100101' }]);
+  const before = has('teacher', W.ids.schoolp);
+  must(before, 'The teacher does not see the private letter of the school at first.');
+  await goTo(p, 'Staff');
+  await p.fill('.setup:visible [data-find]', 'school teach');
+  await shot(p, null, 'staff');
+  await openRow(p, 'School Teacher');
+  await shot(p, null, 'staff-form');
+  await press(p, 'Transfer', '.setup:visible');
+  await p.selectOption('#suKind', 'SCHOOL');
+  await p.selectOption('#suAtBlock', 'Tissa');
+  await p.selectOption('#suAtSchool', '02010100178');
+  await p.fill('#suNewPost', 'TGT (Arts)');
+  await shot(p, null, 'transfer');
+  await press(p, 'Transfer', '#suDialog');
+  await didSave(p, 'now works at GHS Bairagarh');
+  const t = personNow('owner', 'School Teacher');
+  must(t.posts.length === 1 && t.posts[0].office === 'SCHOOL:02010100178' && t.posts[0].designation === 'TGT (Arts)', 'Not at the new school: ' + JSON.stringify(t));
+  must(!has('teacher', W.ids.schoolp), 'The teacher still sees the private letter of the old school.');
+});
+
+job('New pages: Block Project Officer as a second charge', 'owner', ['saveBlockRecord', 'removeStaffRecord'], async p => {
+  await goTo(p, 'Blocks and offices');
+  await shot(p, null, 'blocks');
+  await openRow(p, 'Tissa');
+  await p.locator('.su-post', { hasText: 'Block Programme' }).getByRole('button', { name: /Open/ }).click();
+  await press(p, 'Remove from the list', '.setup:visible');
+  await press(p, 'Remove', WIN);
+  await didSave(p, 'was removed');
+  must(!maySignIn('bpo@example.com'), 'The former BPO can still sign in.');
+  await goTo(p, 'Blocks and offices');
+  await openRow(p, 'Tissa');
+  await p.selectOption('#suHq', '02010100101');
+  await p.check('#suBpo');
+  await press(p, 'Save block', '.setup:visible');
+  await didSave(p, 'Tissa: saved');
+  await p.locator('.su-post', { hasText: 'School Head' }).waitFor();
+  await shot(p, null, 'block-form');
+  must(W.as('head@example.com', 'getMembersPageData', []).me.office.includes('Tissa') && personNow('owner', 'School Head').posts.length === 2, 'The second charge was not saved.');
+});
+
+job('New pages: a role for somebody at DIET, and taking it away', 'owner', ['saveStaffRecord'], async p => {
+  await goTo(p, 'Staff');
+  await p.fill('.setup:visible [data-find]', 'plain staff');
+  await openRow(p, 'Plain Staff');
+  await p.selectOption('#suRole', 'Publisher');
+  await press(p, 'Save', '.su-save');
+  await didSave(p, 'saved');
+  must(W.as('staff@example.com', 'getAdminData', []).me.role === 'Publisher', 'No Publisher.');
+  await p.selectOption('#suRole', '');
+  await press(p, 'Save', '.su-save');
+  await p.waitForTimeout(100);
+  await didSave(p, 'saved');
+  must(no('staff', 'getAdminData'), 'The role is still there.');
+  must(maySignIn('staff@example.com'), 'They cannot sign in any more.');
+});
+
+job('New pages: interventions and their coordinator', 'owner', ['saveIntervention', 'renameIntervention'], async p => {
+  await goTo(p, 'Interventions');
+  await line(p, 'No coordinator yet').waitFor();
+  await shot(p, null, 'interventions');
+  await line(p, 'No coordinator yet').getByRole('button').click();
+  await p.fill('#suIv', 'Library');
+  await p.selectOption('#suCo', { label: 'Co Ordinator, Lecturer' });
+  await press(p, 'Save', '.su-save');
+  await line(p, 'Library').locator('text=Co Ordinator').waitFor();
+});
+
+job('New pages: upload schools in three steps, a mistake corrected on the page', 'owner', ['uploadSetupSheet'], async p => {
+  await goTo(p, 'Schools');
+  await press(p, 'Upload Excel', '.setup:visible');
+  const make = rows => { const X = require('xlsx'), b = X.utils.book_new(); X.utils.book_append_sheet(b, X.utils.aoa_to_sheet(rows), 'Schools'); return X.write(b, { type: 'buffer', bookType: 'xlsx' }); };
+  await p.setInputFiles('#suFile-schools', { name: 'Schools.xlsx', mimeType: 'application/vnd.ms-excel', buffer: make([
+    ['School Type', 'School Name', 'Block', 'UDISE Code', 'Reports To (UDISE)', 'Name of Head', 'Designation', 'WhatsApp Number', 'Email', 'PM SHRI'],
+    ['GSSS', 'GSSS Tissa', 'Tissa', '02010100101', '', '', '', '', '', 'Yes'],
+    ['GPS', 'GPS Upper Nalhi', 'Tissa', '020101', '02010100101', '', '', '', '', ''],
+    ['GPS', 'GPS Lower Nalhi', 'Tissa', '02010100191', '02010100101', 'Ravi Example', '', '9800000004', '', '']]) });
+  await p.locator('.su-tile.bad').waitFor();
+  await shot(p, null, 'upload-check');
+  const text = await p.locator('.setup:visible').innerText();
+  must(/PM SHRI/.test(text) && /GPS Lower Nalhi/.test(text), 'The changes are not listed: ' + text.slice(0, 600));
+  await p.fill('[data-key="udise"]', '02010100190');
+  await press(p, 'Check again', '.setup:visible');
+  await press(p, 'Save 3 schools', '.setup:visible');
+  await p.locator('.su-steps .done').nth(2).waitFor();
+  must(schoolNow('owner', '02010100190') && schoolNow('owner', '02010100191') && schoolNow('owner', '02010100101').pmshri, 'The schools were not saved.');
+  must(personNow('owner', 'Ravi Example').posts[0].head, 'The head was not saved.');
+});
+
+job('New pages: a DEO works on the own block only', 'deo', ['saveSchoolRecord', 'saveStaffRecord'], async (p, c) => {
+  const O = 'owner@example.com';
+  W.as(O, 'saveSchoolRecord', [{ udise: '02010200101', name: 'GSSS Salooni', type: 'GSSS', block: 'Salooni' }]);
+  W.as(O, 'saveStaffRecord', [{ name: 'Far Away', mobile: '9800000055', email: 'far@example.com', office: 'SCHOOL:02010200101', designation: 'Principal' }]);
+  await goTo(p, 'Schools');
+  await shot(p, null, 'deo-schools');
+  const seen = await p.locator('.setup:visible').innerText();
+  must(/GSSS Tissa/.test(seen) && !/Salooni/.test(seen), 'Not only the own block: ' + seen.slice(0, 400));
+  await openRow(p, 'GSSS Tissa');
+  await p.check('#suCbse');
+  await press(p, 'Save school', '.setup:visible');
+  await didSave(p, 'saved');
+  await goTo(p, 'Staff');
+  await press(p, 'Add staff', '.setup:visible');
+  must(!(await p.locator('#suRole').count()), 'A DEO can choose a role.');
+  await p.fill('#suName', 'Asha Example');
+  await p.fill('#suMobile', '9800000005');
+  await p.fill('#suMail', 'asha@example.com');
+  await p.selectOption('#suKind', 'SCHOOL');
+  await p.selectOption('#suAtSchool', '02010100101');
+  await p.fill('#suPost', 'JBT');
+  await press(p, 'Add staff', '.su-save');
+  await didSave(p, 'was added to GSSS Tissa');
+  must(maySignIn('asha@example.com'), 'The new teacher cannot sign in.');
+  // What the page does not offer, the server refuses too.
+  const d = W.as('deo@example.com', 'getSetupData', []), far = personNow('owner', 'Far Away'), owner = W.as(O, 'getSetupData', []);
+  must(d.block === 'Tissa' && !d.schools.some(s => s.block !== 'Tissa') && !d.staff.some(s => s.name === 'Far Away' || s.role), 'The DEO is sent more than the own block.');
+  const mine = personNow('deo', 'Asha Example'), publisher = owner.staff.find(s => s.role === 'Publisher');
+  const tries = {
+    'another block, person': ['saveStaffRecord', { id: far.id, name: 'X', mobile: '9800000056' }],
+    'another block, new': ['saveStaffRecord', { name: 'X Y', mobile: '9800000056', office: 'SCHOOL:02010200101', designation: 'JBT' }],
+    'another block, transfer': ['transferStaff', { id: mine.id, office: 'SCHOOL:02010200101', designation: 'JBT' }],
+    'another block, taking': ['transferStaff', { id: far.id, office: 'SCHOOL:02010100101', designation: 'JBT' }],
+    'another block, school': ['saveSchoolRecord', { was: '02010200101', udise: '02010200101', name: 'X', type: 'GSSS', block: 'Tissa' }],
+    'another block, school given away': ['saveSchoolRecord', { was: '02010100102', udise: '02010100102', name: 'X', type: 'GPS', block: 'Salooni' }],
+    'another block, remove': ['removeStaffRecord', far.id],
+    'another block, block': ['saveBlockRecord', 'Salooni', '02010200101', true],
+    DIET: ['saveStaffRecord', { name: 'X Y', mobile: '9800000056', office: 'DIET', designation: 'Lecturer' }],
+    'into DIET': ['transferStaff', { id: mine.id, office: 'DIET', designation: 'Lecturer' }],
+    'a DEO': ['saveStaffRecord', { name: 'X Y', mobile: '9800000056', office: 'DEO:Tissa', designation: 'DEO' }],
+    'themselves into the BPO office': ['transferStaff', { id: owner.staff.find(s => s.email === 'deo@example.com').id, office: 'BPO:Tissa', designation: 'BPO' }],
+    'the email of an Office Head': ['saveStaffRecord', { id: owner.staff.find(s => s.email === 'bpo@example.com').id, name: 'Block Programme', mobile: '9800000011', email: 'mine@example.com', designation: 'BPO' }],
+    'somebody with a role': ['removeStaffRecord', publisher.id],
+    'the old functions': ['addPerson', 'x@example.com', 'Administrator', 'X', '', { designation: 'X', mobile: '9800000056' }],
+    'the UDISE report': ['uploadSetupSheet', 'udise', [{ udise: '02010200109' }], true]
+  };
+  for (const [what, [fn, ...a]] of Object.entries(tries)) must(no('deo', fn, ...a), 'A DEO may do this: ' + what);
+  W.as('deo@example.com', 'saveStaffRecord', [{ id: mine.id, name: 'Asha Example', mobile: '9800000005', email: 'asha@example.com', designation: 'JBT', role: 'Administrator', publish: true }]);
+  must(!personNow('owner', 'Asha Example').role && !personNow('owner', 'Asha Example').posts[0].publish, 'A DEO gave a role.');
+  const up = W.as('deo@example.com', 'uploadSetupSheet', ['schools', [{ sheetRow: 2, type: 'GPS', school: 'GPS Far', block: 'Salooni', udise: '02010200110' }, { sheetRow: 3, type: 'GPS', school: 'GPS Near', block: 'Tissa', udise: '02010100110' }], true]);
+  must(up.added === 1 && up.wrong === 1 && !schoolNow('owner', '02010200110'), 'The upload took a school of another block: ' + JSON.stringify(up));
+  ['teacher', 'head', 'publisher', 'coord'].forEach(w => must(no(w, 'getSetupData') && no(w, 'saveSchoolRecord', { udise: '02010100120', name: 'X', type: 'GPS', block: 'Tissa' }), w + ' may use the pages.'));
+});
+
+
 /* ---------- doing them ---------- */
 const RealDate = Date;
 /** The whole test copy, server and browser, at another time of the day. */
@@ -3711,6 +3902,7 @@ async function run(browser, j) {
   const ahead = clock(/at night/.test(j.name) ? nextNight() : '');
   const c = await E.context(browser, W, { email: j.who + '@example.com' });
   c.setDefaultTimeout(6000);
+  c.S.oldPages = NEW && OLD_PAGES.test(j.name);
   await c.addInitScript(start => {
     window.clockAhead = start;
     const Real = Date, every = window.setInterval;
@@ -3726,6 +3918,7 @@ async function run(browser, j) {
   let phoneBox = '';
   p.on('dialog', d => { phoneBox = d.message(); d.accept(); });
   try {
+    if (/^New pages/.test(j.name) && !NEW) W.moveSheets();
     if (j.who !== 'visitor') await E.signin(p);
     if (j.who !== 'visitor' && !/^First screen/.test(j.name)) await documents(p);
     c.S.calls.length = 0;

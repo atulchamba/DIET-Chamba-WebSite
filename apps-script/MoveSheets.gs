@@ -55,6 +55,15 @@ function planNewSheets_() {
     rows.push(row);
   });
 
+  // An entry of the DEO directory joins Staff within 15 minutes; one that did not has a reason in the directory.
+  if (PropertiesService.getScriptProperties().getProperty('DIRECTORY_ID')) {
+    try {
+      readDirectory_(directorySheet_()).filter(function(e) { return !seen[normaliseEmail_(e.email)]; }).forEach(function(e) {
+        notes.push('DEO directory: ' + (e.name || e.office || e.email) + ' (' + [e.group, e.block].filter(Boolean).join(', ') + ') is not in Staff' + (e.status ? ' ("' + e.status + '")' : '') + ' and does not move. Add them in Staff afterwards.');
+      });
+    } catch (e) { notes.push('The DEO directory could not be read: ' + e.message); }
+  }
+
   const ivs = read(APP.INTERVENTIONS, 6).map(function(r) {
     const p = interventionPerson_(r);
     return { row: [r[0], String(r[1] || '').trim() || (p ? p.name : ''), r[2], p ? p.mobile || r[3] : r[3], p && p.mobile ? '' : p ? p.email : r[4]], person: p };
