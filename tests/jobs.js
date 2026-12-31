@@ -730,7 +730,7 @@ job('New letter, question by question, from a signed file', 'coord owner', ['rec
   await shut(p);
   const line = W.run('despatchByDoc_')[titled('Numbered letter')[0].id];
   must(line && line.r.includes('7001') && line.r.includes('EDN-CHM-DIET-7001') && line.r.includes('EDN-CHM-DIET'), 'It is not in the despatch register.');
-  const put = no => W.as(who + '@example.com', 'recordOwnLetter', [{ key: 'same', kind: 'Other', subject: 'Same number', addressedTo: 'The Director, Shimla', answers: '{}', signed: true, despatchNo: no, issuedOn: '2026-12-01',
+  const put = no => W.as(who + '@example.com', 'recordOwnLetter', [{ key: 'same', kind: 'Other', subject: 'Same number', addressedTo: 'The Director, Shimla', answers: '{}', signed: true, despatchNo: no, issuedOn: W.d(0),
     file: { data: fs.readFileSync(LETTER).toString('base64'), fileName: 'signed.pdf', mimeType: 'application/pdf' } }]);
   let said = '';
   try { put('EDN-CHM-DIET-7001'); } catch (err) { said = err.message; }
@@ -2472,7 +2472,7 @@ job('Each office has its own diary: numbers, letters and people', 'owner', [], a
 
   // A new year starts again from 1.
   const third = officeDoc('head', 'Letter of last year 63');
-  W.as('head@example.com', 'enterInOfficeDiary', [{ office: SCHOOL, documentId: third, diaryNo: '15', receivedOn: String(new Date().getFullYear() - 1) + '-03-01', mode: 'Post' }]);
+  W.as('head@example.com', 'enterInOfficeDiary', [{ office: SCHOOL, documentId: third, diaryNo: '15', receivedOn: String(new Date().getFullYear() - 2) + '-03-01', mode: 'Post' }]);
 });
 job('Each office has its own despatch register', 'owner', [], async () => {
   const O = 'owner@example.com', line = id => W.rows('Despatch Register').find(r => r['Document ID'] === id);
@@ -2926,6 +2926,31 @@ job('Clusters: whom the groups stand for, and who may use them', 'owner', [], as
   const g = as('head', 'saveSchoolGroup', { name: 'Near', schools: [code(310), code(311), code(330)] }).own[0];
   must(g.schools.length === 2, 'A GSSS puts other schools in its group.');
   is(g.line, 'SCHOOL:' + code(310) + ' SCHOOL:' + code(311));
+});
+job('A new email keeps the letters, drafts and documents that the person has made', 'owner', [], async () => {
+  const old = 'coord@example.com', now = 'coord.new@example.com', as = (e, fn, ...a) => W.as(e, fn, a);
+  const draft = letterFor('Letter before the new email 95', { to: 'The Director, Shimla', copyTo: '' });
+  as(old, 'saveLetterForLater', { key: 'later95', title: 'Saved for later 95', to: 'The Director', answers: '{"a":1}' });
+  const item = as(old, 'getMyLetters').items.find(x => x.canAct && !x.isNew);
+  const made = as(old, 'makeLetterPdf', { itemId: item.id, kind: W.run('getMyLetters').kinds[0], to: 'The Director, Shimla', subject: 'Reply 95', body: 'Sir,\n\nAs asked.', signature: 'Principal', sender: 'Principal, DIET Chamba', language: 'English', dated: W.d(0) });
+  const reply = as(old, 'recordReply', { itemId: item.id, note: 'Replied 95', source: made.source, sourceSig: made.sourceSig, addressedTo: 'The Director', key: 'r95', answers: '{}' }).docId;
+  // A private document only for its coordinator.
+  const sh = W.sheets.get(W.props.DATABASE_ID).sheets.find(s => s.name === 'Documents'), col = h => sh.rows[0].indexOf(h);
+  const row = sh.rows.find((r, i) => i && r[col('Coordinator Email')] === old && r[col('Status')] === 'Published');
+  must(row, 'The check itself is wrong: no document of this coordinator.');
+  row[col('Visibility')] = 'Private'; row[col('Audience')] = 'Concerned Coordinator'; row[col('Uploaded By')] = 'owner@example.com';
+  W.run('refreshAccessListNow');
+  const docs = as(old, 'getMembersPageData').documents.map(d => d.id);
+  must(docs.includes(row[0]), 'The check itself is wrong: the coordinator does not have it.');
+  const said = as('owner@example.com', 'changePersonEmail', old, now).message;
+  must(!/WARNING/.test(said), said);
+  must(as(now, 'getUnsignedLetter', draft).answers === '{}' && as(now, 'getSavedLetter', 'later95').answers === '{"a":1}', 'The unfinished letters are lost.');
+  const have = as(now, 'getMembersPageData').documents.map(d => d.id);
+  must(docs.every(id => have.includes(id)), 'Documents are lost.');
+  as(now, 'uploadSignedLetter', { documentId: reply, file: file(), despatchNo: '9595', issuedOn: W.d(0) });
+  must(as(now, 'getMyLetters').items.find(x => x.id === item.id).status === 'Action taken', 'The reply is not reported: ' + as(now, 'getMyLetters').items.find(x => x.id === item.id).status);
+  const left = W.sheets.get(W.props.DATABASE_ID).sheets.filter(s => s.name !== 'Audit Log' && JSON.stringify(s.rows).includes(old)).map(s => s.name + ': ' + s.rows.filter(r => JSON.stringify(r).includes(old)).length);
+  must(!left.length, 'The old email is still in: ' + left);
 });
 job('Clusters: several groups in one letter, as the AI writes them (a comma after every line)', 'owner', [], async () => {
   clusters();
