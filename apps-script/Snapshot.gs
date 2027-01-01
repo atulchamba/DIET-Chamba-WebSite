@@ -73,7 +73,7 @@ function snapForget_(name) {
  */
 function keptSheet_(name) { return name === APP.STAFF || name === APP.INTERVENTIONS; }
 let KEPT_ = null;          // { sheetName: all rows } in an action of a staff page, else null
-let SCRIPT_LOCKED_ = false;
+let SCRIPT_LOCKED_ = 0;    // how many steps of this run hold the lock: nothing is kept until the last one has ended
 
 /** From now on in this run (an action of a staff page, staffCall) the two sheets are kept. */
 function keepRows_() { KEPT_ = {}; }
@@ -93,11 +93,11 @@ function keptRows_(name, width) {
 /** The shared script lock. Use this, never LockService itself: taking and ending it forgets the kept rows. */
 function scriptLock_() {
   const lock = LockService.getScriptLock();
-  const taken = function() { SCRIPT_LOCKED_ = true; keptForget_(); };
+  const taken = function() { SCRIPT_LOCKED_++; keptForget_(); };
   return {
     waitLock: function(ms) { lock.waitLock(ms); taken(); },
     tryLock: function(ms) { const ok = lock.tryLock(ms); if (ok) taken(); return ok; },
     hasLock: function() { return lock.hasLock(); },
-    releaseLock: function() { lock.releaseLock(); SCRIPT_LOCKED_ = false; keptForget_(); }
+    releaseLock: function() { lock.releaseLock(); SCRIPT_LOCKED_ = Math.max(0, SCRIPT_LOCKED_ - 1); keptForget_(); }
   };
 }
