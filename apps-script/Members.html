@@ -63,14 +63,14 @@
       <div class="panel">
         <h2 id="dirFormTitle">Add a BEEO, BPO or school</h2>
         <p class="meta">Documents are shared with the email you enter, for the group you choose, within 15 minutes. Use the person's or school's Google account (for example a Gmail address).</p>
-        <form id="dirForm" class="form" autocomplete="off">
+        <form id="dirForm" class="form pair" autocomplete="off">
           <label>Group *<select id="dGroup" required></select></label>
-          <label>Name *<input id="dName" required maxlength="150" placeholder="Officer or school name"></label>
-          <label>School / Office<input id="dOffice" maxlength="200" placeholder="e.g. GHS Sarol"></label>
           <label>Block *<select id="dBlock" required></select></label>
+          <label class="wide">Name *<input id="dName" required maxlength="150" placeholder="Officer or school name"></label>
+          <label class="wide">School / Office<input id="dOffice" maxlength="200" placeholder="e.g. GHS Sarol"></label>
           <label>UDISE code <span class="meta" id="dUdiseHint">(11 digits, required for schools)</span><input id="dUdise" inputmode="numeric" maxlength="11" pattern="\d{11}" placeholder="e.g. 02010100101"></label>
           <label>WhatsApp number<input id="dMobile" type="tel" maxlength="15" placeholder="10-digit number"></label>
-          <label>Email *<input id="dEmail" type="email" required maxlength="200" placeholder="name@gmail.com"></label>
+          <label class="wide">Email *<input id="dEmail" type="email" required maxlength="200" placeholder="name@gmail.com"></label>
         </form>
         <div class="formactions">
           <button type="submit" form="dirForm" class="btn" id="dSave">Add entry</button>
