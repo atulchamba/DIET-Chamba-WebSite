@@ -120,8 +120,8 @@
       <div id="checkOut" class="note" hidden></div>
 
       <h3>➕ Add a staff member</h3>
-      <div class="grid">
-        <div class="field">
+      <div class="grid pair">
+        <div class="field wide">
           <label for="personName">Name *</label>
           <input id="personName" maxlength="120" placeholder="e.g. Sh. Ramesh Kumar">
         </div>
@@ -133,13 +133,13 @@
           <label for="personMobile">WhatsApp number *</label>
           <input id="personMobile" type="tel" inputmode="numeric" maxlength="16" placeholder="10 digits">
         </div>
-        <div class="field">
+        <div class="field wide">
           <label for="memberEmail">Email ID *</label>
           <input id="memberEmail" type="email" placeholder="name@gmail.com">
         </div>
       </div>
       <p class="note">Optional, unless marked *</p>
-      <div class="grid">
+      <div class="grid pair">
         <div class="field">
           <label for="memberGroup">Group / access</label>
           <select id="memberGroup"></select>
@@ -259,12 +259,12 @@
 
   <dialog id="personDialog">
     <h2>Edit details</h2>
-    <div class="grid">
-      <div class="field">
+    <div class="grid pair">
+      <div class="field wide">
         <label for="pdEmail">Email ID</label>
         <input id="pdEmail" type="email" maxlength="200">
       </div>
-      <div class="field">
+      <div class="field wide">
         <label for="pdName">Name</label>
         <input id="pdName" maxlength="120">
       </div>
@@ -281,17 +281,17 @@
         <select id="pdBlock"></select>
       </div>
       <div class="field">
-        <label for="pdSchool">School</label>
-        <input id="pdSchool" maxlength="200">
-      </div>
-      <div class="field">
         <label for="pdUdise">UDISE code</label>
         <input id="pdUdise" inputmode="numeric" maxlength="11">
+      </div>
+      <div class="field wide">
+        <label for="pdSchool">School</label>
+        <input id="pdSchool" maxlength="200">
       </div>
     </div>
     <div class="formactions"><button type="button" class="btn gray" id="pdHead" hidden></button>
       <button type="button" class="btn gray" id="pdCharge" hidden></button></div>
-    <p class="note">The name is shown as "Uploaded by" on their documents. A new email gets the same access at once and the old email can no longer sign in; documents they already uploaded keep the old email.</p>
+    <p class="note">The name is shown as "Uploaded by" on their documents. With a new email they have the same access at once, and their documents and letters go with them. The old email can no longer sign in.</p>
     <div class="dialogactions">
       <button type="button" class="btn gray" id="pdCancel">Cancel</button>
       <button type="button" class="btn" id="pdSave">Save</button>
