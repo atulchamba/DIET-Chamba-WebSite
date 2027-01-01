@@ -25,6 +25,8 @@ const must = (ok, text) => {
 };
 
 /* ---------- what a person does ---------- */
+/** As on a device that has no lists of last time (staff-api.js). */
+const forgetLists = p => p.evaluate(() => localStorage.removeItem('dietStaffLists'));
 const press = (p, text, inside) =>
   p.locator((inside || '') + ' button:visible', { hasText: text }).first().click();
 const menu = async (p, text) => {
@@ -1949,6 +1951,7 @@ job('A shared Private link is refused to others', 'deo', [], async (p, c) => {
   c.S.calls.length = 0; // the refusal is what this job wants
 });
 job('No internet is not "no access"', 'owner coord', [], async (p, c) => {
+  await forgetLists(p);
   c.S.offline = true;
   await p.reload();
   await p.waitForFunction(() => document.querySelector('#noNet').open);
@@ -2467,7 +2470,7 @@ job('A signed reply to a letter can be assigned by the office at once', 'owner',
   must(has('bpo', id) && !has('bpo', id).waiting, 'The BPO does not get the reply.');
   W.as('bpo@example.com', 'assignLetter', [{ documentId: id, coordinator: 'bpostaff@example.com', dueDate: W.d(3) }]);
 });
-job('A BPO who is not marked as Office Head replies with AI to a reply of DIET', 'bpo', ['getMyLetters'], async p => {
+job('A BPO who is not marked as Office Head replies with AI to a reply of DIET', 'bpo', [/^(getMyLetters|readLists)$/], async p => {
   const O = 'owner@example.com';
   W.as(O, 'setOfficeHead', ['bpo@example.com', false]);
   const item = W.as('coord@example.com', 'getMyLetters', []).items.find(x => x.canAct && !x.isNew), title = 'Regarding water supply complaint';
@@ -3786,7 +3789,7 @@ job('Upload from Excel: 1,700 schools at once, then Google Drive in the backgrou
 
 
 /* ---------- few requests to Google (31 Dec 2026) ---------- */
-const LISTS = /^(getAdminData|getMembersPageData|getMyLetters|readLists)$/;
+const LISTS = /^(getAdminPage|getMembersPageData|getMyLetters|readLists)$/;
 const asked = (c, fn) => c.S.calls.filter(x => (fn.test ? fn.test(x.fn) : x.fn === fn)).length;
 const until = async (p, ok, text) => {
   for (let n = 0; n < 120 && !ok(); n++) await p.waitForTimeout(50);
@@ -3835,6 +3838,7 @@ job('A page that nobody touches asks less often, and at once when it is touched'
   must(asked(c, 'changeStamp') === n + 1, 'It does not ask at once when it is touched.');
 });
 job('When Google is too busy, reading is tried again by itself and saving is not', 'coord', [], async (p, c) => {
+  await forgetLists(p);
   c.S.busy = { times: 2, fn: /getMembersPageData|getMyLetters/ };
   await p.reload();
   await p.waitForSelector('#firstPanel:not([hidden])', { timeout: 20000 });
@@ -3844,6 +3848,81 @@ job('When Google is too busy, reading is tried again by itself and saving is not
   const text = await p.evaluate(id => new Promise(done => staffRun().withSuccessHandler(() => done('')).withFailureHandler(e => done(e.message)).toggleLike(id)), W.ids.all);
   await p.waitForTimeout(6000);
   must(c.S.busy.seen === 1 && /try again/i.test(text), 'A save was sent ' + c.S.busy.seen + ' times: ' + text);
+});
+job('Opened again: the lists of last time show at once, then the new ones', 'owner dpo coord head', [], async (p, c) => {
+  W.as('publisher@example.com', 'updateDocumentMetadata', [W.ids.all, { title: 'Changed while the app was closed', category: W.run('getCategories_')[0] }]);
+  const titles = () => p.evaluate(() => (typeof allDocs === 'undefined' ? state.documents : allDocs).map(d => d.title));
+  const fixed = 'Changed while the app was closed';
+  c.S.slow = 1500;
+  await p.reload();
+  await p.waitForSelector('#firstPanel:not([hidden])', { timeout: 1200 });
+  must(!(await titles()).includes(fixed), 'The check itself is wrong: the list is new already.');
+  must(/Updating/.test(await p.innerText('#oldLists')), 'It does not say that the lists are being read.');
+  await p.waitForFunction(() => !document.getElementById('oldLists'));
+  await p.waitForTimeout(100);
+  must((await titles()).includes(fixed), 'The new list does not show.');
+  must(asked(c, LISTS) === 1, 'The lists are read ' + asked(c, LISTS) + ' times.');
+  must(!(await p.evaluate(() => localStorage.getItem('dietStaffLists'))).includes('signIns\\":[{'), 'All staff are kept on the device.');
+});
+job('Opened again without internet: the lists of last time, and their date', 'owner coord', [], async (p, c) => {
+  c.S.offline = true;
+  await p.reload();
+  await p.waitForSelector('#firstPanel:not([hidden])');
+  await p.waitForFunction(() => /^No internet\. These are the lists of \d/.test((document.getElementById('oldLists') || {}).textContent || ''), null, { timeout: 15000 });
+  c.S.offline = false;
+  await cameBack(p);
+  await p.waitForFunction(() => !document.getElementById('oldLists'));
+  c.S.errs = c.S.errs.filter(x => !/ERR_FAILED/.test(x));
+});
+job('The lists of last time go with the sign-in', 'owner coord', [], async (p, c) => {
+  const keptLists = () => p.evaluate(() => localStorage.getItem('dietStaffLists'));
+  must(await keptLists(), 'No lists are kept.');
+  // Another sign-in on this device never sees them.
+  await p.evaluate(() => { const s = JSON.parse(localStorage.dietStaffLists); s.session = 'f'.repeat(64); localStorage.dietStaffLists = JSON.stringify(s); });
+  c.S.slow = 800;
+  await p.reload();
+  await p.waitForTimeout(300);
+  must(!(await p.locator('#firstPanel:not([hidden])').count()), 'The lists of another sign-in show.');
+  c.S.slow = 0;
+  await p.waitForSelector('#firstPanel:not([hidden])');
+  must(await keptLists(), 'No lists are kept after that.');
+  // The sign-in runs out while the app is closed.
+  await p.evaluate(() => { const s = JSON.parse(localStorage.dietStaff); s.seen -= 7 * 3600000; localStorage.dietStaff = JSON.stringify(s); });
+  await p.goto(E.BASE);
+  must(!(await keptLists()), 'They are there after the sign-in ran out.');
+});
+job('Signing out erases the lists of last time', 'owner coord', [], async p => {
+  await p.evaluate(() => document.querySelector('a.signout').click());
+  await p.waitForURL(u => !/admin|staff-area/.test(u.pathname));
+  must(!(await p.evaluate(() => localStorage.getItem('dietStaffLists'))), 'The lists are still on the device.');
+});
+job('Removed from Staff while the app was closed: the lists of last time go', 'staff', [], async (p, c) => {
+  W.as('owner@example.com', 'removePerson', ['staff@example.com']);
+  await p.reload();
+  await p.waitForFunction(() => document.getElementById('errorDialog').open, null, { timeout: 15000 });
+  must(!(await p.evaluate(() => localStorage.getItem('dietStaffLists'))), 'The lists are still on the device.');
+  must(!(await p.locator('article.doc:visible').count()), 'The documents still show.');
+  c.S.calls.length = 0;   // the server refused, as it should
+});
+job('All staff are read only when their page is opened', 'owner', [], async (p, c) => {
+  must(!asked(c, 'getAdminPeople') && !(await p.locator('#memberRows tr').count()), 'They are read with the page.');
+  if (NEW) return;   // the new pages have their own list
+  await p.evaluate(() => document.querySelector('[data-tab=members]').click());
+  await p.waitForSelector('#memberRows button[data-action=name-staff]');
+  must(asked(c, 'getAdminPeople') === 1, 'They are read ' + asked(c, 'getAdminPeople') + ' times.');
+});
+job('A page that is newer than the server: getAdminPage', 'owner', [], async p => {
+  await forgetLists(p);
+  await p.addInitScript(() => {
+    const real = window.fetch;
+    window.fetch = (u, o) => o && /"fn":"getAdminP/.test(o.body || '')
+      ? Promise.resolve(new Response(JSON.stringify({ ok: false, error: 'Unknown action.' }))) : real(u, o);
+  });
+  await p.reload();
+  await p.waitForSelector('#firstPanel:not([hidden])');
+  if (NEW) return;
+  await p.evaluate(() => document.querySelector('[data-tab=members]').click());
+  await p.waitForSelector('#memberRows button[data-action=name-staff]');
 });
 job('A page that is newer than the server reads its lists one by one', 'coord', [], async (p, c) => {
   await p.evaluate(() => {
@@ -4103,12 +4182,14 @@ async function run(browser, j) {
     must(!refused, refused && 'The server refused ' + refused.fn + ': ' + refused.error);
     must(!phoneBox, 'The phone\'s own question box came up: ' + phoneBox);
     must(!c.S.errs.length, 'Error on the page: ' + c.S.errs[0]);
+    must(!W.oldRows.length, W.oldRows[0]);
     return '';
   } catch (err) {
     if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT }).catch(() => {});
     return String(err.message).split('\n').slice(0, 2).join(' ');
   } finally {
     await c.close();
+    W.oldRows.length = 0;
     clock('');
     W.restore(before);
   }

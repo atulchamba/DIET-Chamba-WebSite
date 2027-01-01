@@ -170,7 +170,7 @@ function messagePage_(title, text, linkUrl, linkLabel) {
  */
 function setupPortal() {
   requireOperatorOrFirstRun_();
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   lock.waitLock(30000);
 
   try {
@@ -236,10 +236,28 @@ function setupPortal() {
 /** Returns the signed-in staff member's role and permitted actions. */
 /** Read-only page load: each sheet is read once (Snapshot.gs). */
 function getAdminData() {
-  return withSnapshot_(getAdminData_);
+  return withSnapshot_(function() { return getAdminData_(false); });
 }
 
-function getAdminData_() {
+/**
+ * The same without the people: with 1,600 staff and schools in the list they were nine tenths of the
+ * answer, although only the Staff and Interventions tabs show them. Those tabs ask for them (getAdminPeople).
+ */
+function getAdminPage() {
+  return withSnapshot_(function() { return getAdminData_(true); });
+}
+
+/** Everyone who can sign in or is a contact, for the Staff and Interventions tabs. Administrators only. */
+function getAdminPeople() {
+  return withSnapshot_(function() {
+    const stamp = changeStamp_();   // read first (Fresh.gs)
+    if (requireStaff_().role !== 'Administrator') throw new Error('Only an Administrator can open this list.');
+    return { stamp: stamp, signIns: peopleWithHeads_() };
+  });
+}
+
+
+function getAdminData_(withoutPeople) {
   const stamp = changeStamp_();   // read first (Fresh.gs)
   const ctx = requireStaff_();
   const role = ctx.role;
@@ -270,9 +288,9 @@ function getAdminData_() {
     can: documentRightsFor_(documentUser_(ctx.email), allDocs),   // what this person may change (Manage.gs)
     letterTrails: letterTrailsForAdmin_(docsById, ctx.email),
     enclosures: enclosuresByParent_(docsById, function() { return true; }, ctx.email),
-    staff: role === 'Administrator' ? getStaffList_() : [],
-    members: role === 'Administrator' ? getMembersList_() : [],
-    signIns: role === 'Administrator' ? peopleWithHeads_() : [],   // everyone who can sign in (People.gs)
+    staff: role === 'Administrator' && !withoutPeople ? getStaffList_() : [],
+    members: role === 'Administrator' && !withoutPeople ? getMembersList_() : [],
+    signIns: role === 'Administrator' && !withoutPeople ? peopleWithHeads_() : [],   // everyone who can sign in (People.gs)
     groups: APP.GROUPS,
     headGroups: headCounts_(),   // groups that can be shared with their heads only (Offices.gs)
     audienceOptions: audienceOptions_(),   // "Who may open it": the groups and Concerned Coordinator
@@ -401,7 +419,7 @@ function saveDocumentAs_(ctx, payload) {
     });
 
     const id = Utilities.getUuid();
-    const lock = LockService.getScriptLock();
+    const lock = scriptLock_();
     lock.waitLock(30000);
     try {
       const docSheet = db_().getSheetByName(APP.SHEET);
@@ -527,7 +545,7 @@ function updateDocumentStatusAs_(who, id, visibility, status, privacy) {
 
   let result = null;
   let syncGroups = null;
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   lock.waitLock(30000);
   try {
     const sh = db_().getSheetByName(APP.SHEET);
@@ -671,7 +689,7 @@ function updateDocumentMetadata(id, fields) {
     throw new Error('The website has been updated. Please reload the page. Who may see a document is now chosen with "Privacy".');
   }
 
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   lock.waitLock(30000);
   try {
     const sh = db_().getSheetByName(APP.SHEET);
@@ -913,7 +931,7 @@ function deleteDocument_(id, keep) {
 
   const kept = keep ? keepDeleted_(me, id) : null;   // without the lock: copying takes a while
   let begun = false;
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   try {
     lock.waitLock(30000);
   } catch (e) {
@@ -993,7 +1011,7 @@ function addAuthorisedStaffImpl_(email, role, name) {
   if (!isValidEmail_(email)) throw new Error('Enter a valid Google account email.');
   if (!APP.ROLES.includes(role)) throw new Error('Select a valid staff role.');
 
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   lock.waitLock(30000);
   try {
     const ss = db_();
@@ -1048,7 +1066,7 @@ function setStaffName(email, name, details, block) {
   const d = details ? cleanPersonDetails_(details, false) : null;
   if (d && block !== undefined) block = normaliseBlock_(block, true);
   let alsoNote = '';
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   lock.waitLock(30000);
   try {
     const sh = peopleSheet_();
@@ -1117,7 +1135,7 @@ function removeAuthorisedStaffImpl_(email) {
   if (!isValidEmail_(email)) throw new Error('Invalid staff email.');
   if (email === actor) throw new Error('You cannot remove your own access here.');
 
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   lock.waitLock(30000);
   try {
     const ss = db_();
@@ -1159,7 +1177,7 @@ function addCategory(name) {
   name = clean_(name, 150);
   if (!name) throw new Error('Enter a category name.');
 
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   lock.waitLock(30000);
   try {
     const sh = db_().getSheetByName(APP.CATEGORIES);
@@ -1181,7 +1199,7 @@ function renameCategory(oldName, newName) {
   newName = clean_(newName, 150);
   if (!oldName || !newName) throw new Error('Enter the new category name.');
 
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   lock.waitLock(30000);
   let linked = [];
   let folderWarning = '';
@@ -1218,7 +1236,7 @@ function renameCategory(oldName, newName) {
 /** Run ONCE from the editor (Administrator). Safe to run again. */
 function setupMembers() {
   requireRole_(['Administrator']);
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   lock.waitLock(30000);
   try {
     const props = PropertiesService.getScriptProperties();
@@ -1783,7 +1801,7 @@ function syncMemberDocShares_(email, removeGroup, addGroup, quiet) {
  */
 function setupGroups() {
   requireRole_(['Administrator']);
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   lock.waitLock(30000);
   try {
     const props = PropertiesService.getScriptProperties();
@@ -1934,7 +1952,7 @@ function addMemberAs_(actor, email, group, block, name, udise, source) {
   block = ['DEOs', 'BPOs', 'BEEOs'].indexOf(group) !== -1 ? normaliseBlock_(block, false) : '';
   if (!isValidEmail_(email)) throw new Error('Enter a valid Google account email.');
 
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   lock.waitLock(30000);
   try {
     if (!PropertiesService.getScriptProperties().getProperty('RESTRICTED_FOLDER_ID')) throw new Error('The Users’ area is not set up yet. Run setupMembers() once.');
@@ -1980,7 +1998,7 @@ function setMemberGroupImpl_(email, group) {
   email = normaliseEmail_(email);
   group = normaliseGroup_(group);
 
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   lock.waitLock(30000);
   try {
     const sh = peopleSheet_();
@@ -2037,7 +2055,7 @@ function removeMemberAs_(actor, email) {
   email = normaliseEmail_(email);
   if (!isValidEmail_(email)) throw new Error('Invalid email.');
 
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   lock.waitLock(30000);
   try {
     const sh = peopleSheet_();
@@ -2199,7 +2217,7 @@ function setMemberBlockImpl_(email, block) {
   const actor = requireRole_(['Administrator']).email;
   email = normaliseEmail_(email);
   block = normaliseBlock_(block, true);
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   lock.waitLock(30000);
   try {
     const sh = peopleSheet_();
@@ -2363,7 +2381,7 @@ function saveDirectoryEntry(entry) {
   const v = validateDirectoryEntry_(entry, ctx);
   const sh = openDirectoryForUser_();
 
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   lock.waitLock(30000);
   try {
     ensureDirectoryHeaders_(sh);
@@ -2409,7 +2427,7 @@ function importDirectoryEntries(rows) {
   if (rows.length > DIRECTORY_IMPORT_MAX) throw new Error('At most ' + DIRECTORY_IMPORT_MAX + ' rows at a time. Please split the sheet.');
   const sh = openDirectoryForUser_();
 
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   lock.waitLock(30000);
   try {
     ensureDirectoryHeaders_(sh);
@@ -2485,7 +2503,7 @@ function deleteDirectoryEntry(id) {
   const sh = openDirectoryForUser_();
   id = String(id || '').trim();
   if (!id) throw new Error('Entry ID is required.');
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   lock.waitLock(30000);
   try {
     const last = sh.getLastRow();
@@ -2509,7 +2527,7 @@ function syncDirectoryNow() {
 
 function syncDirectoryNowImpl_() {
   requireRole_(['Administrator']);
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   lock.waitLock(30000);
   try {
     syncDirectory_();
@@ -2651,7 +2669,7 @@ function toggleLike(id) {
   id = String(id || '').trim();
   if (!id) throw new Error('Document ID is required.');
 
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   lock.waitLock(30000);
   try {
     const sh = ensureSheet_(db_(), APP.LIKES, ['Document ID', 'Liked By', 'Liked At']);
@@ -3125,7 +3143,7 @@ const ENCLOSURE_COL = 28;   // column AB: for an enclosure, the ID of the letter
  * Returns the sheet's rows (without the heading) after the change, or null if it was busy.
  */
 function assignSerials_(sh) {
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   if (!lock.tryLock(20000)) return null;
   try {
     ensureExtraColumns_(sh);
@@ -3906,7 +3924,7 @@ function repairMissingFiles() {
   const missing = findMissingFiles_();
   if (!missing.length) { Logger.log('Nothing to repair: all document files are present.'); return; }
 
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   lock.waitLock(30000);
   let restored = 0;
   try {
@@ -4137,7 +4155,7 @@ function saveIntervention(name, coordinator, designation, phone, email, mode) {
     designation = ''; phone = person.mobile; email = '';
   }
 
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   lock.waitLock(30000);
   try {
     const ss = db_();
@@ -4190,7 +4208,7 @@ function renameIntervention(oldName, newName) {
   newName = clean_(newName, 150);
   if (!oldName || !newName) throw new Error('Enter the new name of the intervention.');
 
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   lock.waitLock(30000);
   let linked = [];
   let folderWarning = '';
@@ -4273,7 +4291,7 @@ function removeIntervention(name) {
   name = String(name || '').trim();
   if (!name) throw new Error('Intervention name is required.');
 
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   lock.waitLock(30000);
   try {
     const sh = tab_(APP.INTERVENTIONS);
@@ -4382,7 +4400,7 @@ function importInterventions() {
   if (!result.length) throw new Error('No interventions were found below the headings.');
   let carried = 0;
 
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   lock.waitLock(30000);
   try {
     const ss = db_();

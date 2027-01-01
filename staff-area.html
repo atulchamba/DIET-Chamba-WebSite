@@ -5,13 +5,13 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; frame-src 'self' https://drive.google.com https://docs.google.com blob:; form-action 'self' https://script.google.com; base-uri 'none'; object-src 'none'">
   <meta name="robots" content="noindex">
-  <meta name="page-version" content="a85a27d5e33b">
+  <meta name="page-version" content="a7eb3bc2c131">
   <meta name="theme-color" content="#173b5f">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
   <title>DIET Chamba | Users’ area</title>
   <script>window.STAFF_PAGE = "members";</script>
-  <script src="staff-api.js?v=5"></script>
+  <script src="staff-api.js?v=6"></script>
   <base target="_top">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
@@ -1063,6 +1063,9 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
 
 /* People who prefer less motion */
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+/* The lists of last time show until they are read again (staff-api.js): above the phone's bar, in nobody's way. */
+.oldlists{position:fixed;z-index:60;left:50%;bottom:calc(var(--bar-h,0px) + env(safe-area-inset-bottom,0px) + 28px);transform:translateX(-50%);width:max-content;max-width:calc(100vw - 32px);padding:8px 14px;border-radius:12px;background:var(--fill-2);color:#fff;font-size:var(--fs-base);line-height:1.4;text-align:center;box-shadow:0 4px 16px rgba(16,24,40,.28);pointer-events:none}
+@media print{.oldlists{display:none}}
 </style>
 
   <style>
@@ -3933,6 +3936,7 @@ window.StaffFresh = window.StaffFresh || (function() {
       .withSuccessHandler(stamp => {
         asking = false;
         failed = 0;
+        if (window.STAFF_WEB && STAFF_WEB.oldLists()) stamp = 'last time';   // they could not be read again yet
         watchers.forEach(w => { try { w(String(stamp || '')); } catch (e) { console.error(e); } });
       })
       .withFailureHandler(() => { asking = false; failed++; })   // quiet: asked again later
@@ -3958,22 +3962,27 @@ window.StaffFresh = window.StaffFresh || (function() {
   function send() {
     const list = queue;
     queue = [];
+    const names = Array.from(new Set(list.map(x => x.fn)));   // asked for twice in one moment: read once
     if (list.length < 2 || !together) { list.forEach(one); return; }
     staffRun()
-      .withSuccessHandler(res => list.forEach((x, n) => {
-        const a = res.answers[n];
+      .withSuccessHandler(res => list.forEach(x => {
+        const a = res.answers[names.indexOf(x.fn)];
         try { if (a.error) x.fail(new Error(a.error)); else x.ok(a.result); } catch (e) { console.error(e); }
       }))
       .withFailureHandler(err => {
         // A server that does not know readLists yet (the pages go live before it): one by one.
-        if (/^Unknown action/.test(String((err && err.message) || err))) { together = false; list.forEach(one); } else list.forEach(x => x.fail(err));
+        if (/^Unknown (action|list)/.test(String((err && err.message) || err))) { together = false; list.forEach(one); } else list.forEach(x => x.fail(err));
       })
-      .readLists(list.map(x => x.fn));
+      .readLists(names);
   }
   function read(fn, ok, fail) {
     queue.push({ fn: fn, ok: ok, fail: fail });
     if (queue.length === 1) setTimeout(send, 0);
   }
+  // The lists of last time are on the screen (staff-api.js): all of them are read again at once.
+  document.addEventListener('DOMContentLoaded', () => setTimeout(() => {
+    if (window.STAFF_WEB && STAFF_WEB.oldLists()) watchers.forEach(w => { try { w('last time'); } catch (e) { console.error(e); } });
+  }, 0));
   return { watch: fn => { watchers.push(fn); }, check: check, read: read };
 })();
 
@@ -4132,7 +4141,7 @@ document.addEventListener('DOMContentLoaded', function() {
       $('ltMsg').className = 'lt-msg bad';
       $('ltList').innerHTML = $('ltRegList').innerHTML = '<div class="lt-empty">' + e(text) + '</div>';
     };
-    if (quiet) StaffFresh.read('getMyLetters', got, not);
+    if (quiet || data) StaffFresh.read('getMyLetters', got, not);   // with the documents, in one request
     else staffRun().withSuccessHandler(got).withFailureHandler(not).getMyLetters();
   }
 
@@ -4426,8 +4435,8 @@ document.addEventListener('DOMContentLoaded', function() {
   };
   let shown = '[[],[],[],[],[]]';
   function showOnDocuments() {
-    const now = JSON.stringify([data.items.map(i => [i.id, i.docId, i.status, i.awaits, i.due, i.overdue, i.canAct, i.canReview,
-      i.receiptIssue, i.diary && i.diary.no, (i.history || []).length, (i.despatch || []).filter(d => d.issued).length]), owed().map(i => i.docId), clerkJobs().map(j => [j.job, j.docId]), (data.savedLetters || []).map(x => [x.key, x.at]), (data.unsignedCopies || []).map(x => x.docId), (data.forms || []).map(x => [x.url, x.answers])]);
+    // All of it: the buttons of a card (Forward, Reply ...) come from many parts of the letters.
+    const now = JSON.stringify(Object.assign({}, data, { stamp: '' }));
     if (now === shown) return;
     shown = now;
     LetterPage.redraw();
@@ -8890,6 +8899,7 @@ var ListTools = (function() {
     function load(quiet) {
       lastLoad = Date.now();
       const got = data => {
+        if (window.STAFF_WEB && STAFF_WEB.oldLists()) lastLoad = 0;   // the list of last time: to be read again at once
         lastStamp = String(data.stamp || '');
         canAssign = !!data.canAssign;
         SchoolStaff.set(data.schoolStaff);

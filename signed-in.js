@@ -1,7 +1,7 @@
 'use strict';
 // Is someone signed in to the staff area on this device? Sets data-staff on <html>, which hides the
-// text menu at the top (styles.css). It only reads what staff.js and staff-api.js keep, by their rule:
-// a sign-in ends 6 hours after its last use. It is for the look of the page, never for access: the
+// text menu at the top (styles.css). It reads what staff.js and staff-api.js keep, by their rule: a
+// sign-in ends 6 hours after its last use; then the lists kept for it (staff-api.js) are erased. It is for the look of the page, never for access: the
 // server checks every sign-in itself. Loaded in the <head> so the menu never flashes.
 (function() {
   const SESSION_MS = (6 * 60 - 5) * 60000;   // as in staff.js and staff-api.js
@@ -13,6 +13,7 @@
   }
   function show() {
     const on = signedIn();
+    if (!on) try { localStorage.removeItem('dietStaffLists'); } catch (e) { /* storage blocked */ }
     document.documentElement.toggleAttribute('data-staff', on);
     document.querySelectorAll('[data-staff-text]').forEach(function(el) {
       if (!el.dataset.visitorText) el.dataset.visitorText = el.textContent;

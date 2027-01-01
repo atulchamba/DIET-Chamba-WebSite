@@ -434,7 +434,7 @@ function processInboxFile_(file, retries, log, inbox) {
     });
 
     const docId = Utilities.getUuid();
-    const lock = LockService.getScriptLock();
+    const lock = scriptLock_();
     lock.waitLock(30000);
     try {
       const docSheet = db_().getSheetByName(APP.SHEET);
@@ -540,7 +540,7 @@ function cleanProcessedFolder_(inbox, known) {
 }
 
 function logInbox_(log, fileId, name, status, docId, details) {
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   lock.waitLock(30000);
   try {
     appendTextRow_(log, [new Date(), fileId, name, status, docId, clean_(details, 500)]);

@@ -174,7 +174,7 @@ function syncInterventionStaff_(budget) {
  */
 function afterInterventionChange_() {
   if (!interventionStaffSyncOn_()) return '';
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   if (!lock.tryLock(20000)) return ' The DIET group will follow within 15 minutes.';
   let note = '';
   try {
@@ -225,7 +225,7 @@ function missingStaffForInterventions_() {
 function startInterventionStaffSync() {
   const actor = requireRole_(['Administrator']).email;
   if (newSheets_()) throw new Error('Not needed any more: the page Staff decides who is in DIET.');
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   lock.waitLock(30000);
   let summary = '';
   try {
@@ -273,7 +273,7 @@ function removeStaffOnlyCoordinator(coordinator, email) {
   const name = String(coordinator || '').trim().toLowerCase();
   const mail = normaliseEmail_(email);
   if (!name && !mail) throw new Error('Nothing to remove.');
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   lock.waitLock(30000);
   let removed = 0;
   try {

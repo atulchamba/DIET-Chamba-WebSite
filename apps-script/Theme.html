@@ -1048,4 +1048,7 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
 
 /* People who prefer less motion */
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+/* The lists of last time show until they are read again (staff-api.js): above the phone's bar, in nobody's way. */
+.oldlists{position:fixed;z-index:60;left:50%;bottom:calc(var(--bar-h,0px) + env(safe-area-inset-bottom,0px) + 28px);transform:translateX(-50%);width:max-content;max-width:calc(100vw - 32px);padding:8px 14px;border-radius:12px;background:var(--fill-2);color:#fff;font-size:var(--fs-base);line-height:1.4;text-align:center;box-shadow:0 4px 16px rgba(16,24,40,.28);pointer-events:none}
+@media print{.oldlists{display:none}}
 </style>
