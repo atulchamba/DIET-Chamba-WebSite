@@ -81,7 +81,7 @@ function staffApi_() {
     addPerson: addPerson, removePerson: removePerson, checkAccess: checkAccess,
     changePersonEmail: changePersonEmail,
     addSchoolStaff: addSchoolStaff, setSchoolInterventions: setSchoolInterventions, removeSchoolStaff: removeSchoolStaff,
-    setOfficeHead: setOfficeHead, setBlockCharge: setBlockCharge, getSchoolGroups: getSchoolGroups, saveSchoolGroup: saveSchoolGroup, deleteSchoolGroup: deleteSchoolGroup, forwardLetter: forwardLetter, saveOfficeDocument: saveOfficeDocument, setOfficeDocument: setOfficeDocument,
+    setOfficeHead: setOfficeHead, setBlockCharge: setBlockCharge, getSchoolGroups: getSchoolGroups, saveSchoolGroup: saveSchoolGroup, deleteSchoolGroup: deleteSchoolGroup, forwardLetter: forwardLetter, getForwardTo: getForwardTo, saveOfficeDocument: saveOfficeDocument, setOfficeDocument: setOfficeDocument,
     getSiteForEdit: getSiteForEdit, getSiteVersion: getSiteVersion, saveSite: saveSite, saveSitePhoto: saveSitePhoto, getSitePhoto: getSitePhoto,
     letterEmailData: letterEmailData, emailLetter: emailLetter,
     connectOfficeMail: connectOfficeMail, testOfficeMail: testOfficeMail, disconnectOfficeMail: disconnectOfficeMail,

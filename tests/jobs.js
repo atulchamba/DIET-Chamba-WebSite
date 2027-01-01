@@ -3351,9 +3351,12 @@ job('Forward a received letter: website, Gmail and WhatsApp', 'bpo beeo', ['forw
   await press(p, 'Add selected recipients', PICK);
   must(/58 recipients, 57 with an email ID/.test(await p.innerText('#fwPeople')), 'It says: ' + await p.innerText('#fwPeople'));
   const mails = await p.locator('#fwSteps [data-mail]').evaluateAll(all => all.map(a => a.href));
-  must(mails.length === 2 && mails.every(m => /^mailto:\?bcc=/.test(m)), 'On the phone the emails are: ' + mails.length + ' ' + String(mails[0]).slice(0, 60));
-  const to = mails.map(m => new URLSearchParams(m.slice(8)).get('bcc').split(','));
-  must(to[0].length === 50 && to[1].length === 7 && new Set(to.flat()).size === 57 && to.flat().includes(who === 'bpo' ? 'beeo@example.com' : 'bpo@example.com'), 'The addresses are wrong.');
+  must(mails.length === 2 && mails.every(m => /^mailto:[^?]*\?(cc=|bcc=)/.test(m)), 'On the phone the emails are: ' + mails.length + ' ' + String(mails[0]).slice(0, 60));
+  // The letter's own addressees in To and Cc, the schools added here in Bcc; 50 in one email.
+  const q = mails.map(m => new URLSearchParams(m.split('?')[1])), cc = q[0].get('cc').split(',');
+  const to = mails.map((m, n) => [decodeURIComponent(m.slice(7).split('?')[0]), ...(q[n].get('cc') || '').split(','), ...q[n].get('bcc').split(',')].filter(Boolean));
+  must(cc.includes('head@example.com') && cc.includes('beeo@example.com') === (who === 'bpo'), 'In Cc: ' + cc);
+  must(to[0].length === 50 && to[1].length === new Set(to.flat()).size - 50 && new Set(to.flat()).size >= 57 && to.flat().includes(who === 'bpo' ? 'beeo@example.com' : 'bpo@example.com'), 'The addresses are wrong.');
   must(!to.flat().includes('s356@example.com') && !to.flat().includes('s501@example.com'), 'A teacher, or another block, gets the email.');
   must((await p.locator('#fwSteps a.wa').getAttribute('href')).startsWith('https://wa.me/?text=Number%20of%20students'), 'WhatsApp has another text.');
   await shot(p, null, 'forward-phone');
@@ -3369,6 +3372,58 @@ job('Forward a received letter: website, Gmail and WhatsApp', 'bpo beeo', ['forw
     await p.locator(PICK + ' .lt-pickx').click();
   }
   must(has('s305', id) && has('s305', id).through === (who === 'bpo' ? 'BPO office, Tissa' : 'BEEO office, Tissa'), 'The school does not get it.');
+});
+
+job('Forward has the emails of the letter in To and Copy to', 'owner bpo', ['getForwardTo'], async (p, c, who) => {
+  manySchools();
+  const diet = who === 'owner', at = l => l.people.map(x => x.email).sort().join();
+  const id = letterFor('Letter with its emails 96', { to: 'The Block Project Officer, Samagra Shiksha, Tissa, District Chamba,\nAll Heads of GMS, Education Block Tissa,\nThe Director of School Education, Himachal Pradesh, Shimla',
+    copyTo: '1. The Block Elementary Education Officer, Tissa, District Chamba for n/a please\n2. The District Project Officer, Samagra Shiksha, District Chamba\n3. The Deputy Commissioner, Chamba' });
+  signs(id, '9696');
+  const gms = W.as('bpo@example.com', 'getSchoolGroups', []).schools.filter(s => s.kind === 'GMS' && s.email).map(s => s.email);
+  must(gms.length, 'The check itself is wrong: no GMS.');
+  const ask = (w, doc) => W.as(w + '@example.com', 'getForwardTo', [doc || id]), got = ask(who);
+  must(at(got.to) === gms.concat(diet ? 'bpo@example.com' : []).sort().join() && at(got.copy) === 'beeo@example.com,dpo@example.com', 'The emails are: ' + JSON.stringify(got));
+  must(got.to.none.some(x => /Director/.test(x)) && got.copy.none.join() === 'The Deputy Commissioner, Chamba' && !got.outside, 'Without an email: ' + JSON.stringify([got.to.none, got.copy.none]));
+  must(no('beeo', 'getForwardTo', W.ids.priv) && no('teacher', 'getForwardTo', id) && no('s501', 'getForwardTo', id), 'Somebody who cannot forward it gets the emails.');
+  // A letter from before the sheet kept the words: whoever had it without being in "Addressed To" had a copy.
+  const sh = W.sheets.get(W.props.DATABASE_ID).sheets.find(s => s.name === 'Letters Received'), row = sh.rows.find(r => r[0] === id);
+  must(row[5] && row[6], 'The words are not kept: ' + row);
+  const words = row.splice(5, 2, '', ''), doc = W.sheets.get(W.props.DATABASE_ID).sheets.find(s => s.name === 'Documents'), line = doc.rows.find(r => r[0] === id), col = doc.rows[0].indexOf('Addressed To'), was = line[col];
+  line[col] = 'The Block Project Officer, Samagra Shiksha, Tissa, District Chamba; All Heads of GMS, Education Block Tissa';
+  const before = ask(who);
+  must(at(before.to) === at(got.to) && at(before.copy) === 'beeo@example.com', 'From an older letter: ' + JSON.stringify(before));
+  row.splice(5, 2, ...words); line[col] = was;
+  // A letter to all blocks: a BPO gets only its own block.
+  const all = letterFor('Letter to all blocks 97', { to: 'All Block Elementary Education Officers (BEEOs), District Chamba', copyTo: '' });
+  signs(all, '9797');
+  W.as('owner@example.com', 'updateDocumentStatus', [all, 'All users', 'Published']);
+  if (!diet) must(at(ask('bpo', all).to) === 'beeo@example.com' && ask('bpo', all).outside > 0, 'To all blocks: ' + JSON.stringify(ask('bpo', all)));
+  else must(at(ask('owner', all).to).includes('beeo@example.com') && ask('owner', all).to.none.length > 5, 'To all blocks: ' + JSON.stringify(ask('owner', all)));
+
+  await p.reload();
+  await documents(p);
+  const card = p.locator('article:visible', { hasText: 'Letter with its emails 96' }).first();
+  await card.getByRole('button', { name: 'Forward' }).click();
+  await p.locator('#fwMails').waitFor();
+  const box = async b => (await p.inputValue(b)).split(', ').sort().join();
+  must(await box('#fwTo') === at(got.to) && await box('#fwCc') === at(got.copy), 'The boxes have: ' + await box('#fwTo') + ' | ' + await box('#fwCc'));
+  await p.locator('#fwSteps [data-mail]').first().waitFor();
+  const mail = async () => { const u = await p.locator('#fwSteps [data-mail]').first().getAttribute('href'), q = new URLSearchParams(u.split('?')[1]); return { to: decodeURIComponent(u.slice(7).split('?')[0]).split(',').sort().join(), cc: (q.get('cc') || '').split(',').sort().join(), bcc: q.get('bcc') }; };
+  const m = await mail();
+  must(m.to === at(got.to) && m.cc === at(got.copy) && !m.bcc, 'Gmail gets: ' + JSON.stringify(m));
+  must(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'The page moves sideways.');
+  await shot(p, null, 'forward-filled-' + who + '-phone');
+  await p.fill('#fwCc', 'other@example.com; wrong');
+  must((await mail()).cc === 'other@example.com' && /left out: wrong/.test(await p.innerText('#fwSteps')), 'What is typed does not count.');
+  if (!diet) {
+    await p.click('#fwPick');
+    await p.locator(PICK + ' .sg-row', { hasText: 'All GPS' }).locator('.lt-tick').check();
+    await press(p, 'Add selected recipients', PICK);
+    const q = await mail();
+    must(q.to === at(got.to) && /s305@/.test(q.bcc) && !q.to.includes('s305@'), 'The added schools are not in Bcc: ' + JSON.stringify(q));
+  }
+  if (process.env.PICS) { await p.reload(); await p.setViewportSize({ width: 1280, height: 900 }); await documents(p); await card.getByRole('button', { name: 'Forward' }).click(); await p.locator('#fwSteps [data-mail]').first().waitFor(); await shot(p, null, 'forward-filled-' + who + '-computer'); }
 });
 
 /* ---------- Upload from Excel (ExcelUpload.gs) ---------- */
