@@ -408,6 +408,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const forms = data.forms || [], office = keepsRegisters() || data.looks;
     const allowed = office || offices().length > 0 || forms.length > 0;
     document.querySelector('#tabs [data-registers]').hidden = !allowed;
+    FirstScreen.draw();
     if (!allowed) return;
     const books = (o, at) => {
       const noDy = (o.diary || []).filter(d => !d.no).length, toIssue = (o.register || []).filter(d => !d.issued).length;

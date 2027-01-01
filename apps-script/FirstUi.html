@@ -1,5 +1,5 @@
 <!-- The first screen after signing in: "What do you want to do?" with a few large buttons in place of the
-     full list (user, 27 Dec 2026). Shared by Admin.html and Members.html (include_('FirstUi') in the main
+     full list (user, 27 Dec 2026), two in each row, with the items of "Daily work" (user, 1 Jan 2027). Shared by Admin.html and Members.html (include_('FirstUi') in the main
      part). It opens the pages of the menu, so each person has only the buttons for what they may do.
      Styles: Theme.html, "The first screen". The page calls FirstScreen.draw() when it knows the person;
      LettersUi.html tells how many letters wait. -->
@@ -24,11 +24,19 @@
     </button>
     <button type="button" data-first="find">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
-      <span><strong>Find a document</strong><small>Search by subject, number or date</small></span>
+      <span><strong>Find a document</strong><small>By subject, number or date</small></span>
     </button>
     <button type="button" data-first="all">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>
-      <span><strong>All documents</strong><small>The full list, latest first</small></span>
+      <span><strong>All documents</strong><small>Latest first</small></span>
+    </button>
+    <button type="button" data-first="registers" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2zM5 18a2 2 0 0 1 2-2h12M9 8h6M9 12h6"/></svg>
+      <span><strong>Registers and reports</strong><small>Diary, despatch, reports</small></span>
+    </button>
+    <button type="button" data-first="saved" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4.5L6 21z"/></svg>
+      <span><strong>Saved documents</strong><small>Kept on this device</small></span>
     </button>
   </div>
 </section>
@@ -60,7 +68,9 @@
         window.openReply();
       },
       find() { wholeList(true); },
-      all() { wholeList(false); }
+      all() { wholeList(false); },
+      registers() { item('data-registers').click(); },
+      saved() { wholeList(false); item('data-saved').click(); }
     };
     panel.addEventListener('click', event => {
       const b = event.target.closest('[data-first]');
@@ -88,7 +98,11 @@
     });
 
     return {
-      draw() { panel.querySelector('[data-first="upload"]').hidden = upload().hidden; },
+      /** Shows the buttons whose item is in this person's menu (no Saved documents in Administration). */
+      draw() {
+        const same = { upload: upload(), registers: item('data-registers'), saved: item('data-saved') };
+        for (const name in same) panel.querySelector('[data-first="' + name + '"]').hidden = !same[name] || same[name].hidden;
+      },
       /** The page shows this screen (true) or another part of the menu. */
       shown(on) {
         if (!canGoBack) return;
