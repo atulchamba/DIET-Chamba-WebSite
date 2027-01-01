@@ -97,7 +97,7 @@ function approveCategoryRequest(requestId, categoryName) {
   categoryName = clean_(categoryName, 150);
   if (!categoryName) throw new Error('Enter the category name.');
 
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   lock.waitLock(30000);
   let moved = [];
   let created = false;
@@ -149,7 +149,7 @@ function approveCategoryRequest(requestId, categoryName) {
 /** Administrators: decline a request. The document stays under Miscellaneous. */
 function declineCategoryRequest(requestId) {
   const actor = requireRole_(['Administrator']).email;
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   lock.waitLock(30000);
   try {
     const sh = categoryRequestsSheet_();

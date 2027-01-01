@@ -53,7 +53,7 @@ function currentUser_() {
 /** The server functions the staff pages may call through staffCall(). Each checks the role itself. */
 function staffApi_() {
   return {
-    getAdminData: getAdminData, saveDocument: saveDocument,
+    getAdminData: getAdminData, getAdminPage: getAdminPage, getAdminPeople: getAdminPeople, saveDocument: saveDocument,
     updateDocumentStatus: updateDocumentStatus, updateDocumentMetadata: updateDocumentMetadata,
     deleteDocument: deleteDocument, suggestDocumentMetadata: suggestDocumentMetadata,
     addAuthorisedStaff: addAuthorisedStaff, removeAuthorisedStaff: removeAuthorisedStaff, setStaffName: setStaffName,
@@ -98,12 +98,14 @@ function staffCall(session, fn, args) {
   if (!Object.prototype.hasOwnProperty.call(api, String(fn))) throw new Error('Unknown action.');
   CURRENT_USER_ = email;
   whatsAppReset_();
+  keepRows_();         // the Staff and Interventions sheets are read once, outside the lock (Snapshot.gs)
   beginStaffCall_();   // a saved change is announced to the other staff pages when this ends (Fresh.gs)
   try {
     // Messages the action emailed are offered on WhatsApp too (WhatsApp.gs).
     return withWhatsApp_(api[fn].apply(null, Array.isArray(args) ? args : []));
   } finally {
     endStaffCall_();
+    keepNoRows_();
     CURRENT_USER_ = '';
   }
 }
@@ -322,7 +324,7 @@ function websiteApi_(req) {
 function firstAnswers_(session, page) {
   const answers = [];
   withSnapshot_(function() {
-    [page === 'admin' ? 'getAdminData' : 'getMembersPageData', 'getMyLetters'].forEach(function(fn) {
+    [page === 'admin' ? 'getAdminPage' : 'getMembersPageData', 'getMyLetters'].forEach(function(fn) {
       try {
         answers.push({ fn: fn, result: staffCall(session, fn, []) });
       } catch (err) {

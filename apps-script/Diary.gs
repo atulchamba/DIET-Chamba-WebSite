@@ -238,7 +238,7 @@ function reportReceiptProblem(itemId, problem, note) {
   note = clean_(note, 500);
   if (problem === DIARY.NOT_MINE && !note) throw new Error('Write whose subject it is, if you know, or why it is not yours.');
   const sh = lettersSheet_();
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   lock.waitLock(30000);
   let r;
   try {
@@ -380,7 +380,7 @@ function setDiaryNumber(docId, diaryNo, office) {
   if (!keepsDiary_(me, office)) throw new Error('Only the diary and despatch coordinator, or a Publisher, can enter diary numbers.');
   const no = typedNumber_(diaryNo);
   if (!no) throw new Error('Type the diary number from the office diary.');
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   lock.waitLock(30000);
   try {
     DIARY_BY_DOC_ = null;
@@ -423,7 +423,7 @@ function askDiaryNumber_(actor, d, blob) {
     }
     const tz = Session.getScriptTimeZone();
     const dated = d.issueDate instanceof Date ? Utilities.formatDate(d.issueDate, tz, 'dd MMM yyyy') : String(d.issueDate || '');
-    const lock = LockService.getScriptLock();
+    const lock = scriptLock_();
     lock.waitLock(30000);
     try {
       diariseLetter_({ id: d.id, serial: '', referenceNumber: d.referenceNumber, issueDate: dated, sender: d.sender, title: d.title },

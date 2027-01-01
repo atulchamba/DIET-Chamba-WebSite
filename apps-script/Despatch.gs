@@ -111,7 +111,7 @@ function allotDespatchNumbers_(r, approver, ids) {
   const year = Utilities.formatDate(now, tz, 'yyyy');
   const sh = despatchSheet_();
   const out = [];
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   lock.waitLock(30000);
   try {
     DESPATCH_BY_DOC_ = null;

@@ -532,6 +532,7 @@ var ListTools = (function() {
     function load(quiet) {
       lastLoad = Date.now();
       const got = data => {
+        if (window.STAFF_WEB && STAFF_WEB.oldLists()) lastLoad = 0;   // the list of last time: to be read again at once
         lastStamp = String(data.stamp || '');
         canAssign = !!data.canAssign;
         SchoolStaff.set(data.schoolStaff);

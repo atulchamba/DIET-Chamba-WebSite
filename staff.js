@@ -34,6 +34,7 @@ const SIGNIN = {
   const TRIP = 'dietStaffTrip';       // { state, nonce, at } while the person is at Google
   const FIRST = 'dietStaffFirst';     // the first page's data, picked up by staff-api.js
   const OPEN = 'dietStaffOpen';        // { id, at }: the document of a shared link, opened by ViewerUi.html
+  const LISTS = 'dietStaffLists';      // the lists shown last (staff-api.js): only for the sign-in they came with
   const PAGES = { admin: 'admin.html', members: 'staff-area.html' };
 
   const button = document.getElementById('gbutton');
@@ -202,6 +203,7 @@ const SIGNIN = {
         return;
       }
       drop(HINT);
+      drop(LISTS);
       try {
         sessionStorage.removeItem(FIRST);
         if (Array.isArray(answer.first)) {
@@ -232,6 +234,7 @@ const SIGNIN = {
   // "Switch account" in the staff area comes here with ?switch=1: forget this device's sign-in.
   if (/[?&]switch=1/.test(location.search)) {
     drop(STORE);
+    drop(LISTS);
     drop(HINT);
   } else {
     const saved = read(STORE);
@@ -242,6 +245,7 @@ const SIGNIN = {
         return;
       }
       drop(STORE);
+      drop(LISTS);
       if (saved.email) write(HINT, saved.email);
     }
     hint = String(read(HINT) || '');

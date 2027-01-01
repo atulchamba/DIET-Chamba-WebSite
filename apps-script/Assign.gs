@@ -232,7 +232,7 @@ function reassignLetter(payload) {
   const person = findAssignee_(by, me, payload.coordinator);
   const due = payload.dueDate ? parseDueDate_(payload.dueDate) : null;
   const sh = lettersSheet_();
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   lock.waitLock(30000);
   let r, oldEmail, oldName, wasNotMine;
   try {
@@ -328,7 +328,7 @@ function replyItem_(me, itemId) {
 /** Saves the reply's item, just before its letters are saved (submitLetterAction). */
 function startReply_(me, itemId) {
   const sh = lettersSheet_();
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   lock.waitLock(30000);
   try {
     const item = replyItem_(me, itemId);
@@ -356,7 +356,7 @@ function unassignForReply_(me, replied) {
     if (!by || by.mode !== 'office') return '';
     const who = peopleNames_()[me.email] || me.email;
     const sh = lettersSheet_();
-    const lock = LockService.getScriptLock();
+    const lock = scriptLock_();
     lock.waitLock(30000);
     try {
       readLetterItems_().forEach(function(x) {
