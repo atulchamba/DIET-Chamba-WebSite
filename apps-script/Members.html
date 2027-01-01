@@ -778,9 +778,10 @@ var ListTools = (function() {
       else DocWindows.privacy(managedDoc(b.dataset.id));
     }));
     // "Upload document": the same form as in Administration (UploadUi.html), for the head's own office.
-    const uploadSays = (text, ok) => {
+    const uploadSays = (text, ok, share) => {
       const el = document.getElementById('ofMsg');
       el.textContent = text; el.className = 'msg ' + (ok ? 'ok' : 'bad');
+      DocWindows.shareButton(el, share);
       el.scrollIntoView({ behavior: 'smooth', block: 'center' });
     };
     UploadForm.mount({
@@ -794,7 +795,7 @@ var ListTools = (function() {
         privateNote: 'The status is now Draft, and it is not open to all users, until you change them.',
         reset() { document.getElementById('uploadWho').innerHTML = DocWindows.whoHtml('ofw', WHO_FIRST, office); }
       },
-      showOk: text => uploadSays(text, true),
+      showOk: (text, share) => uploadSays(text, true, share),
       showError: error => uploadSays(error && error.message ? error.message : String(error), false),
       uploaded: () => load(true),
       cancelled() { document.getElementById('ofMsg').textContent = ''; showTab('firstPanel'); }

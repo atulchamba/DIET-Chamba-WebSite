@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; frame-src 'self' https://drive.google.com https://docs.google.com blob:; form-action 'self' https://script.google.com; base-uri 'none'; object-src 'none'">
   <meta name="robots" content="noindex">
-  <meta name="page-version" content="addbb27a5df2">
+  <meta name="page-version" content="90e2f0876e89">
   <meta name="theme-color" content="#173b5f">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
@@ -594,6 +594,8 @@ tr.actionrow td{padding-top:var(--s-1);padding-bottom:var(--s-3);background:var(
 .err,.msg.bad,.ai-status.error,.empty.error{border-color:var(--danger-200);background:var(--danger-50);color:var(--danger-700)}
 .warnnote,.status.warn{border-color:var(--warning-200);background:var(--warning-50);color:var(--warning-700)}
 .msg:empty,.lt-msg:empty{display:none}
+.msgshare{display:grid;justify-items:start;gap:var(--s-2);margin-top:var(--s-3)}
+.msgshare svg{flex:none;width:18px;height:18px}
 .lt-msg{display:block;margin:var(--s-3) 0;font-size:var(--fs-sm);line-height:1.5}
 .lt-msg.ok,.lt-msg.bad{padding:10px var(--s-4);border-radius:var(--r-md);border:1px solid}
 .lt-msg.ok{border-color:var(--success-200);background:var(--success-50);color:var(--success-700)}
@@ -2130,7 +2132,7 @@ const UploadForm = (function() {
   /**
    * p: { save: name of the server function, office: true for an Office Head,
    *      who: { chosen() -> part of the payload (throws a plain message), toPrivate(), privateNote, reset() },
-   *      showOk(text), showError(error), uploaded(), cancelled() }
+   *      showOk(text, share): share is for DocWindows.shareButton(), showError(error), uploaded(), cancelled() }
    */
   function mount(p) {
     page = p;
@@ -2399,9 +2401,9 @@ const UploadForm = (function() {
       const enclosureFiles = Array.from(document.getElementById('enclFiles').files || []);
       staffRun()
         .withSuccessHandler(result => {
-          page.showOk(result.message + (enclosureFiles.length ? ' Adding ' + enclosureFiles.length + ' enclosure(s)…' : ''));
+          page.showOk(result.message + (enclosureFiles.length ? ' Adding ' + enclosureFiles.length + ' enclosure(s)…' : ''), result.share);
           if (enclosureFiles.length && result.id) {
-            uploadEnclosures(result.id, enclosureFiles, notes => { page.showOk(result.message + ' ' + notes.join(' ')); page.uploaded(); });
+            uploadEnclosures(result.id, enclosureFiles, notes => { page.showOk(result.message + ' ' + notes.join(' '), result.share); page.uploaded(); });
           }
           resetUploadForm();
           button.disabled = false;
@@ -7797,7 +7799,32 @@ const DocWindows = (function() {
   // there (staff.js, ViewerUi.html). It names the document and nobody's email address.
   function shareLink(d) {
     const file = /\/file\/d\/([\w-]+)/.exec(d.viewUrl || '');
-    return file ? 'https:\/\/atulchamba.github.io/DIET-Chamba-WebSite/staff.html?open=' + file[1] : '';
+    return file ? openLink(file[1]) : '';
+  }
+  function openLink(fileId) { return 'https:\/\/atulchamba.github.io/DIET-Chamba-WebSite/staff.html?open=' + fileId; }
+  function whatsAppHref(title, link) { return 'https:\/\/wa.me/?text=' + encodeURIComponent('DIET Chamba: ' + title + '\n' + link); }
+  const NOT_OPEN = 'Only its Office Head and DIET\'s Uploaders, Publishers and Administrators can open this link now, because the document is not published or is outside its visibility period.';
+  /**
+   * Puts "Share on WhatsApp" under the message in box, right after an upload (user, 1 Jan 2027).
+   * s: { title, fileId, open } from the server (saveDocumentAs_), or null for a Private document.
+   */
+  function shareButton(box, s) {
+    if (!s || !s.fileId) return;
+    const row = document.createElement('div');
+    row.className = 'msgshare';
+    const a = document.createElement('a');
+    a.className = 'btn wa';
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    a.href = whatsAppHref(s.title, openLink(s.fileId));
+    a.innerHTML = WA_ICON + 'Share on WhatsApp';
+    row.appendChild(a);
+    if (!s.open) {
+      const note = document.createElement('div');
+      note.textContent = NOT_OPEN;
+      row.appendChild(note);
+    }
+    box.appendChild(row);
   }
   function share(d) {
     if (!d || d.visibility === 'Private') return;   // Private documents must not be passed on
@@ -7807,13 +7834,13 @@ const DocWindows = (function() {
     el('shareTitle').textContent = d.title;
     el('shLink').value = link;
     el('shCopyMsg').textContent = '';
-    el('shWhatsApp').href = 'https:\/\/wa.me/?text=' + encodeURIComponent('DIET Chamba: ' + text);
+    el('shWhatsApp').href = whatsAppHref(d.title, link);
     el('shEmail').href = 'mailto:?subject=' + encodeURIComponent('DIET Chamba: ' + d.title) + '&body=' + encodeURIComponent(text);
     el('shPrint').href = d.viewUrl;
     el('shDownload').href = d.downloadUrl;
     el('shareWarn').textContent = isOpenToAll(d)
       ? 'Only people who can sign in here can open this link, with the Google account they sign in with. Nobody else can.'
-      : 'Only its Office Head and DIET\'s Uploaders, Publishers and Administrators can open this link now, because the document is not published or is outside its visibility period.';
+      : NOT_OPEN;
     renderLikeButton(d.id);
     el('shareDialog').showModal();
   }
@@ -7845,7 +7872,7 @@ const DocWindows = (function() {
     }).withFailureHandler(error => { button.disabled = false; page.showError(error); }).toggleLike(id);
   });
 
-  return { mount, ask, edit, privacy, publish, publishButtons, whoHtml, whoChosen, share, remove, addEnclosure };
+  return { mount, ask, edit, privacy, publish, publishButtons, whoHtml, whoChosen, share, shareButton, remove, addEnclosure };
 })();
 </script>
 
@@ -9214,9 +9241,10 @@ var ListTools = (function() {
       else DocWindows.privacy(managedDoc(b.dataset.id));
     }));
     // "Upload document": the same form as in Administration (UploadUi.html), for the head's own office.
-    const uploadSays = (text, ok) => {
+    const uploadSays = (text, ok, share) => {
       const el = document.getElementById('ofMsg');
       el.textContent = text; el.className = 'msg ' + (ok ? 'ok' : 'bad');
+      DocWindows.shareButton(el, share);
       el.scrollIntoView({ behavior: 'smooth', block: 'center' });
     };
     UploadForm.mount({
@@ -9230,7 +9258,7 @@ var ListTools = (function() {
         privateNote: 'The status is now Draft, and it is not open to all users, until you change them.',
         reset() { document.getElementById('uploadWho').innerHTML = DocWindows.whoHtml('ofw', WHO_FIRST, office); }
       },
-      showOk: text => uploadSays(text, true),
+      showOk: (text, share) => uploadSays(text, true, share),
       showError: error => uploadSays(error && error.message ? error.message : String(error), false),
       uploaded: () => load(true),
       cancelled() { document.getElementById('ofMsg').textContent = ''; showTab('firstPanel'); }

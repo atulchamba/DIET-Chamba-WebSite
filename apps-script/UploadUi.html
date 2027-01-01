@@ -145,7 +145,7 @@ const UploadForm = (function() {
   /**
    * p: { save: name of the server function, office: true for an Office Head,
    *      who: { chosen() -> part of the payload (throws a plain message), toPrivate(), privateNote, reset() },
-   *      showOk(text), showError(error), uploaded(), cancelled() }
+   *      showOk(text, share): share is for DocWindows.shareButton(), showError(error), uploaded(), cancelled() }
    */
   function mount(p) {
     page = p;
@@ -414,9 +414,9 @@ const UploadForm = (function() {
       const enclosureFiles = Array.from(document.getElementById('enclFiles').files || []);
       staffRun()
         .withSuccessHandler(result => {
-          page.showOk(result.message + (enclosureFiles.length ? ' Adding ' + enclosureFiles.length + ' enclosure(s)…' : ''));
+          page.showOk(result.message + (enclosureFiles.length ? ' Adding ' + enclosureFiles.length + ' enclosure(s)…' : ''), result.share);
           if (enclosureFiles.length && result.id) {
-            uploadEnclosures(result.id, enclosureFiles, notes => { page.showOk(result.message + ' ' + notes.join(' ')); page.uploaded(); });
+            uploadEnclosures(result.id, enclosureFiles, notes => { page.showOk(result.message + ' ' + notes.join(' '), result.share); page.uploaded(); });
           }
           resetUploadForm();
           button.disabled = false;
