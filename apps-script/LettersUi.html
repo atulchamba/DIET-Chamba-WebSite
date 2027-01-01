@@ -53,6 +53,7 @@ window.StaffFresh = window.StaffFresh || (function() {
       .withSuccessHandler(stamp => {
         asking = false;
         failed = 0;
+        if (window.STAFF_WEB && STAFF_WEB.oldLists()) stamp = 'last time';   // they could not be read again yet
         watchers.forEach(w => { try { w(String(stamp || '')); } catch (e) { console.error(e); } });
       })
       .withFailureHandler(() => { asking = false; failed++; })   // quiet: asked again later
@@ -78,22 +79,27 @@ window.StaffFresh = window.StaffFresh || (function() {
   function send() {
     const list = queue;
     queue = [];
+    const names = Array.from(new Set(list.map(x => x.fn)));   // asked for twice in one moment: read once
     if (list.length < 2 || !together) { list.forEach(one); return; }
     staffRun()
-      .withSuccessHandler(res => list.forEach((x, n) => {
-        const a = res.answers[n];
+      .withSuccessHandler(res => list.forEach(x => {
+        const a = res.answers[names.indexOf(x.fn)];
         try { if (a.error) x.fail(new Error(a.error)); else x.ok(a.result); } catch (e) { console.error(e); }
       }))
       .withFailureHandler(err => {
         // A server that does not know readLists yet (the pages go live before it): one by one.
-        if (/^Unknown action/.test(String((err && err.message) || err))) { together = false; list.forEach(one); } else list.forEach(x => x.fail(err));
+        if (/^Unknown (action|list)/.test(String((err && err.message) || err))) { together = false; list.forEach(one); } else list.forEach(x => x.fail(err));
       })
-      .readLists(list.map(x => x.fn));
+      .readLists(names);
   }
   function read(fn, ok, fail) {
     queue.push({ fn: fn, ok: ok, fail: fail });
     if (queue.length === 1) setTimeout(send, 0);
   }
+  // The lists of last time are on the screen (staff-api.js): all of them are read again at once.
+  document.addEventListener('DOMContentLoaded', () => setTimeout(() => {
+    if (window.STAFF_WEB && STAFF_WEB.oldLists()) watchers.forEach(w => { try { w('last time'); } catch (e) { console.error(e); } });
+  }, 0));
   return { watch: fn => { watchers.push(fn); }, check: check, read: read };
 })();
 
@@ -252,7 +258,7 @@ document.addEventListener('DOMContentLoaded', function() {
       $('ltMsg').className = 'lt-msg bad';
       $('ltList').innerHTML = $('ltRegList').innerHTML = '<div class="lt-empty">' + e(text) + '</div>';
     };
-    if (quiet) StaffFresh.read('getMyLetters', got, not);
+    if (quiet || data) StaffFresh.read('getMyLetters', got, not);   // with the documents, in one request
     else staffRun().withSuccessHandler(got).withFailureHandler(not).getMyLetters();
   }
 

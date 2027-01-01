@@ -5,13 +5,13 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; frame-src 'self' https://drive.google.com https://docs.google.com blob:; form-action 'self' https://script.google.com; base-uri 'none'; object-src 'none'">
   <meta name="robots" content="noindex">
-  <meta name="page-version" content="eea44e03a516">
+  <meta name="page-version" content="130fe330d78f">
   <meta name="theme-color" content="#173b5f">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
   <title>DIET Chamba | Administration</title>
   <script>window.STAFF_PAGE = "admin";</script>
-  <script src="staff-api.js?v=5"></script>
+  <script src="staff-api.js?v=6"></script>
   <base target="_top">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
@@ -1063,6 +1063,9 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
 
 /* People who prefer less motion */
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+/* The lists of last time show until they are read again (staff-api.js): above the phone's bar, in nobody's way. */
+.oldlists{position:fixed;z-index:60;left:50%;bottom:calc(var(--bar-h,0px) + env(safe-area-inset-bottom,0px) + 28px);transform:translateX(-50%);width:max-content;max-width:calc(100vw - 32px);padding:8px 14px;border-radius:12px;background:var(--fill-2);color:#fff;font-size:var(--fs-base);line-height:1.4;text-align:center;box-shadow:0 4px 16px rgba(16,24,40,.28);pointer-events:none}
+@media print{.oldlists{display:none}}
 </style>
 
   <style>
@@ -2977,6 +2980,7 @@ window.StaffFresh = window.StaffFresh || (function() {
       .withSuccessHandler(stamp => {
         asking = false;
         failed = 0;
+        if (window.STAFF_WEB && STAFF_WEB.oldLists()) stamp = 'last time';   // they could not be read again yet
         watchers.forEach(w => { try { w(String(stamp || '')); } catch (e) { console.error(e); } });
       })
       .withFailureHandler(() => { asking = false; failed++; })   // quiet: asked again later
@@ -3002,22 +3006,27 @@ window.StaffFresh = window.StaffFresh || (function() {
   function send() {
     const list = queue;
     queue = [];
+    const names = Array.from(new Set(list.map(x => x.fn)));   // asked for twice in one moment: read once
     if (list.length < 2 || !together) { list.forEach(one); return; }
     staffRun()
-      .withSuccessHandler(res => list.forEach((x, n) => {
-        const a = res.answers[n];
+      .withSuccessHandler(res => list.forEach(x => {
+        const a = res.answers[names.indexOf(x.fn)];
         try { if (a.error) x.fail(new Error(a.error)); else x.ok(a.result); } catch (e) { console.error(e); }
       }))
       .withFailureHandler(err => {
         // A server that does not know readLists yet (the pages go live before it): one by one.
-        if (/^Unknown action/.test(String((err && err.message) || err))) { together = false; list.forEach(one); } else list.forEach(x => x.fail(err));
+        if (/^Unknown (action|list)/.test(String((err && err.message) || err))) { together = false; list.forEach(one); } else list.forEach(x => x.fail(err));
       })
-      .readLists(list.map(x => x.fn));
+      .readLists(names);
   }
   function read(fn, ok, fail) {
     queue.push({ fn: fn, ok: ok, fail: fail });
     if (queue.length === 1) setTimeout(send, 0);
   }
+  // The lists of last time are on the screen (staff-api.js): all of them are read again at once.
+  document.addEventListener('DOMContentLoaded', () => setTimeout(() => {
+    if (window.STAFF_WEB && STAFF_WEB.oldLists()) watchers.forEach(w => { try { w('last time'); } catch (e) { console.error(e); } });
+  }, 0));
   return { watch: fn => { watchers.push(fn); }, check: check, read: read };
 })();
 
@@ -3176,7 +3185,7 @@ document.addEventListener('DOMContentLoaded', function() {
       $('ltMsg').className = 'lt-msg bad';
       $('ltList').innerHTML = $('ltRegList').innerHTML = '<div class="lt-empty">' + e(text) + '</div>';
     };
-    if (quiet) StaffFresh.read('getMyLetters', got, not);
+    if (quiet || data) StaffFresh.read('getMyLetters', got, not);   // with the documents, in one request
     else staffRun().withSuccessHandler(got).withFailureHandler(not).getMyLetters();
   }
 
@@ -9807,6 +9816,48 @@ var ListTools = (function() {
     let activeTab = '';
     let managePage = 1;
 
+    // Everyone in the Staff sheet (1,600 with the schools) is read only for the two tabs that show them,
+    // not with every opening of the page (user, 1 Jan 2027: "why this app is so slow").
+    let people = null, peopleStamp = '', peopleAsked = false, peopleWaiting = [];
+    const showsPeople = () => activeTab === 'members' || activeTab === 'interventions';
+    function loadPeople(again) {
+      if (!state || !(state.permissions || {}).manageMembers || state.newSheets) return;
+      if (peopleAsked || (people && !again && peopleStamp === String(state.stamp || ''))) return;
+      peopleAsked = true;
+      if (!people) {
+        document.getElementById('memberRows').innerHTML = '<tr><td colspan="7">Loading the staff…</td></tr>';
+        document.getElementById('ivNewDetails').textContent = 'Loading the staff…';
+      }
+      const got = res => {
+        peopleAsked = false;
+        people = state.signIns = res.signIns || [];
+        peopleStamp = String(res.stamp || '');
+        drawPeople();
+        peopleWaiting.splice(0).forEach(fn => fn());
+      };
+      staffRun().withSuccessHandler(got).withFailureHandler(error => {
+        // A server that does not know this yet (the pages go live before it) sent them with the page.
+        if (/^Unknown action/.test(String((error && error.message) || error)) && state.signIns) { got({ signIns: state.signIns, stamp: state.stamp }); return; }
+        peopleAsked = false;
+        peopleWaiting = [];
+        if (people) return;   // those read before stay
+        document.getElementById('memberRows').innerHTML = '<tr><td colspan="7">The staff could not be read. Open this page again.</td></tr>';
+        document.getElementById('ivNewDetails').textContent = '';
+        showError(error);
+      }).getAdminPeople();
+    }
+    /** Runs fn when the staff are here. */
+    function withPeople(fn) {
+      if (people) { fn(); return; }
+      peopleWaiting.push(fn);
+      loadPeople();
+    }
+    function drawPeople() {
+      if (!people) return;
+      if (activeTab === 'members') renderPeople();
+      if (activeTab === 'interventions') fillIvNewPick();
+    }
+
     // The upload form is one piece for both pages (UploadUi.html); here it has the groups to share with.
     const { makeSearchable } = UploadForm;
     UploadForm.mount({
@@ -9845,8 +9896,7 @@ var ListTools = (function() {
         if (!state) showFatal(new Error(
           'The page could not reach the server, so its buttons will not work. Please reload the page and try again.'));
       }, 90000);
-      staffRun()
-        .withSuccessHandler(data => {
+      const got = data => {
           if (watchdog) clearTimeout(watchdog);
           if (slow) clearTimeout(slow);
           const dialog = document.getElementById('errorDialog');
@@ -9856,9 +9906,11 @@ var ListTools = (function() {
           showSignedIn(data);
           configureInterface();
           refresh();
-        })
-        .withFailureHandler(error => { if (watchdog) clearTimeout(watchdog); if (slow) clearTimeout(slow); showFatal(error); })
-        .getAdminData();
+      };
+      const not = error => { if (watchdog) clearTimeout(watchdog); if (slow) clearTimeout(slow); showFatal(error); };
+      if (!state) { staffRun().withSuccessHandler(got).withFailureHandler(not).getAdminPage(); return; }
+      StaffFresh.read('getAdminPage', got, not);   // after a change: in one request with the letters
+      if (showsPeople()) loadPeople(true);
     }
 
     function configureInterface() {
@@ -9919,9 +9971,9 @@ var ListTools = (function() {
         if (blocks.includes(keepBlock)) blockPick.value = keepBlock;
         document.getElementById('pdBlock').innerHTML = blockPick.innerHTML;
         updateAccessHelp();
-
-        renderPeople();
       }
+      if (people) state.signIns = people;
+      if (showsPeople()) { drawPeople(); loadPeople(); }
     }
 
     // "Staff" tab: one row per person of the Staff sheet (managers and groups together).
@@ -10051,7 +10103,7 @@ var ListTools = (function() {
       }
 
       if ((state.permissions || {}).manageInterventions) {
-        fillIvNewPick();
+        drawPeople();
         renderIvRows();
         document.getElementById('ivStaffNote').hidden = !state.interventionStaffSync;
       }
@@ -10511,6 +10563,7 @@ var ListTools = (function() {
       document.querySelectorAll('.panel').forEach(panel => panel.hidden = panel.id !== id);
       markMenu(id);
       FirstScreen.shown(id === 'firstPanel');
+      if (showsPeople()) { drawPeople(); loadPeople(); }
     }
 
     function docOf(id) { return (state.documents || []).find(x => x.id === id); }
@@ -10539,7 +10592,7 @@ var ListTools = (function() {
       } else if (action === 'delete-document') {
         DocWindows.remove(docOf(button.dataset.id), canOf(button.dataset.id), button);
       } else if (action === 'edit-iv') {
-        openInterventionDialog(button);
+        withPeople(() => openInterventionDialog(button));
       } else if (action === 'owner-task') {
         runOwnerTaskUi(button);
       } else if (action === 'name-staff') {
@@ -10816,7 +10869,7 @@ var ListTools = (function() {
      * (Before 21 Dec 2026 every open page read every list every minute, which slowed the server.)
      */
     function keepFresh() {
-      let lastLoad = Date.now();
+      let lastLoad = window.STAFF_WEB && STAFF_WEB.oldLists() ? 0 : Date.now();
       let loading = false;
       const busy = () =>
         !state || loading || document.hidden || activeTab === 'upload' ||
@@ -10826,7 +10879,7 @@ var ListTools = (function() {
       const reload = () => {
         if (busy()) return;
         loading = true;
-        StaffFresh.read('getAdminData', data => {   // with the letters, in one request
+        StaffFresh.read('getAdminPage', data => {   // with the letters, in one request
           loading = false;
           lastLoad = Date.now();
           if (busy()) return;   // the person started something while the list was loading

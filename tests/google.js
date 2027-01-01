@@ -51,6 +51,16 @@ tablesSave_ = function () {
   ivs.filter(r => r[0]).forEach((r, i) => { if (!now.ivs.rows.some(b => b[0] === say(r[0]) && nameKey_(b[1]) === nameKey_(r[1]))) UNSAVED__.push('The intervention ' + r[0] + ' with ' + r[1] + ' came back as ' + JSON.stringify(now.ivs.rows[i])); });
   tablesForget_();
 };
+/* Rows kept while something is saved (Snapshot.gs) must be what the sheet holds each time they are used. */
+const kept__ = keptRows_;
+keptRows_ = function (name, width) {
+  const rows = kept__(name, width);
+  if (rows) {
+    const sh = db_().getSheetByName(name), now = sh && sh.getLastRow() > 1 ? rowsOf_(sh.getDataRange().getValues(), width) : [];
+    if (JSON.stringify(now) !== JSON.stringify(rows)) OLDROWS__.push('Old rows of ' + name + ' were used');
+  }
+  return rows;
+};
 globalThis.__end = function () { if (STORE_ && STORE_.dirty) UNSAVED__.push('A change was left in memory and never saved'); };`;
 const script = new vm.Script(src + '\n;globalThis.__call=function(n,a){return eval(n).apply(null,a||[])};' + CHECK_TABLES, { filename: 'apps-script.gs' });
 
@@ -73,6 +83,7 @@ function World(owner) {
   W.googleUser = W.owner;
   W.fetches = [];
   W.unsaved = [];
+  W.oldRows = [];
   let n = 0;
   const id = p => p + String(++n).padStart(4, '0') + 'x'.repeat(24);
   W.unknown = (name, base) =>
@@ -867,12 +878,12 @@ function World(owner) {
     },
   };
   W.run = (fn, args) => {
-    const ctx = vm.createContext(Object.assign({ Date: global.Date, UNSAVED__: W.unsaved }, globals));
+    const ctx = vm.createContext(Object.assign({ Date: global.Date, UNSAVED__: W.unsaved, OLDROWS__: W.oldRows }, globals));
     script.runInContext(ctx);
     try { return ctx.__call(fn, args); } finally { ctx.__end(); }
   };
   W.as = (email, fn, args) => {
-    const ctx = vm.createContext(Object.assign({ Date: global.Date, UNSAVED__: W.unsaved }, globals));
+    const ctx = vm.createContext(Object.assign({ Date: global.Date, UNSAVED__: W.unsaved, OLDROWS__: W.oldRows }, globals));
     script.runInContext(ctx);
     const s = ctx.__call('startSession_', [norm(email)]);
     try { return JSON.parse(JSON.stringify(ctx.__call('staffCall', [s, fn, args || []]) || null)); } finally { ctx.__end(); }

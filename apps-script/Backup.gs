@@ -60,7 +60,7 @@ function backupWebsiteNow() {
 function backupStep_(startNew) {
   const B = WEBSITE_BACKUP;
   const props = PropertiesService.getScriptProperties();
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   let state;
 
   // The shared lock is held only while checking/setting the run state.

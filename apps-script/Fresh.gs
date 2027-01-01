@@ -30,7 +30,7 @@ function changeStamp() {
  * Google runs only 30 requests at the same moment. Returns { answers: [{ result } or { error }] } in the order asked.
  */
 function readLists(names) {
-  const lists = { getAdminData: getAdminData, getMembersPageData: getMembersPageData, getMyLetters: getMyLetters };
+  const lists = { getAdminData: getAdminData, getAdminPage: getAdminPage, getMembersPageData: getMembersPageData, getMyLetters: getMyLetters };
   const wanted = (Array.isArray(names) ? names : []).map(String);
   if (!wanted.length || wanted.length > 3 || wanted.some(function(n) { return !Object.prototype.hasOwnProperty.call(lists, n); })) throw new Error('Unknown list.');
   return withSnapshot_(function() {
@@ -102,7 +102,7 @@ function releaseLock_(lock) {
  */
 function withScriptLock_(fn, waitMs, ifBusy) {
   if (LOCK_HELD_ > 0) return fn();
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   if (!lock.tryLock(waitMs || 30000)) {
     if (arguments.length >= 3) return ifBusy;
     throw new Error(BUSY_MESSAGE);

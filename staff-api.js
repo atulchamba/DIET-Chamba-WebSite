@@ -15,6 +15,8 @@
   const STORE = 'dietStaff';
   const HINT = 'dietStaffHint';
   const FIRST = 'dietStaffFirst';
+  const LISTS = 'dietStaffLists';   // { session, at, lists: { fn: text } }: the lists shown last, for the next opening
+  const KEPT = ['getAdminPage', 'getMembersPageData', 'getMyLetters'];
   const SESSION_MS = (6 * 60 - 5) * 60000;   // the server keeps a sign-in 6 hours after its last use
   const PAGES = { admin: 'admin.html', members: 'staff-area.html' };
 
@@ -22,7 +24,7 @@
     try { return JSON.parse(localStorage.getItem(STORE) || 'null') || {}; } catch (e) { return {}; }
   }
   function forget() {
-    try { localStorage.removeItem(STORE); } catch (e) { /* nothing saved */ }
+    try { localStorage.removeItem(LISTS); localStorage.removeItem(STORE); } catch (e) { /* nothing saved */ }
   }
   /** The sign-in has run out: the sign-in page offers the same account again. */
   function toSignIn() {
@@ -44,7 +46,7 @@
   // Google runs only 30 requests of the website at the same moment and refuses the rest. What only
   // reads is asked again, twice, after a wait that differs from phone to phone. A save never is: it
   // may have been done although its answer was lost.
-  const READS = ['readLists', 'getAdminData', 'getMembersPageData', 'getMyLetters', 'getDirectoryData', 'getSchoolGroups', 'openDocument'];
+  const READS = ['readLists', 'getAdminData', 'getAdminPage', 'getAdminPeople', 'getMembersPageData', 'getMyLetters', 'getDirectoryData', 'getSchoolGroups', 'openDocument'];
   function ask(request, tries) {
     tries = tries || 0;
     return send(request).catch(function(err) {
@@ -102,11 +104,94 @@
   if (!first || first.session !== session || Date.now() - first.at > 60000) first = null;
   const ready = first && Array.isArray(first.answers) ? first.answers : [];
 
-  /** One server function: from the data that came with the sign-in when it is there, else the server. */
+  /*
+   * The lists of last time (user, 1 Jan 2027: the app is slow; chose "Fixes and last seen lists"). Opening the app
+   * shows the lists that were on the screen last time at once, and reads them again straight away (StaffFresh,
+   * LettersUi.html). They are kept on this device only while this sign-in lasts: signing out, switching account or a
+   * sign-in that has run out erases them, and so does a server that no longer lets the person in. Opening a document
+   * and every button still go to the server, which checks the person's rights.
+   */
+  const old = {};        // the lists on the screen that are from last time
+  let kept = null;
+  let shut = false;      // the server refused the page: nothing is kept any more
+  try { kept = JSON.parse(localStorage.getItem(LISTS) || 'null'); } catch (e) { kept = null; }
+  if (kept && (kept.session !== session || !kept.lists)) { kept = null; eraseLists(); }
+  const last = kept ? Object.assign({}, kept.lists) : {};
+  const lastAt = kept ? kept.at : 0;
+  function eraseLists() {
+    kept = null;
+    try { localStorage.removeItem(LISTS); } catch (e) { /* nothing saved */ }
+  }
+  function keep(fn, result) {
+    delete last[fn];     // newer than last time
+    if (KEPT.indexOf(fn) === -1 || !result || shut || saved().session !== session) return;   // signed out meanwhile
+    delete old[fn];
+    kept = kept || { session: session, lists: {} };
+    kept.at = Date.now();
+    kept.lists[fn] = JSON.stringify(result);   // as text: the page goes on working with the list itself
+    try { localStorage.setItem(LISTS, JSON.stringify(kept)); } catch (e) { eraseLists(); }   // too big: nothing is kept
+    sayOld();
+  }
+  /** Says at the top that the lists are from last time, until they have been read again. */
+  function sayOld(text) {
+    let box = document.getElementById('oldLists');
+    if (!Object.keys(old).length) { if (box) box.remove(); return; }
+    if (!document.body) return;
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'oldLists';
+      box.className = 'oldlists';
+      box.setAttribute('role', 'status');
+      document.body.appendChild(box);
+    }
+    box.textContent = text || 'Updating…';
+  }
+
+  /** One server function: from the data that came with the sign-in, or the list of last time, when it is there; else the server. */
   function call(request) {
-    const i = request.args.length ? -1 : ready.findIndex(function(a) { return a.fn === request.fn; });
-    if (i !== -1) return Promise.resolve({ ok: true, result: ready.splice(i, 1)[0].result });
-    return api(request).then(function(answer) { noteSeen(); return answer; });
+    const fn = request.fn;
+    const i = request.args.length ? -1 : ready.findIndex(function(a) { return a.fn === fn; });
+    if (i !== -1) {
+      const result = ready.splice(i, 1)[0].result;
+      keep(fn, result);
+      return Promise.resolve({ ok: true, result: result });
+    }
+    if (!request.args.length && last[fn]) {
+      const result = JSON.parse(last[fn]);
+      delete last[fn];
+      old[fn] = true;
+      setTimeout(sayOld, 0);
+      return Promise.resolve({ ok: true, result: result });
+    }
+    return api(request).catch(function(err) {
+      // The pages go live a little before the server: one that does not know getAdminPage yet.
+      if (fn === 'getAdminPage' && /^Unknown action/.test(err.message)) return api(Object.assign({}, request, { fn: 'getAdminData' }));
+      throw err;
+    }).then(function(answer) {
+      noteSeen();
+      if (fn === 'readLists') {
+        const names = request.args[0] || [];
+        const answers = answer.result.answers || [];
+        if (answers.some(function(a, n) { return a.error && old[names[n]]; })) { refused(); return new Promise(function() {}); }
+        answers.forEach(function(a, n) { if (!a.error) keep(names[n], a.result); });
+      } else if (KEPT.indexOf(fn) !== -1) keep(fn, answer.result);
+      return answer;
+    }, function(err) {
+      if (!err.noAnswer && (fn === 'getAdminPage' || fn === 'getMembersPageData')) { shut = true; eraseLists(); }
+      if (old[fn] || (fn === 'readLists' && Object.keys(old).length)) {
+        if (err.noAnswer) {
+          const t = new Date(lastAt);
+          sayOld((err.noAnswer === 'lost' ? 'No internet.' : 'The website is not answering.') + ' These are the lists of ' +
+            t.toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) + '.');
+        } else if (!/^Unknown (action|list)|sign-in has run out/i.test(err.message)) { refused(); return new Promise(function() {}); }
+      }
+      throw err;
+    });
+  }
+  /** The server no longer gives this person the lists that show: they go, and the page opens afresh and says why. */
+  function refused() {
+    eraseLists();
+    location.reload();
   }
 
   // Staff without a role have the Staff area only.
@@ -115,6 +200,8 @@
   window.STAFF_WEB = {
     api: api,
     session: function() { return session; },
+    /** True while a list on the screen is the one of last time. */
+    oldLists: function() { return Object.keys(old).length > 0; },
     /** Opens another staff page, or signs out ({ signout: '1' }). */
     open: function(fields, target) {
       fields = fields || {};

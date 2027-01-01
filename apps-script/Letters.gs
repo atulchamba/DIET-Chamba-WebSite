@@ -169,7 +169,7 @@ function addAddressee(name) {
 
 /** Once: adds the "By block" column (No for the offices already there) and the block / school groups. */
 function addBlockGroups_(sh) {
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   lock.waitLock(20000);
   try {
     if (String(sh.getRange(1, 4).getValue()).trim() === LETTERS.COPY_TO_HEADERS[3]) return;
@@ -321,7 +321,7 @@ function assignLetter(payload) {
   const email = person.email;
 
   const sh = lettersSheet_();
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   lock.waitLock(30000);
   let r;
   let diaryNo = '';
@@ -876,7 +876,7 @@ function submitLetterAction(payload) {
   const final = isHeadReply_(r);   // nobody reviews it (Assign.gs)
   const share = final ? '' : fileIds.map(function(id) { return shareFileIdWith_(id, [sender]); }).join('');
 
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   lock.waitLock(30000);
   try {
     const fresh = sh.getRange(found.row, 1, 1, LETTERS.HEADERS.length).getValues()[0];
@@ -961,7 +961,7 @@ function reviewLetterAction(itemId, decision, comment, orders) {
   if (['close', 'return'].indexOf(decision) === -1) throw new Error('Unknown choice.');
   if (decision === 'return' && !comment) throw new Error('Write what more is needed before returning it.');
   const sh = lettersSheet_();
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   lock.waitLock(30000);
   let r;
   try {
@@ -1052,7 +1052,7 @@ function saveLetterFile_(f, meta) {
     describeDriveFile_(file, { title: meta.title, category: category, referenceNumber: meta.referenceNumber,
       issueDate: new Date(), sender: meta.sender, addressedTo: meta.addressedTo, intervention: meta.intervention || '' });
     const id = Utilities.getUuid();
-    const lock = LockService.getScriptLock();
+    const lock = scriptLock_();
     lock.waitLock(30000);
     try {
       const docSheet = db_().getSheetByName(APP.SHEET);
@@ -2220,7 +2220,7 @@ function createNewLetter(payload) {
   r[LC['Action Note']] = note || 'New letter written';
   r[LC['Priority']] = letterPriority_(payload.priority);
   addHistory_(r, me.email, 'New letter written, sent for review', note, [], linkedIds);
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   lock.waitLock(30000);
   try {
     appendTextRow_(sh, r);

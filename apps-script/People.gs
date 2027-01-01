@@ -54,6 +54,7 @@ function staffMerged_() {
 
 /** The Staff sheet, with its people columns, merged with Members. The caller holds the script lock. */
 function peopleSheet_() {
+  if (!SCRIPT_LOCKED_) keepNoRows_();   // may be written outside the lock (Snapshot.gs)
   if (newSheets_()) return tab_(APP.STAFF);   // Tables.gs
   const ss = db_();
   const sh = ensureSheet_(ss, APP.STAFF, PEOPLE_HEADERS);
@@ -385,7 +386,7 @@ function addPerson(email, access, name, block, details) {
   const result = APP.ROLES.indexOf(access) !== -1
     ? addAuthorisedStaff(email, access, name)
     : addMember(email, access, block, name, d.udise);
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   lock.waitLock(30000);
   try {
     const sh = peopleSheet_();
@@ -403,7 +404,7 @@ function addPerson(email, access, name, block, details) {
 /** A person without sign-in (for example a coordinator): a row with no role and no group. */
 function addContactPerson_(email, name, block, d) {
   const actor = requireRole_(['Administrator']).email;
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   lock.waitLock(30000);
   try {
     const sh = peopleSheet_();
@@ -462,7 +463,7 @@ function removePerson(email) {
 /** Deletes the row of a person who has no role and no group (a contact only). */
 function removeContactRow_(email) {
   const actor = requireRole_(['Administrator']).email;
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   lock.waitLock(30000);
   try {
     const sh = peopleSheet_();
@@ -681,7 +682,7 @@ function followMobileChange_(oldMobile, newMobile, email) {
 /** Owner task: links every intervention to its coordinator by mobile, and lists those it could not. */
 function linkInterventionsByMobile() {
   requireRole_(['Administrator']);
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   lock.waitLock(30000);
   let r;
   try {
@@ -739,7 +740,7 @@ function changePersonEmailAs_(actor, oldEmail, newEmail) {
   }
   const first = noEmail_(oldEmail);   // the first email of a school's head: nothing to take away
   const warnings = [];
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   lock.waitLock(30000);
   let m, files = [];
   try {

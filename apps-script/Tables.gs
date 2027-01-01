@@ -186,6 +186,7 @@ function store_(fresh) {
 
 /** The sheet of this name to read and change under the lock; with the new sheets, "Staff" and "Interventions" as they were before. */
 function tab_(name) {
+  if (!SCRIPT_LOCKED_ && keptSheet_(name)) keepNoRows_();   // may be written outside the lock (Snapshot.gs)
   if (!newSheets_() || (name !== APP.STAFF && name !== APP.INTERVENTIONS)) return db_().getSheetByName(name);
   store_(true);
   return oldSheet_(name === APP.STAFF ? 'people' : 'ivs');

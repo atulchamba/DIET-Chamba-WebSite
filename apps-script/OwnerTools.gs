@@ -245,7 +245,7 @@ function adoptUploadedFilesNow() {
  */
 function startAfresh() {
   const ctx = requireOwner_();
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   lock.waitLock(30000);
   try {
     const ss = db_();
@@ -294,7 +294,7 @@ function startAfresh() {
 /** Owner task: empties the Inbox Log and Audit Log (a copy of the database is saved first). */
 function clearLogs() {
   const ctx = requireOwner_();
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   lock.waitLock(30000);
   try {
     const ss = db_();
