@@ -91,12 +91,22 @@ job('First screen: only the buttons for what a person may do', 'owner publisher 
   await p.waitForFunction(() => !/Counting/.test(document.querySelector('#firstPanel').innerText));
   const names = await p.locator('#firstPanel button:visible strong').allInnerTexts();
   must(names.includes('Upload a document') === /owner|publisher|uploader|dpo|head/.test(who) && names.includes('Write new letter') && names.length >= 4 && names.includes('Reply to a letter') === (who !== 'uploader' && who !== 'staff'), 'The buttons are: ' + names);
+  // The items of "Daily work" in the menu, each only for who has it there.
+  const inMenu = await p.evaluate(() => ['registers', 'saved'].map(x => !!document.querySelector('#tabs [data-' + x + ']:not([hidden])')));
+  must(names.includes('Registers and reports') === inMenu[0] && names.includes('Saved documents') === inMenu[1], 'Not the same as the menu (' + inMenu + '): ' + names);
+  must(!/owner|dpo/.test(who) || inMenu[0], 'No registers.');
   must(!(await p.locator('article.doc:visible').count()), 'The list shows as well.');
   const waits = await p.locator('#firstCount').isVisible() ? Number(await p.innerText('#firstCount')) : 0;
   must(waits === ({ owner: 2, coord: 2, teacher: 1, letteronly: 1 }[who] || waits), 'It counts ' + waits + ' letters.');
   for (const width of [320, 360, 768, 1280]) {
     await p.setViewportSize({ width: width, height: 740 });
     must(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'It moves sideways at ' + width + ' points.');
+    const wrong = await p.evaluate(() => {
+      const all = [...document.querySelectorAll('#firstPanel button')].filter(b => b.checkVisibility()), at = all.map(b => b.getBoundingClientRect());
+      if (all.some(b => b.scrollWidth > b.clientWidth)) return 'Words do not fit';
+      return at.some((r, i) => i % 2 ? r.top !== at[i - 1].top || r.left < at[i - 1].right : i && r.top < at[i - 1].bottom) ? 'Not two in each row' : '';
+    });
+    must(!wrong, wrong + ' at ' + width + ' points.');
   }
 });
 job('First screen: reply to a letter', 'owner dpo head coord teacher', ['submitLetterAction'], async (p, c, who) => {
@@ -156,6 +166,17 @@ job('First screen: each button, and back', 'owner dpo coord staff', [], async (p
   if (/owner|dpo/.test(who)) {
     await p.click(TILE + 'upload]');
     must(await p.locator('form:visible input[type=file]').count(), 'The upload form does not open.');
+    await back();
+    await p.click(TILE + 'registers]');
+    must(await p.isVisible('#registers,#registersPanel'), 'The registers do not open.');
+    await back();
+  }
+  if (/coord|staff/.test(who)) {
+    await p.click(TILE + 'saved]');
+    must(await p.getAttribute('.savedtoggle', 'aria-pressed') === 'true', 'The saved documents do not open.');
+    await back();
+    await p.click(TILE + 'all]');
+    must(await p.getAttribute('.savedtoggle', 'aria-pressed') === 'false', 'Only the saved documents stay on.');
     await back();
   }
 });
@@ -2010,6 +2031,22 @@ job('Lists fit the computer screen', 'deo diary dpo owner', [], async (p, c, who
     must(!wide, 'A list is too wide at ' + width + ' points.');
   }
 });
+job('Login page on a phone set to "Desktop site"', 'visitor', [], async (p, c) => {
+  const share = () => p.evaluate(() => document.querySelector('.signin-box').getBoundingClientRect().width / innerWidth);
+  c.S.page = html => html.replace(/<meta name="viewport"[^>]*>/, '');   // Chrome ignores the tag then
+  await p.goto(E.BASE + 'staff.html');
+  must(await p.evaluate(() => innerWidth) >= 900, 'The page was not laid out at computer width');
+  must(await share() > 0.85, 'The login box is small on the phone');
+  // A phone that gives the computer size as its screen too
+  await p.addInitScript(() => {
+    Object.defineProperty(screen, 'width', { value: 980 });
+    Object.defineProperty(screen, 'height', { value: 2014 });
+  });
+  await p.goto(E.BASE + 'staff.html');
+  must(await share() > 0.85, 'The login box is small when the phone gives the computer size');
+  must(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'The login page moves sideways');
+});
+
 job('Pages of the public website', 'visitor', [], async (p, c) => {
   await p.goto(E.BASE);
   await p.waitForSelector('a[href^="#"]', { state: 'attached' });

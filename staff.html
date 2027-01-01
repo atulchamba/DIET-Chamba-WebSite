@@ -9,12 +9,13 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; style-src 'self'; img-src 'self' data:; form-action 'none'; base-uri 'none'; object-src 'none'">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
   <script src="theme.js?v=36"></script>
-  <link rel="stylesheet" href="styles.css?v=36">
+  <script src="phone-size.js?v=1"></script>
+  <link rel="stylesheet" href="styles.css?v=37">
   <script src="staff.js?v=38" defer></script>
 </head>
 <body class="signin">
   <div class="signin-back"><div class="signin-box">
-    <img class="logo" src="icons/logo-192.png" alt="DIET Chamba logo" width="68" height="68">
+    <img class="logo" src="icons/logo-192.png" alt="DIET Chamba logo" width="96" height="96">
     <h1>DIET Chamba user login</h1>
     <p id="signinText">Choose the Google account that is registered with DIET Chamba. Google tells the website only your email address.</p>
     <button id="gbutton" class="signin-google" type="button" hidden>
@@ -24,7 +25,7 @@
     <button id="otherAccount" class="signin-other" type="button" hidden>Use another account</button>
     <p id="signinMsg" class="signin-msg" role="status" aria-live="polite"></p>
     <button id="retry" class="signin-google" type="button" hidden>Try again</button>
-    <p class="signin-small"><a id="oldSignin" href="#">Trouble signing in? Use the other sign-in page</a> · <a href="./">Back to the website</a></p>
+    <p class="signin-small"><a id="oldSignin" href="#">Trouble signing in? Use the other sign-in page</a><a href="./">Back to the website</a></p>
   </div></div>
 </body>
 </html>
