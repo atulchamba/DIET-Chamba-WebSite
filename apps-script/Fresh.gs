@@ -87,8 +87,12 @@ let LOCK_HELD_ = 0;
  * second took the next letter with it). Every lock ends here, never with releaseLock itself.
  */
 function releaseLock_(lock) {
-  try { SpreadsheetApp.flush(); } catch (e) { console.error('Not saved before the lock ended: ' + e.message); }
-  lock.releaseLock();
+  try {
+    tablesSave_();   // staff and schools changed in memory (Tables.gs)
+  } finally {
+    try { SpreadsheetApp.flush(); } catch (e) { console.error('Not saved before the lock ended: ' + e.message); }
+    lock.releaseLock();
+  }
 }
 
 /**
@@ -104,6 +108,7 @@ function withScriptLock_(fn, waitMs, ifBusy) {
     throw new Error(BUSY_MESSAGE);
   }
   LOCK_HELD_++;
+  tablesForget_();   // what was read before the lock may be old (Tables.gs)
   try {
     return fn();
   } finally {

@@ -40,7 +40,7 @@ function shareFolderQuietly_(folderId, email) {
 }
 
 function interventionStaffSyncOn_() {
-  return PropertiesService.getScriptProperties().getProperty(INTERVENTION_STAFF_PROP) === 'on';
+  return !newSheets_() && PropertiesService.getScriptProperties().getProperty(INTERVENTION_STAFF_PROP) === 'on';   // with the new sheets the page Staff decides
 }
 
 /** The coordinator's email for a row of the Interventions sheet: from People (found by mobile), else column E. */
@@ -52,9 +52,7 @@ function interventionRowEmail_(r) {
 /** email -> coordinator name, for every coordinator in the Interventions sheet (any row). */
 function interventionEmails_() {
   const out = {};
-  const sh = db_().getSheetByName(APP.INTERVENTIONS);
-  if (!sh || sh.getLastRow() < 2) return out;
-  sh.getRange(2, 1, sh.getLastRow() - 1, Math.min(6, sh.getMaxColumns())).getValues().forEach(function(r) {
+  interventionRows_().forEach(function(r) {
     const email = interventionRowEmail_(r);
     if (!isValidEmail_(email)) return;
     if (!out[email]) out[email] = String(r[1] || '').trim();
@@ -226,6 +224,7 @@ function missingStaffForInterventions_() {
  */
 function startInterventionStaffSync() {
   const actor = requireRole_(['Administrator']).email;
+  if (newSheets_()) throw new Error('Not needed any more: the page Staff decides who is in DIET.');
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   let summary = '';
@@ -278,7 +277,7 @@ function removeStaffOnlyCoordinator(coordinator, email) {
   lock.waitLock(30000);
   let removed = 0;
   try {
-    const sh = db_().getSheetByName(APP.INTERVENTIONS);
+    const sh = tab_(APP.INTERVENTIONS);
     if (!sh || sh.getLastRow() < 2) throw new Error('Not found.');
     const rows = sh.getRange(2, 1, sh.getLastRow() - 1, Math.min(6, sh.getMaxColumns())).getValues();
     for (let i = rows.length - 1; i >= 0; i--) {

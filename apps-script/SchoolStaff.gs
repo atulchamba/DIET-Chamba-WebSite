@@ -226,7 +226,7 @@ function removeSchoolStaff(email) {
 
 /** An intervention was renamed, or removed (newName ''): the staff of schools and block offices follow. The caller holds the lock. */
 function followInterventionName_(oldName, newName) {
-  const sh = db_().getSheetByName(APP.STAFF);
+  const sh = tab_(APP.STAFF);
   if (!sh || sh.getLastRow() < 2 || sh.getMaxColumns() < PC.interventions) return;
   sh.getRange(2, PC.interventions, sh.getLastRow() - 1, 1).getValues().forEach(function(v, i) {
     const now = splitInterventions_(v[0]);

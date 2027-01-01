@@ -22,6 +22,7 @@ let SNAP_ = null;   // { sheetName: [[...heading], [...row], ...] } while a page
 function withSnapshot_(fn) {
   if (SNAP_) return fn();
   SNAP_ = {};
+  if (STORE_ && !STORE_.held && !STORE_.dirty) tablesForget_();   // Tables.gs
   try {
     return fn();
   } finally {
@@ -31,6 +32,7 @@ function withSnapshot_(fn) {
 
 /** The rows of a sheet (heading row left out), `width` cells each; [] if the sheet is missing; null outside a snapshot. */
 function snapRows_(name, width) {
+  if ((name === APP.STAFF || name === APP.INTERVENTIONS) && newSheets_()) return oldRows_(name, width);   // Tables.gs: with or without a snapshot
   if (!SNAP_) return null;
   if (!Object.prototype.hasOwnProperty.call(SNAP_, name)) {
     const sh = db_().getSheetByName(name);

@@ -24,4 +24,7 @@ On a computer with Node:
 **A new feature needs its job here**: add a `job(...)` to `jobs.js`. A Google function that `google.js`
 does not know yet must be added there.
 
+`NEW_SHEETS=1 node jobs.js` (or `buttons.js`, `access.js`) does the same after the made-up data was moved into the new sheets
+(`apps-script/MoveSheets.gs`). The jobs "New pages ..." always do that.
+
 It cannot check a real phone, Google's own screens, or how fast Google is.

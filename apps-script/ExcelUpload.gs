@@ -31,6 +31,7 @@ const EXCEL_UPLOAD = {
   // The type of school that each type may report to; a GSSS is the cluster school.
   ABOVE: { GSSS: [], GHS: ['GSSS'], GMS: ['GSSS'], CGPS: ['GSSS'], GPS: ['GSSS'] },   // a GPS not to a CGPS: user, 29 Dec 2026
   MAX: 2500,          // rows in one sheet: Chamba has about 1,700 schools
+  LIST: 400,          // new and changed rows that the page lists before saving
   SHOW: 200,          // mistakes and notes shown on the page
   WAITING: 'Waiting',
   TRIES: 3,
@@ -38,14 +39,16 @@ const EXCEL_UPLOAD = {
 };
 
 /** An Administrator's filled-in template. Returns { message, added, changed, same, errors: [{ row, message }], notes: [text] }. */
-function uploadPeopleSheet(kind, rows, save) {
-  const actor = requireRole_(['Administrator']).email;
+function uploadPeopleSheet(kind, rows, save) { return uploadPeopleSheetAs_(requireRole_(['Administrator']).email, kind, rows, save, ''); }
+
+/** The same for actor, whose right to upload the caller has checked. block: only rows of this block are taken (a DEO's; SetupPages.gs). */
+function uploadPeopleSheetAs_(actor, kind, rows, save, block) {
   if (['schools', 'udise', 'teachers', 'offices', 'staff'].indexOf(kind) === -1) throw new Error('Unknown sheet.');
   if (!Array.isArray(rows) || !rows.length) throw new Error('The sheet has no rows.');
   const most = kind === 'udise' ? UDISE_SHEET.MAX : kind === 'teachers' ? UDISE_TEACHERS.MAX : EXCEL_UPLOAD.MAX;
   if (rows.length > most) throw new Error('At most ' + most + ' rows at a time. Please split the sheet.');
   if (kind === 'teachers') return uploadTeachers_(actor, rows, !!save);   // UdiseTeachers.gs
-  const make = kind === 'udise' ? planUdise_ : function(r) { return planExcel_(kind, r); };
+  const make = kind === 'udise' ? planUdise_ : function(r) { return planExcel_(kind, r, false, block); };
   if (!save) return excelAnswer_(make(rows), false);
 
   const plan = withScriptLock_(function() {
@@ -78,6 +81,7 @@ function excelAnswer_(plan, saved) {
   // Who gets an email to sign in with now.
   const signs = plan.people.filter(function(x) { return (!x.old || x.joins) && !noEmail_(x.email); }).length;
   return {
+    list: saved ? undefined : excelList_(plan),
     schools: saved ? undefined : plan.schools,   // the list to look at before saving (UdiseSheet.gs)
     added: added, changed: changed, same: plan.people.length - added - changed,
     wrong: plan.errors.length,
@@ -91,7 +95,7 @@ function excelAnswer_(plan, saved) {
 /* ---------------- checking the rows (changes nothing) ---------------- */
 
 /** { people: [person to write], coordinators: [{ name, person }], errors, notes }. */
-function planExcel_(kind, rows, udise) {
+function planExcel_(kind, rows, udise, block) {
   const plan = { people: [], coordinators: [], errors: [], notes: [] };
   const all = getPeople_();
   const ctx = { map: memberMap_(), people: {}, headAt: {}, holder: {}, schools: {}, seen: {}, heads: {}, noEmail: {},
@@ -126,6 +130,7 @@ function planExcel_(kind, rows, udise) {
     if (person.headOf && from !== person.headOf && ctx.headAt[from] === person.email) delete ctx.headAt[from];
     // The school was in the list without an email: that row becomes this person's, or goes when they have one already.
     const kept = person.kept && person.kept !== person.email ? ctx.map[person.kept] : null;
+    person.rowNo = rowNo;
     person.old = ctx.map[person.email] || kept;
     person.joins = !!kept;
     person.drop = kept && person.old !== kept ? kept.row : 0;
@@ -140,7 +145,7 @@ function planExcel_(kind, rows, udise) {
       try { work(); return true; } catch (e) { plan.errors.push({ row: rowNo, message: before + String(e && e.message ? e.message : e) }); return false; }
     };
     let person = null;
-    if (!attempt('', function() { person = check(r, ctx, plan, rowNo); add(person, rowNo); })) return;
+    if (!attempt('', function() { person = check(r, ctx, plan, rowNo); if (block) excelOwnBlock_(person, block, ctx); add(person, rowNo); })) return;
     if (person.warden) attempt('The school is kept, but not the Warden of its KGBV: ', function() { add(excelWarden_(person, ctx), rowNo); });
   });
   const alone = plan.people.filter(function(p) { return p.reports && !p.parent && !(p.old && p.old.parent && udiseKey_(p.old.udise) === p.udise); }).length;
@@ -156,8 +161,29 @@ function planExcel_(kind, rows, udise) {
   if (alone && !udise) plan.notes.push(alone + (alone === 1 ? ' school has' : ' schools have') + ' no "Reports To (UDISE)" code, so the website cannot put ' + (alone === 1 ? 'it' : 'them') + ' in a cluster yet.');
   const quiet = plan.people.filter(function(p) { return noEmail_(p.email); }).length;
   if (quiet) plan.notes.push(quiet + (quiet === 1 ? ' school has no email of its head yet, so its head' : ' schools have no email of their head yet, so these heads') +
-    ' cannot sign in. Add it later in Staff (Edit details), or upload the school again with the email.');
+    ' cannot sign in. Add it later in Staff, or upload the school again with the email.');
   return plan;
+}
+
+/** A DEO's sheet: only schools and people of the block, and nobody who is in another one or has a role. */
+function excelOwnBlock_(p, block, ctx) {
+  const now = ctx.map[p.email];
+  if (p.block !== block) throw new Error((p.school || p.name) + ' is ' + (p.block ? 'in ' + p.block + ' block' : 'not in your block') + '. You enter data for ' + block + ' block only.');
+  if (now && (now.role || (now.block && blockName_(now.block) !== block))) throw new Error((now.name || p.email) + (now.role ? ' has a role on the website' : ' is in ' + now.block + ' block') + '. Only an Administrator can change this person.');
+}
+
+/** What the page lists before saving: [row, name, 'new' or 'changed', [[what, now, new]]]. */
+function excelList_(plan) {
+  const said = { name: 'Name', designation: 'Designation', mobile: 'WhatsApp number', school: 'School', block: 'Block', group: 'Office', udise: 'UDISE code', parent: 'Cluster school', marks: 'Special marks', hostel: 'KGBV name', contact: 'Email of the school',
+    interventions: 'Interventions', charge: 'Second charge' };
+  const schools = newSheets_() ? schoolsByCode_(store_(false).T) : {};
+  const text = function(k, v) { v = Array.isArray(v) ? v.join(', ') : String(v == null ? '' : v); return k === 'parent' && schools[v] ? schools[v].name : k === 'charge' && v ? officeName_(v) : v; };
+  return plan.people.filter(function(p) { return p.changed; }).slice(0, EXCEL_UPLOAD.LIST).map(function(p) {
+    const what = !p.old ? [] : Object.keys(said).filter(function(k) { return p[k] !== undefined && !excelKeeps_(p, k) && text(k, p[k]) !== text(k, k === 'udise' ? udiseKey_(p.old.udise) : p.old[k]); })
+      .map(function(k) { return [said[k], text(k, p.old[k]), text(k, p[k])]; });
+    if (p.joins) what.unshift(['Email of the head', '', p.email]);
+    return [p.rowNo, /^SCHOOL:/.test(p.headOf || '') && p.group !== WARDENS ? p.school : p.name, p.old ? 'changed' : 'new', what];
+  });
 }
 
 /** What every template has: name, designation, WhatsApp number and email. */
@@ -185,7 +211,7 @@ function excelMayJoin_(p, ctx) {
   if (!m) return;
   const who = (m.name || p.email) + ' (' + p.email + ')';
   if (m.role) throw new Error(who + ' already has the role ' + m.role + '. Change it in Staff first.');
-  if (m.group && m.group !== p.group) throw new Error(who + ' is already in the group ' + m.group + '. Change the group in Staff first.');
+  if (m.group && m.group !== p.group) throw new Error(newSheets_() ? who + ' already works at ' + (m.school || (m.group === DIET_GROUP ? 'DIET' : m.group.replace(/s$/, '') + ' office' + (m.block ? ', ' + m.block : ''))) + '. Transfer this person in Staff first.' : who + ' is already in the group ' + m.group + '. Change the group in Staff first.');
 }
 
 /** One head for each office: not a second one beside the head who is in the list or in this sheet. */
@@ -403,6 +429,7 @@ function excelKeeps_(p, key) {
 /** Writes the people into the Staff sheet, all in one go. The caller holds the lock. */
 function writeExcelPeople_(sh, people) {
   const n = PEOPLE_HEADERS.length;
+  schoolTypesFrom_(people.filter(function(p) { return /^SCHOOL:/.test(p.headOf || '') && p.group !== WARDENS; }).map(function(p) { return p.udise; }));   // Tables.gs
   const cells = function(row, p) {   // row: the person's present cells, or an empty row
     const put = function(key, value) { row[PC[key] - 1] = value; };
     const other = p.old && ((p.udise && udiseKey_(p.old.udise) !== p.udise) || (!p.udise && p.block && blockName_(p.old.block) !== p.block));
@@ -487,9 +514,9 @@ function saveExcelCoordinators_(plan) {
  * Gives the people of an uploaded sheet their access in Google Drive, until budgetMs is used up; the
  * rest follow on the next run. After three failures the reason stays in the "Drive Access" column
  * (an email without a Google account, or Google's limit of people on one file). The website itself
- * does not need it: documents open there for them all the same.
+ * does not need it: documents open there for them all the same. only: just these emails.
  */
-function shareNewPeople_(budgetMs) {
+function shareNewPeople_(budgetMs, only) {
   if (!staffMerged_()) return;
   const started = Date.now();
   const isWaiting = function(m) { return String(m.drive || '').indexOf(EXCEL_UPLOAD.WAITING) === 0; };
@@ -497,7 +524,7 @@ function shareNewPeople_(budgetMs) {
   // Only reads the sheets: the answers are written below, under the lock.
   withSnapshot_(function() {
     const map = memberMap_();
-    Object.keys(map).filter(function(e) { return isWaiting(map[e]); }).some(function(email) {
+    Object.keys(map).filter(function(e) { return isWaiting(map[e]) && (!only || only.indexOf(e) !== -1); }).some(function(email) {
       if (Date.now() - started > budgetMs) return true;
       const m = map[email];
       done[email] = '';

@@ -31,6 +31,10 @@
             <button type="button" class="menuitem" data-tab="registers" data-registers hidden data-icon="registers" data-hint="Diary, Despatch, Overdue, By coordinator">Registers and reports</button>
           </div>
           <div class="menugroup" aria-label="Set up">
+            <button type="button" class="menuitem" data-setup="schools" data-tab="setupSchools" hidden data-icon="school" data-hint="Each school, its cluster and its head">Schools</button>
+            <button type="button" class="menuitem" data-setup="staff" data-tab="setupStaff" hidden data-icon="staff" data-hint="Who works where, transfers and roles">Staff</button>
+            <button type="button" class="menuitem" data-setup="blocks" data-tab="setupBlocks" hidden data-icon="block" data-hint="BPO, BEEO and headquarters school">Blocks and offices</button>
+            <button type="button" class="menuitem" data-setup="interventions" data-tab="setupInterventions" hidden data-icon="list" data-hint="Programmes and their coordinators">Interventions</button>
             <button type="button" class="menuitem" data-tab="members" data-admin-only data-icon="staff" data-hint="Names, groups and roles">Staff</button>
             <button type="button" class="menuitem" data-tab="excelup" hidden data-icon="sheet" data-hint="Many schools, officers or staff at once">Upload from Excel</button>
             <button type="button" class="menuitem" data-tab="interventions" data-admin-only data-icon="list" data-hint="Programmes and their coordinators">Interventions</button>
@@ -172,8 +176,11 @@
 
     <section id="excelup" class="panel" hidden>
       <?!= include_('SheetFileUi') ?>
+      <?!= include_('ExcelKindsUi') ?>
       <?!= include_('ExcelUploadUi') ?>
     </section>
+
+    <?!= include_('SetupUi') ?>
 
     <section id="ownertools" class="panel" hidden>
       <h2>Owner tools</h2>
@@ -702,9 +709,11 @@ var ListTools = (function() {
       const p = state.permissions || {};
       document.querySelector('[data-tab="upload"]').hidden = !p.upload;
       document.querySelector('[data-tab="categories"]').hidden = !p.manageCategories;
-      document.querySelector('[data-tab="members"]').hidden = !p.manageMembers;
-      document.querySelector('[data-tab="excelup"]').hidden = !p.manageMembers;
-      document.querySelector('[data-tab="interventions"]').hidden = !p.manageInterventions;
+      // On the new sheets, the pages of SetupUi.html take the place of these three.
+      document.querySelector('[data-tab="members"]').hidden = !p.manageMembers || state.newSheets;
+      document.querySelector('[data-tab="excelup"]').hidden = !p.manageMembers || state.newSheets;
+      document.querySelector('[data-tab="interventions"]').hidden = !p.manageInterventions || state.newSheets;
+      if (state.newSheets && p.manageMembers) Setup.show({ admin: true, changed: init });
       document.querySelector('[data-tab="website"]').hidden = !(p.manageWebsite && window.STAFF_WEB);   // SiteEditorUi.html
       document.querySelector('[data-tab="ownertools"]').hidden = !state.ownerTools;
       renderOwnerTools();
