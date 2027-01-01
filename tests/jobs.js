@@ -1033,6 +1033,7 @@ job('A Google Form asked for in the words for the AI', 'coord', ['draftLetterWit
     must(await p.locator('#aiForm a', { hasText: 'Open the form' }).getAttribute('href') === link, 'It opens another form.');
     await paper(p, 'print');
     await p.reload();
+    await documents(p);   // the menu item comes once the letters are read
     await menu(p, 'Registers and reports');
     must(await p.locator('#ltRegList a[href="' + link + '"]:visible').count() === 1, 'The form is not in the list.');
     await shot(p, null, 'forms-list');
