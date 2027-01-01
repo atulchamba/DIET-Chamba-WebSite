@@ -1976,6 +1976,22 @@ job('Lists fit the computer screen', 'deo diary dpo owner', [], async (p, c, who
     must(!wide, 'A list is too wide at ' + width + ' points.');
   }
 });
+job('Login page on a phone set to "Desktop site"', 'visitor', [], async (p, c) => {
+  const share = () => p.evaluate(() => document.querySelector('.signin-box').getBoundingClientRect().width / innerWidth);
+  c.S.page = html => html.replace(/<meta name="viewport"[^>]*>/, '');   // Chrome ignores the tag then
+  await p.goto(E.BASE + 'staff.html');
+  must(await p.evaluate(() => innerWidth) >= 900, 'The page was not laid out at computer width');
+  must(await share() > 0.85, 'The login box is small on the phone');
+  // A phone that gives the computer size as its screen too
+  await p.addInitScript(() => {
+    Object.defineProperty(screen, 'width', { value: 980 });
+    Object.defineProperty(screen, 'height', { value: 2014 });
+  });
+  await p.goto(E.BASE + 'staff.html');
+  must(await share() > 0.85, 'The login box is small when the phone gives the computer size');
+  must(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'The login page moves sideways');
+});
+
 job('Pages of the public website', 'visitor', [], async (p, c) => {
   await p.goto(E.BASE);
   await p.waitForSelector('a[href^="#"]', { state: 'attached' });
