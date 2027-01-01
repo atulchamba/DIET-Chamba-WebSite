@@ -4,7 +4,7 @@
   <h2>Upload a new document</h2>
   <p class="note" id="uploadOffice" hidden></p>
   <form id="uploadForm">
-    <div class="grid">
+    <div class="grid pair">
       <div class="field full">
         <label for="file">Select file *</label>
         <div id="dropzone" class="dropzone">
@@ -63,15 +63,15 @@
         <label for="addressedTo">Addressed to</label>
         <input id="addressedTo" maxlength="300">
       </div>
-      <div class="field">
+      <div class="field wide">
         <label for="sender">Sender</label>
         <input id="sender" maxlength="300">
       </div>
-      <div class="field">
+      <div class="field wide">
         <label for="intervention">Intervention</label>
         <select id="intervention"><option value="">— Not set —</option></select>
       </div>
-      <div class="field" id="coordinatorField">
+      <div class="field wide" id="coordinatorField">
         <label for="coordinator">Coordinator</label>
         <select id="coordinator"><option value="">— Not set —</option></select>
         <span id="coordDetails" class="note"></span>
@@ -114,11 +114,11 @@
         <label for="status">Publication status</label>
         <select id="status"><option>Published</option><option>Draft</option></select>
       </div>
-      <div class="field" data-publish-only>
+      <div class="field wide inline" data-publish-only>
         <label for="visFrom">Visible from (optional)</label>
         <input id="visFrom" type="datetime-local">
       </div>
-      <div class="field" data-publish-only>
+      <div class="field wide inline" data-publish-only>
         <label for="visUntil">Visible until (optional)</label>
         <input id="visUntil" type="datetime-local">
       </div>

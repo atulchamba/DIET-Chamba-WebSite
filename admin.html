@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; frame-src 'self' https://drive.google.com https://docs.google.com blob:; form-action 'self' https://script.google.com; base-uri 'none'; object-src 'none'">
   <meta name="robots" content="noindex">
-  <meta name="page-version" content="5bc92cf6cd2f">
+  <meta name="page-version" content="372dc9aa3e93">
   <meta name="theme-color" content="#173b5f">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
@@ -936,6 +936,129 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
   table.stack td.cellactions .btn{flex:1 1 0}
 }
 
+/* ================================================================== */
+/*  15. Neat on a phone (user, 1 Jan 2027): text large enough to read, short things two in a row,     */
+/*      buttons in even rows, and no empty space around them                                         */
+/* ================================================================== */
+/* A long explanation opens with a tap */
+.fold{margin:0 0 var(--s-3)}
+.fold>summary{padding:8px 0;color:var(--primary-600);font-size:var(--fs-sm);font-weight:600;cursor:pointer}
+.linkrow .btn{flex:none}
+/* Computers: even rows of buttons on a card, and emails that are not broken letter by letter */
+.formactions+.note{margin-top:var(--s-3)}
+.doc .actions{display:flex;flex-wrap:wrap}
+.doc .actions>*{flex:1 1 30%;width:auto}
+.doc .actions:has(>:nth-child(4):last-child)>*{flex-basis:45%}
+@media (min-width:900.02px){
+  table.stack td[data-label="Email"]{min-width:196px}
+  table.stack :is(td,th){padding-left:10px;padding-right:10px}
+}
+@media(max-width:700px){
+  .pair>.field.full{grid-column:1/-1}
+  .pair input[type=file]{padding:0}
+  .pair>.field.inline{flex-direction:row;align-items:center;gap:var(--s-3)}
+  .pair>.field.inline>label{flex:0 0 92px}
+}
+@media(max-width:600px){
+  :root{--fs-xs:13px;--fs-sm:14px;--fs-base:15px;--fs-md:16px}
+  header{padding:var(--s-3) var(--s-4)}
+  #who,.badge{margin-top:var(--s-2)}
+  .wrap,main{margin-top:var(--s-3)}
+  .panel{padding:14px;margin-bottom:var(--s-3)}
+  textarea{min-height:76px}
+  dialog{padding:var(--s-4)}
+  .dialogactions{margin-top:var(--s-4);padding-top:var(--s-3)}
+  #ltDialog h2+.lt-meta{margin-bottom:var(--s-3)}
+  footer{padding:var(--s-4) var(--s-5)}
+  /* Lists: the cards themselves are the frame */
+  :is(#manage,#registers){padding:0;border:0;background:none;box-shadow:none}
+
+  /* Forms */
+  :is(#uploadForm,#editForm) .pair{align-items:end}
+  /* Two in a row where a date fits in half; in a narrow frame one */
+  .lt-form{grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr));gap:var(--s-3)}
+  .lt-form>:is(div:not(.ls-half),p,details,fieldset,h3),.lt-form>label:has(textarea,input[type=file]){grid-column:1/-1}
+  .lt-aside{display:none}
+  .lt-form>label:has(>input[type=checkbox]:first-child){min-height:var(--ctl-h)}
+
+  .formactions+.note{margin-top:var(--s-3)}
+  .lt-pickacts .btn{min-width:0;padding:0 var(--s-3);white-space:normal}
+  .lt-pickfoot label{gap:6px}
+  .lt-pickfoot label>input{margin:0!important}
+
+  /* Buttons in even rows: two in a row, one left over takes the whole row */
+  .formactions,.toollinks,.scanactions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}
+  :is(.formactions,.toollinks,.scanactions)>.btn{width:100%;min-width:0;height:auto;padding:6px var(--s-2);white-space:normal;text-align:center;line-height:1.25}
+  :is(.formactions,.toollinks,.scanactions)>:nth-child(odd of .btn:not([hidden])):nth-last-child(1 of .btn:not([hidden])){grid-column:1/-1}
+  /* Windows: Cancel on the left, the button that does the work on the right, everywhere */
+  form>.lt-acts>.btn{flex:1 1 0;padding:0 var(--s-2)}
+  form>.lt-acts>.btn[type=submit]{order:1}
+  #ltDialogBody>.lt-acts>.btn{flex:1 1 0}
+  #ltAsk .dialogactions,#askDialog .dialogactions{flex-flow:row wrap-reverse}
+  #ltAsk .btn,#askDialog .btn{flex:1 1 auto}
+  .lt-group{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .lt-group .lt-chip{justify-content:center;min-width:0;padding:0 var(--s-1)}
+  .lt-group .lt-chip:nth-child(odd of .lt-chip):nth-last-child(1 of .lt-chip){grid-column:1/-1}
+  #ltRegBar{gap:var(--s-2)}
+  #ltRegBar .lt-groupname{grid-column:1/-1}
+  /* One office: its six buttons are one block, without the names of the groups */
+  #ltRegBar.one{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  #ltRegBar.one .lt-group{display:contents}
+  #ltRegBar.one .lt-groupname{display:none}
+  #ltRegBar.one .lt-group .lt-chip{grid-column:auto}
+  :is(#manage,#docsPanel,#registers,#registersPanel){--ctl-h:36px;--ctl-h-sm:36px}
+  .kpick select{font-size:14px}
+
+  /* A document: its number and marks share the first line; three buttons in a row */
+  .doc{display:block;padding:14px}
+  .doc .serial{float:left;margin:0 10px 0 0}
+  .doc .tags{min-height:40px;align-content:center;margin:0 36px 0 0}
+  .doc .tags~*{clear:both}
+  .doc .actions{padding-top:var(--s-3)}
+  @media(max-width:350px){.doc .actions .btn{padding:0 2px;font-size:14px} .lt-group .btn{padding:0 2px;font-size:13px}}
+  .doc .actions>:last-child:nth-child(odd){grid-column:auto}
+  .doc .desc+*{margin-top:var(--s-2)}
+  .doc .uploader{margin-top:var(--s-3);padding-top:var(--s-2)}
+  .rp-row{padding:10px 12px}
+  .rp-row .lt-status{display:inline-block;margin:6px 6px 0 0;padding:3px 10px}
+
+  /* Owner tools: Run beside its task */
+  .taskrow{flex-direction:row;align-items:center;gap:var(--s-3);padding:var(--s-3)}
+  .taskrow .btn{flex:none;min-width:64px}
+}
+@media(max-width:1023.98px){
+  /* More: the same buttons as on the first screen, two in a row */
+  .menulist{padding:var(--s-4) var(--s-3)}
+  .menulist .menuhead{margin-bottom:var(--s-3);font-size:var(--fs-2xl)}
+  .menulist .menugroup{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;overflow:visible;border:0;border-radius:0;background:none}
+  .menulist .menugroup:not(:has(button:not([hidden]):not([data-bar]):not([data-tile]),a)){display:none}
+  .menulist .menuname{grid-column:1/-1;padding:0}
+  .menulist .menugroup .menuitem:not([data-bar],[data-tile]){flex-direction:column;align-items:flex-start;gap:6px;min-height:0;padding:12px;border:1px solid var(--n-300);border-radius:var(--r-lg);background:var(--n-0);line-height:1.3}
+  .menulist .menugroup .menuitem::after{content:none}
+  .menulist .menuitem svg{stroke:var(--primary-600)}
+  .menulist .menutext{flex:none;width:100%}
+  .menulist .menugroup :nth-child(odd of .menuitem:not([hidden],[data-bar],[data-tile])):nth-last-child(1 of .menuitem:not([hidden],[data-bar],[data-tile])){grid-column:1/-1;flex-direction:row;align-items:center;gap:var(--s-3)}
+  .menulist .menugroup .menuitem:nth-last-child(1 of .menuitem:not([hidden],[data-bar],[data-tile])) .menutext{flex:1 1 0;width:auto}
+  .lookitem,.menugroup .look{grid-column:1/-1}
+  .lookitem{padding:var(--s-2) 0 0}
+  .menugroup .look{display:flex;align-self:auto;margin:0}
+  .menugroup .look button{flex:1 1 0}
+}
+@media(max-width:900px){
+  /* Lists of people and the registers: the heading above its value, two in a row */
+  table.stack tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s-2) var(--s-3);padding:12px 14px}
+  table.stack td{display:block;padding:0;white-space:normal;overflow-wrap:anywhere}
+  table.stack td::before{display:block;margin-bottom:1px;font-size:var(--fs-xs);font-weight:500;text-transform:none;letter-spacing:0}
+  table.stack td:is([data-label="Name"],[data-label="Email"],[data-label="WhatsApp number"],[data-label="Letter"],[data-label="Interventions"],.cellname,.cellactions,[colspan]){grid-column:1/-1}
+  table.stack td.cellname{order:-1;margin:0}
+  table.stack td.cellactions{padding-top:var(--s-1)}
+  table.stack td:is([data-label="WhatsApp number"],[data-label="Email"],[data-label="Interventions"]){order:1}
+  table.stack td.cellactions{order:2}
+  table.counts tbody tr{grid-template-columns:repeat(3,minmax(0,1fr))}
+  /* A number with its buttons and an email need no heading */
+  table.stack td:is([data-label="WhatsApp number"],[data-label="Email"])::before,table.stack td.cellname::before{content:none}
+}
+
 /* People who prefer less motion */
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 </style>
@@ -1339,11 +1462,13 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
     table.stack td[data-label="WhatsApp number"] { display: block; }
     table.stack td[data-label="WhatsApp number"]:empty { display: none; }
     table.stack td[data-label="WhatsApp number"]::before { display: block; margin-bottom: 4px; }
-    .phonelinks > span:first-child { flex: 1 0 100%; font-size: var(--fs-base); }
-    .phoneacts { flex: 1 1 100%; gap: 8px; }
-    .phoneacts .btn { flex: 1 1 0; max-width: 220px; min-height: 44px; }
-    .phoneacts svg { width: 18px; height: 18px; }
+    /* The number, and both buttons on the same line */
+    .phonelinks { justify-content: space-between; gap: 6px 8px; }
+    .phonelinks > span:first-child { font-size: var(--fs-base); white-space: nowrap; }
+    .phoneacts { flex: none; flex-wrap: nowrap; }
+    .phoneacts .btn { flex: none; min-height: 40px; }
   }
+  @media (max-width: 400px) { .phoneacts svg { display: none; } }
 </style>
 <script>
   // 91 and a 10-digit Indian mobile number (+91, 91 or 0 in front is dropped), or '' (a landline too).
@@ -1805,7 +1930,7 @@ window.SchoolGroups = (function() {
   <h2>Upload a new document</h2>
   <p class="note" id="uploadOffice" hidden></p>
   <form id="uploadForm">
-    <div class="grid">
+    <div class="grid pair">
       <div class="field full">
         <label for="file">Select file *</label>
         <div id="dropzone" class="dropzone">
@@ -1864,15 +1989,15 @@ window.SchoolGroups = (function() {
         <label for="addressedTo">Addressed to</label>
         <input id="addressedTo" maxlength="300">
       </div>
-      <div class="field">
+      <div class="field wide">
         <label for="sender">Sender</label>
         <input id="sender" maxlength="300">
       </div>
-      <div class="field">
+      <div class="field wide">
         <label for="intervention">Intervention</label>
         <select id="intervention"><option value="">— Not set —</option></select>
       </div>
-      <div class="field" id="coordinatorField">
+      <div class="field wide" id="coordinatorField">
         <label for="coordinator">Coordinator</label>
         <select id="coordinator"><option value="">— Not set —</option></select>
         <span id="coordDetails" class="note"></span>
@@ -1915,11 +2040,11 @@ window.SchoolGroups = (function() {
         <label for="status">Publication status</label>
         <select id="status"><option>Published</option><option>Draft</option></select>
       </div>
-      <div class="field" data-publish-only>
+      <div class="field wide inline" data-publish-only>
         <label for="visFrom">Visible from (optional)</label>
         <input id="visFrom" type="datetime-local">
       </div>
-      <div class="field" data-publish-only>
+      <div class="field wide inline" data-publish-only>
         <label for="visUntil">Visible until (optional)</label>
         <input id="visUntil" type="datetime-local">
       </div>
@@ -2761,7 +2886,7 @@ const UploadForm = (function() {
           <label class="lt-full">Letter *<input id="ltDocSearch" list="ltDocList" placeholder="Type to find the letter by subject or reference" required></label>
           <datalist id="ltDocList"></datalist>
           <label>Coordinator *<select id="ltCoord" required></select></label>
-          <label>Diary No. <span class="lt-meta">(from the office diary)</span><input id="ltDiaryNo" maxlength="60" placeholder="e.g. 1234"></label>
+          <label>Diary No. <span class="lt-meta lt-aside">(from the office diary)</span><input id="ltDiaryNo" maxlength="60" placeholder="e.g. 1234"></label>
           <label>Received on<input id="ltRecvOn" type="date"></label>
           <label>Received by<select id="ltRecvMode"></select></label>
           <label style="flex-direction:row;font-weight:400;align-items:center;gap:6px;align-self:end"><input type="checkbox" id="ltIsDo"> D.O. letter (separate diary)</label>
@@ -3217,6 +3342,7 @@ document.addEventListener('DOMContentLoaded', function() {
     if (data.isAdmin) groups.push(['Not signed yet', [['copies', 'Unsigned copies (' + (data.unsignedCopies || []).length + ')']]]);
     if (forms.length) groups.push(['Google Forms', [['forms', 'Forms and answers (' + forms.length + ')']]]);
     if (!groups.some(g => g[1].some(c => c[0] === reg))) reg = groups[0][1][0][0];
+    $('ltRegBar').classList.toggle('one', !offices().length);
     $('ltRegBar').innerHTML = groups.map(([name, chips]) =>
       `<div class="lt-group" role="group" aria-label="${e(name)}">${groups.length > 1 || offices().length ? `<span class="lt-groupname" aria-hidden="true">${e(name)}</span>` : ''}${chips.map(([k, label]) => chip('ltreg', k, label, reg === k)).join('')}</div>`).join('');
     if (reg === 'people') renderPeople();
@@ -3562,7 +3688,7 @@ document.addEventListener('DOMContentLoaded', function() {
     });
   }
   // The questions of the diary: number, day and way of receipt. at: the start of their ids.
-  const diaryFields = (at, day, must) => `<label>Diary No.${must ? ' *' : ''} <span class="lt-meta">(from the office diary)</span><input id="${at}Diary" maxlength="60" placeholder="e.g. 1234"${must ? ' required' : ''}></label>
+  const diaryFields = (at, day, must) => `<label>Diary No.${must ? ' *' : ''} <span class="lt-meta lt-aside">(from the office diary)</span><input id="${at}Diary" maxlength="60" placeholder="e.g. 1234"${must ? ' required' : ''}></label>
         <label>Received on<input id="${at}On" type="date" max="${today()}" value="${e(day)}"></label>
         <label>Received by<select id="${at}Mode">${(data.diaryModes || []).map(m => `<option>${e(m)}</option>`).join('')}</select></label>
         <label><input type="checkbox" id="${at}Do"> D.O. letter (separate diary)</label>`;
@@ -3805,7 +3931,7 @@ document.addEventListener('DOMContentLoaded', function() {
     openDialog(`<h2>📮 Record issue</h2>
       <p class="lt-meta">${e(d.title)} · to ${e(d.to)} <span class="lt-meta">(${e(d.office)})</span></p>
       <form id="ltIssueForm" class="lt-form">
-        <label>Despatch No. * <span class="lt-meta">(from the office despatch register)</span><input id="ltIssueNo" required maxlength="60"></label>
+        <label class="lt-full">Despatch No. * <span class="lt-meta">(from the office despatch register)</span><input id="ltIssueNo" required maxlength="60"></label>
         <label class="lt-full">Letter number, as written on the signed letter *<input id="ltIssueRef" required maxlength="100" value="${e(base)}"></label>
         <label>Issued on *<input id="ltIssueDay" type="date" required max="${today()}" value="${today()}"></label>
         <label>Sent by *<select id="ltIssueMode">${(data.despatchModes || ['Email', 'By hand', 'Post']).map(m => `<option>${e(m)}</option>`).join('')}</select></label>
@@ -3959,8 +4085,8 @@ document.addEventListener('DOMContentLoaded', function() {
       if (i.overdue) p.late++;
     });
     const rows = Object.entries(people).sort((a, b) => b[1].late - a[1].late || b[1].open - a[1].open);
-    $('ltRegList').innerHTML = rows.length ? `<div><table class="lt-table stack"><thead><tr><th>Coordinator</th><th>To act</th><th>Overdue</th><th>Waiting for review</th></tr></thead><tbody>` +
-      rows.map(([email, p]) => `<tr><td data-label="" class="cellname">${e(p.name || email)}<div class="lt-meta">${e(email)}</div></td><td data-label="To act">${p.open}</td><td data-label="Overdue"${p.late ? ' style="color:var(--danger-600);font-weight:700"' : ''}>${p.late}</td><td data-label="Waiting for review">${p.review}</td></tr>`).join('') +
+    $('ltRegList').innerHTML = rows.length ? `<div><table class="lt-table stack counts"><thead><tr><th>Coordinator</th><th>To act</th><th>Overdue</th><th>Waiting for review</th></tr></thead><tbody>` +
+      rows.map(([email, p]) => `<tr><td data-label="" class="cellname">${e(p.name || email)}<div class="lt-meta">${e(email)}</div></td><td data-label="To act">${p.open}</td><td data-label="Overdue"${p.late ? ' style="color:var(--danger-600);font-weight:700"' : ''}>${p.late}</td><td data-label="To review">${p.review}</td></tr>`).join('') +
       '</tbody></table></div>' : '<div class="lt-empty">Nothing pending.</div>';
   }
 
@@ -5988,9 +6114,8 @@ The Principal, GSSS Tissa"></textarea></label>
       <h2>Manage categories</h2>
       <div class="field">
         <label for="newCategory">New category name</label>
-        <input id="newCategory" maxlength="150" placeholder="Enter category">
+        <div class="linkrow"><input id="newCategory" maxlength="150" placeholder="Enter category"><button class="btn" id="addCategoryBtn" type="button">Add category</button></div>
       </div>
-      <p><button class="btn" id="addCategoryBtn" type="button">Add category</button></p>
       <div id="catRequestsBox" hidden>
         <h3>Requests for new categories</h3>
         <p class="note">Staff who uploaded a document that fits no category asked for these. Their document is under Miscellaneous until you decide. Approve creates the category (you can change the name, or type an existing category) and moves the document into it. Decline leaves it under Miscellaneous.</p>
@@ -6002,16 +6127,12 @@ The Principal, GSSS Tissa"></textarea></label>
 
     <section id="members" class="panel" hidden>
       <h2>Staff</h2>
-      <p class="note">Everyone here is one row of the <strong>Staff</strong> sheet, including people who cannot sign in (contacts only). Coordinators are added and removed automatically from the Email column of the Interventions sheet (within 15 minutes), and DEOs add BEEOs, BPOs and schools through the DEO directory. Add anyone else below.</p>
 
       <h3>Check an email</h3>
-      <div class="grid">
-        <div class="field">
-          <label for="checkEmail">Google account email</label>
-          <input id="checkEmail" type="email" placeholder="name@gmail.com">
-        </div>
+      <div class="field" style="max-width:560px">
+        <label for="checkEmail">What can this Google account do?</label>
+        <div class="linkrow"><input id="checkEmail" type="email" placeholder="name@gmail.com"><button class="btn secondary" id="checkBtn" type="button" aria-label="Check what they can do">Check</button></div>
       </div>
-      <p><button class="btn secondary" id="checkBtn" type="button">Check what they can do</button></p>
       <div id="checkOut" class="note" hidden></div>
 
       <h3>➕ Add a staff member</h3>
@@ -6053,9 +6174,9 @@ The Principal, GSSS Tissa"></textarea></label>
         </div>
       </div>
       <p id="accessHelp" class="note"></p>
-      <p><button class="btn" id="addMemberBtn" type="button">Add staff member</button>
+      <div class="formactions"><button class="btn" id="addMemberBtn" type="button">Add staff member</button>
          <button class="btn secondary" type="button" onclick="activateTab('excelup')">Add many from Excel</button>
-         <button class="btn secondary" id="openDirectory" type="button" onclick="openStaffPage({ page: 'members' }, '_blank')">Open the DEO directory</button></p>
+         <button class="btn secondary" id="openDirectory" type="button" onclick="openStaffPage({ page: 'members' }, '_blank')">Open the DEO directory</button></div>
 
       <h3>Everyone (<span id="peopleCount">0</span>)</h3>
       <div class="field" style="max-width:420px"><input id="peopleFilter" type="search" placeholder="Search name, email, group…" aria-label="Search staff"></div>
@@ -6065,8 +6186,10 @@ The Principal, GSSS Tissa"></textarea></label>
           <tbody id="memberRows"></tbody>
         </table>
       </div>
+      <details class="fold"><summary>How this list, the groups and the roles work</summary>
+      <p class="note">Everyone here is one row of the <strong>Staff</strong> sheet, including people who cannot sign in (contacts only). Coordinators are added and removed automatically from the Email column of the Interventions sheet (within 15 minutes), and DEOs add BEEOs, BPOs and schools through the DEO directory. Add anyone else above.</p>
       <p class="note"><strong>DIET</strong> group (called Staff before): all DIET employees. They open the Private documents ticked for DIET, and their letters; they cannot upload. People of other offices belong in the group of their own office, with its block or UDISE code. <strong>DEOs, BPOs, BEEOs, GSSS, GHS, GMS, CGPS, GPS, KGBV Wardens</strong>: open the Private documents ticked for their group. <strong>Uploader</strong>: also uploads (saved as Private Drafts). <strong>Publisher</strong>: also publishes and edits documents. <strong>Administrator</strong>: everything, including this page. Anyone with a role (Uploader, Publisher, Administrator) gets editor access to the website's Drive folder and database.</p>
-      <p class="note">DEOs can enter BEEOs, BPOs and schools in the <strong>DEO directory</strong> on their Users’ area page. They are added here automatically within 15 minutes and are marked "DEO directory". To change or remove them, ask a DEO to edit the directory: changes made here are put back on the next run.</p>
+      <p class="note">DEOs can enter BEEOs, BPOs and schools in the <strong>DEO directory</strong> on their Users’ area page. They are added here automatically within 15 minutes and are marked "DEO directory". To change or remove them, ask a DEO to edit the directory: changes made here are put back on the next run.</p></details>
     </section>
 
     <section id="excelup" class="panel" hidden>
@@ -6306,7 +6429,10 @@ The Principal, GSSS Tissa"></textarea></label>
     const KINDS = excelKinds(() => state.blocks || [], () => (state.interventions || []).map(x => x.name));   // ExcelKindsUi.html
     const rows = {};   // of the chosen file: { schools: [...] }
 
-    $('xlKinds').innerHTML = KINDS.map(k => `<h3>${k.title}</h3><p class="note">${k.note}</p>
+    // The first sentence is always there; the rest of the explanation opens with a tap.
+    const about = note => { const m = /^(.*?\.)\s+(.+)$/s.exec(note); return m ? `<p class="note">${m[1]}</p><details class="fold"><summary>More about this upload</summary><p class="note">${m[2]}</p></details>` : `<p class="note">${note}</p>`; };
+
+    $('xlKinds').innerHTML = KINDS.map(k => `<h3>${k.title}</h3>${about(k.note)}
       <div class="formactions" style="margin-top:0">
         ${k.upload ? '' : `<button type="button" class="btn secondary" data-xl-get="${k.id}" aria-label="Download template: ${k.title.slice(3)}">Download template</button>`}
         <label class="btn secondary" for="xlFile-${k.id}" style="cursor:pointer">${k.upload || 'Upload filled sheet…'}</label>
@@ -8065,13 +8191,13 @@ window.Setup = (function() {
           <span id="ivNewDetails" class="note"></span>
         </div>
       </div>
-      <p><button class="btn" id="saveIvBtn" type="button">Add intervention</button></p>
+      <div class="formactions"><button class="btn" id="saveIvBtn" type="button">Add intervention</button></div>
       <p class="note">Choose the coordinator now, or later with <strong>Edit</strong> below the intervention. The coordinator list comes from the Staff tab.</p>
       <div class="khead">
         <h3>All interventions (<span id="ivCount">0</span>)</h3>
       </div>
       <div class="field" role="search">
-        <input id="ivFind" type="search" placeholder="Search intervention, coordinator, number or email" aria-label="Search interventions" autocomplete="off" enterkeyhint="search">
+        <input id="ivFind" type="search" placeholder="Search name, number or email" aria-label="Search interventions" autocomplete="off" enterkeyhint="search">
       </div>
       <p id="ivFound" class="note" role="status" hidden></p>
       <div class="tablewrap">
@@ -8080,8 +8206,9 @@ window.Setup = (function() {
           <tbody id="ivRows" class="ivtable"></tbody>
         </table>
       </div>
+      <details class="fold"><summary>How interventions and coordinators work</summary>
       <p class="note">When a letter is filed under an intervention, its coordinator is filled in automatically. Changing a coordinator here also updates every letter already filed under that intervention, and its Google Drive details. Rename keeps the letters linked under the new name. To load the whole list from your spreadsheet, run importInterventions() in the Apps Script editor.</p>
-      <p class="note" id="ivStaffNote" hidden>Every email in this list is in the DIET group. Adding a coordinator's email here adds them to DIET; removing or changing it takes the old email out of DIET (within a minute, or 15 minutes for edits made straight in the spreadsheet).</p>
+      <p class="note" id="ivStaffNote" hidden>Every email in this list is in the DIET group. Adding a coordinator's email here adds them to DIET; removing or changing it takes the old email out of DIET (within a minute, or 15 minutes for edits made straight in the spreadsheet).</p></details>
     </section>
   </div>
 
@@ -8119,7 +8246,7 @@ window.Setup = (function() {
     <h2>Edit document details</h2>
   </div>
   <form id="editForm">
-    <div class="grid">
+    <div class="grid pair">
       <div class="field full">
         <label for="editTitle">Subject *</label>
         <textarea id="editTitle" rows="2" required maxlength="500"></textarea>
@@ -8160,15 +8287,15 @@ window.Setup = (function() {
         <label for="editAddressed">Addressed to</label>
         <input id="editAddressed" maxlength="300">
       </div>
-      <div class="field">
+      <div class="field wide">
         <label for="editSender">Sender</label>
         <input id="editSender" maxlength="300">
       </div>
-      <div class="field">
+      <div class="field wide">
         <label for="editIntervention">Intervention</label>
         <select id="editIntervention"></select>
       </div>
-      <div class="field" id="editCoordField">
+      <div class="field wide" id="editCoordField">
         <label for="editCoordinator">Coordinator</label>
         <select id="editCoordinator"><option value="">— Not set —</option></select>
         <span id="editCoordDetails" class="note"></span>
@@ -8211,11 +8338,11 @@ window.Setup = (function() {
         <label for="editStatus">Publication status</label>
         <select id="editStatus"><option>Published</option><option>Draft</option></select>
       </div>
-      <div class="field" data-edit-period>
+      <div class="field wide inline" data-edit-period>
         <label for="editFrom">Visible from (optional)</label>
         <input id="editFrom" type="datetime-local">
       </div>
-      <div class="field" data-edit-period>
+      <div class="field wide inline" data-edit-period>
         <label for="editUntil">Visible until (optional)</label>
         <input id="editUntil" type="datetime-local">
       </div>
@@ -9826,7 +9953,7 @@ var ListTools = (function() {
         `<tr><td data-label="Name" class="cellname">${esc(m.name || '—')}</td>
           <td data-label="Designation">${esc(m.designation || '')}</td>
           <td data-label="WhatsApp number">${phoneLinks(m.mobile, esc(m.mobile))}</td>
-          <td data-label="Email"><div>${m.noEmail ? '<span class="note">No email yet: cannot sign in</span>' : esc(m.email)}${sourceTag(m)}</div></td>
+          <td data-label="Email"><div>${m.noEmail ? '<span class="note">No email yet: cannot sign in</span>' : esc(m.email).replace('@', '<wbr>@')}${sourceTag(m)}</div></td>
           <td data-label="Access">${!m.role && !m.group ? '<span class="note">No sign-in</span>' : ''}${m.role ? `<strong>${esc(m.role)}</strong>${m.group ? '<br>' : ''}` : ''}${m.group
             ? `<select class="grpSelect" data-email="${esc(m.email)}" aria-label="Group">
                 ${groups.map(g => `<option${g === m.group ? ' selected' : ''}>${esc(g)}</option>`).join('')}
@@ -9916,7 +10043,7 @@ var ListTools = (function() {
           <td data-label="Coordinator"><div>${c.coordinator ? esc(c.coordinator) : '<span class="note">Not chosen yet</span>'}</div></td>
           <td data-label="Designation">${esc(c.designation)}</td>
           <td data-label="WhatsApp number">${phoneLinks(c.phone, esc(c.phone))}</td>
-          <td data-label="Email">${c.email ? `<div>${esc(c.email)}</div>` : ''}</td></tr>`;
+          <td data-label="Email">${c.email ? `<div>${esc(c.email).replace('@', '<wbr>@')}</div>` : ''}</td></tr>`;
       const shown = list.filter(i => match(i.name, i));
       const others = (state.staffOnlyCoordinators || []).filter(c => match('', c));
       const html = shown.map(i => row(esc(i.name), i,

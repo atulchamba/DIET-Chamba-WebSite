@@ -93,9 +93,8 @@
       <h2>Manage categories</h2>
       <div class="field">
         <label for="newCategory">New category name</label>
-        <input id="newCategory" maxlength="150" placeholder="Enter category">
+        <div class="linkrow"><input id="newCategory" maxlength="150" placeholder="Enter category"><button class="btn" id="addCategoryBtn" type="button">Add category</button></div>
       </div>
-      <p><button class="btn" id="addCategoryBtn" type="button">Add category</button></p>
       <div id="catRequestsBox" hidden>
         <h3>Requests for new categories</h3>
         <p class="note">Staff who uploaded a document that fits no category asked for these. Their document is under Miscellaneous until you decide. Approve creates the category (you can change the name, or type an existing category) and moves the document into it. Decline leaves it under Miscellaneous.</p>
@@ -107,16 +106,12 @@
 
     <section id="members" class="panel" hidden>
       <h2>Staff</h2>
-      <p class="note">Everyone here is one row of the <strong>Staff</strong> sheet, including people who cannot sign in (contacts only). Coordinators are added and removed automatically from the Email column of the Interventions sheet (within 15 minutes), and DEOs add BEEOs, BPOs and schools through the DEO directory. Add anyone else below.</p>
 
       <h3>Check an email</h3>
-      <div class="grid">
-        <div class="field">
-          <label for="checkEmail">Google account email</label>
-          <input id="checkEmail" type="email" placeholder="name@gmail.com">
-        </div>
+      <div class="field" style="max-width:560px">
+        <label for="checkEmail">What can this Google account do?</label>
+        <div class="linkrow"><input id="checkEmail" type="email" placeholder="name@gmail.com"><button class="btn secondary" id="checkBtn" type="button" aria-label="Check what they can do">Check</button></div>
       </div>
-      <p><button class="btn secondary" id="checkBtn" type="button">Check what they can do</button></p>
       <div id="checkOut" class="note" hidden></div>
 
       <h3>➕ Add a staff member</h3>
@@ -158,9 +153,9 @@
         </div>
       </div>
       <p id="accessHelp" class="note"></p>
-      <p><button class="btn" id="addMemberBtn" type="button">Add staff member</button>
+      <div class="formactions"><button class="btn" id="addMemberBtn" type="button">Add staff member</button>
          <button class="btn secondary" type="button" onclick="activateTab('excelup')">Add many from Excel</button>
-         <button class="btn secondary" id="openDirectory" type="button" onclick="openStaffPage({ page: 'members' }, '_blank')">Open the DEO directory</button></p>
+         <button class="btn secondary" id="openDirectory" type="button" onclick="openStaffPage({ page: 'members' }, '_blank')">Open the DEO directory</button></div>
 
       <h3>Everyone (<span id="peopleCount">0</span>)</h3>
       <div class="field" style="max-width:420px"><input id="peopleFilter" type="search" placeholder="Search name, email, group…" aria-label="Search staff"></div>
@@ -170,8 +165,10 @@
           <tbody id="memberRows"></tbody>
         </table>
       </div>
+      <details class="fold"><summary>How this list, the groups and the roles work</summary>
+      <p class="note">Everyone here is one row of the <strong>Staff</strong> sheet, including people who cannot sign in (contacts only). Coordinators are added and removed automatically from the Email column of the Interventions sheet (within 15 minutes), and DEOs add BEEOs, BPOs and schools through the DEO directory. Add anyone else above.</p>
       <p class="note"><strong>DIET</strong> group (called Staff before): all DIET employees. They open the Private documents ticked for DIET, and their letters; they cannot upload. People of other offices belong in the group of their own office, with its block or UDISE code. <strong>DEOs, BPOs, BEEOs, GSSS, GHS, GMS, CGPS, GPS, KGBV Wardens</strong>: open the Private documents ticked for their group. <strong>Uploader</strong>: also uploads (saved as Private Drafts). <strong>Publisher</strong>: also publishes and edits documents. <strong>Administrator</strong>: everything, including this page. Anyone with a role (Uploader, Publisher, Administrator) gets editor access to the website's Drive folder and database.</p>
-      <p class="note">DEOs can enter BEEOs, BPOs and schools in the <strong>DEO directory</strong> on their Users’ area page. They are added here automatically within 15 minutes and are marked "DEO directory". To change or remove them, ask a DEO to edit the directory: changes made here are put back on the next run.</p>
+      <p class="note">DEOs can enter BEEOs, BPOs and schools in the <strong>DEO directory</strong> on their Users’ area page. They are added here automatically within 15 minutes and are marked "DEO directory". To change or remove them, ask a DEO to edit the directory: changes made here are put back on the next run.</p></details>
     </section>
 
     <section id="excelup" class="panel" hidden>
@@ -210,13 +207,13 @@
           <span id="ivNewDetails" class="note"></span>
         </div>
       </div>
-      <p><button class="btn" id="saveIvBtn" type="button">Add intervention</button></p>
+      <div class="formactions"><button class="btn" id="saveIvBtn" type="button">Add intervention</button></div>
       <p class="note">Choose the coordinator now, or later with <strong>Edit</strong> below the intervention. The coordinator list comes from the Staff tab.</p>
       <div class="khead">
         <h3>All interventions (<span id="ivCount">0</span>)</h3>
       </div>
       <div class="field" role="search">
-        <input id="ivFind" type="search" placeholder="Search intervention, coordinator, number or email" aria-label="Search interventions" autocomplete="off" enterkeyhint="search">
+        <input id="ivFind" type="search" placeholder="Search name, number or email" aria-label="Search interventions" autocomplete="off" enterkeyhint="search">
       </div>
       <p id="ivFound" class="note" role="status" hidden></p>
       <div class="tablewrap">
@@ -225,8 +222,9 @@
           <tbody id="ivRows" class="ivtable"></tbody>
         </table>
       </div>
+      <details class="fold"><summary>How interventions and coordinators work</summary>
       <p class="note">When a letter is filed under an intervention, its coordinator is filled in automatically. Changing a coordinator here also updates every letter already filed under that intervention, and its Google Drive details. Rename keeps the letters linked under the new name. To load the whole list from your spreadsheet, run importInterventions() in the Apps Script editor.</p>
-      <p class="note" id="ivStaffNote" hidden>Every email in this list is in the DIET group. Adding a coordinator's email here adds them to DIET; removing or changing it takes the old email out of DIET (within a minute, or 15 minutes for edits made straight in the spreadsheet).</p>
+      <p class="note" id="ivStaffNote" hidden>Every email in this list is in the DIET group. Adding a coordinator's email here adds them to DIET; removing or changing it takes the old email out of DIET (within a minute, or 15 minutes for edits made straight in the spreadsheet).</p></details>
     </section>
   </div>
 
@@ -824,7 +822,7 @@ var ListTools = (function() {
         `<tr><td data-label="Name" class="cellname">${esc(m.name || '—')}</td>
           <td data-label="Designation">${esc(m.designation || '')}</td>
           <td data-label="WhatsApp number">${phoneLinks(m.mobile, esc(m.mobile))}</td>
-          <td data-label="Email"><div>${m.noEmail ? '<span class="note">No email yet: cannot sign in</span>' : esc(m.email)}${sourceTag(m)}</div></td>
+          <td data-label="Email"><div>${m.noEmail ? '<span class="note">No email yet: cannot sign in</span>' : esc(m.email).replace('@', '<wbr>@')}${sourceTag(m)}</div></td>
           <td data-label="Access">${!m.role && !m.group ? '<span class="note">No sign-in</span>' : ''}${m.role ? `<strong>${esc(m.role)}</strong>${m.group ? '<br>' : ''}` : ''}${m.group
             ? `<select class="grpSelect" data-email="${esc(m.email)}" aria-label="Group">
                 ${groups.map(g => `<option${g === m.group ? ' selected' : ''}>${esc(g)}</option>`).join('')}
@@ -914,7 +912,7 @@ var ListTools = (function() {
           <td data-label="Coordinator"><div>${c.coordinator ? esc(c.coordinator) : '<span class="note">Not chosen yet</span>'}</div></td>
           <td data-label="Designation">${esc(c.designation)}</td>
           <td data-label="WhatsApp number">${phoneLinks(c.phone, esc(c.phone))}</td>
-          <td data-label="Email">${c.email ? `<div>${esc(c.email)}</div>` : ''}</td></tr>`;
+          <td data-label="Email">${c.email ? `<div>${esc(c.email).replace('@', '<wbr>@')}</div>` : ''}</td></tr>`;
       const shown = list.filter(i => match(i.name, i));
       const others = (state.staffOnlyCoordinators || []).filter(c => match('', c));
       const html = shown.map(i => row(esc(i.name), i,

@@ -22,7 +22,7 @@
     <h2>Edit document details</h2>
   </div>
   <form id="editForm">
-    <div class="grid">
+    <div class="grid pair">
       <div class="field full">
         <label for="editTitle">Subject *</label>
         <textarea id="editTitle" rows="2" required maxlength="500"></textarea>
@@ -63,15 +63,15 @@
         <label for="editAddressed">Addressed to</label>
         <input id="editAddressed" maxlength="300">
       </div>
-      <div class="field">
+      <div class="field wide">
         <label for="editSender">Sender</label>
         <input id="editSender" maxlength="300">
       </div>
-      <div class="field">
+      <div class="field wide">
         <label for="editIntervention">Intervention</label>
         <select id="editIntervention"></select>
       </div>
-      <div class="field" id="editCoordField">
+      <div class="field wide" id="editCoordField">
         <label for="editCoordinator">Coordinator</label>
         <select id="editCoordinator"><option value="">— Not set —</option></select>
         <span id="editCoordDetails" class="note"></span>
@@ -114,11 +114,11 @@
         <label for="editStatus">Publication status</label>
         <select id="editStatus"><option>Published</option><option>Draft</option></select>
       </div>
-      <div class="field" data-edit-period>
+      <div class="field wide inline" data-edit-period>
         <label for="editFrom">Visible from (optional)</label>
         <input id="editFrom" type="datetime-local">
       </div>
-      <div class="field" data-edit-period>
+      <div class="field wide inline" data-edit-period>
         <label for="editUntil">Visible until (optional)</label>
         <input id="editUntil" type="datetime-local">
       </div>

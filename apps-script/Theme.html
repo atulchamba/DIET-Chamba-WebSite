@@ -921,6 +921,129 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
   table.stack td.cellactions .btn{flex:1 1 0}
 }
 
+/* ================================================================== */
+/*  15. Neat on a phone (user, 1 Jan 2027): text large enough to read, short things two in a row,     */
+/*      buttons in even rows, and no empty space around them                                         */
+/* ================================================================== */
+/* A long explanation opens with a tap */
+.fold{margin:0 0 var(--s-3)}
+.fold>summary{padding:8px 0;color:var(--primary-600);font-size:var(--fs-sm);font-weight:600;cursor:pointer}
+.linkrow .btn{flex:none}
+/* Computers: even rows of buttons on a card, and emails that are not broken letter by letter */
+.formactions+.note{margin-top:var(--s-3)}
+.doc .actions{display:flex;flex-wrap:wrap}
+.doc .actions>*{flex:1 1 30%;width:auto}
+.doc .actions:has(>:nth-child(4):last-child)>*{flex-basis:45%}
+@media (min-width:900.02px){
+  table.stack td[data-label="Email"]{min-width:196px}
+  table.stack :is(td,th){padding-left:10px;padding-right:10px}
+}
+@media(max-width:700px){
+  .pair>.field.full{grid-column:1/-1}
+  .pair input[type=file]{padding:0}
+  .pair>.field.inline{flex-direction:row;align-items:center;gap:var(--s-3)}
+  .pair>.field.inline>label{flex:0 0 92px}
+}
+@media(max-width:600px){
+  :root{--fs-xs:13px;--fs-sm:14px;--fs-base:15px;--fs-md:16px}
+  header{padding:var(--s-3) var(--s-4)}
+  #who,.badge{margin-top:var(--s-2)}
+  .wrap,main{margin-top:var(--s-3)}
+  .panel{padding:14px;margin-bottom:var(--s-3)}
+  textarea{min-height:76px}
+  dialog{padding:var(--s-4)}
+  .dialogactions{margin-top:var(--s-4);padding-top:var(--s-3)}
+  #ltDialog h2+.lt-meta{margin-bottom:var(--s-3)}
+  footer{padding:var(--s-4) var(--s-5)}
+  /* Lists: the cards themselves are the frame */
+  :is(#manage,#registers){padding:0;border:0;background:none;box-shadow:none}
+
+  /* Forms */
+  :is(#uploadForm,#editForm) .pair{align-items:end}
+  /* Two in a row where a date fits in half; in a narrow frame one */
+  .lt-form{grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr));gap:var(--s-3)}
+  .lt-form>:is(div:not(.ls-half),p,details,fieldset,h3),.lt-form>label:has(textarea,input[type=file]){grid-column:1/-1}
+  .lt-aside{display:none}
+  .lt-form>label:has(>input[type=checkbox]:first-child){min-height:var(--ctl-h)}
+
+  .formactions+.note{margin-top:var(--s-3)}
+  .lt-pickacts .btn{min-width:0;padding:0 var(--s-3);white-space:normal}
+  .lt-pickfoot label{gap:6px}
+  .lt-pickfoot label>input{margin:0!important}
+
+  /* Buttons in even rows: two in a row, one left over takes the whole row */
+  .formactions,.toollinks,.scanactions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}
+  :is(.formactions,.toollinks,.scanactions)>.btn{width:100%;min-width:0;height:auto;padding:6px var(--s-2);white-space:normal;text-align:center;line-height:1.25}
+  :is(.formactions,.toollinks,.scanactions)>:nth-child(odd of .btn:not([hidden])):nth-last-child(1 of .btn:not([hidden])){grid-column:1/-1}
+  /* Windows: Cancel on the left, the button that does the work on the right, everywhere */
+  form>.lt-acts>.btn{flex:1 1 0;padding:0 var(--s-2)}
+  form>.lt-acts>.btn[type=submit]{order:1}
+  #ltDialogBody>.lt-acts>.btn{flex:1 1 0}
+  #ltAsk .dialogactions,#askDialog .dialogactions{flex-flow:row wrap-reverse}
+  #ltAsk .btn,#askDialog .btn{flex:1 1 auto}
+  .lt-group{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .lt-group .lt-chip{justify-content:center;min-width:0;padding:0 var(--s-1)}
+  .lt-group .lt-chip:nth-child(odd of .lt-chip):nth-last-child(1 of .lt-chip){grid-column:1/-1}
+  #ltRegBar{gap:var(--s-2)}
+  #ltRegBar .lt-groupname{grid-column:1/-1}
+  /* One office: its six buttons are one block, without the names of the groups */
+  #ltRegBar.one{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  #ltRegBar.one .lt-group{display:contents}
+  #ltRegBar.one .lt-groupname{display:none}
+  #ltRegBar.one .lt-group .lt-chip{grid-column:auto}
+  :is(#manage,#docsPanel,#registers,#registersPanel){--ctl-h:36px;--ctl-h-sm:36px}
+  .kpick select{font-size:14px}
+
+  /* A document: its number and marks share the first line; three buttons in a row */
+  .doc{display:block;padding:14px}
+  .doc .serial{float:left;margin:0 10px 0 0}
+  .doc .tags{min-height:40px;align-content:center;margin:0 36px 0 0}
+  .doc .tags~*{clear:both}
+  .doc .actions{padding-top:var(--s-3)}
+  @media(max-width:350px){.doc .actions .btn{padding:0 2px;font-size:14px} .lt-group .btn{padding:0 2px;font-size:13px}}
+  .doc .actions>:last-child:nth-child(odd){grid-column:auto}
+  .doc .desc+*{margin-top:var(--s-2)}
+  .doc .uploader{margin-top:var(--s-3);padding-top:var(--s-2)}
+  .rp-row{padding:10px 12px}
+  .rp-row .lt-status{display:inline-block;margin:6px 6px 0 0;padding:3px 10px}
+
+  /* Owner tools: Run beside its task */
+  .taskrow{flex-direction:row;align-items:center;gap:var(--s-3);padding:var(--s-3)}
+  .taskrow .btn{flex:none;min-width:64px}
+}
+@media(max-width:1023.98px){
+  /* More: the same buttons as on the first screen, two in a row */
+  .menulist{padding:var(--s-4) var(--s-3)}
+  .menulist .menuhead{margin-bottom:var(--s-3);font-size:var(--fs-2xl)}
+  .menulist .menugroup{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;overflow:visible;border:0;border-radius:0;background:none}
+  .menulist .menugroup:not(:has(button:not([hidden]):not([data-bar]):not([data-tile]),a)){display:none}
+  .menulist .menuname{grid-column:1/-1;padding:0}
+  .menulist .menugroup .menuitem:not([data-bar],[data-tile]){flex-direction:column;align-items:flex-start;gap:6px;min-height:0;padding:12px;border:1px solid var(--n-300);border-radius:var(--r-lg);background:var(--n-0);line-height:1.3}
+  .menulist .menugroup .menuitem::after{content:none}
+  .menulist .menuitem svg{stroke:var(--primary-600)}
+  .menulist .menutext{flex:none;width:100%}
+  .menulist .menugroup :nth-child(odd of .menuitem:not([hidden],[data-bar],[data-tile])):nth-last-child(1 of .menuitem:not([hidden],[data-bar],[data-tile])){grid-column:1/-1;flex-direction:row;align-items:center;gap:var(--s-3)}
+  .menulist .menugroup .menuitem:nth-last-child(1 of .menuitem:not([hidden],[data-bar],[data-tile])) .menutext{flex:1 1 0;width:auto}
+  .lookitem,.menugroup .look{grid-column:1/-1}
+  .lookitem{padding:var(--s-2) 0 0}
+  .menugroup .look{display:flex;align-self:auto;margin:0}
+  .menugroup .look button{flex:1 1 0}
+}
+@media(max-width:900px){
+  /* Lists of people and the registers: the heading above its value, two in a row */
+  table.stack tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s-2) var(--s-3);padding:12px 14px}
+  table.stack td{display:block;padding:0;white-space:normal;overflow-wrap:anywhere}
+  table.stack td::before{display:block;margin-bottom:1px;font-size:var(--fs-xs);font-weight:500;text-transform:none;letter-spacing:0}
+  table.stack td:is([data-label="Name"],[data-label="Email"],[data-label="WhatsApp number"],[data-label="Letter"],[data-label="Interventions"],.cellname,.cellactions,[colspan]){grid-column:1/-1}
+  table.stack td.cellname{order:-1;margin:0}
+  table.stack td.cellactions{padding-top:var(--s-1)}
+  table.stack td:is([data-label="WhatsApp number"],[data-label="Email"],[data-label="Interventions"]){order:1}
+  table.stack td.cellactions{order:2}
+  table.counts tbody tr{grid-template-columns:repeat(3,minmax(0,1fr))}
+  /* A number with its buttons and an email need no heading */
+  table.stack td:is([data-label="WhatsApp number"],[data-label="Email"])::before,table.stack td.cellname::before{content:none}
+}
+
 /* People who prefer less motion */
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 </style>
