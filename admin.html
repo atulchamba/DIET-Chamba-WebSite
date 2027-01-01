@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; frame-src 'self' https://drive.google.com https://docs.google.com blob:; form-action 'self' https://script.google.com; base-uri 'none'; object-src 'none'">
   <meta name="robots" content="noindex">
-  <meta name="page-version" content="2872ddb499bf">
+  <meta name="page-version" content="6c1bc4b8e77f">
   <meta name="theme-color" content="#173b5f">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
@@ -349,6 +349,14 @@ p.note.full{margin:0}
 .linkrow{display:flex;gap:var(--s-2)}
 .linkrow input{flex:1;min-width:0}
 @media(max-width:650px){.grid{grid-template-columns:minmax(0,1fr)}.field.full{grid-column:auto}}
+/* .pair: short boxes stay two in a row on a phone; a long one (.wide: email, school) takes the whole row. */
+@media(max-width:700px){
+  .grid.pair.pair,.form.pair.pair{grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s-3)}
+  .pair>.wide{grid-column:1/-1}
+  .pair :is(input,select){padding-left:11px}
+  .pair input{padding-right:8px}
+  .pair input[type=date]{padding:0 4px 0 9px}
+}
 
 /* Search box with an icon, and the filter row above document lists */
 .ktools,.tools{display:flex;gap:var(--s-2);flex-wrap:wrap;align-items:center;margin:0 0 var(--s-3)}
@@ -5965,8 +5973,8 @@ The Principal, GSSS Tissa"></textarea></label>
       <div id="checkOut" class="note" hidden></div>
 
       <h3>➕ Add a staff member</h3>
-      <div class="grid">
-        <div class="field">
+      <div class="grid pair">
+        <div class="field wide">
           <label for="personName">Name *</label>
           <input id="personName" maxlength="120" placeholder="e.g. Sh. Ramesh Kumar">
         </div>
@@ -5978,13 +5986,13 @@ The Principal, GSSS Tissa"></textarea></label>
           <label for="personMobile">WhatsApp number *</label>
           <input id="personMobile" type="tel" inputmode="numeric" maxlength="16" placeholder="10 digits">
         </div>
-        <div class="field">
+        <div class="field wide">
           <label for="memberEmail">Email ID *</label>
           <input id="memberEmail" type="email" placeholder="name@gmail.com">
         </div>
       </div>
       <p class="note">Optional, unless marked *</p>
-      <div class="grid">
+      <div class="grid pair">
         <div class="field">
           <label for="memberGroup">Group / access</label>
           <select id="memberGroup"></select>
@@ -6506,7 +6514,10 @@ The Principal, GSSS Tissa"></textarea></label>
     .su-box table:not(.keep) td:first-child{padding-right:96px}
     .su-box table:not(.keep) td.do{position:absolute;right:14px;top:13px;width:auto;padding:0}
     .su-box td[data-l]::before{content:attr(data-l) ": ";color:var(--n-600);font-size:var(--fs-sm)}
-    .setup .three,.su-toggles,.su-cards,.su-checks{grid-template-columns:minmax(0,1fr)}
+    .su-cards,.su-checks{grid-template-columns:minmax(0,1fr)}
+    .su-toggles:not(.one){grid-template-columns:repeat(2,minmax(0,1fr))}
+    .su-toggles:not(.one)>:last-child:nth-child(odd){grid-column:1/-1}
+    .setup .su-toggles label.su-tog{padding:8px 11px}
     .su-sec{padding:16px 14px}
     .su-steps>div{flex-direction:column;gap:5px;padding:9px 4px;font-size:var(--fs-xs);text-align:center}
     .su-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -6746,12 +6757,12 @@ window.Setup = (function() {
     s = s || { udise: '', name: '', type: '', block: data.admin ? '' : data.block, cluster: '' };
     const h = by.head[s.udise], w = by.warden[s.udise], office = 'SCHOOL:' + s.udise, count = by.staffAt[office] || 0;
     root(page).innerHTML = back('Schools') + head(fresh ? 'Add school' : esc(s.name), fresh ? 'The head and the staff are added afterwards.' : `UDISE ${s.udise} · Block ${esc(s.block)}`) + `<div class="su-box">
-      <div class="su-sec"><h3>School</h3><p>The block and the cluster decide which letters reach it.</p><div class="grid three">
-        ${input('suName', 'School name *', s.name, '', 'maxlength="200"')}${input('suUdise', 'UDISE code *', s.udise, '11 digits', 'inputmode="numeric" maxlength="11" autocomplete="off"')}
+      <div class="su-sec"><h3>School</h3><p>The block and the cluster decide which letters reach it.</p><div class="grid three pair">
+        ${input('suName', 'School name *', s.name, '', 'maxlength="200"', 'wide')}${input('suUdise', 'UDISE code *', s.udise, '11 digits', 'inputmode="numeric" maxlength="11" autocomplete="off"')}
         ${select('suType', 'School type *', opt('', 'Choose', s.type) + TYPES.map(t => opt(t, t, s.type)).join(''))}
         ${select('suBlock', 'Block *', (data.admin ? opt('', 'Choose', s.block) : '') + blockNames().map(b => opt(b, b, s.block)).join(''))}
         ${select('suCluster', 'Cluster school', '', 'A GSSS of the same block')}
-        ${input('suMail', 'Email of the school', s.email, 'Only to write to, not to sign in', 'type="email" maxlength="200"')}</div></div>
+        ${input('suMail', 'Email of the school', s.email, 'Only to write to, not to sign in', 'type="email" maxlength="200"', 'wide')}</div></div>
       <div class="su-sec"><h3>Special marks</h3><p>A marked school keeps its type.</p><div class="su-toggles">${toggle('suPm', 'PM SHRI school', s.pmshri)}${toggle('suCbse', 'CBSE school', s.cbse)}${toggle('suKgbv', 'KGBV hostel attached', s.kgbv)}</div>
         <div class="grid" id="suKgbvMore">${input('suKgbvName', 'Name of the KGBV', s.kgbvName, 'As it should appear in letters', 'maxlength="120"')}</div></div>
       ${fresh ? '' : `<div class="su-sec"><h3>Head and staff</h3><p>Their details are kept in Staff only, and shown here.</p>
@@ -6766,7 +6777,7 @@ window.Setup = (function() {
 
   function schoolParts(cluster) {
     const c = $('suCluster'), gsss = val('suType') === 'GSSS';
-    c.innerHTML = gsss ? opt('', 'It is a cluster school itself') : clusterOptions(val('suBlock'), cluster === undefined ? c.value : cluster, view.schools.id);
+    c.innerHTML = gsss ? opt('', 'Itself') : clusterOptions(val('suBlock'), cluster === undefined ? c.value : cluster, view.schools.id);
     c.disabled = gsss;
     $('suKgbvMore').hidden = !on('suKgbv');
   }
@@ -6779,11 +6790,12 @@ window.Setup = (function() {
     const kind = now === null ? null : officeKind(now), s = now ? schoolOf(now) : null, block = data.admin ? now ? blockOf(now) : '' : data.block;
     return select('suKind', 'Works at *', (kind === null || TYPES.includes(kind) ? '<option value="?" selected>Choose</option>' : '') + KINDS_AT.filter(k => data.admin || !k[2]).map(k => `<option value="${k[0]}"${k[0] === kind ? ' selected' : ''}>${k[1]}</option>`).join('')) +
       select('suAtBlock', 'Block *', (data.admin ? opt('', 'Choose', block) : '') + blockNames().map(b => opt(b, b, block)).join('')) +
-      select('suAtSchool', 'School *', s ? opt(s.udise, s.name, s.udise) : '');
+      select('suAtSchool', 'School *', s ? opt(s.udise, s.name, s.udise) : '', '', 'wide');
   }
   function officeParts() {
     const kind = val('suKind'), block = val('suAtBlock'), school = $('suAtSchool'), was = school.value;
     $('suAtBlock').closest('.field').hidden = ['', 'DIET', '?'].includes(kind);
+    $('suKind').closest('.field').classList.toggle('wide', $('suAtBlock').closest('.field').hidden);
     school.closest('.field').hidden = kind !== 'SCHOOL' && kind !== 'KGBV';
     school.innerHTML = opt('', block ? 'Choose' : 'Choose the block first', was) + data.schools.filter(s => s.block === block && (kind !== 'KGBV' || s.kgbv)).map(s => opt(s.udise, s.name + ' (' + s.udise + ')', was)).join('');
     designations();
@@ -6810,7 +6822,7 @@ window.Setup = (function() {
     if (id === 'suPost' && view.staff && view.staff.asHead && first && !post.value) post.value = first;
   }
   /** id: suPost on the page of a person, suNewPost in the window Transfer, which opens over it. */
-  const post = (value, id = 'suPost') => field(id, 'Designation *', `<input id="${id}" list="${id}List" maxlength="150" autocomplete="off" value="${esc(value || '')}"><datalist id="${id}List"></datalist><span class="su-hint" id="${id}Hint"></span>`);
+  const post = (value, id = 'suPost', c) => field(id, 'Designation *', `<input id="${id}" list="${id}List" maxlength="150" autocomplete="off" value="${esc(value || '')}"><datalist id="${id}List"></datalist><span class="su-hint" id="${id}Hint"></span>`, '', c);
 
   function day(iso) { const d = new Date(iso + 'T00:00:00'); return isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }); }
 
@@ -6822,10 +6834,10 @@ window.Setup = (function() {
     const checks = `<div class="su-checks">${data.interventions.concat(mine.filter(n => !data.interventions.includes(n))).map(n => `<label><input type="checkbox" data-iv="${esc(n)}"${mine.includes(n) ? ' checked' : ''}><span>${esc(n)}</span></label>`).join('')}</div>`;
     root(page).innerHTML = back('Staff') + head(fresh ? 'Add staff' : esc(p.name || p.email), fresh ? 'One person, with the office where they work.' : esc([m.designation, officeName(m.office)].filter(Boolean).join(', ')) + (charge ? ', and BPO, Block ' + esc(blockOf(charge.office)) : '')) + `<div class="su-box">
       ${edit ? '' : '<div class="su-sec"><p style="margin:0">Only an Administrator can change this person.</p></div>'}
-      <div class="su-sec"><h3>Person</h3><p>Kept here only, and used everywhere on the website.</p><div class="grid three">
+      <div class="su-sec"><h3>Person</h3><p>Kept here only, and used everywhere on the website.</p><div class="grid three pair">
         ${input('suName', 'Name *', p.name, '', 'maxlength="120" autocomplete="off"')}${input('suMobile', 'WhatsApp number', p.mobile, '10 digits', 'type="tel" maxlength="15" autocomplete="off"')}
-        ${input('suMail', 'Email', p.email, 'Their own Google account. Needed only to sign in', 'type="email" maxlength="200" autocomplete="off"')}</div></div>
-      <div class="su-sec"><h3>Where they work</h3>${fresh ? `<p>Letters of this office reach the person.</p><div class="grid three">${officeFields(at)}${post('')}</div>` : `<p>One line for each charge. Letters reach them for every charge.</p>
+        ${input('suMail', 'Email', p.email, 'Their own Google account. Needed only to sign in', 'type="email" maxlength="200" autocomplete="off"', 'wide')}</div></div>
+      <div class="su-sec"><h3>Where they work</h3>${fresh ? `<p>Letters of this office reach the person.</p><div class="grid three pair">${officeFields(at)}${post('', 'suPost', 'wide')}</div>` : `<p>One line for each charge. Letters reach them for every charge.</p>
         <div class="su-post"><i>${ic(officeKind(m.office) === 'DIET' || /^(BPO|BEEO|DEO)$/.test(officeKind(m.office)) ? 'block' : 'school')}</i><div><div class="su-nm">${esc(officeName(m.office))} ${m.head ? tag('Head') : ''}${charge ? tag('Main post', 'n') : ''}</div>
           <div class="su-sub">${[blockOf(m.office) && 'Block ' + esc(blockOf(m.office)), m.from && 'since ' + day(m.from)].filter(Boolean).join(' · ')}</div></div>${edit ? `<div class="su-acts">${btn('Transfer', 'transfer', 'secondary small', 'swap', `data-id="${p.id}"`)}</div>` : ''}</div>
         ${charge ? `<div class="su-post"><i>${ic('block')}</i><div><div class="su-nm">BPO office, ${esc(blockOf(charge.office))} ${tag('Head')}${tag('Second charge', 'y')}</div><div class="su-sub">${charge.from ? 'since ' + day(charge.from) : ''}</div></div>${edit ? `<div class="su-acts">${btn('End charge', 'charge', 'secondary small', '', `data-id="${p.id}" data-on=""`)}</div>` : ''}</div>` : ''}
@@ -6852,7 +6864,7 @@ window.Setup = (function() {
     const m = mainPost(p), today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10), old = officeName(m.office);
     const d = $('suDialog');
     d.innerHTML = `<h2 id="suDialogTitle">Transfer ${esc(p.name)}</h2><p class="note">Now ${esc([m.designation, old].filter(Boolean).join(', '))}</p>
-      <div class="grid" style="margin-top:14px">${officeFields(null)}${post('', 'suNewPost')}${input('suFrom', 'From date *', today, '', `type="date" max="${today}"`)}</div>
+      <div class="grid pair" style="margin-top:14px">${officeFields(null)}${post('', 'suNewPost')}${input('suFrom', 'From date *', today, '', `type="date" max="${today}"`)}</div>
       <p class="su-fact">${ic('check')}<span>Name, number and email stay the same.</span></p>
       ${m.office ? `<p class="su-fact">${ic('check')}<span>Letters written to ${esc(old)} stay with that office.</span></p>` : ''}
       ${m.head && officeKind(m.office) !== 'DIET' ? `<p class="su-fact">${ic('check')}<span>${esc(old)} has no head after this, until you add one.</span></p>` : ''}
@@ -6962,9 +6974,9 @@ window.Setup = (function() {
     const about = { udise: /udise code/i, parent: /reports to/i, type: /school type/i, block: /block/i, name: /name is missing|sheet has/i, school: /school name/i, email: /email/i, mobile: /whatsapp|10-digit/i, designation: /designation/i, office: /office must/i, interventions: /intervention/i, wardenEmail: /warden/i, bpo: /also bpo/i, kgbv: /kgbv hostel/i, pmshri: /"pm shri"/i, cbse: /"cbse"/i };
     const columns = kindOf(u.kind).columns(), parent = /reports to/i.test(e.message), hit = c => about[c.key] && about[c.key].test(e.message) && !(parent && c.key !== 'parent' && c.key !== 'type');
     const some = columns.filter(hit), first = some.length ? some : columns, rest = columns.filter(c => !first.includes(c));
-    const box = c => { const id = 'suFix-' + e.row + '-' + c.key; return field(id, esc(c.title), `<input id="${id}" data-fix="${e.row}" data-key="${c.key}" value="${esc(row[c.key] || '')}" maxlength="300"${c.list && c.list.length ? ` list="${id}-l"` : ''}>${c.list && c.list.length ? `<datalist id="${id}-l">${c.list.map(v => `<option value="${esc(v)}">`).join('')}</datalist>` : ''}`); };
-    return `<div class="su-sec"><div class="su-nm">${esc(title)} <span class="su-sub">Row ${e.row}</span></div><p class="su-err">${esc(e.message)}</p><div class="grid three">${first.map(box).join('')}</div>
-      ${rest.length ? `<details><summary class="linkbtn" style="margin-top:10px">Show the whole row</summary><div class="grid three" style="margin-top:10px">${rest.map(box).join('')}</div></details>` : ''}</div>`;
+    const box = c => { const id = 'suFix-' + e.row + '-' + c.key; return field(id, esc(c.title), `<input id="${id}" data-fix="${e.row}" data-key="${c.key}" value="${esc(row[c.key] || '')}" maxlength="300"${c.list && c.list.length ? ` list="${id}-l"` : ''}>${c.list && c.list.length ? `<datalist id="${id}-l">${c.list.map(v => `<option value="${esc(v)}">`).join('')}</datalist>` : ''}`, '', /^(name|school|office|email|wardenEmail|interventions|kgbvName)$/.test(c.key) ? 'wide' : ''); };
+    return `<div class="su-sec"><div class="su-nm">${esc(title)} <span class="su-sub">Row ${e.row}</span></div><p class="su-err">${esc(e.message)}</p><div class="grid three pair">${first.map(box).join('')}</div>
+      ${rest.length ? `<details><summary class="linkbtn" style="margin-top:10px">Show the whole row</summary><div class="grid three pair" style="margin-top:10px">${rest.map(box).join('')}</div></details>` : ''}</div>`;
   }
 
   function chooseFile(id, file) {
@@ -9207,12 +9219,12 @@ const DocWindows = (function() {
 
   <dialog id="personDialog">
     <h2>Edit details</h2>
-    <div class="grid">
-      <div class="field">
+    <div class="grid pair">
+      <div class="field wide">
         <label for="pdEmail">Email ID</label>
         <input id="pdEmail" type="email" maxlength="200">
       </div>
-      <div class="field">
+      <div class="field wide">
         <label for="pdName">Name</label>
         <input id="pdName" maxlength="120">
       </div>
@@ -9229,17 +9241,17 @@ const DocWindows = (function() {
         <select id="pdBlock"></select>
       </div>
       <div class="field">
-        <label for="pdSchool">School</label>
-        <input id="pdSchool" maxlength="200">
-      </div>
-      <div class="field">
         <label for="pdUdise">UDISE code</label>
         <input id="pdUdise" inputmode="numeric" maxlength="11">
+      </div>
+      <div class="field wide">
+        <label for="pdSchool">School</label>
+        <input id="pdSchool" maxlength="200">
       </div>
     </div>
     <div class="formactions"><button type="button" class="btn gray" id="pdHead" hidden></button>
       <button type="button" class="btn gray" id="pdCharge" hidden></button></div>
-    <p class="note">The name is shown as "Uploaded by" on their documents. A new email gets the same access at once and the old email can no longer sign in; documents they already uploaded keep the old email.</p>
+    <p class="note">The name is shown as "Uploaded by" on their documents. With a new email they have the same access at once, and their documents and letters go with them. The old email can no longer sign in.</p>
     <div class="dialogactions">
       <button type="button" class="btn gray" id="pdCancel">Cancel</button>
       <button type="button" class="btn" id="pdSave">Save</button>
