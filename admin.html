@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; frame-src 'self' https://drive.google.com https://docs.google.com blob:; form-action 'self' https://script.google.com; base-uri 'none'; object-src 'none'">
   <meta name="robots" content="noindex">
-  <meta name="page-version" content="fd5f387aa8c0">
+  <meta name="page-version" content="e70ef39f69d2">
   <meta name="theme-color" content="#173b5f">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
@@ -226,8 +226,8 @@ header .hlogo{flex:0 0 auto;width:36px;height:36px;margin:0;border-radius:var(--
   .menugroup{display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--n-200);border-radius:var(--r-xl);background:var(--n-0)}
   .menugroup+.menugroup{margin-top:var(--s-4);padding-top:0;border-top:1px solid var(--n-200)}
   .menusite+.menugroup{margin-top:0}
-  .menugroup:not(:has(button:not([hidden]):not([data-bar]),a)){display:none}
-  .menulist .menuitem[data-bar]{display:none}
+  .menugroup:not(:has(button:not([hidden]):not([data-bar]):not([data-tile]),a)){display:none}
+  .menulist .menuitem:is([data-bar],[data-tile]){display:none}
   .menulist .menuitem{min-height:68px;gap:var(--s-4);padding:var(--s-3) var(--s-4);border-radius:0;font-size:16px;font-weight:650}
   .menulist .menuitem:not([data-bar]):not([hidden])~.menuitem{border-top:1px solid var(--n-200)}
   .menulist .menuitem::after{content:"";flex:none;width:9px;height:9px;margin-right:3px;border:solid var(--n-500);border-width:2px 2px 0 0;transform:rotate(45deg)}
@@ -979,10 +979,10 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
           <div class="menuhead"><strong>More</strong></div>
           <div class="menugroup" aria-label="Daily work">
             <button type="button" class="menuitem" data-tab="firstPanel" data-icon="home" data-bar="Home" data-home>Home</button>
-            <button type="button" class="menuitem" data-tab="manage" data-icon="docs" data-docs data-hint="The list, latest first">Documents and letters</button>
+            <button type="button" class="menuitem" data-tab="manage" data-icon="docs" data-docs data-tile data-hint="The list, latest first">Documents and letters</button>
             <button type="button" class="menuitem" data-tab="upload" data-icon="upload" data-bar="Upload">Upload document</button>
             <button type="button" class="menuitem" data-tab="manage" data-newletter data-icon="write" data-bar="New letter">New letter</button>
-            <button type="button" class="menuitem" data-tab="registers" data-registers hidden data-icon="registers" data-hint="Diary, Despatch, Overdue, By coordinator">Registers and reports</button>
+            <button type="button" class="menuitem" data-tab="registers" data-registers data-tile hidden data-icon="registers" data-hint="Diary, Despatch, Overdue, By coordinator">Registers and reports</button>
           </div>
           <div class="menugroup" aria-label="Set up">
             <button type="button" class="menuitem" data-setup="schools" data-tab="setupSchools" hidden data-icon="school" data-hint="Each school, its cluster and its head">Schools</button>
@@ -1007,7 +1007,8 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
      include_('MenuUi') right after the header). On a computer it is always there, on the left, in named
      groups (aria-label of each .menugroup). On a phone a bar at the bottom of the screen has the most
      used items (data-bar="short name"), Home (data-home: the first screen, FirstUi.html) in the centre, the link to the
-     public website fourth, as "User login" is there, and More, a full page with the other items.
+     public website fourth, as "User login" is there, and More, a full page with the other items. What has a
+     button on the first screen (data-tile) is not repeated in More (user, 1 Jan 2027).
      The website's own menu is index.html. Styles: Theme.html, section 3. Each page handles the item presses. -->
 <script>
   (function() {
@@ -1133,11 +1134,12 @@ details.lt-box.lt-more{margin:0}.lt-more>summary .lt-meta{font-weight:400}.lt-mo
         () => { link.dataset.leave = '1'; link.click(); delete link.dataset.leave; });
     }));
 
-    // The open page is marked on the bar: More while it is open, or for a section that is under it.
+    // The open page is marked on the bar: More while it is open, or for a section that is under it;
+    // Home for one that is opened from the first screen.
     let current = null;
     function markBar() {
       const open = !list.hidden;
-      const own = barItems.find(x => x.item === current);
+      const own = barItems.find(x => x.item === current) || (current && 'tile' in current.dataset ? barItems.find(x => x.button === home) : undefined);
       barItems.forEach(x => mark(x.button, !open && x === own));
       mark(more, open || !!(current && !own));
     }

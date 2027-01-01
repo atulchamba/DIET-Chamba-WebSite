@@ -211,8 +211,8 @@ header .hlogo{flex:0 0 auto;width:36px;height:36px;margin:0;border-radius:var(--
   .menugroup{display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--n-200);border-radius:var(--r-xl);background:var(--n-0)}
   .menugroup+.menugroup{margin-top:var(--s-4);padding-top:0;border-top:1px solid var(--n-200)}
   .menusite+.menugroup{margin-top:0}
-  .menugroup:not(:has(button:not([hidden]):not([data-bar]),a)){display:none}
-  .menulist .menuitem[data-bar]{display:none}
+  .menugroup:not(:has(button:not([hidden]):not([data-bar]):not([data-tile]),a)){display:none}
+  .menulist .menuitem:is([data-bar],[data-tile]){display:none}
   .menulist .menuitem{min-height:68px;gap:var(--s-4);padding:var(--s-3) var(--s-4);border-radius:0;font-size:16px;font-weight:650}
   .menulist .menuitem:not([data-bar]):not([hidden])~.menuitem{border-top:1px solid var(--n-200)}
   .menulist .menuitem::after{content:"";flex:none;width:9px;height:9px;margin-right:3px;border:solid var(--n-500);border-width:2px 2px 0 0;transform:rotate(45deg)}

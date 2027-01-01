@@ -2,7 +2,8 @@
      include_('MenuUi') right after the header). On a computer it is always there, on the left, in named
      groups (aria-label of each .menugroup). On a phone a bar at the bottom of the screen has the most
      used items (data-bar="short name"), Home (data-home: the first screen, FirstUi.html) in the centre, the link to the
-     public website fourth, as "User login" is there, and More, a full page with the other items.
+     public website fourth, as "User login" is there, and More, a full page with the other items. What has a
+     button on the first screen (data-tile) is not repeated in More (user, 1 Jan 2027).
      The website's own menu is index.html. Styles: Theme.html, section 3. Each page handles the item presses. -->
 <script>
   (function() {
@@ -128,11 +129,12 @@
         () => { link.dataset.leave = '1'; link.click(); delete link.dataset.leave; });
     }));
 
-    // The open page is marked on the bar: More while it is open, or for a section that is under it.
+    // The open page is marked on the bar: More while it is open, or for a section that is under it;
+    // Home for one that is opened from the first screen.
     let current = null;
     function markBar() {
       const open = !list.hidden;
-      const own = barItems.find(x => x.item === current);
+      const own = barItems.find(x => x.item === current) || (current && 'tile' in current.dataset ? barItems.find(x => x.button === home) : undefined);
       barItems.forEach(x => mark(x.button, !open && x === own));
       mark(more, open || !!(current && !own));
     }

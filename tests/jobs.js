@@ -2199,7 +2199,14 @@ job('Every part of More opens from the first screen, and Back returns to it', 'o
   await p.waitForTimeout(150);
   await more.click();
   const items = await p.locator('#tabs button.menuitem[data-tab]:not([data-newletter]):visible').evaluateAll(all => all.map(x => [x.dataset.tab, x.querySelector('.menulabel').textContent]));
-  must(items.length, 'There is nothing in More.');
+  must(!await p.locator('#tabs [aria-label="Daily work"]').isVisible(), 'Daily work is still in More.');
+  must(await p.locator('#tabs .menuaccount').isVisible() && await p.locator('#tabs .menulook').isVisible(), 'Account or Appearance is not in More.');
+  // What is in the menu but neither in More nor on the bar has its button on the first screen.
+  const lost = await p.evaluate(() => [['data-docs', 'all'], ['data-registers', 'registers']].filter(([item, tile]) => {
+    const inMenu = document.querySelector('#tabs [' + item + ']:not([hidden])');
+    return inMenu && document.querySelector('#firstPanel [data-first="' + tile + '"]').hidden;
+  }).join());
+  must(!lost, 'No way to ' + lost);
   await more.click();
   for (const [tab, label] of items.concat(items[0] ? [items[0]] : [])) {
     await p.waitForTimeout(150);
