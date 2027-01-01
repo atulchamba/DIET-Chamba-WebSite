@@ -185,6 +185,42 @@ job('Upload a document', 'owner publisher uploader dpo head', [/^save(Office)?Do
   await fill(p, 'form:visible');
   await p.locator('form:visible button[type=submit]:visible').first().click();
 });
+// "Share on WhatsApp" in the message after an upload (user, 1 Jan 2027).
+job('Share on WhatsApp right after an upload', 'owner publisher uploader dpo head', [/^save(Office)?Document$/], async (p, c, who) => {
+  const office = /dpo|head/.test(who);
+  const box = office ? '#ofMsg' : '#message';
+  const button = p.locator(box + ' a.btn.wa');
+  const upload = async (all, status) => {
+    await menu(p, 'Upload');
+    await fill(p, 'form:visible');
+    await p.fill('#title', 'Fair & sale + 50% notice');
+    if (office) await p.locator('#uploadWho input[value=' + (all ? 'all' : 'staff') + ']').check();
+    else if (who !== 'uploader') await p.selectOption('#visibility', all ? 'All users' : 'Private');
+    if (who !== 'uploader') await p.selectOption('#status', status);
+    await p.evaluate(b => { document.querySelector(b).textContent = ''; }, box);
+    await p.locator('form:visible button[type=submit]:visible').first().click();
+    await p.locator(box, { hasText: 'uploaded successfully' }).waitFor();
+    await p.waitForFunction(() => !document.querySelector('#uploadBtn').disabled);
+    await p.evaluate(() => document.querySelectorAll('dialog[open]').forEach(d => d.close()));   // "Also send on WhatsApp" to the coordinator
+  };
+  await upload(false, 'Published');
+  must(!(await button.count()), 'A Private document can be shared.');
+  if (who === 'uploader') return;   // their uploads are always Private drafts
+  await upload(true, 'Draft');
+  must(/not published/.test(await p.innerText(box)), 'It does not say that the draft cannot be opened yet.');
+  await upload(true, 'Published');
+  must(!/not published/.test(await p.innerText(box)), 'It says that a published document is not published.');
+  must(await button.isVisible(), 'No button to share.');
+  const text = new URL(await button.getAttribute('href')).searchParams.get('text');
+  must(text.startsWith('DIET Chamba: Fair & sale + 50% notice\n'), 'The message is: ' + text);
+  const other = await E.context(c.browser(), W, { email: 'teacher@example.com' });
+  const q = await other.newPage();
+  await q.goto(text.split('\n')[1]);
+  await q.click('#gbutton');
+  await q.waitForURL(/staff-area\.html/);
+  must((await viewed(q)).pages > 0, 'The shared document did not open after signing in.');
+  await other.close();
+});
 /** The list of recipients that is open. */
 const PICK = '.lt-pick[open]';
 /** The new letter as a form on one page. */

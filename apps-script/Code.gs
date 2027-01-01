@@ -459,7 +459,9 @@ function saveDocumentAs_(ctx, payload) {
     const hiddenNote = (status === 'Published' && !access.live)
       ? ' It is outside the visibility period you set, so it is not visible right now.' : '';
     const draftNote = actorRole === 'Uploader' ? ' It stays a private draft until a Publisher or Administrator publishes it.' : '';
-    return { message: 'Document uploaded successfully.' + draftNote + sentNote + requestNote + hiddenNote + shareWarning + syncWarning, id: id };
+    return { message: 'Document uploaded successfully.' + draftNote + sentNote + requestNote + hiddenNote + shareWarning + syncWarning, id: id,
+      // For "Share on WhatsApp" in this message (DocWindowsUi.html): never for a Private document.
+      share: isStaffOnly_(visibility) ? null : { title: clean_(payload.title, 500), fileId: file.getId(), open: access.live } };
   } catch (err) {
     // Prevent an orphaned Drive file if saving the database row fails.
     if (file && !rowSaved) {
