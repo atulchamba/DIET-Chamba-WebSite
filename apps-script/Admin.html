@@ -1507,10 +1507,12 @@ var ListTools = (function() {
 
     function val(id) { return document.getElementById(id).value; }
 
-    function showOk(message) {
+    // share: after an upload, what "Share on WhatsApp" under the message needs.
+    function showOk(message, share) {
       const box = document.getElementById('message');
       box.className = 'msg ok';
       box.textContent = message;
+      DocWindows.shareButton(box, share);
       box.style.display = 'block';
       box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
