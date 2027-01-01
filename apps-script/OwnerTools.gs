@@ -45,6 +45,12 @@ const OWNER_TASKS = [
     note: 'Turns off Download, Print and Copy in Drive for people who can only view Private files. New and edited documents get this automatically. Safe to run again.' },
   { fn: 'resetStaffSignIn', label: 'Reset the staff sign-in',
     note: 'Forgets which sign-in page the website trusts. Staff cannot sign in until you open the sign-in link once yourself.' },
+  { fn: 'checkNewSheets', label: 'New sheets for schools and staff: check',
+    note: 'Lists what would move into the new sheets, and what is not clear. Changes nothing.' },
+  { fn: 'moveToNewSheets', label: 'New sheets for schools and staff: move the data', confirm: 'MOVE',
+    note: 'Run the check first. Saves a copy of the database, writes the new sheets and turns on the pages Schools and Staff. The old sheets stay. It stops when anybody would lose or gain access.' },
+  { fn: 'backToOldSheets', label: 'New sheets for schools and staff: go back', confirm: 'GO BACK',
+    note: 'The website uses the old sheets again, as they were when the data was moved. Later changes are left behind in the new sheets.' },
   { fn: 'startAfresh', label: 'Start afresh: delete ALL documents and letter actions', confirm: 'DELETE ALL',
     note: 'Deletes every document (its Drive file goes to the Bin for 30 days), all letter actions, replies and enclosures, ' +
       'the Diary and Despatch registers, likes and category requests, and starts the document numbers again from 1. ' +

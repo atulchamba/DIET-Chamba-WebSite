@@ -75,6 +75,8 @@ function staffApi_() {
     recordLetterIssue: recordLetterIssue, uploadFinalLetter: uploadFinalLetter, recordNewLetter: recordNewLetter, recordOwnLetter: recordOwnLetter, getOwnLetterFile: getOwnLetterFile, recordReply: recordReply, getUnsignedLetter: getUnsignedLetter, getUnsignedCopy: getUnsignedCopy, saveLetterForLater: saveLetterForLater, addSavedFile: addSavedFile, getSavedLetter: getSavedLetter, getOfficeLetterhead: getOfficeLetterhead, saveOfficeLetterhead: saveOfficeLetterhead, removeOfficeLetterhead: removeOfficeLetterhead, getSavedFile: getSavedFile, deleteSavedLetter: deleteSavedLetter, uploadSignedLetter: uploadSignedLetter, letterDraftForStamp: letterDraftForStamp, reportReceiptProblem: reportReceiptProblem, remarkLetter: remarkLetter, reassignLetter: reassignLetter,
     setDiaryNumber: setDiaryNumber, enterInOfficeDiary: enterInOfficeDiary,
     uploadPeopleSheet: uploadPeopleSheet,   // ExcelUpload.gs
+    getSetupData: getSetupData, saveStaffRecord: saveStaffRecord, transferStaff: transferStaff, setSecondCharge: setSecondCharge, removeStaffRecord: removeStaffRecord,   // SetupPages.gs
+    saveSchoolRecord: saveSchoolRecord, removeSchoolRecord: removeSchoolRecord, saveBlockRecord: saveBlockRecord, uploadSetupSheet: uploadSetupSheet,
     uploadSchoolsTab: uploadSchoolsTab,   // SchoolTabs.gs
     addPerson: addPerson, removePerson: removePerson, checkAccess: checkAccess,
     changePersonEmail: changePersonEmail,

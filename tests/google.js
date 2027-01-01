@@ -19,7 +19,40 @@ const files = fs
   .filter(f => f.endsWith('.gs'))
   .sort();
 const src = files.map(f => fs.readFileSync(path.join(REPO, 'apps-script', f), 'utf8')).join('\n;\n');
-const script = new vm.Script(src + '\n;globalThis.__call=function(n,a){return eval(n).apply(null,a||[])};', { filename: 'apps-script.gs' });
+/**
+ * With the new sheets (Tables.gs): what is saved into them must read back as what the website had in memory, and nothing may
+ * be left unsaved when a call ends. What does not agree is kept in W.unsaved.
+ */
+const CHECK_TABLES = `
+;const save__ = tablesSave_;
+tablesSave_ = function () {
+  const rows = STORE_ && STORE_.dirty ? STORE_.people.rows.map(r => r.slice()) : null;
+  const ivs = rows ? STORE_.ivs.rows.map(r => r.slice()) : null, waiting = rows ? STORE_.people.refs.map(r => !!r.leaves) : null;
+  save__();
+  if (!rows) return;
+  const say = x => String(x == null ? '' : x).trim(), now = store_(false), at = {};
+  now.people.rows.forEach(r => { at[r[0]] = r; });
+  rows.forEach((r, i) => {
+    const b = at[say(r[0]).toLowerCase()];
+    if (!r[0]) return;
+    if (!b) { UNSAVED__.push(r[0] + ' is not in the new sheets'); return; }
+    PEOPLE_HEADERS.forEach((h, c) => {
+      let x = say(r[c]), y = say(b[c]);
+      if (h === 'Added At') return;
+      if (h === 'UDISE') { x = udiseKey_(x); }
+      if (h === 'Office Head Of' && x && x !== officeOfPlace_(r[4], r[6], r[10])) x = '';
+      // A transfer in two steps: with the new sheets the group is that of the school, which changes in the second step.
+      if (h === 'Group' && DIRECTORY_SCHOOL_GROUPS.includes(x) && DIRECTORY_SCHOOL_GROUPS.includes(y)) return;
+      // A contact works in no office; and the school's own cells stand once, with its head.
+      if ((!r[4] || r[4] === 'DIET') && ['Block', 'School', 'UDISE'].includes(h)) return;
+      if (x !== y && !waiting[i]) UNSAVED__.push(r[0] + ': ' + h + ' "' + x + '" came back as "' + y + '"');
+    });
+  });
+  ivs.filter(r => r[0]).forEach((r, i) => { if (!now.ivs.rows.some(b => b[0] === say(r[0]) && nameKey_(b[1]) === nameKey_(r[1]))) UNSAVED__.push('The intervention ' + r[0] + ' with ' + r[1] + ' came back as ' + JSON.stringify(now.ivs.rows[i])); });
+  tablesForget_();
+};
+globalThis.__end = function () { if (STORE_ && STORE_.dirty) UNSAVED__.push('A change was left in memory and never saved'); };`;
+const script = new vm.Script(src + '\n;globalThis.__call=function(n,a){return eval(n).apply(null,a||[])};' + CHECK_TABLES, { filename: 'apps-script.gs' });
 
 const norm = e =>
   String(e || '')
@@ -39,6 +72,7 @@ function World(owner) {
   W.errors = [];
   W.googleUser = W.owner;
   W.fetches = [];
+  W.unsaved = [];
   let n = 0;
   const id = p => p + String(++n).padStart(4, '0') + 'x'.repeat(24);
   W.unknown = (name, base) =>
@@ -527,7 +561,13 @@ function World(owner) {
     };
     return W.unknown('Spreadsheet', o);
   }
+  /** The list of staff to change by hand, one row per person as the website reads it: the Staff sheet, or the new sheets in its form (Tables.gs). */
+  W.staffSheet = work => W.run('(f => withScriptLock_(() => f(peopleSheet_())))', [work]);
   W.rows = nm => {
+    if (W.props.NEW_SHEETS === '1' && nm === 'Staff') {
+      const list = W.run('(() => [PEOPLE_HEADERS].concat(oldRows_(APP.STAFF, PEOPLE_HEADERS.length)))');
+      return list.slice(1).map(x => Object.fromEntries(list[0].map((k, i) => [k, x[i]])));
+    }
     const b = W.sheets.get(W.props.DATABASE_ID);
     const s = b && b.sheets.find(x => x.name === nm);
     if (!s) return [];
@@ -836,15 +876,15 @@ function World(owner) {
     },
   };
   W.run = (fn, args) => {
-    const ctx = vm.createContext(Object.assign({ Date: global.Date }, globals));
+    const ctx = vm.createContext(Object.assign({ Date: global.Date, UNSAVED__: W.unsaved }, globals));
     script.runInContext(ctx);
-    return ctx.__call(fn, args);
+    try { return ctx.__call(fn, args); } finally { ctx.__end(); }
   };
   W.as = (email, fn, args) => {
-    const ctx = vm.createContext(Object.assign({ Date: global.Date }, globals));
+    const ctx = vm.createContext(Object.assign({ Date: global.Date, UNSAVED__: W.unsaved }, globals));
     script.runInContext(ctx);
     const s = ctx.__call('startSession_', [norm(email)]);
-    return JSON.parse(JSON.stringify(ctx.__call('staffCall', [s, fn, args || []]) || null));
+    try { return JSON.parse(JSON.stringify(ctx.__call('staffCall', [s, fn, args || []]) || null)); } finally { ctx.__end(); }
   };
   /**
    * The same action twice at the same moment: the second one has waited for the lock and starts when the

@@ -1,0 +1,70 @@
+<!-- The Excel sheets that can be uploaded: what each is for, its columns and what is read from it (ExcelUpload.gs).
+     Shared by ExcelUploadUi.html and SetupUi.html. blocks and interventions: functions that give the names now. -->
+<script>
+  window.excelKinds = function(blocks, interventions) {
+    const SCHOOLS = ['GSSS', 'GHS', 'GMS', 'CGPS', 'GPS'];
+    const NAME = 'Sh. Ramesh Kumar', MAIL = 'The person’s own Google account, for example a Gmail address. They sign in with it. Each person needs a different email.';
+    const PHONE = { key: 'mobile', find: /^(?!.*warden).*(whatsapp|mobile|phone)/, title: 'WhatsApp Number', width: 18, help: '10 digits.', example: '9876543210' };
+    const EMAIL = { key: 'email', find: /^(?!.*warden).*mail/, title: 'Email', width: 32, help: MAIL, example: 'name@gmail.com' };
+    return [
+      { id: 'udise', upload: 'Upload UDISE sheet…', title: '1. Schools from the UDISE sheet', every: ['board'], note: 'Upload the school report of UDISE+ as an Excel file. Extra columns do no harm. These are used: ' +
+          'UDISE_Code, School_Name, Block_Name_&amp;_Code, CRC_Name_&amp;_Code, Hos/In-Charge_Type, Hos/In-Charge_Name, Mobile_(HOS), HOS_Email, School_Email, School_Managment_Code, Pm_Shri_School and both columns Aff_Board_Name_Sec. ' +
+          'The emails there are kept only to write to the school. A head signs in after you add their own Google email in Staff or in the next template. You see the list of schools before you save.',
+        columns: () => [
+          { key: 'udise', find: /^udise/, title: 'UDISE_Code' }, { key: 'school', find: /^school_?\s?name/, title: 'School_Name' },
+          { key: 'block', find: /^block_?\s?name/, title: 'Block_Name_&_Code' }, { key: 'cluster', find: /^crc_?\s?name/, title: 'CRC_Name_&_Code' },
+          { key: 'headType', find: /^hos.*type/, title: 'Hos/In-Charge_Type', optional: true }, { key: 'head', find: /^hos.*name/, title: 'Hos/In-Charge_Name', optional: true },
+          { key: 'mobile', find: /^mobile.*hos/, title: 'Mobile_(HOS)', optional: true }, { key: 'headEmail', find: /^hos.*e-?mail/, title: 'HOS_Email', optional: true },
+          { key: 'schoolEmail', find: /^school_?\s?e-?mail/, title: 'School_Email', optional: true }, { key: 'management', find: /^school_?\s?manag/, title: 'School_Managment_Code' },
+          { key: 'pmshri', find: /^pm_?\s?shri/, title: 'Pm_Shri_School', optional: true }, { key: 'board', find: /^aff_?\s?board_?\s?name/, title: 'Aff_Board_Name_Sec', optional: true }] },
+      { id: 'teachers', title: '2. Teachers from the UDISE report', tabName: 'Teachers to add', upload: 'Upload UDISE report…', note: 'Upload the schools first. These columns are used: UDISE_CODE, School_Name, Block_Name_&amp;_Code, School_Management_Code, Teaching_Staff_Name, ' +
+          'Staff_Type, Appt_For_Subject, Mobile_No, emailID and National_Code. The National_Code is kept only to recognise the same teacher in the next report, also after a transfer. Everything else in the report, such as the date of birth or the Aadhaar name, stays on your computer. The teachers wait in the tab “Teachers to add” of the website’s Google Sheet. ' +
+          'The head of each school sees them under Staff of my school and adds the WhatsApp number and email. You can also fill in those two in the tab and press Read from the Google Sheet. After that they are in Staff and can sign in.',
+        columns: () => [
+          { key: 'udise', find: /^udise/, title: 'UDISE_CODE' }, { key: 'school', find: /^school_?\s?name/, title: 'School_Name', optional: true },
+          { key: 'block', find: /^block_?\s?name/, title: 'Block_Name_&_Code', optional: true }, { key: 'management', find: /^school_?\s?manag/, title: 'School_Management_Code' },
+          { key: 'name', find: /^teaching_?\s?staff_?\s?name/, title: 'Teaching_Staff_Name' }, { key: 'type', find: /^staff_?\s?type/, title: 'Staff_Type' },
+          { key: 'subject', find: /^appt_?\s?for_?\s?subject/, title: 'Appt_For_Subject', optional: true }, { key: 'mobile', find: /^mobile/, title: 'Mobile_No', optional: true },
+          { key: 'email', find: /^e-?mail/, title: 'emailID', optional: true }, { key: 'code', find: /^national_?\s?code/, title: 'National_Code', optional: true }] },
+      { id: 'schools', title: '3. Schools and their heads', file: 'Schools and heads.xlsx', tab: 'Schools', tabName: 'Schools to add', note: 'One row for each school: type, name, block, UDISE code, the school it reports to, the head’s details, and whether it is a PM SHRI or CBSE school. When a KGBV hostel is attached to the school, its name and Warden go in the same row. You can also fill in the tab “Schools to add” in the website’s Google Sheet and press Read from the Google Sheet; saved rows then leave that tab. The tab “All schools” there shows every school in the list.',
+        columns: () => [
+          { key: 'type', find: /type/, title: 'School Type', width: 13, list: SCHOOLS, help: 'Choose GSSS (the cluster school), GHS, GMS, CGPS or GPS.', example: 'GSSS' },
+          { key: 'school', find: /school name/, title: 'School Name', width: 34, help: 'The name as it should appear on the website and in letters.', example: 'GSSS Example' },
+          { key: 'block', find: /^block/, title: 'Block', width: 15, list: blocks(), help: 'Choose the education block.', example: blocks()[0] },
+          { key: 'udise', find: /^udise/, title: 'UDISE Code', width: 17, help: 'All 11 digits, with the 0 in front.', example: '02010100101' },
+          { key: 'parent', find: /reports to/, title: 'Reports To (UDISE)', width: 19, optional: true, example: '02010100105',
+            help: 'The UDISE code of the cluster school, a GSSS. It is the same for a GHS, GMS, CGPS and GPS. Empty for a GSSS. It must be a school of the same block, in this sheet or already on the website.' },
+          { key: 'name', find: /name of head/, title: 'Name of Head', width: 28, optional: true, help: 'The person who heads the school now, also when officiating. Needed when you write an email.', example: NAME },
+          { key: 'designation', find: /designation/, title: 'Designation', width: 28, free: true, optional: true, help: 'When empty: Principal for a GSSS, Headmaster for a GHS, Incharge for a GMS, Centre Head Teacher for a CGPS, Head Teacher for a GPS. Write it only when it is different, such as Officiating Principal.', example: 'Principal',
+            list: ['Principal', 'Officiating Principal', 'Headmaster', 'Headmistress', 'Officiating Headmaster', 'Incharge', 'Centre Head Teacher', 'Head Teacher'] },
+          Object.assign({}, PHONE, { optional: true, help: '10 digits. Needed when you write an email.' }), Object.assign({}, EMAIL, { optional: true, help: MAIL + ' Without it the school is saved, but its head cannot sign in yet.' }),
+          { key: 'pmshri', find: /pm\s*shri/, title: 'PM SHRI', width: 10, optional: true, list: ['Yes', 'No'], help: 'Yes for a PM SHRI school. Its School Type stays GSSS, GHS, GMS, CGPS or GPS.', example: 'Yes' },
+          { key: 'cbse', find: /cbse/, title: 'CBSE', width: 10, optional: true, list: ['Yes', 'No'], help: 'Yes for a CBSE school. Its School Type stays as it is.', example: 'No' },
+          { key: 'kgbv', find: /kgbv.*attached/, title: 'KGBV Hostel Attached', width: 13, optional: true, list: ['Yes', 'No'], help: 'Yes when a KGBV hostel (Kasturba Gandhi Balika Vidyalaya) is attached to this school.', example: 'Yes' },
+          { key: 'kgbvName', find: /kgbv.*name/, title: 'KGBV Name', width: 22, optional: true, help: 'The name of the hostel, as it should appear in letters.', example: 'KGBV Example' },
+          { key: 'warden', find: /name.*warden/, title: 'Name of Warden', width: 24, optional: true, help: 'The Warden of the KGBV hostel. The three columns of the Warden can also be filled in later.', example: 'Smt. Sunita Devi' },
+          { key: 'wardenMobile', find: /warden.*(whatsapp|mobile|phone)/, title: 'Warden WhatsApp Number', width: 18, optional: true, help: '10 digits.', example: '9876543211' },
+          { key: 'wardenEmail', find: /warden.*mail/, title: 'Warden Email', width: 30, optional: true, help: 'The Warden’s own Google account, different from that of the head and of everybody else.', example: 'warden@gmail.com' },
+          { key: 'bpo', find: /bpo/, title: 'Also BPO of the Block', width: 14, optional: true, list: ['Yes', 'No'], help: 'Yes only for the Principal who is also the Block Project Officer.', example: 'Yes' }] },
+      { id: 'offices', title: '4. BPOs and BEEOs', file: 'BPOs and BEEOs.xlsx', tab: 'BPOs and BEEOs', note: 'One row for each officer. A BPO who is also a Principal can be marked in the schools template instead.',
+        columns: () => [
+          { key: 'office', find: /^office/, title: 'Office', width: 12, list: ['BPO', 'BEEO'], help: 'Choose BPO or BEEO.', example: 'BEEO' },
+          { key: 'block', find: /^block/, title: 'Block', width: 15, list: blocks(), help: 'Choose the education block.', example: blocks()[0] },
+          { key: 'name', find: /^name/, title: 'Name', width: 28, help: 'The officer’s name.', example: NAME },
+          { key: 'designation', find: /designation/, title: 'Designation', width: 22, free: true, list: ['BPO', 'Officiating BPO', 'BEEO', 'Officiating BEEO'], help: 'Choose the designation.', example: 'BEEO' },
+          PHONE, EMAIL] },
+      { id: 'staff', title: '5. Staff and their interventions', file: 'Staff and interventions.xlsx', tab: 'Staff', note: 'Everyone else: DIET staff, teachers of a school, and staff of a BPO or BEEO office.',
+        columns: () => [
+          { key: 'name', find: /^name/, title: 'Name', width: 28, help: 'The person’s name.', example: NAME },
+          { key: 'designation', find: /designation/, title: 'Designation', width: 22, help: 'For example Lecturer, PGT or TGT (Arts). Heads of schools, BPOs and BEEOs go in the other two templates.', example: 'TGT (Arts)' },
+          PHONE, EMAIL,
+          { key: 'office', find: /^office/, title: 'Office', width: 15, list: ['DIET', 'School', 'BPO office', 'BEEO office'], help: 'Where the person works.', example: 'School' },
+          { key: 'block', find: /^block/, title: 'Block', width: 15, optional: true, list: blocks(), help: 'Needed for a BPO or BEEO office only.', example: '' },
+          { key: 'udise', find: /^udise/, title: 'UDISE Code', width: 17, optional: true, help: 'Needed for a school only. Upload the schools first.', example: '02010100101' },
+          { key: 'interventions', find: /intervention/, title: 'Interventions', width: 50, optional: true, free: true, list: interventions(),
+            help: 'What the person looks after, as written on the Lists sheet. Put ; between two. For DIET staff: they become the coordinator, unless the intervention already has another one.', example: 'First intervention; Second intervention' }] }
+    ];
+  };
+  window.excelKinds.RULES = ['Fill in the first sheet, one row for each person, from row 2. Do not change the headings.',
+    'Grey headings may stay empty. When a person is already in the website’s Staff list (same email), their details are changed and nobody is added twice.'];
+</script>

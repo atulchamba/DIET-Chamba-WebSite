@@ -83,6 +83,7 @@ exports.context = async (b, W, o = {}) => {
         } catch (e) {}
         t = W.post(body);
         t = typeof t === 'string' ? t : t && t.getContent ? t.getContent() : JSON.stringify(t);
+        if (S.oldPages) t = String(t).replace(/"newSheets":true/g, '"newSheets":false');   // the pages before SetupUi.html, whose server functions stay in use
         let a = {};
         try {
           a = JSON.parse(t);

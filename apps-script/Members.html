@@ -37,6 +37,9 @@
             <button type="button" class="menuitem" data-tab="registersPanel" data-registers hidden data-icon="registers" data-hint="Diary, Despatch, Reports">Registers and reports</button>
           </div>
           <div class="menugroup" aria-label="Lists">
+            <button type="button" class="menuitem" data-setup="schools" data-tab="setupSchools" hidden data-icon="school" data-hint="Each school, its cluster and its head">Schools</button>
+            <button type="button" class="menuitem" data-setup="staff" data-tab="setupStaff" hidden data-icon="staff" data-hint="Who works where, transfers and roles">Staff</button>
+            <button type="button" class="menuitem" data-setup="blocks" data-tab="setupBlocks" hidden data-icon="block" data-hint="BPO, BEEO and headquarters school">Blocks and offices</button>
             <button type="button" class="menuitem" data-tab="dirPanel" id="dirTab" hidden data-icon="list" data-hint="Schools and offices of each block">DEO directory</button>
             <button type="button" class="menuitem" data-tab="schoolPanel" id="schoolTab" hidden data-icon="staff" data-hint="Add teachers and their interventions">Staff of my school</button>
           </div>
@@ -115,6 +118,7 @@
         <p id="ofMsg" class="msg" role="status" aria-live="polite"></p>
       </div>
     </section>
+    <?!= include_('SetupUi') ?>
     <section id="schoolPanel" hidden>
       <?!= include_('SchoolStaffUi') ?>
     </section>
@@ -151,6 +155,7 @@
   <footer>© DIET Chamba · These documents are for authorised staff only. Please do not share or download them.</footer>
 
   <?!= include_('SheetFileUi') ?>
+  <?!= include_('ExcelKindsUi') ?>
   <script>
 // ---- Document card kit: serial number, date filter and upload line, the same on every list ----
 var CardKit = (function() {
@@ -546,6 +551,7 @@ var ListTools = (function() {
         allCats = data.categories || [];
         // Start on every document this person may open, newest first (user, 25 Dec 2026).
         setScope('all');
+        if (data.setup) Setup.show({ admin: false });   // the DEO of a block (SetupPages.gs)
         if (data.canEditDirectory) {
           document.getElementById('dirTab').hidden = false;
           loadDirectory();
@@ -814,6 +820,7 @@ var ListTools = (function() {
       document.getElementById('schoolPanel').hidden = id !== 'schoolPanel';
       document.getElementById('registersPanel').hidden = id !== 'registersPanel';
       document.getElementById('officePanel').hidden = id !== 'officePanel';
+      document.querySelectorAll('.panel.setup').forEach(p => { p.hidden = p.id !== id; });
     }
 
     function dirMessage(text, ok) {
