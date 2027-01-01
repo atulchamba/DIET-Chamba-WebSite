@@ -49,7 +49,8 @@ function sheetLinkRules_() {
     sheet(LETTER_FORMS.SHEET, LETTER_FORMS.HEADERS, {
       'Title': function(at) { return function(text, r) { return /^https:\/\/\S+$/.test(String(r[at('Link')])) ? [[text, String(r[at('Link')])]] : []; }; },
       'Link': by(function(text) { return /^https:\/\/\S+$/.test(text) ? [[text, text]] : []; }),
-      'Answers ID': by(function(text) { return isId(text) ? [[text, answersUrl_(text)]] : []; })
+      'Answers ID': by(function(text) { return isId(text) ? [[text, answersUrl_(text)]] : []; }),
+      'Document ID': by(ids)
     }),
     sheet(RECEIVED.SHEET, RECEIVED.HEADERS, { 'Document ID': by(ids) }),
     sheet(SAVED_LETTERS.SHEET, SAVED_LETTERS.HEADERS, { 'Title': from(of, 'Document ID'), 'Item ID': by(ids), 'Document ID': by(ids), 'Files': by(kept) }),

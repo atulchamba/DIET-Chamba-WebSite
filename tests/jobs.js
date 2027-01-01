@@ -1039,6 +1039,95 @@ job('A Google Form asked for in the words for the AI', 'coord', ['draftLetterWit
     must(!W.as('staff@example.com', 'getMyLetters', []).forms.length && W.as('owner@example.com', 'getMyLetters', []).forms.some(f => f.url === link && f.writer === 'Co Ordinator'), 'The list is shown to the wrong people.');
   } finally { W.gemini = answer; W.formsRefused = false; }
 });
+job('Delete a Google Form, by its button and with its letter', 'owner admin2 coord', ['deleteLetterForm'], async (p, c, who) => {
+  const C = 'coord@example.com', ME = who + '@example.com';
+  const answer = W.gemini, files = id => W.files.get(id), forms = (w = 'owner') => W.as(w + '@example.com', 'getMyLetters', []).forms;
+  // A letter with a form, written by the coordinator; with record: printed, so it is on the website.
+  const make = (title, record, answers) => {
+    W.gemini = () => ({ subject: title, body: 'Sir,\n\nFill in the form.\n\n[FORM]\n\nIt is urgent.', form: { title: title, questions: [{ title: 'Name', type: 'text' }] } });
+    const pay = { itemId: '', kind: 'Letter to an office', to: 'All BEEOs', sender: 'District Project Officer (SS)', language: 'English' };
+    const d = W.as(C, 'draftLetterWithAi', [Object.assign({ points: 'Make a Google form for the names.' }, pay)]);
+    const send = (body, key) => {
+      const pdf = W.as(C, 'makeLetterPdf', [Object.assign({ subject: title, signature: 'x', body: body }, pay)]);
+      return W.as(C, 'recordNewLetter', [{ source: pdf.source, sourceSig: pdf.sourceSig, key: key, addressedTo: 'All BEEOs', category: 'Office Orders', answers: '{}' }]).docId;
+    };
+    const f = { id: d.form.id, sheet: d.form.answers.match(/\/d\/([^/]+)/)[1], body: d.body, send: send };
+    if (record) f.doc = send(d.body, title);
+    for (let n = 0; n < answers; n++) files(f.id).form.responses.push({});
+    return f;
+  };
+  const listed = f => W.rows('Letter Forms').some(r => r['Form ID'] === f.id);
+  const inside = name => { const k = keptFolders().list.find(x => name.test(x.name)); return k ? k.files.join('|') : 'no folder ' + name + ' in ' + keptFolders().list.map(x => x.name); };
+  const can = (id, w) => W.canOpen(id, w + '@example.com');
+  try {
+    // By its button. The one without a letter has 2 answers, which are kept.
+    const old = make('School Head Contact Details', false, 2), empty = make('Institutional Details Verification', true, 0);
+    await p.setViewportSize({ width: 320, height: 640 });
+    await p.reload();
+    await p.locator('#tabs [data-registers]:not([hidden])').waitFor({ state: 'attached' });
+    await menu(p, 'Registers and reports');
+    await p.locator('[data-ltreg="forms"]').click();
+    const box = t => p.locator('#ltRegList article', { hasText: t });
+    must(await box('School Head').getByRole('link', { name: /^Answers/ }).count() === (who === 'admin2' ? 0 : 1), 'The answers are offered to the wrong people.');
+    await shot(p, null, 'forms-delete');
+    await box('School Head').getByRole('button', { name: /^Delete/ }).click();
+    await shot(p, null, 'forms-delete-ask');
+    await press(p, 'Cancel', '#askDialog');
+    must(listed(old), 'It was deleted without a yes.');
+    await box('School Head').getByRole('button', { name: /^Delete/ }).click();
+    await press(p, 'Delete', '#askDialog');
+    await p.locator('#ltRegMsg.ok', { hasText: 'Its 2 answers are kept' }).waitFor();
+    await box('School Head').waitFor({ state: 'detached' });
+    await shot(p, null, 'forms-deleted');
+    must(!listed(old) && listed(empty) && files(old.id).form.closed && !files(old.id).trashed && !files(old.sheet).trashed, 'The form is not closed, or its answers are lost.');
+    must(inside(/^Google Form, .*School Head Contact Details$/) === 'School Head Contact Details|School Head Contact Details (answers)', 'It is kept as: ' + inside(/^Google Form/));
+    must(can(old.sheet, 'admin2') && !['coord', 'dpo', 'staff', 'publisher'].some(w => can(old.sheet, w)), 'The wrong people can open the kept answers.');
+    // Its letter is still here: the question says so.
+    await box('Institutional').getByRole('button', { name: /^Delete/ }).click();
+    must(/letter with its link is still on the website: “Institutional/.test(await p.innerText('#askDialog')), 'It does not say that the letter is still there.');
+    await press(p, 'Delete', '#askDialog');
+    await p.locator('#ltRegMsg.ok', { hasText: 'It had no answers' }).waitFor();
+    must(!listed(empty) && files(empty.id).trashed && files(empty.sheet).trashed && W.run('documentsById_')[empty.doc], 'An empty form is not in the trash, or its letter is gone.');
+    if (who !== 'owner') return;
+
+    // Not for others.
+    const a = make('Form with answers', true, 1), b = make('Form without answers', true, 0), two = make('Form in two letters', true, 1);
+    for (const w of ['staff', 'dpo', 'publisher']) {
+      let no = '';
+      try { W.as(w + '@example.com', 'deleteLetterForm', [a.id]); } catch (e) { no = e.message; }
+      must(/Only an Administrator/.test(no) && !forms(w).length, w + ' can delete the form.');
+    }
+    // With its letter.
+    const del = id => W.as(ME, 'deleteDocument', [id]).message;
+    let says = del(a.doc);
+    must(/Google Form is deleted too\. Its answer is kept/.test(says) && !listed(a) && files(a.id).form.closed, 'It says: ' + says);
+    must(inside(/Form with answers$/).replace(/^00 Record\|/, '') === 'Form with answers|Form with answers (answers)' && /Google Form.*Form with answers/.test(keptFolders().list.find(x => /Form with answers$/.test(x.name)).record), 'Kept as: ' + inside(/Form with answers$/));
+    must(!can(a.sheet, 'coord') && can(a.sheet, 'admin2'), 'The wrong people can open the answers kept with the letter.');
+    // Google refuses: the letter goes, the form stays in the list, and it says so.
+    W.formsRefused = true;
+    says = del(b.doc);
+    W.formsRefused = false;
+    must(/WARNING: its Google Form could not be deleted/.test(says) && listed(b) && !W.run('documentsById_')[b.doc], 'It says: ' + says);
+    must(/no answers/.test(W.as(ME, 'deleteLetterForm', [b.id]).message) && files(b.id).trashed, 'The form that stayed cannot be deleted.');
+    // In two letters: it stays until both are gone. Taken out of a letter, it stays too.
+    const second = two.send(two.body, 'second');
+    must(!/Google Form/.test(del(two.doc)) && listed(two) && !files(two.id).form.closed, 'The form of another letter is deleted.');
+    must(forms().find(f => f.id === two.id).letters.length === 1, 'The letters of the form are wrong.');
+    two.send('Sir,\n\nNo form.', 'second');
+    must(!/Google Form/.test(del(second)) && listed(two), 'A form that is not in the letter any more is deleted.');
+    // Put in the trash by hand, or gone for ever: it can still leave the list, and its answers are kept.
+    files(two.id).trashed = true;
+    must(/Its answer is kept/.test(W.as(ME, 'deleteLetterForm', [two.id]).message) && !files(two.id).trashed && !listed(two), 'The answers of a form in the trash are lost.');
+    const lost = make('Lost form', false, 0);
+    W.files.delete(lost.id); W.files.delete(lost.sheet);
+    W.as(ME, 'deleteLetterForm', [lost.id]);
+    must(!listed(lost), 'A form that is not in Google Drive any more stays in the list.');
+    // Start afresh takes them all.
+    const last = make('Last form', true, 1);
+    W.run('startAfresh');
+    must(!forms().length && files(last.id).trashed && files(last.sheet).trashed, 'Start afresh leaves a form.');
+  } finally { W.gemini = answer; W.formsRefused = false; }
+});
 job('Reply with AI from a block office or a school, with its own heading', 'bpo beeo head', ['draftLetterWithAi', 'recordReply', 'getOfficeLetterhead', 'saveOfficeLetterhead', 'removeOfficeLetterhead'], async (p, c, who) => {
   const O = 'owner@example.com', title = 'Letter for the block and the school';
   const name = { bpo: 'Block Project Officer, Tissa', beeo: 'Block Elementary Education Officer, Tissa', head: 'Principal, GSSS Tissa' }[who];

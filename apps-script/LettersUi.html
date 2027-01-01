@@ -427,8 +427,10 @@ document.addEventListener('DOMContentLoaded', function() {
     else if (reg === 'copies') renderCopies();
     else if (reg === 'forms') $('ltRegList').innerHTML = forms.map(f => `<article class="doc lt-card"><h3>${e(f.title)}</h3>
       <p class="lt-meta">Made on ${e(f.at)}${f.writer ? ' for a letter of ' + e(f.writer) : ''}</p>
-      <div class="actions lt-acts"><a class="btn secondary" href="${e(f.answers)}" target="_blank" rel="noopener" aria-label="Answers: ${e(f.title)}">Answers</a>
-        <a class="btn secondary" href="${e(f.url)}" target="_blank" rel="noopener" aria-label="Open the form: ${e(f.title)}">Open the form</a></div></article>`).join('');
+      ${f.letters.length ? `<p class="lt-meta">In the letter: ${f.letters.map(e).join('; ')}</p>` : ''}
+      <div class="actions lt-acts">${f.answers ? `<a class="btn secondary" href="${e(f.answers)}" target="_blank" rel="noopener" aria-label="Answers: ${e(f.title)}">Answers</a>` : ''}
+        <a class="btn secondary" href="${e(f.url)}" target="_blank" rel="noopener" aria-label="Open the form: ${e(f.title)}">Open the form</a>
+        <button class="btn red" type="button" data-lt="deleteform" data-form="${e(f.id)}" aria-label="Delete the form: ${e(f.title)}">Delete</button></div></article>`).join('');
     else $('ltRegList').innerHTML = sorted(L[reg]).map(i => card(i, null, null, !data.isManager)).join('') || '<div class="lt-empty">Nothing here.</div>';
   }
 
@@ -3139,6 +3141,17 @@ The Principal, GSSS Tissa"></textarea></label>
     if (b.dataset.lt === 'deletesaved') {
       DocWindows.ask({ title: 'Delete this saved letter?', text: 'Its words and attachments cannot be brought back.', yes: 'Delete' }, () => staffRun()
         .withSuccessHandler(res => { LetterActions.say(res.message, true); load(); }).withFailureHandler(err => LetterActions.say(errText(err), false)).deleteSavedLetter(b.dataset.key));
+      return;
+    }
+    if (b.dataset.lt === 'deleteform') {
+      const f = (data.forms || []).find(x => x.id === b.dataset.form);
+      if (f) DocWindows.ask({ title: 'Delete this Google Form?', name: f.title, yes: 'Delete', red: true,
+        text: (f.letters.length ? 'The letter with its link is still on the website: “' + f.letters.join('”, “') + '”.\n\n' : '') +
+          'The form will be closed: nobody can fill it in any more. If it has answers, they are kept in “Deleted documents” in Google Drive, which only Administrators can open.' }, () => {
+        b.disabled = true; b.textContent = 'Deleting…';
+        staffRun().withSuccessHandler(saved)
+          .withFailureHandler(err => { b.disabled = false; b.textContent = 'Delete'; msg(errText(err)); }).deleteLetterForm(f.id);
+      });
       return;
     }
     if (b.dataset.lt === 'editletter') { editLetter(b.dataset.doc); return; }
