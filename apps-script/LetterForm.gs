@@ -12,7 +12,7 @@
  */
 const LETTER_FORMS = {
   SHEET: 'Letter Forms',
-  HEADERS: ['Form ID', 'Writer', 'Created At', 'Title', 'Link', 'Answers ID'],
+  HEADERS: ['Form ID', 'Writer', 'Created At', 'Title', 'Link', 'Answers ID', 'Document ID'],   // the letters on the website with this link, separated by commas
   FOLDER_PROP: 'LETTER_FORMS_FOLDER_ID',
   QUESTIONS: 30,
   NO_LINK: '[link to be added]'
@@ -265,19 +265,118 @@ function letterFormsFolder_() {
   });
 }
 
-/** "Registers and reports", Google Forms: the forms of this person's letters, latest first. The owner of the website sees all. */
-function letterFormsForClient_(me) {
-  const made = letterFormRows_();
-  if (!made.length) return [];
-  const all = me.email === websiteOwnerEmail_();
-  const rows = made.filter(function(r) { return r[LF['Form ID']] && (all || normaliseEmail_(r[LF['Writer']]) === me.email); });
+/**
+ * "Registers and reports", Google Forms: the forms of this person's letters, latest first. Administrators see all, so that
+ * they can delete them; the answers open only for the writer and the owner of the website. docs: documentsById_().
+ */
+function letterFormsForClient_(me, docs) {
+  const owner = me.email === websiteOwnerEmail_();
+  const rows = letterFormRows_().filter(function(r) { return r[LF['Form ID']] && mayDeleteForm_(me, r); });
   if (!rows.length) return [];
   const names = peopleNames_();
   return rows.map(function(r) {
     const writer = normaliseEmail_(r[LF['Writer']]);
-    return { title: String(r[LF['Title']]), url: String(r[LF['Link']]), answers: answersUrl_(r[LF['Answers ID']]), at: formatDay_(toDate_(r[LF['Created At']])),
-      writer: writer === me.email ? '' : names[writer] || writer };
+    return { id: String(r[LF['Form ID']]), title: String(r[LF['Title']]), url: String(r[LF['Link']]), answers: owner || writer === me.email ? answersUrl_(r[LF['Answers ID']]) : '',
+      at: formatDay_(toDate_(r[LF['Created At']])), writer: writer === me.email ? '' : names[writer] || writer,
+      letters: splitIds_(r[LF['Document ID']]).filter(function(id) { return docs[id]; }).map(function(id) { return docs[id].title; }) };
   }).reverse();
+}
+
+/* ---------- Deleting a form (user, 1 Jan 2027): by its button, or with its letter ---------- */
+
+function mayDeleteForm_(me, r) { return me.isAdmin || me.email === websiteOwnerEmail_() || normaliseEmail_(r[LF['Writer']]) === me.email; }
+
+/**
+ * Notes which forms a letter carries, so that they go when it is deleted. source: what the letter is made from.
+ * Only forms of the same writer: a letter of somebody else must not take the form with it. Never throws.
+ */
+function noteLetterForms_(email, docId, source) {
+  try {
+    if (!letterFormRows_().length) return;
+    withScriptLock_(function() {
+      const sh = db_().getSheetByName(LETTER_FORMS.SHEET);
+      const col = LF['Document ID'] + 1;
+      letterFormRows_().forEach(function(r, i) {
+        if (normaliseEmail_(r[LF['Writer']]) !== email || !r[LF['Link']]) return;
+        const ids = splitIds_(r[LF['Document ID']]);
+        const has = ids.indexOf(docId) !== -1, now = String(source).indexOf(String(r[LF['Link']])) !== -1;
+        if (has === now) return;
+        sh.getRange(1, col).setValue(LETTER_FORMS.HEADERS[col - 1]);   // a sheet made before this column
+        sh.getRange(i + 2, col).setNumberFormat('@').setValue((now ? ids.concat(docId) : ids.filter(function(id) { return id !== docId; })).join(', '));
+      });
+    });
+  } catch (e) { console.error('The form of letter ' + docId + ' is not noted: ' + e.message); }
+}
+
+/** The forms that only the letters in gone ({ docId: true }) have. */
+function formsOnlyOf_(gone) {
+  return letterFormRows_().filter(function(r) {
+    const ids = splitIds_(r[LF['Document ID']]);
+    return r[LF['Form ID']] && ids.length && ids.every(function(id) { return gone[id]; });
+  });
+}
+
+/**
+ * Closes a form and takes it off the list. r: its row. With answers, the form and its sheet of answers are moved to folder
+ * (left out: one of their own in "Deleted documents"), which only Administrators can open. Without answers they go to the
+ * Drive trash. Returns the number of answers. Throws, with the form still in the list, when Google refuses.
+ */
+function removeLetterForm_(me, r, folder) {
+  const id = String(r[LF['Form ID']]), title = String(r[LF['Title']]);
+  const files = [driveFileOrNull_(id), driveFileOrNull_(String(r[LF['Answers ID']]))];
+  let n = 0;
+  if (files[0]) {
+    if (files[0].isTrashed()) files[0].setTrashed(false);   // put in the trash by hand: it can still have answers
+    const form = FormApp.openById(id);
+    try { form.setAcceptingResponses(false); } catch (e) { console.warn('Form not closed: ' + e.message); }
+    n = form.getResponses().length;
+  } else if (files[1]) {   // only the sheet is left
+    n = Math.max(0, SpreadsheetApp.openById(files[1].getId()).getSheets()[0].getLastRow() - 1);
+  }
+  const there = files.filter(Boolean);
+  if (n) {
+    const own = folder ? null : deletedFolder_().createFolder(['Google Form', formatDay_(toDate_(r[LF['Created At']])), title.replace(/\s+/g, ' ').slice(0, 90)].filter(Boolean).join(', '));
+    try {
+      there.forEach(function(f) {
+        if (f.isTrashed()) f.setTrashed(false);
+        f.getViewers().forEach(function(u) { f.removeViewer(u); });   // its writer; the folder is for Administrators only
+        f.moveTo(folder || own);
+      });
+    } catch (e) {
+      if (own && !own.getFiles().hasNext()) dropKept_(own);
+      throw e;
+    }
+  } else there.forEach(function(f) { f.setTrashed(true); });
+  withScriptLock_(function() {
+    const at = letterFormRows_().findIndex(function(x) { return String(x[LF['Form ID']]) === id; });
+    if (at !== -1) db_().getSheetByName(LETTER_FORMS.SHEET).deleteRow(at + 2);
+  });
+  audit_(me.email, 'DELETE_LETTER_FORM', id, title.slice(0, 120) + ' | ' + n + ' answers');
+  return n;
+}
+
+/** The sentence for the person: what happened to the answers. */
+function formGoneText_(n) {
+  return n ? ' Its ' + (n === 1 ? 'answer is' : n + ' answers are') + ' kept in “Deleted documents” in Google Drive.' : ' It had no answers.';
+}
+
+/** "Delete" in Forms and answers: for Administrators, and for the person for whose letter it was made. */
+function deleteLetterForm(id) {
+  const me = letterUser_();
+  const r = letterFormRows_().find(function(x) { return x[LF['Form ID']] && String(x[LF['Form ID']]) === String(id || ''); });
+  if (!r) throw new Error('This form is no longer in the list. Reload the page.');
+  if (!mayDeleteForm_(me, r)) throw new Error('Only an Administrator, or the person for whose letter the form was made, can delete it.');
+  return { message: 'The form is deleted.' + formGoneText_(removeLetterForm_(me, r)) };
+}
+
+/** deleteDocument_ (Code.gs): the forms of the deleted letters. folder: where the letter is kept. Returns a sentence, or ''. */
+function removeFormsOf_(me, gone, folder) {
+  return formsOnlyOf_(gone).map(function(r) {
+    try { return ' Its Google Form is deleted too.' + formGoneText_(removeLetterForm_(me, r, folder)); } catch (e) {
+      console.error('Form not deleted: ' + e.message);
+      return ' WARNING: its Google Form could not be deleted (' + e.message + '). Delete it in Registers and reports, “Forms and answers”.';
+    }
+  }).join('');
 }
 
 /**
