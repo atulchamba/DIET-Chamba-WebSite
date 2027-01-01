@@ -29,11 +29,13 @@
     table.stack td[data-label="WhatsApp number"] { display: block; }
     table.stack td[data-label="WhatsApp number"]:empty { display: none; }
     table.stack td[data-label="WhatsApp number"]::before { display: block; margin-bottom: 4px; }
-    .phonelinks > span:first-child { flex: 1 0 100%; font-size: var(--fs-base); }
-    .phoneacts { flex: 1 1 100%; gap: 8px; }
-    .phoneacts .btn { flex: 1 1 0; max-width: 220px; min-height: 44px; }
-    .phoneacts svg { width: 18px; height: 18px; }
+    /* The number, and both buttons on the same line */
+    .phonelinks { justify-content: space-between; gap: 6px 8px; }
+    .phonelinks > span:first-child { font-size: var(--fs-base); white-space: nowrap; }
+    .phoneacts { flex: none; flex-wrap: nowrap; }
+    .phoneacts .btn { flex: none; min-height: 40px; }
   }
+  @media (max-width: 400px) { .phoneacts svg { display: none; } }
 </style>
 <script>
   // 91 and a 10-digit Indian mobile number (+91, 91 or 0 in front is dropped), or '' (a landline too).

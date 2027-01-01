@@ -420,6 +420,7 @@ document.addEventListener('DOMContentLoaded', function() {
     if (data.isAdmin) groups.push(['Not signed yet', [['copies', 'Unsigned copies (' + (data.unsignedCopies || []).length + ')']]]);
     if (forms.length) groups.push(['Google Forms', [['forms', 'Forms and answers (' + forms.length + ')']]]);
     if (!groups.some(g => g[1].some(c => c[0] === reg))) reg = groups[0][1][0][0];
+    $('ltRegBar').classList.toggle('one', !offices().length);
     $('ltRegBar').innerHTML = groups.map(([name, chips]) =>
       `<div class="lt-group" role="group" aria-label="${e(name)}">${groups.length > 1 || offices().length ? `<span class="lt-groupname" aria-hidden="true">${e(name)}</span>` : ''}${chips.map(([k, label]) => chip('ltreg', k, label, reg === k)).join('')}</div>`).join('');
     if (reg === 'people') renderPeople();
@@ -765,7 +766,7 @@ document.addEventListener('DOMContentLoaded', function() {
     });
   }
   // The questions of the diary: number, day and way of receipt. at: the start of their ids.
-  const diaryFields = (at, day, must) => `<label>Diary No.${must ? ' *' : ''} <span class="lt-meta">(from the office diary)</span><input id="${at}Diary" maxlength="60" placeholder="e.g. 1234"${must ? ' required' : ''}></label>
+  const diaryFields = (at, day, must) => `<label>Diary No.${must ? ' *' : ''} <span class="lt-meta lt-aside">(from the office diary)</span><input id="${at}Diary" maxlength="60" placeholder="e.g. 1234"${must ? ' required' : ''}></label>
         <label>Received on<input id="${at}On" type="date" max="${today()}" value="${e(day)}"></label>
         <label>Received by<select id="${at}Mode">${(data.diaryModes || []).map(m => `<option>${e(m)}</option>`).join('')}</select></label>
         <label><input type="checkbox" id="${at}Do"> D.O. letter (separate diary)</label>`;
@@ -1008,7 +1009,7 @@ document.addEventListener('DOMContentLoaded', function() {
     openDialog(`<h2>📮 Record issue</h2>
       <p class="lt-meta">${e(d.title)} · to ${e(d.to)} <span class="lt-meta">(${e(d.office)})</span></p>
       <form id="ltIssueForm" class="lt-form">
-        <label>Despatch No. * <span class="lt-meta">(from the office despatch register)</span><input id="ltIssueNo" required maxlength="60"></label>
+        <label class="lt-full">Despatch No. * <span class="lt-meta">(from the office despatch register)</span><input id="ltIssueNo" required maxlength="60"></label>
         <label class="lt-full">Letter number, as written on the signed letter *<input id="ltIssueRef" required maxlength="100" value="${e(base)}"></label>
         <label>Issued on *<input id="ltIssueDay" type="date" required max="${today()}" value="${today()}"></label>
         <label>Sent by *<select id="ltIssueMode">${(data.despatchModes || ['Email', 'By hand', 'Post']).map(m => `<option>${e(m)}</option>`).join('')}</select></label>
@@ -1162,8 +1163,8 @@ document.addEventListener('DOMContentLoaded', function() {
       if (i.overdue) p.late++;
     });
     const rows = Object.entries(people).sort((a, b) => b[1].late - a[1].late || b[1].open - a[1].open);
-    $('ltRegList').innerHTML = rows.length ? `<div><table class="lt-table stack"><thead><tr><th>Coordinator</th><th>To act</th><th>Overdue</th><th>Waiting for review</th></tr></thead><tbody>` +
-      rows.map(([email, p]) => `<tr><td data-label="" class="cellname">${e(p.name || email)}<div class="lt-meta">${e(email)}</div></td><td data-label="To act">${p.open}</td><td data-label="Overdue"${p.late ? ' style="color:var(--danger-600);font-weight:700"' : ''}>${p.late}</td><td data-label="Waiting for review">${p.review}</td></tr>`).join('') +
+    $('ltRegList').innerHTML = rows.length ? `<div><table class="lt-table stack counts"><thead><tr><th>Coordinator</th><th>To act</th><th>Overdue</th><th>Waiting for review</th></tr></thead><tbody>` +
+      rows.map(([email, p]) => `<tr><td data-label="" class="cellname">${e(p.name || email)}<div class="lt-meta">${e(email)}</div></td><td data-label="To act">${p.open}</td><td data-label="Overdue"${p.late ? ' style="color:var(--danger-600);font-weight:700"' : ''}>${p.late}</td><td data-label="To review">${p.review}</td></tr>`).join('') +
       '</tbody></table></div>' : '<div class="lt-empty">Nothing pending.</div>';
   }
 
