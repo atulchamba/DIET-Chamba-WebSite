@@ -8,6 +8,7 @@
  *
  * The files are copied and the originals go to the Drive trash as before: a copy has none of the shares of the
  * original, so only the owner and the Administrators, who can see the folder, can open it.
+ * A Google Form made for the letter is closed, and moved here with its answers if it has any (LetterForm.gs).
  * A letter that was written here and never signed has no file; the record says so. "Start afresh" keeps no copies.
  */
 const DELETED = { FOLDER_PROP: 'DELETED_FOLDER_ID', NAME: 'DIET Chamba WebSite – Deleted documents' };
@@ -202,6 +203,8 @@ function deletedRecord_(me, id, plan, docs) {
       rows.map(function(r) { return '<tr>' + r.map(function(c, i) { return cell(i, !head && !i ? '<b>' + e(c) + '</b>' : e(c)); }).join('') + '</tr>'; }).join('') + '</table><p></p>';
   };
   const d = docs[id];
+  const gone = {};
+  plan.forEach(function(x) { gone[x.id] = true; });
   const despatch = despatchByDoc_();
   const sent = function(did) {
     const line = despatch[did] && despatch[did].r;
@@ -211,7 +214,8 @@ function deletedRecord_(me, id, plan, docs) {
   const facts = [['Subject', d.title], ['Number on the website', d.serial], ['Diary number', deletedDiary_(id).map(function(x) { return x.no + (x.office ? ' (' + x.office + ')' : ''); }).join(', ')], ['Despatch number', sent(id)],
     ['Letter number', d.referenceNumber], ['Dated', d.issueDate], ['From', d.sender], ['To', d.addressedTo], ['Category', d.category],
     ['Intervention', d.intervention], ['Coordinator', d.coordinator], ['Description', d.description], ['Who could see it', d.visibility + ', ' + d.status],
-    ['Uploaded', d.uploadedAt + ' by ' + who(d.uploadedBy)], ['Alternate link', d.alternateUrl], ['Deleted', now + ' by ' + who(me.email)]]
+    ['Uploaded', d.uploadedAt + ' by ' + who(d.uploadedBy)], ['Alternate link', d.alternateUrl],
+    ['Google Form', formsOnlyOf_(gone).map(function(r) { return r[LF['Title']] + ', ' + r[LF['Link']] + '. Closed. If it had answers, they are in this folder.'; }).join('\n')], ['Deleted', now + ' by ' + who(me.email)]]
     .filter(function(x) { return String(x[1] || '').trim(); });
   const list = [];
   plan.forEach(function(x) {
@@ -222,9 +226,7 @@ function deletedRecord_(me, id, plan, docs) {
     x.files.forEach(function(f) { list.push([f.no, f.what, says + (f.missing ? '\nThis file was no longer in Google Drive, so it could not be kept.' : ''), by]); });
   });
   let action = '';
-  const here = {};
-  plan.forEach(function(x) { here[x.id] = true; });
-  readLetterItems_().filter(function(x) { return here[String(x.r[LC['Document ID']])]; }).forEach(function(x) {
+  readLetterItems_().filter(function(x) { return gone[String(x.r[LC['Document ID']])]; }).forEach(function(x) {
     const r = x.r;
     const about = String(r[LC['Document ID']]);
     action += '<h3>' + e((String(r[LC['Assignee Type']]) === LETTERS.NEW_LETTER_TYPE ? 'Written by ' : 'Assigned to ') + (r[LC['Assignee Name']] || who(r[LC['Assignee Email']]))) + '</h3><p>' +

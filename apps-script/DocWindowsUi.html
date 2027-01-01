@@ -533,9 +533,9 @@ const DocWindows = (function() {
   // ---- Delete ----
   function remove(d, can, button) {
     if (can.stop) { page.showError(new Error(can.stop)); return; }
-    const more = can.all ? '\n\nIf it is a letter, the replies and letters written in action on it, its enclosures and its action history are deleted with it.'
+    const more = can.all ? '\n\nIf it is a letter, the replies and letters written in action on it, its enclosures, its action history and the Google Form made for it are deleted with it. Answers to the form are kept too.'
       : (can.withWhom ? '\n\nIt is with ' + can.withWhom + ' for action now. They will no longer see it.' : '') +
-      (d.enclosureOf ? '' : '\n\nIts enclosures are deleted with it.');
+      (d.enclosureOf ? '' : '\n\nIts enclosures are deleted with it, and the Google Form made for it. Answers to the form are kept too.');
     ask({ title: 'Delete this document?', name: d.title, yes: 'Delete', red: true,
       text: 'The document leaves the website. Its files and a record of it are kept in “Deleted documents” in Google Drive, which only Administrators can open.' + more }, () => {
       const was = button && button.textContent;
