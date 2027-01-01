@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; frame-src 'self' https://drive.google.com https://docs.google.com blob:; form-action 'self' https://script.google.com; base-uri 'none'; object-src 'none'">
   <meta name="robots" content="noindex">
-  <meta name="page-version" content="a7eb3bc2c131">
+  <meta name="page-version" content="168397b172fc">
   <meta name="theme-color" content="#173b5f">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
@@ -1715,7 +1715,11 @@ window.SchoolGroups = (function() {
   // d: { id, title, reference, dated, url, to }. x: { open(html), picker(host, o): recipientPicker, email, changed() }
   function forward(d, x) {
     x.open(`<h2>Forward this letter</h2><p class="lt-meta">${esc(d.title)}${d.reference ? ' · No. ' + esc(d.reference) : ''}</p>
-      <button type="button" class="btn secondary lt-pickbtn" id="fwPick">📋 Send to <span class="lt-meta">(tap to choose)</span></button>
+      <div id="fwMails" class="lt-form" hidden>
+        <label class="lt-full">To<textarea id="fwTo" rows="2" autocapitalize="none" spellcheck="false" placeholder="Email IDs, with commas between them"></textarea></label><div class="lt-full" id="fwToNote"></div>
+        <label class="lt-full">Copy to<textarea id="fwCc" rows="2" autocapitalize="none" spellcheck="false" placeholder="Email IDs, with commas between them"></textarea></label><div class="lt-full" id="fwCcNote"></div>
+      </div>
+      <button type="button" class="btn secondary lt-pickbtn" id="fwPick">📋 Add schools or offices</button>
       <div id="fwSum" class="lt-picksum">Nobody chosen yet.</div><div id="fwPeople"></div><div id="fwSteps" hidden></div>
       <p id="ltDlgMsg" class="lt-msg" role="status"></p>
       <div class="lt-acts"><button type="button" class="btn secondary" data-lt="cancel">Close</button></div>`);
@@ -1724,6 +1728,20 @@ window.SchoolGroups = (function() {
     const file = /\/file\/d\/([\w-]+)/.exec(d.url || '');
     const link = file ? 'https:\/\/atulchamba.github.io/DIET-Chamba-WebSite/staff.html?open=' + file[1] : '';
     const about = d.title + (d.reference ? '\nNo. ' + d.reference : '') + (d.dated ? '\nDated ' + d.dated : '');
+    const typedIn = id => [...new Set(($(id) ? $(id).value : '').toLowerCase().split(/[\s,;]+/).filter(Boolean))];
+    const good = e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+    // The emails of the letter's own "To" and "Copy to" (getForwardTo, ForwardTo.gs); the person can change them.
+    function fill(r) {
+      [['fwTo', r.to], ['fwCc', r.copy]].forEach(([id, l]) => {
+        $(id).value = l.people.map(y => y.email).join(', ');
+        $(id).rows = Math.min(6, Math.max(2, l.people.length));
+        $(id + 'Note').innerHTML = (l.people.length ? `<details><summary>${l.people.length} from the letter</summary><p class="lt-meta">${l.people.map(y => esc(y.name + ': ' + y.email)).join('<br>')}</p></details>` : '') +
+          (l.none.length ? `<details${l.none.length < 4 ? ' open' : ''}><summary class="sg-warn">No email ID in the Staff list for ${l.none.length}</summary><p class="lt-meta">${l.none.map(esc).join('<br>')}</p></details>` : '');
+      });
+      if (r.outside) $('fwToNote').insertAdjacentHTML('beforeend', `<p class="lt-meta">${r.outside} other ${r.outside === 1 ? 'addressee is' : 'addressees are'} outside your ${mine.top ? 'school’s cluster' : 'block'} and left out.</p>`);
+      $('fwMails').hidden = false;
+      draw();
+    }
     const pick = x.picker($('ltDialogBody'), { title: 'Forward to', apply: 'Add selected recipients', need: true, forward: true, onApply: draw });
     $('fwPick').addEventListener('click', pick.open);
 
@@ -1739,30 +1757,38 @@ window.SchoolGroups = (function() {
     function draw() {
       if (!$('fwSum')) return;
       const all = people(), some = pick.chosen().length > 0;
+      const to = typedIn('fwTo').filter(good), cc = typedIn('fwCc').filter(e => good(e) && !to.includes(e));
+      const wrong = typedIn('fwTo').concat(typedIn('fwCc')).filter(e => !good(e));
       const emails = [...new Set(all.map(s => s.email).filter(Boolean))], no = all.filter(s => !s.email), noWa = all.filter(s => s.email && !waOk(s));
       $('fwSum').textContent = pick.summary() || 'Nobody chosen yet.';
       const list = (rows, what) => rows.length ? `<details><summary class="sg-warn">${rows.length} without ${what}</summary><p class="lt-meta">${rows.map(s => esc(s.name)).join(', ')}</p></details>` : '';
       $('fwPeople').innerHTML = some ? `<p><strong>${all.length}</strong> ${all.length === 1 ? 'recipient' : 'recipients'}, <strong>${emails.length}</strong> with an email ID</p>${list(no, 'a head or email in the Staff list')}${list(noWa, 'a WhatsApp number')}` : '';
-      $('fwSteps').hidden = !some;
-      if (!some) return;
+      const any = some || to.length + cc.length > 0;
+      $('fwSteps').hidden = !any;
+      if (!any) return;
       const phone = window.matchMedia('(pointer:coarse)').matches;
       const words = 'Sir/Madam,\n\nPlease find attached this letter:\n\n' + about + (link ? '\n\nIf you sign in to the DIET Chamba website, you can also open it there:\n' + link : '') + '\n\n' + mine.sign.join('\n');
       const mail = part => {
-        const f = [['bcc', part.join(',')], [phone ? 'subject' : 'su', d.title.slice(0, 200)], ['body', words]].map(y => y[0] + '=' + encodeURIComponent(y[1])).join('&');
-        return phone ? 'mailto:?' + f : 'https:\/\/mail.google.com/mail/?authuser=' + encodeURIComponent(x.email) + '&view=cm&fs=1&' + f;
+        const at = k => part.filter(y => y[0] === k).map(y => y[1]).join(',');
+        const f = [['to', phone ? '' : at('to')], ['cc', at('cc')], ['bcc', at('bcc')]].filter(y => y[1]).concat([[phone ? 'subject' : 'su', d.title.slice(0, 200)], ['body', words]]).map(y => y[0] + '=' + encodeURIComponent(y[1])).join('&');
+        return phone ? 'mailto:' + at('to').split(',').map(encodeURIComponent).join(',') + '?' + f : 'https:\/\/mail.google.com/mail/?authuser=' + encodeURIComponent(x.email) + '&view=cm&fs=1&' + f;
       };
       const parts = [];
-      for (let n = 0; n < emails.length; n += BATCH) parts.push(emails.slice(n, n + BATCH));
-      $('fwSteps').innerHTML = `<section class="fw-step"><h3>1. On the website</h3><p class="lt-meta">Each of them finds the letter in “Documents and letters” when they sign in.</p>
-          <div class="lt-acts"><button type="button" class="btn" id="fwPut">Put it on the website for them</button></div></section>
-        <section class="fw-step"><h3>2. By email, from your own Gmail</h3>
-          ${parts.length ? `<p class="lt-meta">Gmail opens with the addresses in Bcc, so nobody sees the others. Download the letter, attach it there, and press Send.${parts.length > 1 ? ' Do this once for each button.' : ''}</p>
+      const rest = emails.filter(e => !to.includes(e) && !cc.includes(e));
+      const every = to.map(e => ['to', e]).concat(cc.map(e => ['cc', e]), rest.map(e => ['bcc', e]));
+      for (let n = 0; n < every.length; n += BATCH) parts.push(every.slice(n, n + BATCH));
+      const web = some ? 1 : 0;
+      $('fwSteps').innerHTML = (some ? `<section class="fw-step"><h3>1. On the website</h3><p class="lt-meta">Each of them finds the letter in “Documents and letters” when they sign in.</p>
+          <div class="lt-acts"><button type="button" class="btn" id="fwPut">Put it on the website for them</button></div></section>` : '') +
+        `<section class="fw-step"><h3>${web + 1}. By email, from your own Gmail</h3>
+          ${wrong.length ? `<p class="sg-warn">Not an email ID, left out: ${esc(wrong.join(', '))}</p>` : ''}
+          ${parts.length ? `<p class="lt-meta">Gmail opens with the addresses filled in${!rest.length ? '' : to.length + cc.length ? '; the schools and offices you added are in Bcc' : ' in Bcc, so nobody sees the others'}. Download the letter, attach it there, and press Send.${parts.length > 1 ? ' Do this once for each button.' : ''}</p>
           <div class="lt-acts">${d.url ? `<a class="btn secondary" href="${esc(d.url)}" target="_blank" rel="noopener" data-title="${esc(d.title)}">Open the letter to download</a>` : ''}
             ${parts.map((p, n) => `<a class="btn" data-mail href="${esc(mail(p))}" target="_blank" rel="noopener">Open Gmail${parts.length > 1 ? ' (' + (n * BATCH + 1) + ' to ' + (n * BATCH + p.length) + ')' : ''}</a>`).join('')}
             <button type="button" class="btn secondary" id="fwCopy">Copy the email IDs</button></div>` : '<p class="lt-meta">None of them has an email ID in the Staff list yet.</p>'}</section>
-        <section class="fw-step"><h3>3. On WhatsApp</h3><p class="lt-meta">WhatsApp opens with the message typed in. Choose the group of your schools there, and attach the letter if you want.</p>
+        <section class="fw-step"><h3>${web + 2}. On WhatsApp</h3><p class="lt-meta">WhatsApp opens with the message typed in. Choose the group of your schools there, and attach the letter if you want.</p>
           <div class="lt-acts"><a class="btn wa" href="https:\/\/wa.me/?text=${encodeURIComponent(about + (link ? '\n' + link : ''))}" target="_blank" rel="noopener">Share on WhatsApp</a></div></section>`;
-      $('fwPut').addEventListener('click', () => {
+      if (some) $('fwPut').addEventListener('click', () => {
         $('fwPut').disabled = true; say('Saving…', true);
         const here = $('fwPut');
         call('forwardLetter', { documentId: d.id, to: pick.lines(k => k.name) }).then(res => {
@@ -1772,7 +1798,7 @@ window.SchoolGroups = (function() {
       });
       $('fwSteps').querySelectorAll('[data-mail]').forEach(a => a.addEventListener('click', () => a.classList.add('sent')));
       if ($('fwCopy')) $('fwCopy').addEventListener('click', () => {
-        const all = emails.join(', '), done = () => say('Copied. Paste them in Bcc.', true);
+        const all = every.map(y => y[1]).join(', '), done = () => say('Copied. Paste them in Gmail.', true);
         const old = () => {   // where the page may not use the clipboard
           const t = document.createElement('textarea');
           t.value = all; $('ltDialogBody').appendChild(t); t.select();
@@ -1784,8 +1810,11 @@ window.SchoolGroups = (function() {
       });
     }
     // A letter that is written to one of the groups: they are chosen already.
-    say('Getting the schools…', true);
-    load().then(() => { if ($('fwSum') && pick.fromText(d.to || '')) draw(); say('', true); }, err => say(text(err), false));
+    const open = $('fwMails'), here = () => open.isConnected;
+    ['fwTo', 'fwCc'].forEach(id => $(id).addEventListener('input', draw));
+    say('Getting the email IDs of the letter…', true);
+    Promise.all([load().then(() => { if (here() && pick.fromText(d.to || '')) draw(); }), call('getForwardTo', d.id).then(r => { if (here()) fill(r); })])
+      .then(() => { if (here()) say('', true); }, err => { if (here()) { open.hidden = false; say(text(err), false); } });
   }
 
   return { set: set, items: items, members: members, exceptOf: exceptOf, countText: countText, load: load, ready: () => !!full, check: check, edit: edit, may: may, forward: forward,

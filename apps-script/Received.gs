@@ -18,12 +18,14 @@
  *   PMSHRI:Tissa   CBSE:*   the schools with this mark
  *   -SCHOOL:<udise>   not this one of the groups beside it (SchoolGroups.gs)
  * A letter that somebody forwards gets one more row, with the office that forwarded it.
+ * "To" and "Copy To" keep the recipients as they are written in the letter, for Forward (ForwardTo.gs); a letter
+ * that is for no office of the website has only these.
  * So somebody who is entered in Staff later finds the letters that came to their office before.
  */
 
 const RECEIVED = {
   SHEET: 'Letters Received',
-  HEADERS: ['Document ID', 'Delivered At', 'Delivered By', 'Offices', 'Forwarded By Office'],
+  HEADERS: ['Document ID', 'Delivered At', 'Delivered By', 'Offices', 'Forwarded By Office', 'To', 'Copy To'],
   // How the offices of a block are written: as in the lists of recipients (BLOCK_OFFICES, LettersUi.html), or shorter.
   BLOCK: [
     { key: 'BPO', words: /\bBPO(s?)\b|\bBlock (?:Project|Programme?) Officer(s?)\b/i },
@@ -243,15 +245,17 @@ function goesToForClient_(letter, addressedTo) {
 function deliverLetter_(actor, docId, texts) {
   try {
     const x = officesIn_(texts);
-    if (!x.keys.length) return '';
+    if (!x.keys.length && !x.others.length) return '';
     withScriptLock_(function() {
       const sh = ensureSheet_(db_(), RECEIVED.SHEET, RECEIVED.HEADERS);
       const ids = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues() : [];
       if (ids.some(function(r) { return String(r[0]) === String(docId); })) return;   // it has them already
-      appendTextRow_(sh, [docId, new Date(), actor, x.keys.join(', ')]);
-      audit_(actor, 'LETTER_DELIVERED', docId, x.keys.join(', '));
+      ensureReceivedHeaders_(sh);
+      appendTextRow_(sh, [docId, new Date(), actor, x.keys.join(', '), '', String(texts[0] || ''), String(texts[1] || '')]);
+      if (x.keys.length) audit_(actor, 'LETTER_DELIVERED', docId, x.keys.join(', '));
     });
     RECEIVED_MEMO_ = null;
+    if (!x.keys.length) return '';
     const empty = officeKeysText_(emptyOffices_(x.keys));
     return ' It is now in the letters of: ' + officeKeysText_(x.keys).join(', ') + '.' +
       (empty.length ? ' Nobody can open it yet for ' + empty.join(', ') + ': their head is not in the Staff list. They will find it there once they are added.' : '');
@@ -279,18 +283,20 @@ function forgetReceived_(ids) {
 
 /* ---------------- who has it ---------------- */
 
+function receivedRows_() {
+  const rows = snapRows_(RECEIVED.SHEET, RECEIVED.HEADERS.length);
+  if (rows) return rows;
+  const sh = db_().getSheetByName(RECEIVED.SHEET);
+  return sh && sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, Math.min(RECEIVED.HEADERS.length, sh.getMaxColumns())).getValues() : [];
+}
+
 let RECEIVED_MEMO_ = null;
 /** { docId: [{ at, keys: { key: true }, by: the office that forwarded it, or '' }] }, in the order they were given. */
 function receivedLetters_() {
   if (RECEIVED_MEMO_) return RECEIVED_MEMO_;
-  let rows = snapRows_(RECEIVED.SHEET, RECEIVED.HEADERS.length);
-  if (!rows) {
-    const sh = db_().getSheetByName(RECEIVED.SHEET);
-    rows = sh && sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, RECEIVED.HEADERS.length).getValues() : [];
-  }
   const out = {};
-  rows.forEach(function(r) {
-    if (!r[0]) return;
+  receivedRows_().forEach(function(r) {
+    if (!r[0] || !String(r[3]).trim()) return;
     const keys = {};
     String(r[3]).split(',').forEach(function(k) { if (k.trim()) keys[k.trim()] = true; });
     (out[String(r[0])] = out[String(r[0])] || []).push({ at: toDate_(r[1]), keys: keys, by: String(r[4] || '') });
@@ -306,9 +312,9 @@ function deliveryTo_(docId, keys) {
   }) || null;
 }
 
-function ensureReceivedHeaders_(sh) {   // the sheet was made before its last column
-  const n = RECEIVED.HEADERS.length, cell = sh.getRange(1, n);
-  if (!cell.getValue()) cell.setValue(RECEIVED.HEADERS[n - 1]);
+function ensureReceivedHeaders_(sh) {   // the sheet was made before its last columns
+  const n = RECEIVED.HEADERS.length, row = sh.getRange(1, 1, 1, n);
+  if (row.getValues()[0].some(function(v) { return !v; })) row.setValues([RECEIVED.HEADERS]);
 }
 
 let RECEIVES_FOR_MEMO_ = {};

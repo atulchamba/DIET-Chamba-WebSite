@@ -46,7 +46,7 @@
   // Google runs only 30 requests of the website at the same moment and refuses the rest. What only
   // reads is asked again, twice, after a wait that differs from phone to phone. A save never is: it
   // may have been done although its answer was lost.
-  const READS = ['readLists', 'getAdminData', 'getAdminPage', 'getAdminPeople', 'getMembersPageData', 'getMyLetters', 'getDirectoryData', 'getSchoolGroups', 'openDocument'];
+  const READS = ['readLists', 'getAdminData', 'getAdminPage', 'getAdminPeople', 'getMembersPageData', 'getMyLetters', 'getDirectoryData', 'getSchoolGroups', 'getForwardTo', 'openDocument'];
   function ask(request, tries) {
     tries = tries || 0;
     return send(request).catch(function(err) {
