@@ -148,6 +148,7 @@ function putUnsigned_(me, payload, itemId, x) {
     });
   }
   withScriptLock_(function() { registerUnsigned_(id, d, prefix || x.office, String(itemId || '')); });
+  noteLetterForms_(me.email, id, source);   // LetterForm.gs
   forgetSaved_(function(r) { return String(r[SL['Key']]) === key && normaliseEmail_(r[SL['Writer']]) === me.email; });   // SavedLetters.gs
   audit_(me.email, again ? 'LETTER_TO_SIGN_CHANGED' : 'LETTER_TO_SIGN', id, d.title);
   return { id: id, again: again };

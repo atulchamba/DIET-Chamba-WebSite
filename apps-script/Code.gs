@@ -959,13 +959,14 @@ function deleteDocument_(id, keep) {
     }
     if (kept) kept.drafts.forEach(function(fid) { trashDriveFile_(fid); });
     try { deleteItemsWithoutLetter_(data, gone); } catch (e) { console.warn('Records without a letter not removed: ' + e.message); }
+    const forms = kept ? removeFormsOf_(me, gone, kept.folder) : '';   // LetterForm.gs
     const others = Object.keys(gone).length - 1;
     const warning = restricted ? trySyncMembersIndex_() : '';
     const what = ['The document'].concat(others ? others + (others === 1 ? ' reply or enclosure' : ' replies and enclosures') : [],
       removedItems ? 'its action record' + (removedItems === 1 ? '' : 's') : []);
     const last = what.pop();
     return { message: (what.length ? what.join(', ') + ' and ' + last + ' were' : last + ' was') + ' deleted.' +
-      (kept ? ' The files are kept in “Deleted documents” in Google Drive.' : '') + warning, title: titles, files: files };
+      (kept ? ' The files are kept in “Deleted documents” in Google Drive.' : '') + forms + warning, title: titles, files: files };
   } catch (e) {
     if (kept && !begun) dropKept_(kept.folder);
     throw e;

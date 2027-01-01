@@ -439,7 +439,7 @@ function getMyLetters_() {
     despatchClerks: clerks_().despatch,   // for "Email the Dispatch Clerk" in Reply
     savedLetters: savedForClient_(me),   // saved without printing, for their writer only (SavedLetters.gs)
     myHeads: myOfficeHeads_(me.email),   // named in the message before Print: the letter stays pending with them
-    forms: letterFormsForClient_(me),   // Google Forms made for letters (LetterForm.gs)
+    forms: letterFormsForClient_(me, docs),   // Google Forms made for letters (LetterForm.gs)
     unsignedCopies: unsignedCopiesForClient_(docs, me),   // Administrators only (ToSign.gs)
     offices: officeRegistersForClient_(docs, me),   // the registers of a block office or school, for those who keep them (OfficeRegisters.gs)
     toSign: toSignForClient_(docs, me),   // letters printed or downloaded, whose signed copy is awaited (ToSign.gs)
@@ -1069,6 +1069,7 @@ function saveLetterFile_(f, meta) {
     } finally {
       releaseLock_(lock);
     }
+    if (source) noteLetterForms_(normaliseEmail_(meta.actor), id, source);   // LetterForm.gs
     return { id: id, fileId: file.getId() };
   } finally {
     if (!saved) { try { file.setTrashed(true); } catch (e) { /* ignore */ } }

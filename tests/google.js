@@ -713,6 +713,7 @@ function World(owner) {
       setLimitOneResponsePerUser: v => ((F.signIn = v), o),
       setAllowResponseEdits: v => ((F.edits = v), o),
       setPublished: v => ((F.published = v), o),
+      setAcceptingResponses: v => ((F.closed = !v), o),
       getPublishedUrl: () => 'https://docs.google.com/forms/d/e/' + f.id + '/viewform',
       shortenFormUrl: () => 'https://forms.gle/' + crypto.createHash('sha1').update(f.id).digest('hex').slice(0, 17),
     };

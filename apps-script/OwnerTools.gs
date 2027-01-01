@@ -53,7 +53,7 @@ const OWNER_TASKS = [
     note: 'The website uses the old sheets again, as they were when the data was moved. Later changes are left behind in the new sheets.' },
   { fn: 'startAfresh', label: 'Start afresh: delete ALL documents and letter actions', confirm: 'DELETE ALL',
     note: 'Deletes every document (its Drive file goes to the Bin for 30 days), all letter actions, replies and enclosures, ' +
-      'the Diary and Despatch registers, likes and category requests, and starts the document numbers again from 1. ' +
+      'the Google Forms made for letters with their answers (also in the Bin for 30 days), the Diary and Despatch registers, likes and category requests, and starts the document numbers again from 1. ' +
       'Keeps Interventions, Staff, the DEO directory, categories, "Addressees" and the audit log. ' +
       'A copy of the database spreadsheet is saved first. Cannot be undone.' },
   { fn: 'clearLogs', label: 'Clear the Inbox Log and Audit Log', confirm: 'DELETE ALL',
@@ -268,7 +268,8 @@ function startAfresh() {
     Logger.log('Documents deleted: ' + rows + ' (' + files + ' Drive files moved to the Bin' + (failed ? ', ' + failed + ' could not be moved' : '') + ').');
 
     oldFiles_().forEach(f => trashDriveFile_(f.fileId));   // files that documents were replaced from
-    [LETTERS.SHEET, DIARY.SHEET, DESPATCH.SHEET, TO_SIGN.SHEET, RECEIVED.SHEET, FILE_HISTORY.SHEET, APP.LIKES, CATEGORY_REQUESTS_SHEET].forEach(name => {
+    letterFormRows_().forEach(r => [LF['Form ID'], LF['Answers ID']].forEach(c => { if (r[c]) trashDriveFile_(String(r[c])); }));   // Google Forms of letters
+    [LETTERS.SHEET, DIARY.SHEET, DESPATCH.SHEET, TO_SIGN.SHEET, RECEIVED.SHEET, LETTER_FORMS.SHEET, FILE_HISTORY.SHEET, APP.LIKES, CATEGORY_REQUESTS_SHEET].forEach(name => {
       const sh = ss.getSheetByName(name);
       if (!sh || sh.getLastRow() < 2) return;
       const n = sh.getLastRow() - 1;
