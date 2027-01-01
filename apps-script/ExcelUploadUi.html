@@ -20,7 +20,10 @@
     const KINDS = excelKinds(() => state.blocks || [], () => (state.interventions || []).map(x => x.name));   // ExcelKindsUi.html
     const rows = {};   // of the chosen file: { schools: [...] }
 
-    $('xlKinds').innerHTML = KINDS.map(k => `<h3>${k.title}</h3><p class="note">${k.note}</p>
+    // The first sentence is always there; the rest of the explanation opens with a tap.
+    const about = note => { const m = /^(.*?\.)\s+(.+)$/s.exec(note); return m ? `<p class="note">${m[1]}</p><details class="fold"><summary>More about this upload</summary><p class="note">${m[2]}</p></details>` : `<p class="note">${note}</p>`; };
+
+    $('xlKinds').innerHTML = KINDS.map(k => `<h3>${k.title}</h3>${about(k.note)}
       <div class="formactions" style="margin-top:0">
         ${k.upload ? '' : `<button type="button" class="btn secondary" data-xl-get="${k.id}" aria-label="Download template: ${k.title.slice(3)}">Download template</button>`}
         <label class="btn secondary" for="xlFile-${k.id}" style="cursor:pointer">${k.upload || 'Upload filled sheet…'}</label>
