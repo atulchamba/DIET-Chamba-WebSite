@@ -391,7 +391,7 @@ p.note.full{margin:0}
 .kpick select{width:100%;min-width:0;text-overflow:ellipsis}
 .kpick select.on{border-color:var(--primary-500);background-color:var(--primary-50);color:var(--primary-800);font-weight:600}
 
-/* The first screen (FirstUi.html): a few large buttons, one below the other on a phone */
+/* The first screen (FirstUi.html): large buttons, two in each row */
 .panel.first{max-width:760px;margin-inline:auto;padding:0;border:0;background:none;box-shadow:none}
 .panel.first>h2:first-child{margin:0 0 var(--s-4);font-size:var(--fs-2xl)}
 .first-list{display:grid;gap:var(--s-3)}
@@ -403,10 +403,22 @@ p.note.full{margin:0}
 .first-list strong{display:block;font-size:var(--fs-lg);font-weight:650;line-height:1.3}
 .first-list small{display:block;margin-top:2px;color:var(--n-600);font-size:var(--fs-base)}
 .first-list em{flex:none;min-width:32px;padding:0 9px;border-radius:var(--r-full);background:#f59e0b;color:#1c2433;font-size:var(--fs-lg);font-style:normal;font-weight:700;line-height:32px;text-align:center}
+.first .first-list{grid-template-columns:repeat(2,minmax(0,1fr))}
+/* One left over at the end takes the whole row */
+.first .first-list button:nth-child(odd of :not([hidden])):nth-last-child(1 of :not([hidden])){grid-column:1/-1}
+@media(max-width:759px){
+  /* Half a phone wide: the picture on top, the words below, the number in the corner */
+  .first .first-list button{position:relative;flex-direction:column;align-items:flex-start;gap:var(--s-2);padding:14px}
+  .first .first-list span{flex:none;width:100%}
+  .first .first-list strong{font-size:16px;overflow-wrap:break-word}
+  .first .first-list small{font-size:var(--fs-sm);line-height:1.35}
+  .first .first-list em{position:absolute;top:12px;right:12px}
+  .first .first-list button:nth-child(odd of :not([hidden])):nth-last-child(1 of :not([hidden])){flex-direction:row;align-items:center;gap:var(--s-3)}
+  .first .first-list button:nth-child(odd of :not([hidden])):nth-last-child(1 of :not([hidden])) span{flex:1 1 0}
+}
 @media(min-width:760px){
-  .first-list{grid-template-columns:1fr 1fr;gap:var(--s-4)}
-  .first-list button{min-height:104px;padding:var(--s-5)}
-  .first-list button:first-child,.first-list button:last-child:nth-child(even of :not([hidden])){grid-column:1/-1}
+  .first .first-list{gap:var(--s-4)}
+  .first .first-list button{min-height:104px;padding:var(--s-5)}
 }
 /* While the users' area is loading, only the Loading line */
 #docsPanel.starting :is(#listTools,.sectionhead){display:none}
