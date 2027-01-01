@@ -315,7 +315,7 @@ function notifyBackupProblem_(subject, body) {
     const to = PropertiesService.getScriptProperties().getProperty('BACKUP_ALERT_EMAIL') ||
       Session.getEffectiveUser().getEmail();
     if (!to) return;
-    MailApp.sendEmail(to, '[DIET Chamba WebSite] ' + subject, body);
+    sendWebsiteMail_(to, '[DIET Chamba WebSite] ' + subject, body);
   } catch (e) {
     console.error('Could not send backup alert email: ' + e.message);
   }

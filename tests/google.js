@@ -682,6 +682,16 @@ function World(owner) {
         const text = typeof says === 'string' ? says : JSON.stringify(says);
         return response(200, JSON.stringify({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: text }] } }] }));
       }
+      if (/\/s\/AKfymailhelper/.test(u)) {
+        // The mail helper of the office Gmail account (apps-script-mailer/): notes the emails, sends none.
+        const q = JSON.parse(o.payload);
+        const key = W.props.OFFICE_MAIL_KEY;
+        if (key && crypto.createHmac('sha256', key).update(q.id + '.' + q.ts + '.' + q.payload).digest('base64url') !== q.sig.replace(/=+$/, ''))
+          return response(200, JSON.stringify({ ok: false, sent: false, error: 'wrong key' }));
+        const ask = JSON.parse(q.payload);
+        if (ask.do === 'send') W.mails.push(Object.assign(ask, { from: 'office@example.com' }));
+        return response(200, JSON.stringify({ ok: true, sent: ask.do === 'send', address: 'office@example.com', left: 90 }));
+      }
       if (/letterheads\//.test(u)) return response(200, 'png', fs.readFileSync(path.join(REPO, 'letterheads', u.split('letterheads/')[1])));
       return response(404, 'not simulated');
     },

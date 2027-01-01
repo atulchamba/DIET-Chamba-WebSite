@@ -1092,6 +1092,7 @@ job('A Google Form asked for in the words for the AI', 'coord', ['draftLetterWit
     must(await p.locator('#aiForm a', { hasText: 'Open the form' }).getAttribute('href') === link, 'It opens another form.');
     await paper(p, 'print');
     await p.reload();
+    await documents(p);   // the menu item comes once the letters are read
     await menu(p, 'Registers and reports');
     must(await p.locator('#ltRegList a[href="' + link + '"]:visible').count() === 1, 'The form is not in the list.');
     await shot(p, null, 'forms-list');
@@ -1482,6 +1483,39 @@ job('Record issue', 'owner despatch', ['recordLetterIssue'], async (p, c, who) =
   await press(p, 'Record issue');
   await fill(p, WIN);
   await press(p, 'Record issue', WIN);
+});
+/** Connects the office address in Owner tools, as the owner does. */
+async function connectOfficeAddress(p) {
+  await menu(p, 'Owner tools');
+  await p.fill('#omUrl', 'https://script.google.com/macros/s/AKfymailhelper00000000000000/exec');
+  await p.fill('#omKey', 'ab'.repeat(32));
+  await p.click('#omSave');
+  await p.locator('#omActions').waitFor();
+}
+job('Email this letter from the office address', 'owner', ['connectOfficeMail', 'recordLetterIssue', 'emailLetter'], async p => {
+  await connectOfficeAddress(p);
+  await p.reload();
+  await documents(p);
+  await press(p, /^To issue/);
+  await press(p, 'Record issue');
+  await fill(p, WIN);
+  await p.selectOption('#ltIssueMode', 'Email');
+  await press(p, 'Record issue', WIN);
+  await p.locator('#ltMailForm').waitFor(); // the email window opens by itself
+  const first = p.locator('.lt-mailrow').first();
+  await first.locator('.lt-mailto').fill('someoffice@example.com');
+  must(await first.locator('.lt-mailon').isChecked(), 'A typed address does not tick its office.');
+  const before = W.mails.length;
+  await p.click('#ltMailBtn');
+  await p.locator('.lt-msg.ok:visible', { hasText: 'emailed to' }).waitFor();
+  const sent = W.mails.slice(before).filter(m => m.from === 'office@example.com' && [].concat(m.to).includes('someoffice@example.com'));
+  must(sent.length === 1 && sent[0].attachments.length > 0, 'One email with the letter was expected: ' + sent.length);
+  must(/someoffice@example.com/.test(W.rows('Despatch Register').map(r => r['Emailed To']).join()), 'It is not in the despatch register.');
+});
+job('Without the office address no letter can be emailed', 'owner', [], async p => {
+  await menu(p, 'Registers');
+  await press(p, /^Despatch/);
+  must(!(await p.locator('[data-lt=email]').count()), 'Email this letter is offered.');
 });
 job('School head without staff: add one from Assign, then assign', 'nohead', ['addSchoolStaff', 'assignLetter', 'removeSchoolStaff'], async p => {
   await press(p, /^\W*Assign$/);
