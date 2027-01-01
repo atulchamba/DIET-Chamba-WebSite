@@ -2470,7 +2470,7 @@ job('A signed reply to a letter can be assigned by the office at once', 'owner',
   must(has('bpo', id) && !has('bpo', id).waiting, 'The BPO does not get the reply.');
   W.as('bpo@example.com', 'assignLetter', [{ documentId: id, coordinator: 'bpostaff@example.com', dueDate: W.d(3) }]);
 });
-job('A BPO who is not marked as Office Head replies with AI to a reply of DIET', 'bpo', ['getMyLetters'], async p => {
+job('A BPO who is not marked as Office Head replies with AI to a reply of DIET', 'bpo', [/^(getMyLetters|readLists)$/], async p => {
   const O = 'owner@example.com';
   W.as(O, 'setOfficeHead', ['bpo@example.com', false]);
   const item = W.as('coord@example.com', 'getMyLetters', []).items.find(x => x.canAct && !x.isNew), title = 'Regarding water supply complaint';

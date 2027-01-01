@@ -552,8 +552,8 @@ document.addEventListener('DOMContentLoaded', function() {
   };
   let shown = '[[],[],[],[],[]]';
   function showOnDocuments() {
-    const now = JSON.stringify([data.items.map(i => [i.id, i.docId, i.status, i.awaits, i.due, i.overdue, i.canAct, i.canReview,
-      i.receiptIssue, i.diary && i.diary.no, (i.history || []).length, (i.despatch || []).filter(d => d.issued).length]), owed().map(i => i.docId), clerkJobs().map(j => [j.job, j.docId]), (data.savedLetters || []).map(x => [x.key, x.at]), (data.unsignedCopies || []).map(x => x.docId), (data.forms || []).map(x => [x.url, x.answers])]);
+    // All of it: the buttons of a card (Forward, Reply ...) come from many parts of the letters.
+    const now = JSON.stringify(Object.assign({}, data, { stamp: '' }));
     if (now === shown) return;
     shown = now;
     LetterPage.redraw();

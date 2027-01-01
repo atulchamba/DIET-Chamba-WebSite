@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; frame-src 'self' https://drive.google.com https://docs.google.com blob:; form-action 'self' https://script.google.com; base-uri 'none'; object-src 'none'">
   <meta name="robots" content="noindex">
-  <meta name="page-version" content="9cdfb955f2d2">
+  <meta name="page-version" content="a7eb3bc2c131">
   <meta name="theme-color" content="#173b5f">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
@@ -4435,8 +4435,8 @@ document.addEventListener('DOMContentLoaded', function() {
   };
   let shown = '[[],[],[],[],[]]';
   function showOnDocuments() {
-    const now = JSON.stringify([data.items.map(i => [i.id, i.docId, i.status, i.awaits, i.due, i.overdue, i.canAct, i.canReview,
-      i.receiptIssue, i.diary && i.diary.no, (i.history || []).length, (i.despatch || []).filter(d => d.issued).length]), owed().map(i => i.docId), clerkJobs().map(j => [j.job, j.docId]), (data.savedLetters || []).map(x => [x.key, x.at]), (data.unsignedCopies || []).map(x => x.docId), (data.forms || []).map(x => [x.url, x.answers])]);
+    // All of it: the buttons of a card (Forward, Reply ...) come from many parts of the letters.
+    const now = JSON.stringify(Object.assign({}, data, { stamp: '' }));
     if (now === shown) return;
     shown = now;
     LetterPage.redraw();
